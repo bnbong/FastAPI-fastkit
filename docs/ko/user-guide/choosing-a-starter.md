@@ -17,6 +17,9 @@ FastAPI-fastkit은 프로젝트를 시작하는 여러 가지 방법을 제공�
 | 가능한 가장 작은 스캐폴드를 원한다 | `fastkit init --interactive` (preset: **`minimal`**) |
 | 빠른 프로토타입 / 단일 파일 스크립트를 작성한다 | `fastkit init --interactive` (preset: **`single-module`**) |
 | 실제 데이터베이스가 필요하다 (PostgreSQL + SQLAlchemy + Alembic) | `fastkit startdemo fastapi-psql-orm` |
+| 마이그레이션과 공통 CRUD를 갖춘 비동기 데이터 저장이 필요하다 | `fastkit startdemo fastapi-sqlmodel` |
+| 처음부터 사용자 계정, 로그인, 접근이 제한된 라우트가 필요하다 | `fastkit startdemo fastapi-auth-jwt` |
+| 스트리밍과 도구 호출을 지원하는 LLM 채팅 백엔드를 만든다 | `fastkit startdemo fastapi-llm-agent` |
 | 중간 규모 API에 어울리는 실전형 도메인 레이아웃을 원한다 | `fastkit init --interactive` (preset: **`domain-starter`**) |
 
 ## `startdemo`와 `init --interactive`는 무엇이 다른가?
@@ -112,11 +115,56 @@ $ fastkit init --interactive
 | `fastapi-empty` | `minimal` | 빈 스캐폴드. `minimal` 이 도달하는 모양과 동일. |
 | `fastapi-single-module` | `single-module` | 단일 파일 데모. |
 | `fastapi-domain-starter` | `domain-starter` | 현재 권장 기본값. items 도메인 예제 포함. |
-| `fastapi-async-crud` | `classic-layered` | `fastapi-default` 의 비동기 버전. |
+| `fastapi-auth-jwt` | `domain-starter` | 사용자 계정이 필요한 API. 액세스 및 리프레시 토큰, Argon2id 해싱, 역할과 스코프, Alembic 마이그레이션을 제공. |
+| `fastapi-sqlmodel` | `domain-starter` | 비동기 데이터 저장을 위한 SQLModel, 비동기 SQLAlchemy, 마이그레이션, 공통 CRUD 기반 클래스, 페이지 매김을 제공. |
+| `fastapi-llm-agent` | `domain-starter` | Claude를 사용하는 스트리밍 채팅 백엔드. 도구 호출 반복 처리와 오프라인 테스트를 제공. |
 | `fastapi-custom-response` | `classic-layered` | 커스텀 응답 envelope / 포매팅을 보여줌. |
-| `fastapi-dockerized` | `classic-layered` | 기본 레이아웃에 프로덕션 수준의 Dockerfile 추가. |
-| `fastapi-psql-orm` | (직접 대응 프리셋 없음) | PostgreSQL + SQLAlchemy + Alembic. 실제 데이터베이스가 필요할 때. |
+| `fastapi-psql-orm` | (직접 대응 프리셋 없음) | 동기 방식의 PostgreSQL + SQLAlchemy + Alembic. 실제 데이터베이스를 Docker Compose로 실행할 때 선택. |
 | `fastapi-mcp` | (직접 대응 프리셋 없음) | Model Context Protocol 통합. |
+| `fastapi-async-crud` | `classic-layered` | ⚠️ **사용 중단 예정.** `fastapi-default`의 비동기 버전. 새 프로젝트에는 `fastapi-sqlmodel`을 권장. |
+| `fastapi-dockerized` | `classic-layered` | ⚠️ **사용 중단 예정.** 기본 레이아웃에 Dockerfile을 추가. 현재는 모든 템플릿에 Dockerfile이 포함됨. |
+
+### v1.4.0에 추가된 세 가지 스타터
+
+세 템플릿 모두 `domain-starter`와 같은 구조를 사용합니다.
+`src/app/` 아래에 도메인별 폴더를 두므로, 프리셋에서 익힌 구성을 그대로 활용할 수 있습니다.
+
+**`fastapi-auth-jwt` — 사용자 계정이 필요한 API에 적용할 수 있는 인증 예제.**
+액세스 토큰은 수명이 짧고, 리프레시 토큰은 사용할 때마다 교체됩니다.
+데이터베이스에서 `jti`로 리프레시 토큰을 추적해 재사용을 거부합니다.
+비밀번호는 `pwdlib`의 Argon2id로 해싱합니다. 로그아웃할 때는 세션 하나 또는
+사용자의 모든 세션을 해지할 수 있습니다. 권한 확인은 `get_current_user`,
+`get_current_active_superuser`, `require_scopes(...)` 같은 의존성으로 제공합니다.
+외부 서비스 없이 SQLite에서 실행되며, `DATABASE_URL`을 설정하면 PostgreSQL로 옮길 수 있습니다.
+자세한 내용은 [JWT 인증 튜토리얼](../tutorial/auth-jwt.md)을 참고하세요.
+
+**`fastapi-sqlmodel` — 도메인마다 모델을 한 번 정의.**
+SQLModel 클래스가 SQLAlchemy 테이블과 Pydantic 스키마 역할을 함께 맡습니다.
+열을 한 번 추가하면 요청과 응답에 쓰는 스키마에도 적용됩니다. 데이터베이스 접근과
+Alembic 마이그레이션은 비동기로 동작합니다. `CRUDBase`가 생성, 조회, 목록,
+개수 집계, 수정, 삭제를 제공하므로 각 도메인은 고유한 로직만 작성하면 됩니다.
+목록 엔드포인트는 페이지 매김 정보와 함께 결과를 반환합니다.
+자세한 내용은 [SQLModel 영속성 튜토리얼](../tutorial/sqlmodel.md)을 참고하세요.
+
+**`fastapi-llm-agent` — 대화형 채팅 백엔드 예제.**
+토큰을 SSE로 클라이언트에 스트리밍합니다. 모델이 응답을 마치거나 반복 횟수 제한에
+도달할 때까지 도구 호출을 처리합니다. 대화 기록은 `ConversationStore` 인터페이스
+뒤에 있으므로, 기본 딕셔너리 대신 Redis를 쓰려면 구현체만 바꾸면 됩니다.
+테스트는 정해진 응답을 돌려주는 가짜 Anthropic 클라이언트로 진행되므로
+결과가 일정하고 오프라인으로 실행할 수 있으며 API 키가 필요 없습니다.
+자세한 내용은 [LLM 에이전트 튜토리얼](../tutorial/llm-agent.md)을 참고하세요.
+
+### 사용 중단 예정인 템플릿
+
+`fastapi-async-crud`와 `fastapi-dockerized`는 지금도 제공되며, 두 템플릿으로
+프로젝트를 생성할 수 있습니다. 다만 다음 이유로 새 프로젝트에는 권장하지 않습니다.
+
+- `fastapi-dockerized`는 기본 레이아웃에 Dockerfile을 추가하기 위한 템플릿이었습니다.
+  모든 현재 템플릿에 Dockerfile이 있으며, 대화형 설정에서도 각 프리셋의 Docker 파일을 생성할 수 있습니다.
+- `fastapi-async-crud`는 모의 저장소를 사용하는 비동기 엔드포인트 예제였습니다.
+  `fastapi-sqlmodel`은 마이그레이션을 지원하는 실제 비동기 데이터베이스로 같은 흐름을 보여줍니다.
+
+이미 두 템플릿으로 생성한 프로젝트는 변경할 필요가 없습니다.
 
 `fastkit list-templates` 를 실행하면 한 줄 설명과 함께 현재 템플릿 목록이 나옵니다.
 
@@ -141,5 +189,6 @@ $ fastkit init --interactive
 
 - [퀵 스타트](quick-start.md) — 실제로 첫 프로젝트를 만들어 봅니다.
 - [프로젝트 생성](creating-projects.md) — CLI 플래그를 더 깊이 다루는 안내.
+- [JWT 인증](../tutorial/auth-jwt.md), [SQLModel 영속성](../tutorial/sqlmodel.md), [LLM 에이전트](../tutorial/llm-agent.md) 튜토리얼 — v1.4.0에 추가된 세 스타터를 처음부터 따라 할 수 있습니다.
 - [도메인 지향 프로젝트 튜토리얼](../tutorial/domain-starter.md) — `domain-starter`를 골랐다면 생성된 트리와 번들된 `items` 예제, 다음 도메인을 추가하는 방법까지 전체 흐름을 따라가며 설명합니다.
 - [아키텍처 프리셋 매트릭스](../reference/preset-feature-matrix.md) — 프리셋별/기능별 전체 계약.
