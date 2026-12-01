@@ -243,7 +243,9 @@ class TestStartdemoRejectionPaths(TestCLIBase):
         )
 
         # then
+        assert result.exit_code == 1
         assert "Invalid project name" in result.output
+        assert not (tmp_path / "1bad-name").exists()
 
     def test_existing_project_directory_is_rejected(self, tmp_path: Path) -> None:
         # given
@@ -268,6 +270,7 @@ class TestStartdemoRejectionPaths(TestCLIBase):
         )
 
         # then
+        assert result.exit_code == 1
         assert "already exists" in result.output
 
 
@@ -280,6 +283,7 @@ class TestAddrouteRejectionPaths(TestCLIBase):
         result = self.runner.invoke(fastkit_cli, ["addroute", "user", "does-not-exist"])
 
         # then
+        assert result.exit_code == 1
         assert "does not exist" in result.output
 
     def test_named_project_not_a_fastkit_project_is_reported(
@@ -293,6 +297,7 @@ class TestAddrouteRejectionPaths(TestCLIBase):
         result = self.runner.invoke(fastkit_cli, ["addroute", "user", "plain-dir"])
 
         # then
+        assert result.exit_code == 1
         assert "is not a FastAPI-fastkit project" in result.output
 
     def test_non_identifier_route_name_is_rejected(self, tmp_path: Path) -> None:
@@ -307,6 +312,7 @@ class TestAddrouteRejectionPaths(TestCLIBase):
         result = self.runner.invoke(fastkit_cli, ["addroute", "1-bad", "proj"])
 
         # then
+        assert result.exit_code == 1
         assert "not a valid Python identifier" in result.output
 
     def test_keyword_route_name_is_rejected(self, tmp_path: Path) -> None:
@@ -321,6 +327,7 @@ class TestAddrouteRejectionPaths(TestCLIBase):
         result = self.runner.invoke(fastkit_cli, ["addroute", "class", "proj"])
 
         # then
+        assert result.exit_code == 1
         assert "Python keyword" in result.output
 
     def test_add_new_route_exception_is_reported(self, tmp_path: Path) -> None:
@@ -340,6 +347,7 @@ class TestAddrouteRejectionPaths(TestCLIBase):
             )
 
         # then
+        assert result.exit_code == 1
         assert "Error during route addition" in result.output
 
 

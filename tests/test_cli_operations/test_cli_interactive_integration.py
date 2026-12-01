@@ -3,6 +3,7 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+import ast
 import os
 from pathlib import Path
 from typing import Any
@@ -256,11 +257,14 @@ class TestCLIInteractiveMode:
         # roots the application package at ``src/app``.
         for relative, marker in (
             ("src/app/worker.py", "Celery("),
-            ("src/app/features/tasks.py", "/api/v1/tasks"),
+            # Feature routers carry only their resource prefix; main.py
+            # mounts them under settings.API_V1_PREFIX (checked below).
+            ("src/app/features/tasks.py", 'APIRouter(prefix="/tasks", tags=["tasks"])'),
             ("src/app/features/cache.py", "@cache(expire=60)"),
             ("src/app/logging_config.py", "class RequestIDMiddleware"),
             ("src/app/core/database.py", "sqlalchemy"),
-            ("src/app/core/auth.py", "JWT"),
+            ("src/app/domains/auth/router.py", '"/token",'),
+            ("src/app/domains/auth/security.py", "import jwt"),
             ("alembic/env.py", "async_engine_from_config"),
             ("alembic.ini", "script_location = alembic"),
             ("scripts/migrate.sh", "alembic upgrade"),
@@ -271,6 +275,23 @@ class TestCLIInteractiveMode:
             assert marker in target.read_text(
                 encoding="utf-8"
             ), f"{relative} missing {marker!r}"
+
+        tasks_source = (project_path / "src/app/features/tasks.py").read_text(
+            encoding="utf-8"
+        )
+        assert "/api/v1" not in tasks_source
+        main_statements = {
+            ast.unparse(node)
+            for node in ast.parse(
+                (project_path / "src/app/main.py").read_text(encoding="utf-8")
+            ).body
+        }
+        for statement in (
+            "app.include_router(tasks_router, prefix=settings.API_V1_PREFIX)",
+            "app.include_router(auth_router, prefix=settings.API_V1_PREFIX)",
+            "Instrumentator().instrument(app).expose(app, tags=['monitoring'])",
+        ):
+            assert statement in main_statements, statement
 
         # ruff was selected, so its configuration belongs in pyproject.toml.
         assert "[tool.ruff]" in (project_path / "pyproject.toml").read_text(
@@ -637,44 +658,27 @@ class TestCLIInteractiveMode:
                 f"content head:\n{main_text[:400]}"
             )
 
-        # Compatibility warnings only fire on preserve-main presets, and
-        # only for selections whose dynamic main.py overlay isn't applied.
-        # CORS is pre-wired in the shipped main.py for both preserve-main
-        # presets, so the warning must NOT mention it — it should mention
-        # Prometheus (selected above) which truly does need manual wiring.
-        if regenerates_main:
-            assert "Preset compatibility" not in result.output, (
-                f"[{suffix}] unexpected compatibility warning. "
-                f"output:\n{result.output}"
+        # Nothing selected here needs manual wiring on any preset: the
+        # regenerated main.py includes Prometheus itself, and preserve-main
+        # presets get it spliced in at module level through the anchors
+        # (CORS is already wired in their shipped main.py).
+        assert "Preset compatibility" not in result.output, (
+            f"[{suffix}] unexpected compatibility warning. " f"output:\n{result.output}"
+        )
+        module_level = [ast.unparse(node) for node in ast.parse(main_text).body]
+        assert (
+            "Instrumentator().instrument(app).expose(app, tags=['monitoring'])"
+            in module_level
+        ), (
+            f"[{suffix}] Prometheus is not instrumented at module level.\n"
+            f"{main_text}"
+        )
+        assert main_text.index("app = FastAPI(") < main_text.index("Instrumentator()")
+        if not regenerates_main:
+            assert "Wired generated features into" in result.output
+            wired_line = next(
+                line
+                for line in result.output.splitlines()
+                if "Wired generated features into" in line
             )
-        else:
-            assert "Preset compatibility" in result.output, (
-                f"[{suffix}] expected a 'Preset compatibility' warning for "
-                f"Prometheus on a preserve-main preset.\n"
-                f"output:\n{result.output}"
-            )
-            assert "Prometheus" in result.output, (
-                f"[{suffix}] warning must list Prometheus.\n"
-                f"output:\n{result.output}"
-            )
-            # The warning's "affected selections" line lists each affected
-            # feature individually; CORS must not appear there because it
-            # is already wired in the shipped main.py.
-            warning_section = result.output.split("Preset compatibility", 1)[1]
-            affected_line = next(
-                (
-                    line
-                    for line in warning_section.splitlines()
-                    if "Affected selections" in line
-                ),
-                "",
-            )
-            assert affected_line, (
-                f"[{suffix}] expected an 'Affected selections' line.\n"
-                f"output:\n{result.output}"
-            )
-            assert "CORS" not in affected_line, (
-                f"[{suffix}] CORS must NOT appear in the affected-selections "
-                f"line — it is pre-wired in the shipped main.py.\n"
-                f"output:\n{result.output}"
-            )
+            assert "Prometheus" in wired_line and "CORS" not in wired_line

@@ -1,0 +1,23 @@
+"""
+Pydantic schemas for authentication and users endpoints.
+"""
+
+from pydantic import BaseModel, ConfigDict
+
+
+class Token(BaseModel):
+    """OAuth2 access token response (RFC 6749, section 5.1)."""
+
+    access_token: str
+    token_type: str = "bearer"
+
+
+class UserRead(BaseModel):
+    """A user as returned by the API (no password hash)."""
+
+    user_id: str
+    username: str
+    active: bool = True
+    is_superuser: bool = False
+
+    model_config = ConfigDict(from_attributes=True)

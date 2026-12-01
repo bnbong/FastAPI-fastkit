@@ -86,7 +86,7 @@ fastkit init --interactive
   - **Caching**: Redis, fastapi-cache2
   - **Monitoring**: Loguru, OpenTelemetry, Prometheus
   - **Testing**: Basic (pytest), Coverage, Advanced (with faker, factory-boy)
-  - **Utilities**: CORS, Rate-Limiting, Pagination, WebSocket
+  - **Utilities**: CORS, Rate-Limiting, WebSocket (Pagination is built into every list endpoint)
   - **Logging**: structured JSON logging with a request-id middleware
   - **Migrations**: Alembic (async env, baseline revision)
   - **Tooling**: ruff, pre-commit, GitHub Actions, devcontainer, Makefile (multi-select)
@@ -94,12 +94,12 @@ fastkit init --interactive
   - **Package manager**: pip, uv, pdm, poetry
   - **Custom packages**: Add your own dependencies
 - Auto-generates (varies by preset - see [the matrix](https://bnbong.github.io/FastAPI-fastkit/reference/preset-feature-matrix/) for details):
-  - `main.py` regenerated from selected features for `minimal` / `single-module`; preserved as-shipped for `classic-layered` / `domain-starter`
-  - Database and authentication configuration files at preset-specific paths
+  - `main.py` regenerated from selected features for `minimal` / `single-module`; for `classic-layered` / `domain-starter` the shipped `main.py` is kept and every feature is wired into it
+  - Database module and authentication package at preset-specific paths, with routes under `/api/v1`
   - Docker deployment files (`Dockerfile`, `docker-compose.yml`) with the preset's correct uvicorn entrypoint
   - Test configuration (pytest with coverage)
-  - `/health` and `/ready` endpoints on every generated project
-  - Real working code — not just installed packages — for background tasks, caching, WebSocket, pagination, OpenTelemetry, OAuth2 and session-based auth
+  - `GET /health` on every generated project, and `GET /ready` when it has a database or cache
+  - Real working code with tests — not just installed packages — for background tasks, caching, WebSocket, rate limiting, OpenTelemetry, and JWT, FastAPI-Users, OAuth2 and session-based auth
   - `--dry-run` previews the exact file tree a run would create, including logging/migrations/tooling artifacts
 
 ### Create a project from a template
@@ -113,14 +113,29 @@ fastkit startdemo [TEMPLATE] [OPTIONS]
   - `--project-name`, `--author`, `--author-email`, `--description`
   - `--package-manager` [pip|uv|pdm|poetry]
   - `--dry-run`, `--no-venv`, `--no-install`, `--yes`/`-y` — same meaning as on `init`
-  - Refuses to run if the target project directory already exists (`--dry-run` excepted)
+  - Refuses to run if the target project directory already exists (`--dry-run` excepted), and then exits with status 1
 - Tip: List available templates with `fastkit list-templates`
 
 ### Add a new route
 ```console
-fastkit addroute <project_name> <route_name>
+fastkit addroute <route_name> [project_dir] [OPTIONS]
 ```
-- What it does: Adds a new API route to the specified project
+- What it does: Adds a CRUD resource with tests (paginated list, create, read, replace, update, delete) under `/api/v1/<route_name>`
+- Key options:
+  - `--layout` [classic-layer|domain]: defaults to `domain` for `domain-starter` projects and projects with a `domains/` package
+  - `--entity`: class name for the resource (e.g. `Order`)
+  - `--dry-run` / `--diff`: preview the files and changes without writing anything
+
+### Check an existing project
+```console
+fastkit doctor [PATH] [OPTIONS]
+```
+- What it does: Checks a generated project for problems that newer fastkit versions fixed (committed `.env`, example secrets, CORS `*` with credentials, CRLF scripts, and more); upgrading fastkit never changes an existing project
+- Key options:
+  - `--fix`: apply the safe fixes after showing the diff and asking once (`--yes` skips the question)
+  - `--dry-run` / `--diff`: show what `--fix` would change
+  - `--format json`: machine-readable report for CI
+  - Exit status: 0 no problem, 1 problems remain, 2 doctor could not run
 
 ### Run the development server
 ```console

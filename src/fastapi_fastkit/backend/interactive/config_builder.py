@@ -8,7 +8,7 @@
 # --------------------------------------------------------------------------
 from typing import Any, Dict, List
 
-from fastapi_fastkit.utils.main import console, print_warning
+from fastapi_fastkit.utils.main import console, print_error, print_warning
 
 from ..project_builder.config_schema import normalize_project_config
 from ..project_builder.dependency_collector import DependencyCollector
@@ -70,6 +70,9 @@ class InteractiveConfigBuilder:
 
         # Step 5: Validate compatibility
         is_valid, warning = validate_feature_compatibility(final_config)
+        if not is_valid:
+            print_error(warning or "Incompatible feature selection.")
+            return {}
         if warning:
             print_warning(warning, title="Feature Compatibility")
 

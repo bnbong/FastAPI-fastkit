@@ -1,11 +1,9 @@
-# CORS: BACKEND_CORS_ORIGINS is a comma-separated list of browser origins, e.g.
-# "http://localhost:3000,https://app.example.com". Unset means no cross-origin
-# access. "*" allows any origin, but then never with credentials (cookies).
-cors_origins = [
-    origin.strip().rstrip("/")
-    for origin in os.getenv("BACKEND_CORS_ORIGINS", "").split(",")
-    if origin.strip()
-]
+# CORS: origins come from BACKEND_CORS_ORIGINS (environment or .env), a
+# comma-separated list such as "http://localhost:3000,https://app.example.com".
+# Empty means no cross-origin access. "*" allows any origin, but then never
+# with credentials (cookies, Authorization headers). Added last, so it wraps
+# every other middleware.
+cors_origins = [origin for origin in settings.all_cors_origins if origin]
 if cors_origins:
     app.add_middleware(
         CORSMiddleware,

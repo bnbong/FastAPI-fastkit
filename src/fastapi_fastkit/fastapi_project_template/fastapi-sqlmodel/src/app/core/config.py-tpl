@@ -2,6 +2,7 @@
 # Application settings (pydantic-settings).
 # --------------------------------------------------------------------------
 import secrets
+import warnings
 from typing import Annotated, Any, List, Literal, Union
 
 from pydantic import AnyUrl, BeforeValidator, computed_field, model_validator
@@ -16,15 +17,30 @@ def _parse_cors(v: Any) -> Union[List[str], str]:
     raise ValueError(v)
 
 
-#: Example SECRET_KEY values fastkit templates have shipped in ``.env``
-#: files. They are public, so a production deployment must never sign
-#: anything with one of them.
+#: Every example SECRET_KEY fastkit has shipped in templates, ``.env`` files
+#: and ``fastkit init`` modules, in any version. They are public, so anyone
+#: could sign tokens or cookies with them: staging and production refuse
+#: them.
 KNOWN_EXAMPLE_SECRET_KEYS = frozenset(
     {
         "changethis",
         "changethis-please-generate-a-real-32-byte-key",
         "changethis-please-use-openssl-rand-hex-32",
+        "your-secret-key-here-change-in-production",
+        "your-secret-key-here",
+        "change-me-in-production",
+        "your-mcp-api-key-here",
     }
+)
+
+#: Shortest SECRET_KEY staging and production accept. HMAC-SHA256 (HS256)
+#: wants a key of at least 32 bytes.
+MIN_SECRET_KEY_BYTES = 32
+
+_GENERATE_KEY_HINT = (
+    "Generate one with "
+    '`python -c "import secrets; print(secrets.token_urlsafe(32))"` '
+    "and set it as SECRET_KEY in the environment or .env."
 )
 
 
@@ -44,9 +60,11 @@ class Settings(BaseSettings):
 
     PROJECT_NAME: str = "<project_name>"
     ENVIRONMENT: Literal["development", "staging", "production"] = "development"
-    # Not read by the shipped code; reserved for signing features you add.
-    # fastkit writes a unique value to .env, and production refuses the
-    # public example values (see the validator below).
+    # The shipped code signs nothing with SECRET_KEY yet, but authentication
+    # you add later (including the JWT and Session options of fastkit init)
+    # signs tokens or cookies with it, so treat it as a production secret.
+    # fastkit writes a unique value to .env; staging and production refuse a
+    # missing, public or short key (see _check_secret_key below).
     SECRET_KEY: str = secrets.token_urlsafe(32)
 
     API_V1_PREFIX: str = "/api/v1"
@@ -61,31 +79,56 @@ class Settings(BaseSettings):
     # SQLite default; keep it off in production and use Alembic migrations.
     CREATE_TABLES_ON_STARTUP: bool = True
 
-    DEFAULT_PAGE_LIMIT: int = 20
-    MAX_PAGE_LIMIT: int = 100
-
+    # Comma-separated list or JSON list. Each origin is a full URL such as
+    # http://localhost:3000, or "*" for any origin; "*" never goes together
+    # with credentials (browsers refuse that), so main.py turns them off.
     BACKEND_CORS_ORIGINS: Annotated[
-        Union[List[AnyUrl], str], BeforeValidator(_parse_cors)
+        Union[List[Union[Literal["*"], AnyUrl]], str], BeforeValidator(_parse_cors)
     ] = []
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def all_cors_origins(self) -> List[str]:
-        return [str(origin).rstrip("/") for origin in self.BACKEND_CORS_ORIGINS]
+        origins = [str(origin).rstrip("/") for origin in self.BACKEND_CORS_ORIGINS]
+        # "*" already allows every origin; other entries next to it add nothing.
+        return ["*"] if "*" in origins else origins
 
     @model_validator(mode="after")
-    def _reject_example_secret_key_in_production(self) -> "Settings":
-        if (
-            self.ENVIRONMENT == "production"
-            and self.SECRET_KEY.strip() in KNOWN_EXAMPLE_SECRET_KEYS
-        ):
+    def _check_secret_key(self) -> "Settings":
+        """Refuse a missing, public or short SECRET_KEY outside development.
+
+        Staging and production are usually reachable from the internet, so
+        both refuse to start without a strong explicit key. In development a
+        public example value only warns, so a fresh checkout still starts.
+        """
+        is_example = self.SECRET_KEY.strip() in KNOWN_EXAMPLE_SECRET_KEYS
+        if self.ENVIRONMENT == "development":
+            if is_example:
+                warnings.warn(
+                    "SECRET_KEY is a public example value; never deploy it. "
+                    + _GENERATE_KEY_HINT,
+                    stacklevel=2,
+                )
+            return self
+        env = f"ENVIRONMENT={self.ENVIRONMENT}"
+        if "SECRET_KEY" not in self.model_fields_set:
             raise ValueError(
-                "SECRET_KEY is set to a public example value while "
-                "ENVIRONMENT=production. Generate a real key with "
-                '`python -c "import secrets; print(secrets.token_urlsafe(32))"` '
-                "and set it as the SECRET_KEY environment variable (or in .env)."
+                f"SECRET_KEY must be set explicitly when {env}: "
+                "the random default differs between processes and restarts, so "
+                "tokens and cookies signed by one would fail in another. "
+                + _GENERATE_KEY_HINT
+            )
+        if is_example:
+            raise ValueError(
+                "SECRET_KEY is a public example value, which must not be used "
+                f"when {env}. " + _GENERATE_KEY_HINT
+            )
+        if len(self.SECRET_KEY.encode()) < MIN_SECRET_KEY_BYTES:
+            raise ValueError(
+                f"SECRET_KEY must be at least {MIN_SECRET_KEY_BYTES} bytes when "
+                f"{env}. " + _GENERATE_KEY_HINT
             )
         return self
 
 
-settings = Settings()  # type: ignore[call-arg]
+settings = Settings()

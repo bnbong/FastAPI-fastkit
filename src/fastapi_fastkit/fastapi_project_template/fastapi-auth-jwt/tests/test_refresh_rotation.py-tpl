@@ -16,6 +16,7 @@ from sqlalchemy import func
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, SQLModel, create_engine, select
+
 from src.app.core.security import (
     REFRESH_TOKEN_TYPE,
     TokenError,
@@ -48,9 +49,14 @@ def engine_fixture(tmp_path: Path) -> Generator[Engine, None, None]:
 @pytest.fixture(name="user_id")
 def user_id_fixture(engine: Engine) -> int:
     with Session(engine) as session:
-        user = UserRepository(session).add(
-            User(email="carol@example.com", hashed_password=hash_password("pw-123456"))
-        )
+        repository = UserRepository(session)
+        with repository.atomic():
+            user = repository.add(
+                User(
+                    email="carol@example.com",
+                    hashed_password=hash_password("pw-123456"),
+                )
+            )
         assert user.id is not None
         return user.id
 

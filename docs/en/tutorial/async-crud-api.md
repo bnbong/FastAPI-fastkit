@@ -91,6 +91,8 @@ async-todo-api/
 ├── src/
 │   ├── main.py                    # Asynchronous FastAPI application
 │   ├── api/
+│   │   ├── api.py                # Router mounted under /api/v1
+│   │   ├── deps.py               # ItemStoreDep dependency
 │   │   └── routes/
 │   │       └── items.py          # Asynchronous CRUD endpoints
 │   ├── crud/
@@ -100,7 +102,9 @@ async-todo-api/
 │   ├── mocks/
 │   │   └── mock_items.json       # JSON file database
 │   └── core/
-│       └── config.py             # Configuration file
+│       ├── config.py             # Configuration file
+│       ├── pagination.py         # Page envelope, limit/offset parameters
+│       └── responses.py          # Documented error responses
 └── tests/
     ├── conftest.py               # Asynchronous test configuration
     └── test_items.py             # Asynchronous test cases
@@ -116,136 +120,69 @@ async-todo-api/
 
 ### Asynchronous Data Processing (`src/crud/items.py`)
 
+`ItemStore` keeps the items in `src/mocks/mock_items.json`. It reads the file
+with aiofiles, writes it atomically in a worker thread
+(`asyncio.to_thread`), serialises changes with an `asyncio.Lock`, and never
+reuses an id:
+
 ```python
-import json
-import asyncio
-from typing import List, Optional
-from aiofiles import open as aio_open
-from pathlib import Path
+class ItemStore:
+    def __init__(self, path: Path) -> None: ...
 
-from src.schemas.items import Item, ItemCreate, ItemUpdate
-
-class AsyncItemCRUD:
-    def __init__(self, data_file: str = "src/mocks/mock_items.json"):
-        self.data_file = Path(data_file)
-
-    async def _read_data(self) -> List[dict]:
-        """Asynchronously read data from JSON file"""
-        try:
-            async with aio_open(self.data_file, 'r', encoding='utf-8') as f:
-                content = await f.read()
-                return json.loads(content)
-        except FileNotFoundError:
-            return []
-
-    async def _write_data(self, data: List[dict]) -> None:
-        """Asynchronously write data to JSON file"""
-        async with aio_open(self.data_file, 'w', encoding='utf-8') as f:
-            await f.write(json.dumps(data, indent=2, ensure_ascii=False))
-
-    async def get_items(self) -> List[Item]:
-        """Retrieve all items (asynchronous)"""
-        data = await self._read_data()
-        return [Item(**item) for item in data]
-
-    async def get_item(self, item_id: int) -> Optional[Item]:
-        """Retrieve specific item (asynchronous)"""
-        data = await self._read_data()
-        item_data = next((item for item in data if item["id"] == item_id), None)
-        return Item(**item_data) if item_data else None
-
-    async def create_item(self, item: ItemCreate) -> Item:
-        """Create new item (asynchronous)"""
-        data = await self._read_data()
-        new_id = max([item["id"] for item in data], default=0) + 1
-
-        new_item = Item(id=new_id, **item.dict())
-        data.append(new_item.dict())
-
-        await self._write_data(data)
-        return new_item
-
-    async def update_item(self, item_id: int, item_update: ItemUpdate) -> Optional[Item]:
-        """Update item (asynchronous)"""
-        data = await self._read_data()
-
-        for i, item in enumerate(data):
-            if item["id"] == item_id:
-                update_data = item_update.dict(exclude_unset=True)
-                data[i].update(update_data)
-                await self._write_data(data)
-                return Item(**data[i])
-
-        return None
-
-    async def delete_item(self, item_id: int) -> bool:
-        """Delete item (asynchronous)"""
-        data = await self._read_data()
-        original_length = len(data)
-
-        data = [item for item in data if item["id"] != item_id]
-
-        if len(data) < original_length:
-            await self._write_data(data)
-            return True
-
-        return False
+    async def list_page(self, offset: int, limit: int) -> tuple[list[ItemData], int]: ...
+    async def get(self, item_id: int) -> ItemData | None: ...
+    async def create(self, data: ItemData) -> ItemData: ...
+    async def replace(self, item_id: int, data: ItemData) -> ItemData | None: ...
+    async def update(self, item_id: int, changes: ItemData) -> ItemData | None: ...
+    async def delete(self, item_id: int) -> bool: ...
 ```
+
+The routes get the store through the `ItemStoreDep` dependency
+(`src/api/deps.py`), so tests can replace it.
 
 ### Asynchronous API Endpoints (`src/api/routes/items.py`)
 
+The router is mounted under `/api/v1` (`API_V1_PREFIX`):
+
 ```python
-from typing import List
-from fastapi import APIRouter, HTTPException, status
+router = APIRouter(prefix="/items", tags=["items"])
 
-from src.schemas.items import Item, ItemCreate, ItemUpdate
-from src.crud.items import AsyncItemCRUD
 
-router = APIRouter()
-crud = AsyncItemCRUD()
+@router.get("")
+async def list_items(
+    store: ItemStoreDep,
+    limit: LimitParam = DEFAULT_LIMIT,
+    offset: OffsetParam = 0,
+) -> Page[ItemRead]:
+    items, total = await store.list_page(offset=offset, limit=limit)
+    return Page[ItemRead](
+        items=[ItemRead.model_validate(item) for item in items],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
 
-@router.get("/", response_model=List[Item])
-async def read_items():
-    """Retrieve all items (asynchronous)"""
-    return await crud.get_items()
 
-@router.get("/{item_id}", response_model=Item)
-async def read_item(item_id: int):
-    """Retrieve specific item (asynchronous)"""
-    item = await crud.get_item(item_id)
+@router.get("/{item_id}", responses=error_responses(404))
+async def get_item(item_id: int, store: ItemStoreDep) -> ItemRead:
+    item = await store.get(item_id)
     if item is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Item with id {item_id} not found"
-        )
-    return item
+        raise item_not_found()  # 404 {"detail": "Item not found"}
+    return ItemRead.model_validate(item)
 
-@router.post("/", response_model=Item, status_code=status.HTTP_201_CREATED)
-async def create_item(item: ItemCreate):
-    """Create new item (asynchronous)"""
-    return await crud.create_item(item)
 
-@router.put("/{item_id}", response_model=Item)
-async def update_item(item_id: int, item_update: ItemUpdate):
-    """Update item (asynchronous)"""
-    updated_item = await crud.update_item(item_id, item_update)
-    if updated_item is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Item with id {item_id} not found"
-        )
-    return updated_item
-
-@router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_item(item_id: int):
-    """Delete item (asynchronous)"""
-    deleted = await crud.delete_item(item_id)
-    if not deleted:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Item with id {item_id} not found"
-        )
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def create_item(
+    payload: ItemCreate, request: Request, response: Response, store: ItemStoreDep
+) -> ItemRead:
+    item = await store.create(payload.model_dump())
+    response.headers["Location"] = str(request.url_for("get_item", item_id=item["id"]))
+    return ItemRead.model_validate(item)
 ```
+
+`PUT /api/v1/items/{item_id}` replaces an item (it takes `ItemCreate`),
+`PATCH` changes only the fields sent (`ItemUpdate`), and `DELETE` returns 204
+with no body.
 
 ## Step 4: Running Server and Testing
 
@@ -279,14 +216,14 @@ import aiohttp
 import time
 
 async def create_item(session, item_data):
-    async with session.post("http://127.0.0.1:8000/items/", json=item_data) as response:
+    async with session.post("http://127.0.0.1:8000/api/v1/items", json=item_data) as response:
         return await response.json()
 
 async def test_concurrent_requests():
     start_time = time.time()
 
     items_to_create = [
-        {"name": f"Item {i}", "description": f"Description {i}", "price": i * 10, "tax": i}
+        {"name": f"Item {i}", "description": f"Description {i}", "price": i * 10, "category": "demo"}
         for i in range(1, 11)  # Create 10 items concurrently
     ]
 
@@ -307,85 +244,60 @@ async def test_concurrent_requests():
 ### Test Configuration (`tests/conftest.py`)
 
 ```python
-import pytest
-import asyncio
-from httpx import AsyncClient
-from src.main import app
+@pytest.fixture
+def store(tmp_path: Path) -> ItemStore:
+    """Item store on a temporary file, so tests never touch src/mocks."""
+    path = tmp_path / "items.json"
+    path.write_text(json.dumps(SEED_ITEMS), encoding="utf-8")
+    return ItemStore(path)
 
-@pytest.fixture(scope="session")
-def event_loop():
-    """Event loop configuration"""
-    loop = asyncio.get_event_loop_policy().new_event_loop()
-    yield loop
-    loop.close()
 
 @pytest.fixture
-async def async_client():
-    """Asynchronous test client"""
-    async with AsyncClient(app=app, base_url="http://test") as client:
-        yield client
+async def client(store: ItemStore) -> AsyncGenerator[AsyncClient, None]:
+    app.dependency_overrides[get_item_store] = lambda: store
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as ac:
+        yield ac
+    app.dependency_overrides.clear()
 ```
+
+pytest-asyncio's mode and fixture loop scope are set in `pyproject.toml`, so
+no `event_loop` fixture is needed.
 
 ### Asynchronous Test Cases (`tests/test_items.py`)
 
 ```python
-import pytest
-from httpx import AsyncClient
+ITEMS_URL = "/api/v1/items"
 
-@pytest.mark.asyncio
-async def test_create_item_async(async_client: AsyncClient):
-    """Asynchronous item creation test"""
-    item_data = {
-        "name": "Test Item",
-        "description": "Item for asynchronous testing",
-        "price": 100.0,
-        "tax": 10.0
-    }
 
-    response = await async_client.post("/items/", json=item_data)
+async def test_create_item(client: AsyncClient) -> None:
+    item_data = {"name": "Test Item", "price": 100.0, "category": "test"}
+
+    response = await client.post(ITEMS_URL, json=item_data)
 
     assert response.status_code == 201
     data = response.json()
+    assert response.headers["location"].endswith(f"{ITEMS_URL}/{data['id']}")
     assert data["name"] == item_data["name"]
-    assert data["price"] == item_data["price"]
-    assert "id" in data
 
-@pytest.mark.asyncio
-async def test_read_items_async(async_client: AsyncClient):
-    """Asynchronous item list retrieval test"""
-    response = await async_client.get("/items/")
+
+async def test_list_items(client: AsyncClient) -> None:
+    response = await client.get(ITEMS_URL, params={"limit": 1, "offset": 0})
 
     assert response.status_code == 200
-    items = response.json()
-    assert isinstance(items, list)
+    page = response.json()
+    assert set(page) == {"items", "total", "limit", "offset"}
+    assert len(page["items"]) == 1
 
-@pytest.mark.asyncio
-async def test_concurrent_operations(async_client: AsyncClient):
-    """Concurrent operations test"""
-    import asyncio
 
-    # Create multiple items concurrently
-    tasks = []
-    for i in range(5):
-        item_data = {
-            "name": f"ConcurrentItem{i}",
-            "description": f"Description{i}",
-            "price": i * 10,
-            "tax": i
-        }
-        task = async_client.post("/items/", json=item_data)
-        tasks.append(task)
+async def test_concurrent_creates(client: AsyncClient) -> None:
+    payloads = [{"name": f"Item{i}", "price": i * 10, "category": "test"} for i in range(5)]
 
-    responses = await asyncio.gather(*tasks)
+    responses = await asyncio.gather(*(client.post(ITEMS_URL, json=p) for p in payloads))
 
-    # Verify all requests succeeded
-    for response in responses:
-        assert response.status_code == 201
-
-    # Verify created items
-    response = await async_client.get("/items/")
-    items = response.json()
-    assert len(items) >= 5
+    assert all(r.status_code == 201 for r in responses)
+    assert len({r.json()["id"] for r in responses}) == 5
 ```
 
 ### Running Tests
@@ -393,20 +305,12 @@ async def test_concurrent_operations(async_client: AsyncClient):
 <div class="termy">
 
 ```console
-$ pytest tests/ -v --asyncio-mode=auto
+$ pytest tests/ -v
 ======================== test session starts ========================
-collected 8 items
-
-tests/test_items.py::test_create_item_async PASSED            [ 12%]
-tests/test_items.py::test_read_items_async PASSED             [ 25%]
-tests/test_items.py::test_read_item_async PASSED              [ 37%]
-tests/test_items.py::test_update_item_async PASSED            [ 50%]
-tests/test_items.py::test_delete_item_async PASSED            [ 62%]
-tests/test_items.py::test_concurrent_operations PASSED        [ 75%]
-tests/test_items.py::test_item_not_found_async PASSED         [ 87%]
-tests/test_items.py::test_invalid_item_data_async PASSED      [100%]
-
-======================== 8 passed in 0.24s ========================
+tests/test_items.py::test_list_items_returns_a_page PASSED
+tests/test_items.py::test_create_item_returns_201_and_location PASSED
+tests/test_items.py::test_delete_item_returns_204 PASSED
+...
 ```
 
 </div>
@@ -423,11 +327,7 @@ from fastapi import FastAPI, Request
 from src.api.api import api_router
 from src.core.config import settings
 
-app = FastAPI(
-    title=settings.PROJECT_NAME,
-    version=settings.VERSION,
-    description=settings.DESCRIPTION,
-)
+app = FastAPI(title=settings.PROJECT_NAME)
 
 @app.middleware("http")
 async def add_process_time_header(request: Request, call_next):
@@ -438,11 +338,11 @@ async def add_process_time_header(request: Request, call_next):
     response.headers["X-Process-Time"] = str(process_time)
     return response
 
-app.include_router(api_router)
+app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
-@app.get("/")
-async def read_root():
-    return {"message": "Welcome to the Asynchronous Todo API!"}
+@app.get("/health", tags=["health"])
+async def health_check() -> dict[str, str]:
+    return {"status": "ok"}
 ```
 
 ### Implementing Asynchronous Batch Processing
@@ -452,19 +352,19 @@ Let's add batch endpoints for processing multiple items at once:
 ```python
 # Add to src/api/routes/items.py
 
-@router.post("/batch", response_model=List[Item])
-async def create_items_batch(items: List[ItemCreate]):
+@router.post("/batch", status_code=status.HTTP_201_CREATED)
+async def create_items_batch(items: list[ItemCreate], store: ItemStoreDep) -> list[ItemRead]:
     """Create multiple items concurrently (batch processing)"""
     import asyncio
 
     # Execute all item creation tasks concurrently
-    tasks = [crud.create_item(item) for item in items]
+    tasks = [store.create(item.model_dump()) for item in items]
     created_items = await asyncio.gather(*tasks)
 
-    return created_items
+    return [ItemRead.model_validate(item) for item in created_items]
 
 @router.get("/batch/{item_ids}")
-async def read_items_batch(item_ids: str):
+async def read_items_batch(item_ids: str, store: ItemStoreDep) -> list[ItemRead]:
     """Retrieve multiple items concurrently (batch processing)"""
     import asyncio
 
@@ -472,11 +372,11 @@ async def read_items_batch(item_ids: str):
     ids = [int(id.strip()) for id in item_ids.split(",")]
 
     # Execute all item retrieval tasks concurrently
-    tasks = [crud.get_item(item_id) for item_id in ids]
+    tasks = [store.get(item_id) for item_id in ids]
     items = await asyncio.gather(*tasks)
 
     # Return only non-None items
-    return [item for item in items if item is not None]
+    return [ItemRead.model_validate(item) for item in items if item is not None]
 ```
 
 ### Batch Processing Testing
@@ -485,16 +385,16 @@ async def read_items_batch(item_ids: str):
 
 ```console
 # Batch creation test
-$ curl -X POST "http://127.0.0.1:8000/items/batch" \
+$ curl -X POST "http://127.0.0.1:8000/api/v1/items/batch" \
   -H "Content-Type: application/json" \
   -d '[
-    {"name": "Item1", "description": "Description1", "price": 10.0, "tax": 1.0},
-    {"name": "Item2", "description": "Description2", "price": 20.0, "tax": 2.0},
-    {"name": "Item3", "description": "Description3", "price": 30.0, "tax": 3.0}
+    {"name": "Item1", "description": "Description1", "price": 10.0, "category": "demo"},
+    {"name": "Item2", "description": "Description2", "price": 20.0, "category": "demo"},
+    {"name": "Item3", "description": "Description3", "price": 30.0, "category": "demo"}
   ]'
 
 # Batch retrieval test
-$ curl -X GET "http://127.0.0.1:8000/items/batch/1,2,3"
+$ curl -X GET "http://127.0.0.1:8000/api/v1/items/batch/1,2,3"
 ```
 
 </div>
@@ -637,8 +537,8 @@ async def safe_async_operation(operation, *args, **kwargs) -> Union[Any, None]:
 
 # usage example
 @router.get("/safe/{item_id}")
-async def read_item_safe(item_id: int):
-    return await safe_async_operation(crud.get_item, item_id)
+async def read_item_safe(item_id: int, store: ItemStoreDep):
+    return await safe_async_operation(store.get, item_id)
 ```
 
 ## Next Steps

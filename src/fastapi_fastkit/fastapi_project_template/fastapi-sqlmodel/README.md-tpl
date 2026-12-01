@@ -18,8 +18,8 @@ Pick this template when you want:
   `DATABASE_URL` is a local SQLite file; point it at
   `postgresql+asyncpg://...` and nothing else changes.
 - **CRUD you don't rewrite per domain.** `CRUDBase` supplies create / read /
-  list / count / update / delete; each domain subclasses it and adds only
-  what is specific to it.
+  paginated list / count / replace / update / delete; each domain subclasses
+  it and adds only what is specific to it.
 
 If you don't need a database, start with `fastapi-domain-starter`. If you
 want a Docker Compose PostgreSQL stack with synchronous SQLModel, use
@@ -56,23 +56,26 @@ want a Docker Compose PostgreSQL stack with synchronous SQLModel, use
 │   └── app/
 │       ├── main.py                 # FastAPI app + lifespan
 │       ├── core/
-│       │   └── config.py           # pydantic-settings configuration
+│       │   ├── config.py           # pydantic-settings configuration
+│       │   ├── pagination.py       # Page[T] envelope, limit/offset parameters
+│       │   └── responses.py        # error_responses() for OpenAPI
 │       ├── db/
 │       │   ├── session.py          # async engine, session dependency
 │       │   └── base.py             # metadata aggregation for Alembic
 │       ├── crud/
-│       │   ├── base.py             # generic CRUDBase
-│       │   └── pagination.py       # Page[T] envelope
+│       │   └── base.py             # generic CRUDBase
 │       ├── alembic/
 │       │   ├── env.py              # async migration environment
 │       │   └── versions/
 │       │       └── 0001_create_items_table.py
 │       ├── api/
-│       │   ├── router.py           # aggregates health + domain routers
-│       │   └── health.py           # GET /health
+│       │   ├── deps.py             # SessionDep
+│       │   ├── router.py           # aggregates domain routers (addroute anchors)
+│       │   └── health.py           # GET /health, GET /ready (app root)
 │       └── domains/
 │           └── items/              # example domain
-│               ├── models.py       # Item table + Create/Update/Public schemas
+│               ├── models.py       # ItemBase + Item table
+│               ├── schemas.py      # ItemCreate / ItemUpdate / ItemRead
 │               ├── crud.py         # ItemCRUD(CRUDBase)
 │               └── router.py       # FastAPI router
 └── tests/
@@ -109,20 +112,28 @@ API docs are then served at:
 
 ## API endpoints
 
-| Method | Endpoint                  | Description                          |
-|--------|---------------------------|--------------------------------------|
-| GET    | `/api/v1/health`          | Liveness probe                       |
-| GET    | `/api/v1/items`           | List items (`offset`, `limit`)       |
-| GET    | `/api/v1/items/{item_id}` | Read a single item                   |
-| POST   | `/api/v1/items`           | Create an item                       |
-| PATCH  | `/api/v1/items/{item_id}` | Partially update an item             |
-| DELETE | `/api/v1/items/{item_id}` | Delete an item                       |
+Business routes are mounted under `API_V1_PREFIX` (`/api/v1`); the probes
+stay at the application root.
 
-List responses are wrapped in a page envelope:
+| Method | Endpoint                  | Description                                |
+|--------|---------------------------|--------------------------------------------|
+| GET    | `/health`                 | Liveness probe, no database access         |
+| GET    | `/ready`                  | Readiness probe: `SELECT 1`, 503 when down |
+| GET    | `/api/v1/items`           | List items (`limit` 1-100, `offset` >= 0)  |
+| GET    | `/api/v1/items/{item_id}` | Read a single item                         |
+| POST   | `/api/v1/items`           | Create an item (201 + `Location` header)   |
+| PUT    | `/api/v1/items/{item_id}` | Replace an item (every field)              |
+| PATCH  | `/api/v1/items/{item_id}` | Partially update an item                   |
+| DELETE | `/api/v1/items/{item_id}` | Delete an item (204)                       |
+
+List responses are wrapped in a page envelope, ordered by id. A `limit`
+outside 1-100 or a negative `offset` is rejected with a 422:
 
 ```json
-{"items": [...], "total": 42, "offset": 0, "limit": 20}
+{"items": [...], "total": 42, "limit": 20, "offset": 0}
 ```
+
+A missing item answers 404 with `{"detail": "Item not found"}`.
 
 ## Switching to PostgreSQL
 
@@ -138,11 +149,14 @@ $ bash scripts/migrate.sh
 ## Adding a domain
 
 1. Create `src/app/domains/<your_domain>/` mirroring `items`
-   (`models.py`, `crud.py`, `router.py`).
+   (`models.py`, `schemas.py`, `crud.py`, `router.py`), or run
+   `fastkit addroute <your_domain>`.
 2. Import the table model in `src/app/db/base.py` — Alembic autogenerate and
    `create_db_and_tables` only see models that were imported.
 3. Register the router in `src/app/api/router.py` (the `# fastkit:imports`
-   and `# fastkit:routes` anchors mark where `fastkit addroute` inserts code).
+   and `# fastkit:routes` anchors mark where `fastkit addroute` inserts code);
+   it is served under `/api/v1`. Paginate list endpoints with
+   `src/app/core/pagination.py`.
 4. Generate a migration: `alembic revision --autogenerate -m "add <domain>"`.
 5. Add tests under `tests/test_<your_domain>.py`.
 

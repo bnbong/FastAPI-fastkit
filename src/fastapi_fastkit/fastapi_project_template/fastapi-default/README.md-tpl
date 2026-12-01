@@ -15,28 +15,32 @@ Simple CRUD API application using FastAPI
 ```
 .
 ├── README.md
+├── pyproject.toml
 ├── requirements.txt
-├── setup.py
 ├── scripts
-│   └── run-server.sh
+│   └── run-server.sh
 ├── src
-│   ├── main.py
-│   ├── schemas
-│   │   └── items.py
-│   ├── mocks
-│   │   └── mock_items.json
-│   ├── crud
-│   │   └── items.py
-│   ├── core
-│   │   └── config.py
-│   └── api
-│       ├── api.py
-│       └── routes
-│           └── items.py
+│   ├── main.py
+│   ├── schemas
+│   │   └── items.py
+│   ├── mocks
+│   │   └── mock_items.json
+│   ├── crud
+│   │   └── items.py
+│   ├── core
+│   │   ├── config.py
+│   │   ├── pagination.py
+│   │   └── responses.py
+│   └── api
+│       ├── api.py
+│       ├── deps.py
+│       └── routes
+│           └── items.py
 └── tests
     ├── __init__.py
+    ├── conftest.py
     ├── test_items.py
-    └── conftest.py
+    └── test_main.py
 ```
 
 ## How to run
@@ -67,20 +71,32 @@ http://127.0.0.1:8000/docs
 
 ## API Endpoints
 
-| Method | Endpoint         | Description                |
-|--------|------------------|----------------------------|
-| GET    | `/items/`        | List all items             |
-| GET    | `/items/{id}`    | Get single item            |
-| POST   | `/items/`        | Create new item            |
-| PUT    | `/items/{id}`    | Update existing item       |
-| DELETE | `/items/{id}`    | Delete item                |
+Business routes are mounted under `API_V1_PREFIX` (default `/api/v1`).
+
+| Method | Endpoint                 | Status | Description                                   |
+|--------|--------------------------|--------|-----------------------------------------------|
+| GET    | `/health`                | 200    | Liveness probe, returns `{"status": "ok"}`    |
+| GET    | `/api/v1/items`          | 200    | List items (`limit` 1-100, default 20; `offset`) |
+| POST   | `/api/v1/items`          | 201    | Create an item (`Location` header points to it) |
+| GET    | `/api/v1/items/{id}`     | 200    | Get one item                                  |
+| PUT    | `/api/v1/items/{id}`     | 200    | Replace an item (all fields required)         |
+| PATCH  | `/api/v1/items/{id}`     | 200    | Update only the fields sent                   |
+| DELETE | `/api/v1/items/{id}`     | 204    | Delete an item                                |
+
+The list endpoint returns a page: `{"items": [...], "total": 2, "limit": 20, "offset": 0}`.
+A missing item answers 404 with `{"detail": "Item not found"}`.
 
 ## Key Features
 
 - Initial data loading with mock data
 - Pydantic model-based data validation
 - Demo CRUD operations implementation (Item CRUD)
-- Integrated test cases
+- Integrated test cases (they run against a temporary copy of the data, never `src/mocks`)
+- CORS enabled only for the origins listed in `BACKEND_CORS_ORIGINS` (`*` allows any
+  origin, but then without credentials such as cookies or `Authorization` headers)
+- Any `ENVIRONMENT` other than `development` (`staging`, `production`) refuses to
+  start unless `SECRET_KEY` is set explicitly, is at least 32 bytes long and is not
+  a public example value
 
 ## Running Tests
 

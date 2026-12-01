@@ -549,14 +549,15 @@ from fastapi import APIRouter, HTTPException, status, Depends, Query
 from src.schemas.users import User, UserCreate, UserUpdate
 from src.crud.users import users_crud
 
-router = APIRouter()
+# addroute registers this router without a prefix, so it carries its own.
+router = APIRouter(prefix="/users", tags=["users"])
 
 # Helper function to get current user (simplified for tutorial)
 def get_current_user_id() -> int:
     # In a real app, this would verify JWT token and return user ID
     return 1  # For tutorial purposes
 
-@router.get("/", response_model=List[User])
+@router.get("", response_model=List[User])
 def read_users(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100)
@@ -565,7 +566,7 @@ def read_users(
     users = users_crud.get_all()[skip:skip + limit]
     return [User(**user.dict()) for user in users]
 
-@router.post("/", response_model=User, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=User, status_code=status.HTTP_201_CREATED)
 def create_user(user: UserCreate):
     """Register a new user"""
     try:
@@ -662,12 +663,12 @@ from fastapi import APIRouter, HTTPException, status, Depends, Query
 from src.schemas.posts import Post, PostCreate, PostUpdate
 from src.crud.posts import posts_crud
 
-router = APIRouter()
+router = APIRouter(prefix="/posts", tags=["posts"])
 
 def get_current_user_id() -> int:
     return 1  # Simplified for tutorial
 
-@router.get("/", response_model=List[Post])
+@router.get("", response_model=List[Post])
 def read_posts(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
@@ -680,7 +681,7 @@ def read_posts(
         posts = posts_crud.get_all(skip, limit)
     return posts
 
-@router.post("/", response_model=Post, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=Post, status_code=status.HTTP_201_CREATED)
 def create_post(
     post: PostCreate,
     current_user_id: int = Depends(get_current_user_id)
@@ -749,12 +750,12 @@ from fastapi import APIRouter, HTTPException, status, Depends, Query
 from src.schemas.comments import Comment, CommentCreate, CommentUpdate
 from src.crud.comments import comments_crud
 
-router = APIRouter()
+router = APIRouter(prefix="/comments", tags=["comments"])
 
 def get_current_user_id() -> int:
     return 1  # Simplified for tutorial
 
-@router.get("/", response_model=List[Comment])
+@router.get("", response_model=List[Comment])
 def read_comments(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100)
@@ -763,7 +764,7 @@ def read_comments(
     comments = comments_crud.get_all()[skip:skip + limit]
     return comments
 
-@router.post("/", response_model=Comment, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=Comment, status_code=status.HTTP_201_CREATED)
 def create_comment(
     comment: CommentCreate,
     current_user_id: int = Depends(get_current_user_id)
@@ -856,7 +857,7 @@ INFO:     Uvicorn running on http://127.0.0.1:8000
 <div class="termy">
 
 ```console
-$ curl -X POST "http://127.0.0.1:8000/api/v1/users/" \
+$ curl -X POST "http://127.0.0.1:8000/api/v1/users" \
      -H "Content-Type: application/json" \
      -d '{
        "email": "john@example.com",
@@ -906,7 +907,7 @@ $ curl -X POST "http://127.0.0.1:8000/api/v1/users/login" \
 <div class="termy">
 
 ```console
-$ curl -X POST "http://127.0.0.1:8000/api/v1/posts/" \
+$ curl -X POST "http://127.0.0.1:8000/api/v1/posts" \
      -H "Content-Type: application/json" \
      -d '{
        "title": "My First Blog Post",
@@ -933,7 +934,7 @@ $ curl -X POST "http://127.0.0.1:8000/api/v1/posts/" \
 <div class="termy">
 
 ```console
-$ curl -X POST "http://127.0.0.1:8000/api/v1/comments/" \
+$ curl -X POST "http://127.0.0.1:8000/api/v1/comments" \
      -H "Content-Type: application/json" \
      -d '{
        "content": "Great post! I learned a lot from this.",
@@ -957,7 +958,7 @@ $ curl -X POST "http://127.0.0.1:8000/api/v1/comments/" \
 <div class="termy">
 
 ```console
-$ curl "http://127.0.0.1:8000/api/v1/posts/?search=FastAPI"
+$ curl "http://127.0.0.1:8000/api/v1/posts?search=FastAPI"
 
 [
   {
@@ -982,7 +983,6 @@ Visit [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) to see your compl
 - **Users**: Registration, login, profile management
 - **Posts**: CRUD operations, search, author filtering
 - **Comments**: CRUD operations, post/author filtering
-- **Items**: Original example endpoints
 
 The documentation shows:
 
@@ -1010,7 +1010,7 @@ class TestUserAPI:
             "bio": "Test bio",
             "password": "testpassword123"
         }
-        response = client.post("/api/v1/users/", json=user_data)
+        response = client.post("/api/v1/users", json=user_data)
         assert response.status_code == 201
         data = response.json()
         assert data["email"] == user_data["email"]
@@ -1025,7 +1025,7 @@ class TestUserAPI:
             "username": "user1",
             "password": "password123"
         }
-        response1 = client.post("/api/v1/users/", json=user_data1)
+        response1 = client.post("/api/v1/users", json=user_data1)
         assert response1.status_code == 201
 
         # Second user with same email
@@ -1034,7 +1034,7 @@ class TestUserAPI:
             "username": "user2",
             "password": "password123"
         }
-        response2 = client.post("/api/v1/users/", json=user_data2)
+        response2 = client.post("/api/v1/users", json=user_data2)
         assert response2.status_code == 400
         assert "Email already registered" in response2.json()["detail"]
 
@@ -1045,7 +1045,7 @@ class TestUserAPI:
             "username": "loginuser",
             "password": "loginpassword123"
         }
-        client.post("/api/v1/users/", json=user_data)
+        client.post("/api/v1/users", json=user_data)
 
         # Test login
         login_data = {
@@ -1065,7 +1065,7 @@ class TestPostAPI:
             "content": "This is a test post content",
             "published": True
         }
-        response = client.post("/api/v1/posts/", json=post_data)
+        response = client.post("/api/v1/posts", json=post_data)
         assert response.status_code == 201
         data = response.json()
         assert data["title"] == post_data["title"]
@@ -1074,7 +1074,7 @@ class TestPostAPI:
         assert "author_id" in data
 
     def test_read_posts(self):
-        response = client.get("/api/v1/posts/")
+        response = client.get("/api/v1/posts")
         assert response.status_code == 200
         data = response.json()
         assert isinstance(data, list)
@@ -1086,10 +1086,10 @@ class TestPostAPI:
             "content": "Learn how to build APIs with FastAPI",
             "published": True
         }
-        client.post("/api/v1/posts/", json=post_data)
+        client.post("/api/v1/posts", json=post_data)
 
         # Search for the post
-        response = client.get("/api/v1/posts/?search=FastAPI")
+        response = client.get("/api/v1/posts?search=FastAPI")
         assert response.status_code == 200
         data = response.json()
         assert len(data) > 0
@@ -1103,7 +1103,7 @@ class TestCommentAPI:
             "content": "This post will receive comments",
             "published": True
         }
-        post_response = client.post("/api/v1/posts/", json=post_data)
+        post_response = client.post("/api/v1/posts", json=post_data)
         post_id = post_response.json()["id"]
 
         # Create comment
@@ -1111,7 +1111,7 @@ class TestCommentAPI:
             "content": "This is a test comment",
             "post_id": post_id
         }
-        response = client.post("/api/v1/comments/", json=comment_data)
+        response = client.post("/api/v1/comments", json=comment_data)
         assert response.status_code == 201
         data = response.json()
         assert data["content"] == comment_data["content"]
@@ -1124,14 +1124,14 @@ class TestCommentAPI:
             "content": "This post has comments",
             "published": True
         }
-        post_response = client.post("/api/v1/posts/", json=post_data)
+        post_response = client.post("/api/v1/posts", json=post_data)
         post_id = post_response.json()["id"]
 
         comment_data = {
             "content": "Comment on post",
             "post_id": post_id
         }
-        client.post("/api/v1/comments/", json=comment_data)
+        client.post("/api/v1/comments", json=comment_data)
 
         # Get comments for the post
         response = client.get(f"/api/v1/comments/post/{post_id}")

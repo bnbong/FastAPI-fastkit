@@ -1,49 +1,102 @@
 # --------------------------------------------------------------------------
 # The module defines custom base response schemas.
+#
+# Every JSON response of the API (success or error) uses the same envelope:
+# timestamp, status, code, path and message. Only the type of ``message``
+# changes: the resource or page for a success, a text for an error, and the
+# list of invalid fields for a validation error (422).
 # --------------------------------------------------------------------------
+from datetime import datetime, timezone
 from typing import Generic, TypeVar
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 T = TypeVar("T")
 
 
-class ResponseSchema(BaseModel, Generic[T]):
+def utc_timestamp() -> str:
+    """Current time as ISO 8601 UTC with milliseconds (``...T09:30:00.000Z``)."""
+    return (
+        datetime.now(timezone.utc)
+        .isoformat(timespec="milliseconds")
+        .replace("+00:00", "Z")
+    )
+
+
+class EnvelopeBase(BaseModel):
     timestamp: str = Field(
         ...,
         description="The timestamp when the response was generated.",
+        examples=["2024-02-15T09:30:00.000Z"],
     )
-    status: int = Field(..., description="HTTP status code.")
+    status: int = Field(..., description="HTTP status code.", examples=[200])
     code: str = Field(
         ...,
         description="Server identification code.",
+        examples=["HTTP-200"],
     )
     path: str = Field(
         ...,
         description="Request path.",
-    )
-    message: T = Field(
-        ...,
-        description="Data details or error messages requested.",
+        examples=["/api/v1/items/1"],
     )
 
-    class ConfigDict:
-        json_schema_extra = {
-            "example": {
-                "timestamp": "2023-02-10T01:00:00.000Z",
-                "status": 200,
-                "code": "HTTP-200",
-                "path": "/v1/<some/endpoint>",
-                "message": {
-                    "id": "123e4567-e89b-12d3-a456-426614174000",
-                    "email": "example@example.com",
-                    "password": "secret",
-                    "nickname": "example_nick",
-                    "create_at": "2023-02-10T01:00:00.000Z",
-                    "bio": "example bio",
-                    "profile_img": "https://example.com/profile.jpg",
-                    "first_name": "John",
-                    "last_name": "Doe",
-                },
-            }
+
+class ResponseSchema(EnvelopeBase, Generic[T]):
+    """Envelope of a successful response."""
+
+    message: T = Field(..., description="Requested data.")
+
+
+class ErrorResponse(EnvelopeBase):
+    """Envelope of an error response."""
+
+    message: str = Field(..., description="What went wrong.")
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "timestamp": "2024-02-15T09:30:00.000Z",
+                    "status": 404,
+                    "code": "DATA-002",
+                    "path": "/api/v1/items/999",
+                    "message": "Item not found",
+                }
+            ]
         }
+    )
+
+
+class FieldError(BaseModel):
+    """One invalid field of a request."""
+
+    loc: list[str | int] = Field(..., description="Location of the field.")
+    msg: str = Field(..., description="Why the value was rejected.")
+    type: str = Field(..., description="Error type identifier.")
+
+
+class ValidationErrorResponse(EnvelopeBase):
+    """Envelope of a 422 response: ``message`` lists the invalid fields."""
+
+    message: list[FieldError]
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "timestamp": "2024-02-15T09:30:00.000Z",
+                    "status": 422,
+                    "code": "HTTP-006",
+                    "path": "/api/v1/items",
+                    "message": [
+                        {
+                            "loc": ["query", "limit"],
+                            "msg": "Input should be less than or equal to 100",
+                            "type": "less_than_equal",
+                        }
+                    ],
+                }
+            ]
+        }
+    )

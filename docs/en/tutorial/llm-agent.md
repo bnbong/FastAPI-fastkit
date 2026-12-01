@@ -89,7 +89,7 @@ support-agent/
 │       └── api/
 │           ├── router.py       # aggregates health + chat
 │           ├── deps.py         # store / agent dependencies
-│           ├── health.py       # GET /health
+│           ├── health.py       # GET /health (root level)
 │           └── chat.py         # POST /chat (SSE), conversation history
 └── tests/
     ├── conftest.py             # scripted fake Anthropic client
@@ -106,14 +106,17 @@ one file).
 
 | Method | Endpoint                     | Description             |
 |--------|------------------------------|-------------------------|
-| GET    | `/api/v1/health`             | Liveness probe          |
-| POST   | `/api/v1/chat`               | Stream a reply as SSE   |
+| GET    | `/health`                    | Liveness probe          |
+| POST   | `/api/v1/chat`               | Stream a reply as SSE (`text/event-stream`, declared in OpenAPI) |
 | GET    | `/api/v1/conversations/{id}` | Read stored history     |
-| DELETE | `/api/v1/conversations/{id}` | Forget a conversation   |
+| DELETE | `/api/v1/conversations/{id}` | Forget a conversation (204) |
 
 `POST /api/v1/chat` takes `{"message": "...", "conversation_id": "..."}`.
-Omit `conversation_id` to start a new conversation and read the assigned
-id back from the final `done` event.
+Omit `conversation_id` to start a new conversation; the server generates
+the id and sends it in the final `done` event. Send that id back to continue
+the conversation. An id the server did not issue (or has since evicted)
+returns 404, and a conversation that reached
+`MAX_MESSAGES_PER_CONVERSATION` messages returns 409.
 
 ## Step 4: The stream protocol
 
@@ -127,7 +130,7 @@ envelope in `data:`. A client has to handle five of them plus errors:
 | `tool_result` | `tool_name`, `tool_output`      | The tool ran                   |
 | `usage`       | `input_tokens`, `output_tokens` | Per-turn token spend           |
 | `done`        | `conversation_id`               | The turn finished              |
-| `error`       | `detail`                        | Something failed mid-stream    |
+| `error`       | `detail`                        | Something failed mid-stream (a generic message; the exception is logged) |
 
 `tool_use` and `tool_result` are not decoration — they are what lets a UI
 show "searching…" instead of an unexplained pause while a tool runs.
@@ -179,7 +182,9 @@ misunderstands a tool result can bill you indefinitely.
 
 The `calculator` deserves a second look. It parses the expression with
 `ast` and walks only whitelisted node types, so a tool argument coming
-from a model cannot execute arbitrary Python. Any tool that accepts
+from a model cannot execute arbitrary Python. It also bounds the
+expression length, nesting depth, exponents and result size, so a crafted
+expression cannot exhaust CPU or memory. Any tool that accepts
 model-generated input needs the same discipline: **model output is
 untrusted input.**
 
@@ -205,8 +210,10 @@ Two things to get right:
 ## Step 7: Conversation memory
 
 `ConversationStore` (`src/app/memory/base.py`) is the interface; the
-bundled `in_memory.py` implements it with a dict. That is fine for a
-single process and wrong for anything else — a restart forgets
+bundled `in_memory.py` implements it with a dict bounded by
+`MAX_CONVERSATIONS` (the least recently used conversation is evicted) and
+`MAX_MESSAGES_PER_CONVERSATION`. That is fine for a single process and
+wrong for anything else — a restart forgets
 everything, and two workers disagree about history.
 
 To make it real: implement the same interface against Redis or a
@@ -239,10 +246,12 @@ suite that still cannot assert what the model will say. Testing the
   natural seam is `ChatAgent.stream`: fetch context before the first
   request and prepend it to the system prompt, or expose your index as
   one more tool and let the model decide when to search.
-- **Auth and rate limiting** — `POST /chat` is unauthenticated as
-  shipped. Put a dependency on the router before exposing it publicly;
-  the [JWT Authentication tutorial](auth-jwt.md) has the guards you
-  would reuse.
+- **Auth and rate limiting** — the chat endpoints are unauthenticated as
+  shipped. `src/app/api/deps.py` has two hook points that run before them,
+  `authorize_chat` and `limit_chat_rate`; both let every request through
+  until you implement them. Do that before exposing the API publicly; the
+  [JWT Authentication tutorial](auth-jwt.md) has the guards you would
+  reuse.
 
 ## Recap
 

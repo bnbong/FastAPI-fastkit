@@ -9,6 +9,8 @@ from typing import Optional
 
 from sqlmodel import Field, SQLModel
 
+from src.app.db.types import UTCDateTime
+
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -20,6 +22,7 @@ class RefreshToken(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     jti: str = Field(index=True, unique=True, max_length=64)
     user_id: int = Field(index=True, foreign_key="users.id")
-    expires_at: datetime
+    # Aware UTC in and out, on SQLite and PostgreSQL alike (see db/types.py).
+    expires_at: datetime = Field(sa_type=UTCDateTime)
     revoked: bool = Field(default=False)
-    created_at: datetime = Field(default_factory=_utcnow)
+    created_at: datetime = Field(default_factory=_utcnow, sa_type=UTCDateTime)

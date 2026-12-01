@@ -127,8 +127,10 @@ Visit [http://127.0.0.1:8000](http://127.0.0.1:8000)
 You'll see:
 
 ```json
-{"message": "Hello World"}
+{"message": "Welcome to my-first-app", "docs": "/docs"}
 ```
+
+`GET /health` returns `{"status": "ok"}`.
 
 ### Interactive API Documentation
 
@@ -176,11 +178,12 @@ Do you want to add route 'users' to project 'my-first-app'? [Y/n]: y
 
 The server will automatically reload, and now you have new endpoints:
 
-- `GET /api/v1/users/` - Get all users
-- `POST /api/v1/users/` - Create a new user
+- `GET /api/v1/users` - List users, one page at a time (`limit`, `offset`)
+- `POST /api/v1/users` - Create a new user (201)
 - `GET /api/v1/users/{user_id}` - Get a specific user
-- `PUT /api/v1/users/{user_id}` - Update a user
-- `DELETE /api/v1/users/{user_id}` - Delete a user
+- `PUT /api/v1/users/{user_id}` - Replace a user
+- `PATCH /api/v1/users/{user_id}` - Update some fields of a user
+- `DELETE /api/v1/users/{user_id}` - Delete a user (204)
 
 ## 6. Test the New API
 
@@ -191,8 +194,8 @@ The server will automatically reload, and now you have new endpoints:
 <div class="termy">
 
 ```console
-$ curl http://127.0.0.1:8000/api/v1/users/
-[]
+$ curl http://127.0.0.1:8000/api/v1/users
+{"items": [], "total": 0, "limit": 20, "offset": 0}
 ```
 
 </div>
@@ -202,12 +205,12 @@ $ curl http://127.0.0.1:8000/api/v1/users/
 <div class="termy">
 
 ```console
-$ curl -X POST "http://127.0.0.1:8000/api/v1/users/" \
+$ curl -X POST "http://127.0.0.1:8000/api/v1/users" \
      -H "Content-Type: application/json" \
-     -d '{"title": "John Doe", "description": "Software Developer"}'
+     -d '{"name": "John Doe", "description": "Software Developer"}'
 {
   "id": 1,
-  "title": "John Doe",
+  "name": "John Doe",
   "description": "Software Developer"
 }
 ```
@@ -218,12 +221,12 @@ $ curl -X POST "http://127.0.0.1:8000/api/v1/users/" \
 
 1. Visit [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 2. Expand the **"users"** section
-3. Click on **"POST /api/v1/users/"**
+3. Click on **"POST /api/v1/users"**
 4. Click **"Try it out"**
 5. Fill in the request body:
    ```json
    {
-     "title": "Jane Smith",
+     "name": "Jane Smith",
      "description": "Product Manager"
    }
    ```

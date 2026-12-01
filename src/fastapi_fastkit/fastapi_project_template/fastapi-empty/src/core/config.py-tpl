@@ -1,29 +1,71 @@
 # --------------------------------------------------------------------------
 # Configuration module
 # --------------------------------------------------------------------------
+import json
 import secrets
 import warnings
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal
 
 from pydantic import AnyUrl, BeforeValidator, computed_field, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
-def parse_cors(v: Any) -> list[str] | str:
-    if isinstance(v, str) and not v.startswith("["):
-        return [i.strip() for i in v.split(",")]
-    elif isinstance(v, list | str):
-        return v
-    raise ValueError(v)
+def parse_cors(value: Any) -> Any:
+    """Read origins from a comma-separated string or a JSON list.
+
+    Blank entries are dropped, so ``BACKEND_CORS_ORIGINS=`` or a trailing
+    comma never turns into an empty origin.
+    """
+    if isinstance(value, str):
+        value = value.strip()
+        if value.startswith("["):
+            value = json.loads(value)
+        else:
+            value = value.split(",")
+    if isinstance(value, list):
+        return [str(origin).strip() for origin in value if str(origin).strip()]
+    raise ValueError(value)
 
 
-CorsOrigins = Annotated[list[AnyUrl] | str, BeforeValidator(parse_cors)]
+# Each origin is a full URL such as http://localhost:3000, or "*" for any
+# origin. "*" never goes together with credentials (cookies, Authorization
+# headers): browsers refuse that, so main.py turns credentials off for it.
+CorsOrigins = Annotated[
+    list[Literal["*"] | AnyUrl], NoDecode, BeforeValidator(parse_cors)
+]
+
+#: Every example SECRET_KEY fastkit has shipped in templates, ``.env`` files
+#: and ``fastkit init`` modules, in any version. They are public, so anyone
+#: could sign tokens or cookies with them: staging and production refuse
+#: them.
+KNOWN_EXAMPLE_SECRET_KEYS = frozenset(
+    {
+        "changethis",
+        "changethis-please-generate-a-real-32-byte-key",
+        "changethis-please-use-openssl-rand-hex-32",
+        "your-secret-key-here-change-in-production",
+        "your-secret-key-here",
+        "change-me-in-production",
+        "your-mcp-api-key-here",
+    }
+)
+
+#: Shortest SECRET_KEY staging and production accept. HMAC-SHA256 (HS256)
+#: wants a key of at least 32 bytes.
+MIN_SECRET_KEY_BYTES = 32
+
+_GENERATE_KEY_HINT = (
+    "Generate one with "
+    '`python -c "import secrets; print(secrets.token_urlsafe(32))"` '
+    "and set it as SECRET_KEY in the environment or .env."
+)
 
 
 class Settings(BaseSettings):
-    """Default project configuraion module
+    """Default project configuration module
 
-    This base module configures your project SECRET_KEY, CORS origins and project name
+    This base module configures your project SECRET_KEY, API prefix, CORS
+    origins and project name
 
     **Add your project configurations below**
 
@@ -39,38 +81,63 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    PROJECT_NAME: str = "<project_name>"
+    ENVIRONMENT: Literal["development", "staging", "production"] = "development"
+    # The shipped code signs nothing with SECRET_KEY yet, but authentication
+    # you add later (including the JWT and Session options of fastkit init)
+    # signs tokens or cookies with it, so treat it as a production secret.
+    # fastkit writes a unique value to .env; staging and production refuse a
+    # missing, public or short key (see _check_secret_key below).
     SECRET_KEY: str = secrets.token_urlsafe(32)
-    ENVIRONMENT: Literal["development", "production"] = "development"
 
-    CLIENT_ORIGIN: str = ""
+    # Every business router is mounted under this prefix (see src/main.py).
+    API_V1_PREFIX: str = "/api/v1"
 
     BACKEND_CORS_ORIGINS: CorsOrigins = []
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def all_cors_origins(self) -> list[str]:
-        return [str(origin).rstrip("/") for origin in self.BACKEND_CORS_ORIGINS] + [
-            self.CLIENT_ORIGIN
-        ]
-
-    PROJECT_NAME: str = "<project_name>"
-
-    def _check_default_secret(self, var_name: str, value: str | None) -> None:
-        if value == "changethis":
-            message = (
-                f'The value of {var_name} is "changethis", '
-                "for security, please change it, at least for deployments."
-            )
-            if self.ENVIRONMENT == "development":
-                warnings.warn(message, stacklevel=1)
-            else:
-                raise ValueError(message)
+        origins = [str(origin).rstrip("/") for origin in self.BACKEND_CORS_ORIGINS]
+        # "*" already allows every origin; other entries next to it add nothing.
+        return ["*"] if "*" in origins else origins
 
     @model_validator(mode="after")
-    def _enforce_non_default_secrets(self) -> Self:
-        self._check_default_secret("SECRET_KEY", self.SECRET_KEY)
+    def _check_secret_key(self) -> "Settings":
+        """Refuse a missing, public or short SECRET_KEY outside development.
 
+        Staging and production are usually reachable from the internet, so
+        both refuse to start without a strong explicit key. In development a
+        public example value only warns, so a fresh checkout still starts.
+        """
+        is_example = self.SECRET_KEY.strip() in KNOWN_EXAMPLE_SECRET_KEYS
+        if self.ENVIRONMENT == "development":
+            if is_example:
+                warnings.warn(
+                    "SECRET_KEY is a public example value; never deploy it. "
+                    + _GENERATE_KEY_HINT,
+                    stacklevel=2,
+                )
+            return self
+        env = f"ENVIRONMENT={self.ENVIRONMENT}"
+        if "SECRET_KEY" not in self.model_fields_set:
+            raise ValueError(
+                f"SECRET_KEY must be set explicitly when {env}: "
+                "the random default differs between processes and restarts, so "
+                "tokens and cookies signed by one would fail in another. "
+                + _GENERATE_KEY_HINT
+            )
+        if is_example:
+            raise ValueError(
+                "SECRET_KEY is a public example value, which must not be used "
+                f"when {env}. " + _GENERATE_KEY_HINT
+            )
+        if len(self.SECRET_KEY.encode()) < MIN_SECRET_KEY_BYTES:
+            raise ValueError(
+                f"SECRET_KEY must be at least {MIN_SECRET_KEY_BYTES} bytes when "
+                f"{env}. " + _GENERATE_KEY_HINT
+            )
         return self
 
 
-settings = Settings()  # type: ignore
+settings = Settings()

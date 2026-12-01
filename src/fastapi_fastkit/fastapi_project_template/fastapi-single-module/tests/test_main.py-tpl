@@ -1,16 +1,54 @@
 # --------------------------------------------------------------------------
 # Main endpoint testcases
 # --------------------------------------------------------------------------
+import pytest
 from fastapi.testclient import TestClient
+
+from src.main import app, settings
+
+#: The settings class, wherever the project defines it: in src/main.py, or in
+#: src/core/config.py when fastkit generated main.py for a preset.
+Settings = type(settings)
 
 
 def test_root(client: TestClient) -> None:
+    """The root route welcomes the client and points at the docs."""
     res = client.get("/")
     assert res.status_code == 200
-    assert res.json()["message"].startswith("Hello from FastAPI Single Module")
+    # The app title is the configured PROJECT_NAME.
+    assert res.json() == {"message": f"Welcome to {app.title}", "docs": "/docs"}
 
 
 def test_health(client: TestClient) -> None:
     res = client.get("/health")
     assert res.status_code == 200
-    assert res.json() == {"status": "healthy"}
+    assert res.json() == {"status": "ok"}
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            "http://localhost:3000, ,https://example.com/",
+            ["http://localhost:3000", "https://example.com"],
+        ),
+        ('["http://localhost:3000", ""]', ["http://localhost:3000"]),
+        ("", []),
+    ],
+)
+def test_cors_origins_never_contain_an_empty_origin(
+    monkeypatch: pytest.MonkeyPatch, raw: str, expected: list[str]
+) -> None:
+    # _env_file=None: a developer's .env must not change the result.
+    monkeypatch.setenv("BACKEND_CORS_ORIGINS", raw)
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+
+    assert settings.all_cors_origins == expected
+
+
+def test_business_routes_default_to_the_v1_prefix(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("API_V1_PREFIX", raising=False)
+
+    assert Settings(_env_file=None).API_V1_PREFIX == "/api/v1"  # type: ignore[call-arg]

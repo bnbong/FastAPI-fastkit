@@ -133,7 +133,7 @@ A side-by-side at a glance.
 | Project entry | `src/main.py` | `src/main.py` | `src/main.py` | `src/app/main.py` |
 | Routers location | (you add) | (inside `main.py`) | `src/api/routes/` | `src/app/domains/<concept>/router.py` |
 | Per-domain folders | ❌ | ❌ | ❌ | ✅ |
-| Built-in `/health` endpoint | ✅ | ✅ | ❌ | ✅ |
+| Built-in `/health` endpoint | ✅ | ✅ | ✅ | ✅ |
 | `main.py` regenerated from features | ✅ | ✅ | ❌ | ❌ |
 | CORS pre-wired in `main.py` | added when selected | added when selected | yes (env-driven) | yes (env-driven) |
 | pyproject-first | optional | optional | optional | ✅ |

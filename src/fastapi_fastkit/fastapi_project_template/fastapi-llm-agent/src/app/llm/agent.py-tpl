@@ -8,9 +8,10 @@
 # --------------------------------------------------------------------------
 import logging
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Any, cast
 
 from anthropic import AsyncAnthropic
+from anthropic.types import MessageParam, ToolParam, ToolUseBlock
 
 from src.app.core.config import settings
 from src.app.llm.tools import TOOL_SCHEMAS, run_tool
@@ -60,8 +61,8 @@ class ChatAgent:
                 model=self._model,
                 max_tokens=self._max_tokens,
                 system=self._system_prompt,
-                messages=history + turn,
-                tools=TOOL_SCHEMAS,
+                messages=cast(list[MessageParam], history + turn),
+                tools=cast(list[ToolParam], TOOL_SCHEMAS),
             ) as stream:
                 async for text in stream.text_stream:
                     yield AgentEvent(type="token", text=text)
@@ -98,7 +99,7 @@ class ChatAgent:
 
             tool_results: list[dict[str, Any]] = []
             for block in final.content:
-                if getattr(block, "type", None) != "tool_use":
+                if not isinstance(block, ToolUseBlock):
                     continue
                 arguments: dict[str, Any] = dict(block.input or {})
                 yield AgentEvent(
@@ -122,10 +123,12 @@ class ChatAgent:
 
         # Fell out of the loop: Claude kept asking for tools.
         await self._store.append(conversation_id, *turn)
+        # Only a prefix of the id is logged: without authentication the id is
+        # what grants access to the conversation.
         logger.warning(
-            "tool loop hit the iteration cap (%d) for conversation %s",
+            "tool loop hit the iteration cap (%d) for conversation %s...",
             self._max_tool_iterations,
-            conversation_id,
+            conversation_id[:8],
         )
         yield AgentEvent(
             type="error",

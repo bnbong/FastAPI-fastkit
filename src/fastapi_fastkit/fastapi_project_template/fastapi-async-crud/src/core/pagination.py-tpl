@@ -1,0 +1,37 @@
+# --------------------------------------------------------------------------
+# Limit/offset pagination shared by every list endpoint.
+#
+# List endpoints take ``limit: LimitParam = DEFAULT_LIMIT`` and
+# ``offset: OffsetParam = 0`` and return a ``Page[T]`` envelope:
+# {"items": [...], "total": 42, "limit": 20, "offset": 0}. Out-of-range
+# values are rejected with a 422 rather than clamped.
+# --------------------------------------------------------------------------
+from typing import Annotated, Generic, TypeVar
+
+from fastapi import Query
+from pydantic import BaseModel
+
+T = TypeVar("T")
+
+#: Page size used when the client sends no ``limit``.
+DEFAULT_LIMIT = 20
+#: Largest page a client may ask for.
+MAX_LIMIT = 100
+
+LimitParam = Annotated[
+    int, Query(ge=1, le=MAX_LIMIT, description="Maximum number of items to return.")
+]
+OffsetParam = Annotated[int, Query(ge=0, description="Number of items to skip.")]
+
+
+class Page(BaseModel, Generic[T]):
+    """One page of a collection, ordered by primary key.
+
+    ``total`` counts the whole collection, so a client knows there is a next
+    page while ``offset + len(items) < total``.
+    """
+
+    items: list[T]
+    total: int
+    limit: int
+    offset: int

@@ -1,64 +1,128 @@
 # --------------------------------------------------------------------------
-# <new_route> CRUD Endpoint
+# <new_route> API routes
 # --------------------------------------------------------------------------
-from fastapi import APIRouter
+from typing import Annotated
 
-from <package_root>.crud.<new_route> import *
-from <package_root>.schemas.<new_route> import *
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
-router = APIRouter()
+from <pagination_module> import DEFAULT_LIMIT, LimitParam, OffsetParam, Page
+from <responses_module> import error_responses
+from <package_root>.crud.<new_route> import (
+    <entity_class>Repository,
+    get_<entity_snake>_repository,
+)
+from <package_root>.schemas.<new_route> import (
+    <entity_class>Create,
+    <entity_class>Read,
+    <entity_class>Update,
+)
 
+router = APIRouter(prefix="/<new_route>", tags=["<new_route>"])
 
-@router.get("/")
-def get_route():
-    result = read_crud()
+<entity_class>RepositoryDep = Annotated[
+    <entity_class>Repository,
+    Depends(get_<entity_snake>_repository),
+]
 
-    # Add Presentation Layer logics here
-
-    return result
-
-
-@router.post("/")
-def post_route():
-    result = create_crud()
-
-    # Add Presentation Layer logics here
-
-    return result
-
-
-@router.put("/")
-def put_route():
-    result = edit_crud()
-
-    # Add Presentation Layer logics here
-
-    return result
+NOT_FOUND = "<entity_title> not found"
 
 
-@router.patch("/")
-def patch_route():
-    result = edit_crud()
-
-    # Add Presentation Layer logics here
-
-    return result
+def not_found() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
 
 
-@router.delete("/")
-def delete_route():
-    result = remove_crud()
+@router.get("", response_model=Page[<entity_class>Read])
+def list_<new_route>(
+    repository: <entity_class>RepositoryDep,
+    limit: LimitParam = DEFAULT_LIMIT,
+    offset: OffsetParam = 0,
+) -> Page[<entity_class>Read]:
+    """List <entity_label> records ordered by id, one page at a time."""
+    records, total = repository.list_page(offset=offset, limit=limit)
+    return Page[<entity_class>Read](
+        items=[<entity_class>Read.model_validate(record) for record in records],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
 
-    # Add Presentation Layer logics here
 
-    return result
+@router.post(
+    "",
+    response_model=<entity_class>Read,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_<entity_snake>(
+    payload: <entity_class>Create,
+    request: Request,
+    response: Response,
+    repository: <entity_class>RepositoryDep,
+) -> <entity_class>Read:
+    """Create a record; the Location header points at it."""
+    record = repository.add(payload.model_dump())
+    location = request.url_for("get_<entity_snake>", <entity_snake>_id=record.id)
+    response.headers["Location"] = str(location)
+    return <entity_class>Read.model_validate(record)
 
 
-"""Add other routers here
+@router.get(
+    "/{<entity_snake>_id}",
+    response_model=<entity_class>Read,
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
+)
+def get_<entity_snake>(
+    <entity_snake>_id: int,
+    repository: <entity_class>RepositoryDep,
+) -> <entity_class>Read:
+    record = repository.get(<entity_snake>_id)
+    if record is None:
+        raise not_found()
+    return <entity_class>Read.model_validate(record)
 
-For more information, please refer to the following link:
 
-https://fastapi.tiangolo.com/tutorial/first-steps/#operation
-https://fastapi.tiangolo.com/tutorial/bigger-applications/?h=apirouter#another-module-with-apirouter
-https://fastapi.tiangolo.com/tutorial/body/?h=pydantic
-"""
+@router.put(
+    "/{<entity_snake>_id}",
+    response_model=<entity_class>Read,
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
+)
+def replace_<entity_snake>(
+    <entity_snake>_id: int,
+    payload: <entity_class>Create,
+    repository: <entity_class>RepositoryDep,
+) -> <entity_class>Read:
+    """Replace every field (PUT): omitted optional fields are cleared."""
+    record = repository.replace(<entity_snake>_id, payload.model_dump())
+    if record is None:
+        raise not_found()
+    return <entity_class>Read.model_validate(record)
+
+
+@router.patch(
+    "/{<entity_snake>_id}",
+    response_model=<entity_class>Read,
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
+)
+def update_<entity_snake>(
+    <entity_snake>_id: int,
+    payload: <entity_class>Update,
+    repository: <entity_class>RepositoryDep,
+) -> <entity_class>Read:
+    """Change only the fields present in the body (PATCH)."""
+    changes = payload.model_dump(exclude_unset=True)
+    record = repository.update(<entity_snake>_id, changes)
+    if record is None:
+        raise not_found()
+    return <entity_class>Read.model_validate(record)
+
+
+@router.delete(
+    "/{<entity_snake>_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
+)
+def delete_<entity_snake>(
+    <entity_snake>_id: int,
+    repository: <entity_class>RepositoryDep,
+) -> None:
+    if not repository.delete(<entity_snake>_id):
+        raise not_found()

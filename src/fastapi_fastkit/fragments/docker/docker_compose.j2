@@ -1,20 +1,29 @@
 {% include "header.j2" %}
+# Settings are read at run time, never baked into the image: from .env
+# (fastkit writes one with a unique SECRET_KEY; copy .env.example to .env if
+# it is missing, or delete the env_file entries to pass everything through
+# the environment) and from the variables below, which point the app at the
+# services of this file. Database
+# credentials default to development values; override them in the shell or
+# in .env (POSTGRES_PASSWORD=..., MYSQL_PASSWORD=...) before deploying.
 services:
   app:
     build: .
     ports:
       - "8000:8000"
+    env_file:
+      - .env
+{% if environment %}
     environment:
-      - DATABASE_URL=${DATABASE_URL}
-{% if redis_service %}
-      - REDIS_URL=redis://redis:6379/0
-      - CELERY_BROKER_URL=redis://redis:6379/0
-      - DRAMATIQ_BROKER_URL=redis://redis:6379/0
+{% for line in environment %}
+      - {{ line }}
+{% endfor %}
 {% endif %}
 {% if depends_on %}
     depends_on:
 {% for service in depends_on %}
-      - {{ service }}
+      {{ service }}:
+        condition: service_healthy
 {% endfor %}
 {% else %}
     # Add a database service here if needed
@@ -24,24 +33,37 @@ services:
   worker:
     build: .
     command: {{ worker_command | tojson }}
+    env_file:
+      - .env
+{% if environment %}
     environment:
-      - DATABASE_URL=${DATABASE_URL}
-      - REDIS_URL=redis://redis:6379/0
-      - CELERY_BROKER_URL=redis://redis:6379/0
-      - DRAMATIQ_BROKER_URL=redis://redis:6379/0
+{% for line in environment %}
+      - {{ line }}
+{% endfor %}
+{% endif %}
     depends_on:
-      - redis
+{% for service in depends_on %}
+      {{ service }}:
+        condition: service_healthy
+{% endfor %}
+    # The image's HEALTHCHECK probes the API, which the worker does not serve.
+    healthcheck:
+      disable: true
 {% endif %}
 {% if db_service == "postgres" %}
 
   postgres:
     image: postgres:16
     environment:
-      - POSTGRES_USER=user
-      - POSTGRES_PASSWORD=password
-      - POSTGRES_DB=dbname
-    ports:
-      - "5432:5432"
+      - POSTGRES_USER=${POSTGRES_USER:-user}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-password}
+      - POSTGRES_DB=${POSTGRES_DB:-dbname}
+    # Reachable from the app as postgres:5432; not published on the host.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     volumes:
       - postgres_data:/var/lib/postgresql/data
 {% elif db_service == "mysql" %}
@@ -49,20 +71,28 @@ services:
   mysql:
     image: mysql:8
     environment:
-      - MYSQL_ROOT_PASSWORD=password
-      - MYSQL_USER=user
-      - MYSQL_PASSWORD=password
-      - MYSQL_DATABASE=dbname
-    ports:
-      - "3306:3306"
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD:-password}
+      - MYSQL_USER=${MYSQL_USER:-user}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-password}
+      - MYSQL_DATABASE=${MYSQL_DATABASE:-dbname}
+    # Reachable from the app as mysql:3306; not published on the host.
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     volumes:
       - mysql_data:/var/lib/mysql
 {% elif db_service == "mongodb" %}
 
   mongodb:
     image: mongo:7
-    ports:
-      - "27017:27017"
+    # Reachable from the app as mongodb:27017; not published on the host.
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     volumes:
       - mongo_data:/data/db
 {% endif %}
@@ -70,8 +100,12 @@ services:
 
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
+    # Reachable from the app as redis:6379; not published on the host.
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     volumes:
       - redis_data:/data
 {% endif %}

@@ -1,14 +1,130 @@
+# --------------------------------------------------------------------------
+# Item CRUD method module
+#
+# Items live in a JSON file. The route handlers are plain ``def`` functions,
+# so FastAPI runs them in a thread pool; every file access holds a lock so
+# two concurrent requests can neither hand out the same id nor lose a write.
+#
+# The file keeps the next id next to the items, so an id is never handed out
+# twice: not after the item with the highest id is deleted, and not after a
+# restart. Every write goes to a temporary file that then replaces the data
+# file in one step, so a crash mid-write leaves the previous file intact.
+# The lock covers one process only; with several workers, use a database.
+# --------------------------------------------------------------------------
+import contextlib
 import json
 import os
+import tempfile
+import threading
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
-MOCK_FILE = os.path.join(os.path.dirname(__file__), "../mocks/mock_items.json")
+MOCK_FILE = Path(__file__).resolve().parent.parent / "mocks" / "mock_items.json"
+
+ItemData = dict[str, Any]
 
 
-def read_items():
-    with open(MOCK_FILE, "r") as file:
-        return json.load(file)
+def _parse(data: Any) -> tuple[list[ItemData], int]:
+    """Return the stored items ordered by id and the next id to hand out.
+
+    Older data files, like the shipped mock data, are a plain list of items;
+    for those the next id continues after the highest id in the file.
+    """
+    if isinstance(data, list):
+        items: list[ItemData] = data
+        next_id = 1
+    else:
+        items = data["items"]
+        next_id = int(data.get("next_id", 1))
+    items = sorted(items, key=lambda item: item["id"])
+    highest = max((item["id"] for item in items), default=0)
+    return items, max(next_id, highest + 1)
 
 
-def write_items(items: list[dict]):
-    with open(MOCK_FILE, "w") as file:
-        json.dump(items, file, indent=2)
+def _dump(items: list[ItemData], next_id: int) -> str:
+    return json.dumps({"next_id": next_id, "items": items}, indent=2) + "\n"
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    """Replace ``path`` with ``text``; readers see the old or the new file."""
+    fd, temp_name = tempfile.mkstemp(
+        dir=path.parent, prefix=f".{path.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as file:
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+        # The temporary file is closed before the rename, as Windows requires.
+        os.replace(temp_name, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(temp_name)
+        raise
+
+
+class ItemStore:
+    """Item persistence backed by one JSON file."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._lock = threading.Lock()
+
+    def _load(self) -> tuple[list[ItemData], int]:
+        with self.path.open(encoding="utf-8") as file:
+            return _parse(json.load(file))
+
+    def _save(self, items: list[ItemData], next_id: int) -> None:
+        _write_atomic(self.path, _dump(items, next_id))
+
+    def list_page(self, offset: int, limit: int) -> tuple[list[ItemData], int]:
+        """Return one page of items ordered by id, plus the total count."""
+        with self._lock:
+            items, _ = self._load()
+        return items[offset : offset + limit], len(items)
+
+    def get(self, item_id: int) -> ItemData | None:
+        with self._lock:
+            items, _ = self._load()
+        return next((item for item in items if item["id"] == item_id), None)
+
+    def create(self, data: ItemData) -> ItemData:
+        with self._lock:
+            items, next_id = self._load()
+            item = {**data, "id": next_id}
+            items.append(item)
+            self._save(items, next_id + 1)
+        return item
+
+    def replace(self, item_id: int, data: ItemData) -> ItemData | None:
+        return self._modify(item_id, lambda current: {**data, "id": item_id})
+
+    def update(self, item_id: int, changes: ItemData) -> ItemData | None:
+        return self._modify(
+            item_id, lambda current: {**current, **changes, "id": item_id}
+        )
+
+    def delete(self, item_id: int) -> bool:
+        with self._lock:
+            items, next_id = self._load()
+            remaining = [item for item in items if item["id"] != item_id]
+            if len(remaining) == len(items):
+                return False
+            self._save(remaining, next_id)
+        return True
+
+    def _modify(
+        self, item_id: int, change: Callable[[ItemData], ItemData]
+    ) -> ItemData | None:
+        with self._lock:
+            items, next_id = self._load()
+            for index, current in enumerate(items):
+                if current["id"] == item_id:
+                    items[index] = change(current)
+                    self._save(items, next_id)
+                    return items[index]
+        return None
+
+
+item_store = ItemStore(MOCK_FILE)

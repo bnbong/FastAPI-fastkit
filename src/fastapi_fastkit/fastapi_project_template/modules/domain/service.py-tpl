@@ -1,47 +1,73 @@
 # --------------------------------------------------------------------------
 # <new_route> service.
 # --------------------------------------------------------------------------
-
 from <domain_module>.models import <entity_class>
 from <domain_module>.repository import <entity_class>Repository
-from <domain_module>.schemas import <entity_class>Create
+from <domain_module>.schemas import (
+    <entity_class>Create,
+    <entity_class>Update,
+)
 
 # Share the default repository between requests.
 _default_repository = <entity_class>Repository()
 
 
 def reset_store() -> None:
+    """Empty the shared store; the tests call it to isolate their state."""
     _default_repository.reset()
 
 
 class <entity_class>NotFoundError(Exception):
-    """Raised when <entity_class> is not found."""
+    """Raised when no <entity_label> record has the requested id."""
+
+    def __init__(self, entity_id: int) -> None:
+        super().__init__(f"<entity_title> {entity_id} not found")
+        self.entity_id = entity_id
 
 
 class <entity_class>Service:
-    """Business logic for <entity_class>."""
+    """Business logic for <entity_label> records."""
 
     def __init__(self, repository: <entity_class>Repository | None = None) -> None:
-        self._repository = repository if repository is not None else _default_repository
+        self._repository = repository or _default_repository
 
-    def list_<new_route>(self) -> list[<entity_class>]:
-        return self._repository.list_all()
+    def list_page(
+        self,
+        offset: int,
+        limit: int,
+    ) -> tuple[list[<entity_class>], int]:
+        return self._repository.list_page(offset=offset, limit=limit)
 
-    def get_<new_route>(self, entity_id: int) -> <entity_class>:
+    def get(self, entity_id: int) -> <entity_class>:
         entity = self._repository.get(entity_id)
         if entity is None:
-            raise <entity_class>NotFoundError(f"<entity_class> {entity_id} does not exist")
+            raise <entity_class>NotFoundError(entity_id)
         return entity
 
-    def create_<new_route>(self, payload: <entity_class>Create) -> <entity_class>:
-        return self._repository.add(name=payload.name)
+    def create(self, payload: <entity_class>Create) -> <entity_class>:
+        return self._repository.add(payload.model_dump())
 
-    def replace_<new_route>(self, entity_id: int, payload: <entity_class>Create) -> <entity_class>:
-        entity = self._repository.replace(entity_id=entity_id, name=payload.name)
+    def replace(
+        self,
+        entity_id: int,
+        payload: <entity_class>Create,
+    ) -> <entity_class>:
+        entity = self._repository.replace(entity_id, payload.model_dump())
         if entity is None:
-            raise <entity_class>NotFoundError(f"<entity_class> {entity_id} does not exist")
+            raise <entity_class>NotFoundError(entity_id)
         return entity
 
-    def delete_<new_route>(self, entity_id: int) -> None:
-        if not self._repository.delete(entity_id=entity_id):
-            raise <entity_class>NotFoundError(f"<entity_class> {entity_id} does not exist")
+    def update(
+        self,
+        entity_id: int,
+        payload: <entity_class>Update,
+    ) -> <entity_class>:
+        changes = payload.model_dump(exclude_unset=True)
+        entity = self._repository.update(entity_id, changes)
+        if entity is None:
+            raise <entity_class>NotFoundError(entity_id)
+        return entity
+
+    def delete(self, entity_id: int) -> None:
+        if not self._repository.delete(entity_id):
+            raise <entity_class>NotFoundError(entity_id)

@@ -1,3 +1,2 @@
-limiter = Limiter(key_func=get_remote_address)
-app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+# Limits every route to settings.RATE_LIMIT_DEFAULT per client (rate_limiting.py).
+setup_rate_limiting(app)

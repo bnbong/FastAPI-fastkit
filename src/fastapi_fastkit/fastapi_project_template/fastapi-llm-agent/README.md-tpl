@@ -64,9 +64,9 @@ you need a database-backed API, use `fastapi-sqlmodel`.
 │       ├── schemas/
 │       │   └── chat.py             # request bodies + SSE event envelope
 │       └── api/
-│           ├── router.py           # aggregates health + chat
-│           ├── deps.py             # store / agent dependencies
-│           ├── health.py           # GET /health
+│           ├── router.py           # chat routes, mounted under /api/v1
+│           ├── deps.py             # store / agent deps, auth + rate-limit hooks
+│           ├── health.py           # GET /health (application root)
 │           └── chat.py             # POST /chat (SSE), conversation history
 └── tests/
     ├── conftest.py                 # scripted fake Anthropic client
@@ -88,10 +88,18 @@ ANTHROPIC_API_KEY=sk-ant-...
 LLM_MODEL=claude-sonnet-5
 LLM_MAX_TOKENS=4096
 MAX_TOOL_ITERATIONS=5
+MAX_CONVERSATIONS=1000
+MAX_MESSAGES_PER_CONVERSATION=100
 ```
 
 The key is read by pydantic-settings and handed to the client at
 construction — it is never written into source or into the Docker image.
+
+With any `ENVIRONMENT` other than `development` (`staging`, `production`) the
+app refuses to start when `SECRET_KEY` is unset, a public example value or
+shorter than 32 bytes. `BACKEND_CORS_ORIGINS`
+takes comma-separated origins or a JSON list; `*` allows any origin, but then
+the app sends no credentials (cookies, `Authorization` headers).
 
 To run against an Anthropic-compatible gateway (LiteLLM, an internal proxy,
 a local server) instead of the Anthropic API, set `LLM_BASE_URL` and, if the
@@ -124,14 +132,39 @@ API docs are then served at:
 
 | Method | Endpoint                                | Description                       |
 |--------|-----------------------------------------|-----------------------------------|
-| GET    | `/api/v1/health`                        | Liveness probe                    |
-| POST   | `/api/v1/chat`                          | Stream a reply as SSE             |
-| GET    | `/api/v1/conversations/{id}`            | Read stored history               |
-| DELETE | `/api/v1/conversations/{id}`            | Forget a conversation             |
+| GET    | `/health`                               | Liveness probe, `{"status": "ok"}` |
+| POST   | `/api/v1/chat`                          | Stream a reply (`text/event-stream`; 404 unknown id, 409 conversation full) |
+| GET    | `/api/v1/conversations/{id}`            | Read stored history (404 if unknown) |
+| DELETE | `/api/v1/conversations/{id}`            | Forget a conversation (204, 404 if unknown) |
 
-`POST /api/v1/chat` takes `{"message": "...", "conversation_id": "..."}` —
-omit `conversation_id` to start a new conversation and read it back from the
-final `done` event.
+`POST /api/v1/chat` takes `{"message": "...", "conversation_id": "..."}`.
+Omit `conversation_id` to start a new conversation; the server issues a
+random id and sends it in the final `done` event. Send that id back to
+continue. An id the server never issued gets `404`, so a client cannot choose
+an id. Without authentication the id acts as a password for the
+conversation: keep it private.
+
+If the model call fails mid-stream, the client gets a generic `error` event
+and the exception is written to the `app.chat` logger. Upstream failures such
+as an invalid API key or an Anthropic rate limit arrive the same way, because
+the `200` status line has already been sent. That is why `POST /chat`
+documents no 401 or 429 until you implement the hooks described under
+[Extension points](#extension-points).
+
+### Conversation limits
+
+The in-memory store keeps at most `MAX_CONVERSATIONS` conversations (default
+1000). When a new conversation would exceed that limit, the store evicts the
+least recently used one, which is the conversation read or continued longest
+ago. An evicted id then gets `404`, like an id the server never issued.
+
+A conversation that already holds `MAX_MESSAGES_PER_CONVERSATION` messages
+(default 100) is closed. Continuing it returns `409` with a `detail` asking
+the client to start a new conversation. The server rejects the request
+instead of dropping old turns, so the model's memory never changes silently
+and no `tool_result` is ever separated from its `tool_use`. The check runs
+before each turn, and one turn can add up to `2 * MAX_TOOL_ITERATIONS + 1`
+messages. A stored conversation can therefore exceed the limit by that many.
 
 ### Stream events
 
@@ -162,7 +195,10 @@ To add one, append a schema to `TOOL_SCHEMAS` and register the handler in
 instruction Claude gets about when to reach for it, so write it carefully.
 Handlers should return a string and should turn their own failures into a
 readable message rather than raising — the loop feeds that text straight back
-to the model.
+to the model. As a safety net, `run_tool` turns any exception a handler still
+raises into a generic error message and logs the traceback to `app.tools`.
+The calculator bounds its input: at most 200 characters, limited nesting,
+exponents up to 1000 and values up to 1e100.
 
 ## Running tests
 
@@ -184,8 +220,13 @@ free.
   `ChatAgent.stream`: fetch context before the first request and prepend it to
   the system prompt, or expose your index as one more tool so the model
   decides when to search.
-- **Auth and rate limiting** — `POST /chat` is unauthenticated as shipped.
-  Put a dependency on the router before exposing it publicly.
+- **Auth and rate limiting** — `POST /chat` is unauthenticated and unlimited
+  as shipped, so anyone who reaches the server can spend your API credits.
+  `src/app/api/deps.py` has two no-op hooks: `authorize_chat` runs before
+  every chat and conversation route, `limit_chat_rate` before `POST /chat`.
+  Implement them (raise 401/403 or 429) before exposing the API, and add
+  those codes to the routes' `responses=` (`error_responses(401, 429)` from
+  `src/app/core/responses.py`) so they appear in the OpenAPI schema.
 
 ## Project Origin
 

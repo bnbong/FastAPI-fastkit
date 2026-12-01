@@ -10,7 +10,7 @@ to add your own domain.
 ## What you'll learn
 
 - Generating a project with `fastkit startdemo fastapi-sqlmodel`
-- How `ItemBase` → `Item` / `ItemCreate` / `ItemUpdate` / `ItemPublic`
+- How `ItemBase` → `Item` / `ItemCreate` / `ItemUpdate` / `ItemRead`
   removes schema duplication
 - What `CRUDBase` gives you for free and where to extend it
 - The `Page[T]` list envelope and where its limits are enforced
@@ -62,35 +62,39 @@ catalog-api/
 ├── src/
 │   └── app/
 │       ├── main.py             # FastAPI app + lifespan
-│       ├── core/config.py      # pydantic-settings
+│       ├── core/
+│       │   ├── config.py       # pydantic-settings
+│       │   ├── pagination.py   # Page[T] envelope, limit/offset parameters
+│       │   └── responses.py    # documented error responses
 │       ├── db/
 │       │   ├── session.py      # async engine, get_session dependency
-│       │   └── base.py         # metadata aggregation for Alembic
+│       │   ├── base.py         # metadata aggregation for Alembic
+│       │   └── types.py        # timezone-aware UTC datetime column type
 │       ├── crud/
-│       │   ├── base.py         # generic CRUDBase
-│       │   └── pagination.py   # Page[T] envelope
+│       │   └── base.py         # generic CRUDBase
 │       ├── alembic/
 │       │   ├── env.py          # async migration environment
-│       │   └── versions/0001_create_items_table.py
+│       │   └── versions/       # 0001_create_items_table, 0002_timezone_aware_created_at
 │       ├── api/
-│       │   ├── router.py       # aggregates health + domain routers
-│       │   └── health.py       # GET /health
+│       │   ├── router.py       # aggregates domain routers (under /api/v1)
+│       │   ├── deps.py         # SessionDep
+│       │   └── health.py       # GET /health, GET /ready (root level)
 │       └── domains/items/      # the example domain
-│           ├── models.py       # Item table + Create/Update/Public schemas
+│           ├── models.py       # ItemBase and the Item table
+│           ├── schemas.py      # ItemCreate / ItemUpdate / ItemRead
 │           ├── crud.py         # ItemCRUD(CRUDBase)
 │           └── router.py       # FastAPI router
 └── tests/
-    ├── conftest.py  test_health.py  test_items.py  test_crud_base.py
+    ├── conftest.py  test_health.py  test_items.py  test_crud_base.py  ...
 ```
 
-Note what a domain folder does *not* contain: no `schemas.py` separate
-from `models.py`, and no per-domain repository boilerplate. Both
-disappear into SQLModel and `CRUDBase` respectively.
+Note what a domain folder does *not* contain: no per-domain repository
+boilerplate. That disappears into `CRUDBase`.
 
 ## Step 3: One model definition per concept
 
-Open `src/app/domains/items/models.py`. Everything derives from a single
-base:
+Open `src/app/domains/items/models.py` and `schemas.py`. Everything
+derives from a single base:
 
 ```python
 class ItemBase(SQLModel):
@@ -104,10 +108,11 @@ class ItemBase(SQLModel):
 class Item(ItemBase, table=True):        # the actual table
     __tablename__ = "items"
     id: int | None = Field(default=None, primary_key=True)
-    created_at: datetime = Field(default_factory=_utcnow)
+    created_at: datetime = Field(default_factory=_utcnow, sa_type=UTCDateTime)
 
 
-class ItemCreate(ItemBase): ...          # POST body — no server-assigned fields
+# schemas.py
+class ItemCreate(ItemBase): ...          # POST and PUT body — no server-assigned fields
 
 
 class ItemUpdate(SQLModel):              # PATCH body — every field optional
@@ -115,7 +120,7 @@ class ItemUpdate(SQLModel):              # PATCH body — every field optional
     ...
 
 
-class ItemPublic(ItemBase):              # response — base + server-assigned
+class ItemRead(ItemBase):                # response — base + server-assigned
     id: int
     created_at: datetime
 ```
@@ -126,9 +131,9 @@ Four classes, four distinct jobs, one place where the fields live:
 |--------------|-------------------------------|-------------------|
 | `ItemBase`   | shared field definitions      | the single source of truth |
 | `Item`       | the database table            | adds `id`, `created_at` |
-| `ItemCreate` | request body for `POST`       | must not accept `id` |
+| `ItemCreate` | request body for `POST` and `PUT` | must not accept `id` |
 | `ItemUpdate` | request body for `PATCH`      | every field optional |
-| `ItemPublic` | response body                 | exposes server-assigned fields |
+| `ItemRead`   | response body                 | exposes server-assigned fields |
 
 **The payoff:** adding a `sku` column means adding one line to
 `ItemBase`. The table gets the column, the create body accepts it, and
@@ -144,10 +149,11 @@ model and its two input schemas:
 ```python
 class CRUDBase(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
     async def get(self, session, obj_id) -> ModelType | None: ...
-    async def list(self, session, *, offset=0, limit=20) -> Sequence[ModelType]: ...
+    async def list_page(self, session, *, offset=0, limit=20) -> Sequence[ModelType]: ...
     async def count(self, session) -> int: ...
     async def create(self, session, obj_in) -> ModelType: ...
-    async def update(self, session, db_obj, obj_in) -> ModelType: ...
+    async def replace(self, session, db_obj, obj_in) -> ModelType: ...   # PUT
+    async def update(self, session, db_obj, obj_in) -> ModelType: ...    # PATCH
     async def delete(self, session, db_obj) -> None: ...
 ```
 
@@ -182,30 +188,30 @@ item_crud = ItemCRUD(Item)
 List endpoints return a `Page[T]` envelope rather than a bare array:
 
 ```json
-{"items": [...], "total": 42, "offset": 0, "limit": 20}
+{"items": [...], "total": 42, "limit": 20, "offset": 0}
 ```
 
-The clamping happens in the router, not in the client:
+The bounds are declared on the parameters in `src/app/core/pagination.py`:
 
 ```python
-limit: int = Query(default=settings.DEFAULT_PAGE_LIMIT, ge=1)
-...
-limit = min(limit, settings.MAX_PAGE_LIMIT)
+LimitParam = Annotated[int, Query(ge=1, le=MAX_LIMIT)]   # MAX_LIMIT = 100
+OffsetParam = Annotated[int, Query(ge=0)]
 ```
 
-So `?limit=100000` cannot turn one request into a full table scan.
-`Page` also exposes a `has_next` property derived from `offset`,
-`len(items)` and `total`, which is usually what a front end actually
-wants.
+So `?limit=100000` is rejected with 422 instead of turning one request into
+a full table scan. A client knows there is a next page while
+`offset + len(items) < total`.
 
 The endpoints the items domain ships:
 
 | Method | Endpoint                  | Description                    |
 |--------|---------------------------|--------------------------------|
-| GET    | `/api/v1/health`          | Liveness probe                 |
+| GET    | `/health`                 | Liveness probe                 |
+| GET    | `/ready`                  | Database check, 200 or 503     |
 | GET    | `/api/v1/items`           | List items (`offset`, `limit`) |
 | GET    | `/api/v1/items/{item_id}` | Read a single item             |
-| POST   | `/api/v1/items`           | Create an item (`201`)         |
+| POST   | `/api/v1/items`           | Create an item (`201` with `Location`) |
+| PUT    | `/api/v1/items/{item_id}` | Replace an item                |
 | PATCH  | `/api/v1/items/{item_id}` | Partially update an item       |
 | DELETE | `/api/v1/items/{item_id}` | Delete an item (`204`)         |
 
@@ -230,9 +236,11 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
         yield session
 ```
 
-Routers depend on it (`session: AsyncSession = Depends(get_session)`),
-`CRUDBase` takes it as its first argument, and every database call is
-awaited. Nothing in the request path blocks the event loop on I/O.
+Routers depend on it through the `SessionDep` alias
+(`Annotated[AsyncSession, Depends(get_session)]`), and the session never
+commits on its own: `CRUDBase` commits each change. `CRUDBase` takes the
+session as its first argument,
+and every database call is awaited. Nothing in the request path blocks the event loop on I/O.
 
 `create_db_and_tables()` also lives here and is called from the app's
 `lifespan`. It is a convenience for the SQLite default and for tests —
@@ -241,7 +249,7 @@ once Alembic owns the schema, set `CREATE_TABLES_ON_STARTUP=false`.
 ## Step 7: Adding a domain
 
 1. Create `src/app/domains/<your_domain>/` mirroring `items`
-   (`models.py`, `crud.py`, `router.py`).
+   (`models.py`, `schemas.py`, `crud.py`, `router.py`).
 2. **Import the table model in `src/app/db/base.py`.** This is the step
    that is easy to forget and confusing to debug: Alembic autogenerate
    and `create_db_and_tables` only see models that have been imported,
@@ -263,6 +271,10 @@ runs against the same driver stack as the app. Day-to-day:
 $ bash scripts/migrate.sh                                  # upgrade head
 $ alembic revision --autogenerate -m "add sku to items"    # after a model change
 ```
+
+`created_at` is stored timezone-aware (UTC). A database created by an older
+version of the template needs the `0002_timezone_aware_created_at` revision:
+run `bash scripts/migrate.sh`.
 
 Switching databases is a URL change plus a driver:
 
@@ -295,7 +307,7 @@ that your own domains inherit.
   from it, so a new column is declared once.
 - **CRUD**: `CRUDBase` supplies get / list / count / create / update /
   delete; domains subclass it for their own queries.
-- **Lists**: `Page[T]` envelope with server-side limit clamping.
+- **Lists**: `Page[T]` envelope; `limit` is bounded to 1-100.
 - **Schema**: async Alembic; remember to import new models in
   `src/app/db/base.py`.
 - **Database**: SQLite by default, PostgreSQL by changing

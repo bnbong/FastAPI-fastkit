@@ -90,6 +90,29 @@ dockerized-todo-api/
 └── requirements.txt            # Python dependencies
 ```
 
+!!! note "What the template ships"
+    The generated `fastapi-dockerized` project contains a single-stage
+    `Dockerfile` and a `.dockerignore`; the compose files, scripts and Nginx
+    configuration below are an example of how to grow it. The shipped image
+    runs uvicorn as a non-root user, copies only `pyproject.toml` and `src/`
+    (never `.env`), sets `ENVIRONMENT=production`, and checks `GET /health`.
+    Because staging and production refuse a missing, example or short
+    `SECRET_KEY`, pass
+    the settings at run time:
+
+    ```console
+    $ docker build -t dockerized-todo-api .
+    $ docker run -p 8000:8000 --env-file .env dockerized-todo-api
+    $ curl http://localhost:8000/health
+    {"status":"ok"}
+    $ curl http://localhost:8000/api/v1/items
+    {"items":[...],"total":1,"limit":20,"offset":0}
+    ```
+
+    fastkit's own convention keeps `GET /health` free of database checks and
+    uses `GET /ready` for them; the extended health endpoint in Step 4 is an
+    optional addition.
+
 ### Dockerfile Analysis
 
 ```dockerfile

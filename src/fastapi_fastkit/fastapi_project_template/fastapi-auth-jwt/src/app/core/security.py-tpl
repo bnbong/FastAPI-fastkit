@@ -6,6 +6,7 @@
 # --------------------------------------------------------------------------
 import uuid
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from typing import Any, Dict, List, Optional
 
 import jwt
@@ -18,6 +19,10 @@ password_hash = PasswordHash.recommended()
 
 ACCESS_TOKEN_TYPE = "access"
 REFRESH_TOKEN_TYPE = "refresh"
+#: Claims every token must carry; PyJWT refuses a token missing one. Without
+#: ``exp`` a signed token would never expire; ``type`` and ``jti`` are what
+#: the access/refresh split and refresh-token rotation rely on.
+REQUIRED_CLAIMS = ["exp", "sub", "type", "jti"]
 
 
 class TokenError(Exception):
@@ -30,6 +35,21 @@ def hash_password(password: str) -> str:
 
 def verify_password(password: str, hashed_password: str) -> bool:
     return password_hash.verify(password, hashed_password)
+
+
+@lru_cache(maxsize=1)
+def _dummy_hash() -> str:
+    return password_hash.hash("fastkit-timing-equaliser")
+
+
+def verify_dummy_password(password: str) -> None:
+    """Spend the time of a real password check, for an unknown account.
+
+    Login verifies the password against this dummy hash when the email does
+    not exist, so a wrong email takes as long to reject as a wrong password
+    and response times do not reveal which emails are registered.
+    """
+    verify_password(password, _dummy_hash())
 
 
 def _create_token(
@@ -84,11 +104,15 @@ def decode_token(token: str, expected_type: str) -> Dict[str, Any]:
     """Decode and validate a JWT, enforcing the expected token type.
 
     Raises:
-        TokenError: the signature, expiry, or ``type`` claim did not check out.
+        TokenError: the signature, expiry, a required claim or the ``type``
+            claim did not check out.
     """
     try:
         payload: Dict[str, Any] = jwt.decode(
-            token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM]
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITHM],
+            options={"require": REQUIRED_CLAIMS},
         )
     except jwt.PyJWTError as exc:
         raise TokenError(str(exc)) from exc

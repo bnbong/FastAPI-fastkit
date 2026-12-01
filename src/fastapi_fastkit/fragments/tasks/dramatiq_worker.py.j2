@@ -4,22 +4,40 @@
 Run the worker next to the API with::
 
     dramatiq {{ pkg }}.worker
+
+Configure the broker with ``DRAMATIQ_BROKER_URL`` (environment or ``.env``).
+Results (and the API's task status) are kept in the same Redis for
+:data:`TASK_TTL_MS` milliseconds.
 """
 
 import logging
-import os
 from typing import Any
 
 import dramatiq
+import redis
 from dramatiq.brokers.redis import RedisBroker
 from dramatiq.results import Results
 from dramatiq.results.backends import RedisBackend
 
-BROKER_URL = os.getenv("DRAMATIQ_BROKER_URL", "redis://localhost:6379/0")
+from {{ settings_module }} import settings
 
-result_backend = RedisBackend(url=BROKER_URL)
-broker = RedisBroker(url=BROKER_URL)
-broker.add_middleware(Results(backend=result_backend))
+#: How long a task's status and result stay readable, in milliseconds.
+TASK_TTL_MS = 60 * 60 * 1000
+
+#: An unreachable Redis fails after this many seconds instead of hanging.
+REDIS_CONNECT_TIMEOUT_SECONDS = 5
+
+
+def _redis_client() -> redis.Redis:
+    return redis.Redis.from_url(
+        settings.DRAMATIQ_BROKER_URL,
+        socket_connect_timeout=REDIS_CONNECT_TIMEOUT_SECONDS,
+    )
+
+
+result_backend = RedisBackend(client=_redis_client())
+broker = RedisBroker(client=_redis_client())
+broker.add_middleware(Results(backend=result_backend, result_ttl=TASK_TTL_MS))
 dramatiq.set_broker(broker)
 
 logger = logging.getLogger(__name__)

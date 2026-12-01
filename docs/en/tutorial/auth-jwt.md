@@ -73,8 +73,8 @@ accounts-api/
 │       │   └── security.py     # argon2 hashing + JWT encode/decode
 │       ├── db/session.py       # engine + get_session dependency
 │       ├── api/
-│       │   ├── router.py       # aggregates health + every domain router
-│       │   ├── health.py       # GET /health
+│       │   ├── router.py       # aggregates every domain router (under /api/v1)
+│       │   ├── health.py       # GET /health, GET /ready (root level)
 │       │   └── deps.py         # session, current user, role/scope guards
 │       ├── domains/
 │       │   ├── auth/           # login, refresh rotation, logout
@@ -101,7 +101,7 @@ $ curl -X POST http://127.0.0.1:8000/api/v1/auth/register \
 # 2. log in — note the form encoding: this is the OAuth2 password flow
 $ curl -X POST http://127.0.0.1:8000/api/v1/auth/login \
     -d 'username=alice@example.com&password=s3cret-password'
-{"access_token": "...", "refresh_token": "...", "token_type": "bearer"}
+{"access_token": "...", "refresh_token": "...", "token_type": "bearer", "expires_in": 1800}
 
 # 3. call a protected route
 $ curl http://127.0.0.1:8000/api/v1/users/me \
@@ -115,7 +115,8 @@ The full surface:
 
 | Method | Endpoint                    | Auth        | Description                       |
 |--------|-----------------------------|-------------|-----------------------------------|
-| GET    | `/api/v1/health`            | —           | Liveness probe                    |
+| GET    | `/health`                   | —           | Liveness probe                    |
+| GET    | `/ready`                    | —           | Database check, 200 or 503        |
 | POST   | `/api/v1/auth/register`     | —           | Create an account                 |
 | POST   | `/api/v1/auth/login`        | —           | OAuth2 password form → token pair  |
 | POST   | `/api/v1/auth/refresh`      | refresh tok | Rotate into a fresh token pair    |
@@ -124,7 +125,13 @@ The full surface:
 | GET    | `/api/v1/users/me`          | access tok  | Current user's profile            |
 | PATCH  | `/api/v1/users/me`          | access tok  | Update the current user's profile |
 | GET    | `/api/v1/users/me/scopes`   | scope `me`  | Scope-gated example route         |
-| GET    | `/api/v1/users`             | superuser   | Role-gated user listing           |
+| GET    | `/api/v1/users`             | superuser   | Role-gated user listing, paginated (`limit`, `offset`) |
+| GET    | `/api/v1/users/{user_id}`   | superuser   | One user (the `Location` of a registration) |
+
+Registration returns 201 with a `Location` header. Login, register and
+refresh are rate limited per client address (`AUTH_RATE_LIMIT_REQUESTS` per
+`AUTH_RATE_LIMIT_WINDOW_SECONDS`, on by default with
+`AUTH_RATE_LIMIT_ENABLED`); over the limit the response is 429.
 
 ## Step 4: Two tokens, and why
 
@@ -192,7 +199,7 @@ $ curl -X POST http://127.0.0.1:8000/api/v1/auth/refresh \
 $ curl -X POST http://127.0.0.1:8000/api/v1/auth/refresh \
     -H 'Content-Type: application/json' \
     -d "{\"refresh_token\": \"$REFRESH_TOKEN\"}"
-# → 401: the token died the moment it was used
+# → 400 {"error": "invalid_grant", ...}: the token died the moment it was used
 ```
 
 That single property is what turns a stolen refresh token from a
@@ -277,6 +284,10 @@ After a model change:
 $ alembic revision --autogenerate -m "add profile fields"
 ```
 
+Timestamps are stored timezone-aware (UTC). A database created by an older
+version of the template needs the `0002_timezone_aware_timestamps` revision:
+run `alembic upgrade head`.
+
 ## Step 9: Before you deploy
 
 Two settings in `.env` decide whether this is a demo or a real service:
@@ -284,10 +295,13 @@ Two settings in `.env` decide whether this is a demo or a real service:
 - **`SECRET_KEY`** signs every token. The generated `.env` already has a
   unique key. Leave `SECRET_KEY` unset and a random
   key is generated per process — which logs everyone out on every restart,
-  and makes multiple workers disagree about which tokens are valid. With
-  `ENVIRONMENT=production` the app refuses to start with an example key
-  such as the placeholder in `.env.example`. For a deployment, generate a
-  key and pin it:
+  and makes multiple workers disagree about which tokens are valid. With any
+  `ENVIRONMENT` other than `development` (`staging`, `production`) the app
+  refuses to start when the key is
+  missing, an example such as the placeholder in `.env.example`, or shorter
+  than 32 bytes. The Docker image sets `ENVIRONMENT=production` and does not
+  contain `.env`, so pass the key at run time (`docker run --env-file .env`).
+  For a deployment, generate a key and pin it:
 
   ```console
   $ python -c "import secrets; print(secrets.token_urlsafe(32))"

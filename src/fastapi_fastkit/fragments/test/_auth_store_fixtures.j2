@@ -1,0 +1,137 @@
+{#
+  Fixtures shared by the JWT and Session-based auth tests: ``api`` (a
+  TestClient on an isolated account store) and ``deactivate``. The including
+  test module imports what is used here; see test_auth_jwt.py.j2.
+#}
+{% if backend == "sql" %}
+@pytest.fixture
+def engine() -> AsyncEngine:
+    """A fresh in-memory SQLite database; the configured one is never touched."""
+    return create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+
+
+@pytest.fixture
+def sessions(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    return async_sessionmaker(engine, expire_on_commit=False)
+
+
+@pytest.fixture
+def api(
+    engine: AsyncEngine,
+    sessions: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[TestClient]:
+    async def get_test_db() -> AsyncIterator[AsyncSession]:
+        async with sessions() as session:
+            yield session
+
+    async def create_tables() -> None:
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all, tables=[User.__table__])
+{% if create_tables %}
+
+    async def skip_startup_ddl() -> None:
+        """The startup hook would create the table in the configured database."""
+
+    monkeypatch.setattr(auth_routes, "create_user_table", skip_startup_ddl)
+{% endif %}
+
+    app.dependency_overrides[get_db] = get_test_db
+    try:
+        with TestClient(app) as client:
+            client.portal.call(create_tables)
+            yield client
+            client.portal.call(engine.dispose)
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture
+def deactivate(
+    api: TestClient, sessions: async_sessionmaker[AsyncSession]
+) -> Callable[[str], None]:
+    async def run(user_id: str) -> None:
+        async with sessions() as session:
+            assert await UserRepository(session).set_active(user_id, False)
+
+    return lambda user_id: api.portal.call(run, user_id)
+{% else %}
+{% set repo_type = "FakeUserRepository" if backend == "mongo" else "UserRepository" %}
+{% if backend == "mongo" %}
+class FakeUserRepository:
+    """Dict-backed stand-in for the MongoDB repository (no server needed)."""
+
+    def __init__(self) -> None:
+        self.users: dict[str, User] = {}
+
+    async def get(self, user_id: str) -> User | None:
+        return self.users.get(user_id)
+
+    async def get_by_email(self, email: str) -> User | None:
+        email = email.lower()
+        return next((u for u in self.users.values() if u.email == email), None)
+
+    async def add(
+        self, *, email: str, hashed_password: str, full_name: str | None = None
+    ) -> User:
+        if await self.get_by_email(email) is not None:
+            raise EmailAlreadyRegisteredError(email)
+        user = User(
+            id=str(ObjectId()),
+            email=email.lower(),
+            hashed_password=hashed_password,
+            full_name=full_name,
+        )
+        self.users[user.id] = user
+        return user
+
+    async def set_active(self, user_id: str, active: bool) -> bool:
+        user = self.users.get(user_id)
+        if user is None:
+            return False
+        user.is_active = active
+        return True
+{% if auth_kind == "session" %}
+
+    async def revoke_sessions(self, user_id: str) -> None:
+        user = self.users.get(user_id)
+        if user is not None:
+            user.session_version += 1
+{% endif %}
+
+
+@pytest.fixture
+def users() -> FakeUserRepository:
+    return FakeUserRepository()
+{% else %}
+@pytest.fixture
+def users() -> UserRepository:
+    """A fresh store per test instead of the process-wide one."""
+    return UserRepository()
+{% endif %}
+
+
+@pytest.fixture
+def api(users: {{ repo_type }}) -> Iterator[TestClient]:
+    app.dependency_overrides[get_user_repository] = lambda: users
+    try:
+        with TestClient(app) as client:
+            yield client
+    finally:
+        app.dependency_overrides.pop(get_user_repository, None)
+
+
+@pytest.fixture
+def deactivate(api: TestClient, users: {{ repo_type }}) -> Callable[[str], None]:
+    return lambda user_id: api.portal.call(users.set_active, user_id, False)
+{% endif %}
+{% if rate_limit %}
+
+
+@pytest.fixture(autouse=True)
+def fresh_limits() -> Iterator[None]:
+    """Start and end with empty rate-limit counters."""
+    limiter.reset()
+    yield
+    limiter.reset()
+{% endif %}

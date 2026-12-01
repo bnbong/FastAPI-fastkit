@@ -2,13 +2,25 @@
 
 This template provides a minimal FastAPI application that runs with a single `main.py` module.
 
+`src/main.py` holds everything: a small `Settings` class (pydantic-settings, reads `.env`), the app,
+CORS for the origins in `BACKEND_CORS_ORIGINS` (`*` allows any origin, but then without credentials),
+and two routes. With any `ENVIRONMENT` other than `development` (`staging`, `production`) the app
+refuses to start unless `SECRET_KEY` is set explicitly, is at least 32 bytes long and is not a
+public example value.
+
+| Method | Endpoint  | Description                                 |
+|--------|-----------|---------------------------------------------|
+| GET    | `/`       | Welcome message                             |
+| GET    | `/health` | Liveness probe, returns `{"status": "ok"}`  |
+
+Mount business routers under `settings.API_V1_PREFIX` (default `/api/v1`).
+
 ## Structure
 ```
 .
 ├── README.md
 ├── requirements.txt
 ├── pyproject.toml
-├── setup.py
 ├── setup.cfg
 ├── src/
 │   └── main.py
@@ -23,8 +35,8 @@ uvicorn src.main:app --reload
 ```
 
 ## Requirements
-- Python >= 3.9
-- FastAPI, Uvicorn
+- Python >= 3.12
+- FastAPI, Uvicorn, pydantic-settings
 
 # Project Origin
 

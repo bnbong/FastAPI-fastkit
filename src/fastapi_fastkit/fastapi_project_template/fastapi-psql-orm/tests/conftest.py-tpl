@@ -1,59 +1,123 @@
 # --------------------------------------------------------------------------
 # pytest runtime configuration module
+#
+# The tests never touch the database the app is configured with
+# (``POSTGRES_DB``). They run against a dedicated PostgreSQL test database,
+# ``<POSTGRES_DB>_test`` on the same server unless ``TEST_DATABASE_URL`` (or
+# ``--test-database-url``) says otherwise, which is created when missing.
+# Each test runs inside a transaction that is rolled back afterwards, so
+# tests do not see each other's rows and leave nothing behind.
+#
+# ``--test-database-url sqlite://`` runs the suite on in-memory SQLite when
+# no PostgreSQL server is at hand; PostgreSQL stays the reference backend.
 # --------------------------------------------------------------------------
 from collections.abc import Generator
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session, delete
-from src.core.db import engine, init_db
+from sqlalchemy import Engine, event, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, SQLModel, create_engine
+
+from src.api.deps import get_db
+from src.core.config import settings
 from src.main import app
-from src.schemas.items import ItemBase
+from src.models import items  # noqa: F401  (registers the table)
 
 
-@pytest.fixture(scope="session", autouse=True)
-def db() -> Generator[Session, None, None]:
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--test-database-url",
+        default=None,
+        help="Database URL for the test suite (default: settings.TEST_DATABASE_URL "
+        "or <POSTGRES_DB>_test on the configured server).",
+    )
+
+
+def _ensure_postgres_database(url: str) -> None:
+    """Create the PostgreSQL test database when it does not exist yet."""
+    target = make_url(url)
+    admin = create_engine(target.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    try:
+        with admin.connect() as connection:
+            exists = connection.execute(
+                text("SELECT 1 FROM pg_database WHERE datname = :name"),
+                {"name": target.database},
+            ).first()
+            if exists is None:
+                connection.execute(text(f'CREATE DATABASE "{target.database}"'))
+    finally:
+        admin.dispose()
+
+
+def _sqlite_engine(url: str) -> Engine:
+    engine = create_engine(
+        url, connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+
+    # pysqlite manages transactions itself, which breaks SAVEPOINTs; hand
+    # transaction control back to SQLAlchemy.
+    @event.listens_for(engine, "connect")
+    def _disable_pysqlite_transactions(dbapi_connection: Any, _: Any) -> None:
+        dbapi_connection.isolation_level = None
+
+    @event.listens_for(engine, "begin")
+    def _emit_begin(connection: Any) -> None:
+        connection.exec_driver_sql("BEGIN")
+
+    return engine
+
+
+@pytest.fixture(scope="session")
+def engine(request: pytest.FixtureRequest) -> Generator[Engine, None, None]:
+    url = (
+        request.config.getoption("--test-database-url")
+        or settings.SQLALCHEMY_TEST_DATABASE_URI
+    )
+    if make_url(url) == make_url(str(settings.SQLALCHEMY_DATABASE_URI)):
+        pytest.exit("The test database must not be the application database.", 2)
+
+    if url.startswith("sqlite"):
+        test_engine = _sqlite_engine(url)
+    else:
+        _ensure_postgres_database(url)
+        test_engine = create_engine(url)
+
+    SQLModel.metadata.drop_all(test_engine)
+    SQLModel.metadata.create_all(test_engine)
+    yield test_engine
+    SQLModel.metadata.drop_all(test_engine)
+    test_engine.dispose()
+
+
+@pytest.fixture
+def db(engine: Engine) -> Generator[Session, None, None]:
+    """A session inside a transaction that is rolled back after the test.
+
+    ``join_transaction_mode="create_savepoint"`` turns the commits made by the
+    data layer into SAVEPOINT releases, so they never reach the database.
     """
-    Session-scoped database fixture that sets up the test database
-    and cleans it up after all tests are done.
-
-    This fixture:
-    1. Initializes the database with test data
-    2. Yields the session for test use
-    3. Cleans up all data after tests complete
-
-    The autouse=True parameter ensures this fixture runs automatically
-    for all tests in the session.
-    """
-    with Session(engine) as session:
-        # Initialize database with test data
-        init_db(session)
+    connection = engine.connect()
+    transaction = connection.begin()
+    session = Session(bind=connection, join_transaction_mode="create_savepoint")
+    try:
         yield session
+    finally:
+        session.close()
+        transaction.rollback()
+        connection.close()
 
-        # Clean up - delete all records from tables after tests
-        statement = delete(ItemBase)
-        session.execute(statement)
-        session.commit()
 
+@pytest.fixture
+def client(db: Session) -> Generator[TestClient, None, None]:
+    def _get_test_db() -> Generator[Session, None, None]:
+        yield db
 
-@pytest.fixture(name="client")
-def client_fixture(db: Session):
-    """
-    Create a FastAPI test client with dependency overrides.
-
-    Args:
-        db: Test database session from the db fixture
-
-    Yields:
-        FastAPI TestClient
-    """
-    def get_session_override():
-        return db
-
-    app.dependency_overrides = {}
-    # Override the get_db dependency in routes to use the test session
-    from src.api.routes.items import get_db
-    app.dependency_overrides[get_db] = get_session_override
-
-    with TestClient(app) as client:
-        yield client
+    app.dependency_overrides[get_db] = _get_test_db
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()

@@ -353,8 +353,8 @@ class TestProjectLayoutResolution:
 
         # then
         router_content = Path(layout["api_router_file"]).read_text()
-        assert "from .routes import user" in router_content
-        assert 'api_router.include_router(user.router, prefix="/user"' in router_content
+        assert "from .routes.user import router as user_router" in router_content
+        assert "api_router.include_router(user_router)" in router_content
 
         main_content = Path(layout["main"]).read_text()
         # src/main.py was never assumed, and the existing import is untouched

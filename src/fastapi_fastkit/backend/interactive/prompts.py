@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional, cast
 import click
 
 from fastapi_fastkit.backend.project_builder.config_generator import SQL_DATABASES
+from fastapi_fastkit.backend.project_builder.config_schema import combination_errors
 from fastapi_fastkit.core.settings import (
     NONE_CHOICE,
     FeatureAxis,
@@ -233,11 +234,11 @@ def prompt_authentication_selection(settings: Any) -> str:
         if name == "None":
             options[name] = "No authentication"
         elif name == "JWT":
-            options[name] = "JSON Web Tokens (recommended for APIs)"
+            options[name] = "OAuth2 password flow with JWT (recommended for APIs)"
         elif name == "OAuth2":
             options[name] = "OAuth2 with authlib"
         elif name == "FastAPI-Users":
-            options[name] = "Complete user management system (includes JWT)"
+            options[name] = "Complete user management (JWT; SQL databases only)"
         elif name == "Session-based":
             options[name] = "Traditional session-based authentication"
         else:
@@ -418,9 +419,9 @@ def prompt_utilities_selection(settings: Any) -> List[str]:
         if name == "CORS":
             descriptions[name] = "(Built-in, will configure in settings)"
         elif name == "Rate-Limiting":
-            descriptions[name] = "API rate limiting with slowapi"
+            descriptions[name] = "Per-client API rate limits (limits)"
         elif name == "Pagination":
-            descriptions[name] = "Response pagination utilities"
+            descriptions[name] = "(Built-in, list endpoints are always paginated)"
         elif name == "WebSocket":
             descriptions[name] = "(Built-in, will configure routes)"
         else:
@@ -690,8 +691,15 @@ def prompt_additional_features(settings: Any) -> Dict[str, Any]:
     # Database
     features["database"] = prompt_database_selection(settings)
 
-    # Authentication
-    features["authentication"] = prompt_authentication_selection(settings)
+    # Authentication — FastAPI-Users is generated on a SQL database only.
+    database_type = features["database"].get("type", NONE_CHOICE)
+    while True:
+        features["authentication"] = prompt_authentication_selection(settings)
+        errors = combination_errors(features)
+        if not errors:
+            break
+        for error in errors:
+            print_error(error)
 
     # Async tasks
     features["async_tasks"] = prompt_async_tasks_selection(settings)
@@ -709,7 +717,6 @@ def prompt_additional_features(settings: Any) -> Dict[str, Any]:
     features["testing"] = prompt_testing_selection(settings)
 
     # Migrations — the database choice decides the recommended default.
-    database_type = features["database"].get("type", NONE_CHOICE)
     features["migrations"] = prompt_migrations_selection(settings, database_type)
 
     # Utilities

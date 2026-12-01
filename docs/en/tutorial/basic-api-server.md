@@ -63,15 +63,19 @@ Let's examine the generated project structure:
 my-first-api/
 ├── README.md                 # Project documentation
 ├── requirements.txt          # Dependency package list
-├── setup.py                  # Package configuration
+├── pyproject.toml            # Package and tool configuration
+├── .env.example              # Settings to share (.env is generated, git-ignored)
 ├── scripts/
 │   └── run-server.sh        # Server execution script
 ├── src/                     # Main source code
 │   ├── main.py              # FastAPI application entry point
 │   ├── core/
-│   │   └── config.py        # Configuration management
+│   │   ├── config.py        # Configuration management
+│   │   ├── pagination.py    # Page envelope, limit/offset parameters
+│   │   └── responses.py     # Documented error responses
 │   ├── api/
 │   │   ├── api.py           # API router collection
+│   │   ├── deps.py          # Shared dependencies (the item store)
 │   │   └── routes/
 │   │       └── items.py     # Item-related endpoints
 │   ├── schemas/
@@ -83,7 +87,8 @@ my-first-api/
 └── tests/                   # Test code
     ├── __init__.py
     ├── conftest.py
-    └── test_items.py
+    ├── test_items.py
+    └── ...
 ```
 
 ### Key File Descriptions
@@ -91,8 +96,8 @@ my-first-api/
 - **`src/main.py`**: FastAPI application entry point
 - **`src/api/routes/items.py`**: Item-related API endpoint definitions
 - **`src/schemas/items.py`**: Request/response data structure definitions
-- **`src/crud/items.py`**: Database operation logic
-- **`src/mocks/mock_items.json`**: Sample data for development
+- **`src/crud/items.py`**: Item store backed by the JSON file
+- **`src/mocks/mock_items.json`**: Sample data for development (tests use a temporary copy)
 
 ## Step 3: Running the Server
 
@@ -117,21 +122,23 @@ INFO:     Application startup complete.
 
 Once the server is successfully running, you can access the following URLs in your browser:
 
-- **API Server**: http://127.0.0.1:8000
+- **Health check**: http://127.0.0.1:8000/health returns `{"status": "ok"}`
 - **Swagger UI Documentation**: http://127.0.0.1:8000/docs
 - **ReDoc Documentation**: http://127.0.0.1:8000/redoc
 
 ## Step 4: Exploring API Endpoints
 
-The generated API provides the following endpoints by default:
+The generated API provides the following endpoints by default, under the
+`/api/v1` prefix (`API_V1_PREFIX`):
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/items/` | Retrieve all items |
-| GET | `/items/{item_id}` | Retrieve specific item |
-| POST | `/items/` | Create new item |
-| PUT | `/items/{item_id}` | Update item |
-| DELETE | `/items/{item_id}` | Delete item |
+| GET | `/api/v1/items` | List items, one page at a time (`limit` 1-100, default 20; `offset`) |
+| GET | `/api/v1/items/{item_id}` | Retrieve specific item (404 if missing) |
+| POST | `/api/v1/items` | Create new item (201 with a `Location` header) |
+| PUT | `/api/v1/items/{item_id}` | Replace an item (every field required) |
+| PATCH | `/api/v1/items/{item_id}` | Change only the fields sent |
+| DELETE | `/api/v1/items/{item_id}` | Delete item (204, no body) |
 
 ### Testing the API
 
@@ -140,23 +147,21 @@ The generated API provides the following endpoints by default:
 <div class="termy">
 
 ```console
-$ curl -X GET "http://127.0.0.1:8000/items/"
-[
-  {
-    "id": 1,
-    "name": "Laptop",
-    "description": "High-performance laptop",
-    "price": 999.99,
-    "tax": 99.99
-  },
-  {
-    "id": 2,
-    "name": "Mouse",
-    "description": "Wireless mouse",
-    "price": 29.99,
-    "tax": 2.99
-  }
-]
+$ curl -X GET "http://127.0.0.1:8000/api/v1/items"
+{
+  "items": [
+    {
+      "id": 1,
+      "name": "Test Item 1",
+      "description": null,
+      "price": 20.0,
+      "category": "test"
+    }
+  ],
+  "total": 1,
+  "limit": 20,
+  "offset": 0
+}
 ```
 
 </div>
@@ -166,21 +171,24 @@ $ curl -X GET "http://127.0.0.1:8000/items/"
 <div class="termy">
 
 ```console
-$ curl -X POST "http://127.0.0.1:8000/items/" \
+$ curl -i -X POST "http://127.0.0.1:8000/api/v1/items" \
      -H "Content-Type: application/json" \
      -d '{
        "name": "Keyboard",
        "description": "Mechanical keyboard",
        "price": 150.00,
-       "tax": 15.00
+       "category": "peripherals"
      }'
 
+HTTP/1.1 201 Created
+location: http://127.0.0.1:8000/api/v1/items/2
+
 {
-  "id": 3,
+  "id": 2,
   "name": "Keyboard",
   "description": "Mechanical keyboard",
   "price": 150.0,
-  "tax": 15.0
+  "category": "peripherals"
 }
 ```
 
@@ -191,13 +199,13 @@ $ curl -X POST "http://127.0.0.1:8000/items/" \
 <div class="termy">
 
 ```console
-$ curl -X GET "http://127.0.0.1:8000/items/1"
+$ curl -X GET "http://127.0.0.1:8000/api/v1/items/1"
 {
   "id": 1,
-  "name": "Laptop",
-  "description": "High-performance laptop",
-  "price": 999.99,
-  "tax": 99.99
+  "name": "Test Item 1",
+  "description": null,
+  "price": 20.0,
+  "category": "test"
 }
 ```
 
@@ -216,7 +224,7 @@ What you can do with Swagger UI:
 
 ### How to Use Swagger UI
 
-1. Click on the `/items/` GET endpoint
+1. Click on the `/api/v1/items` GET endpoint
 2. Click the "Try it out" button
 3. Click the "Execute" button
 4. View the server response
@@ -227,71 +235,71 @@ What you can do with Swagger UI:
 
 ```python
 from fastapi import FastAPI
+from starlette.middleware.cors import CORSMiddleware
+
 from src.api.api import api_router
 from src.core.config import settings
 
-app = FastAPI(
-    title=settings.PROJECT_NAME,
-    version=settings.VERSION,
-    description=settings.DESCRIPTION,
-)
+app = FastAPI(title=settings.PROJECT_NAME)
 
-app.include_router(api_router)
+# CORS only for the origins in BACKEND_CORS_ORIGINS
+if settings.all_cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.all_cors_origins,
+        allow_credentials="*" not in settings.all_cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
-@app.get("/")
-def read_root():
-    return {"message": "Hello World"}
+# fastkit:routes
+app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+
+
+@app.get("/health", tags=["health"])
+async def health_check() -> dict[str, str]:
+    return {"status": "ok"}
 ```
 
 ### Item Schema (`src/schemas/items.py`)
 
 ```python
-from pydantic import BaseModel
-from typing import Optional
+from pydantic import BaseModel, ConfigDict, Field
+
 
 class ItemBase(BaseModel):
-    name: str
-    description: Optional[str] = None
-    price: float
-    tax: Optional[float] = None
+    name: str = Field(min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=1000)
+    price: float = Field(ge=0)
+    category: str = Field(min_length=1, max_length=50)
+
 
 class ItemCreate(ItemBase):
-    pass
+    """POST and PUT body: every required field must be sent."""
 
-class ItemUpdate(ItemBase):
-    name: Optional[str] = None
-    price: Optional[float] = None
 
-class Item(ItemBase):
+class ItemUpdate(BaseModel):
+    """PATCH body: send only the fields to change."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=1000)
+    price: float | None = Field(default=None, ge=0)
+    category: str | None = Field(default=None, min_length=1, max_length=50)
+
+
+class ItemRead(ItemBase):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
-
-    class Config:
-        from_attributes = True
 ```
 
 ### CRUD Logic (`src/crud/items.py`)
 
-```python
-from typing import List, Optional
-from src.schemas.items import Item, ItemCreate, ItemUpdate
-
-class ItemCRUD:
-    def __init__(self):
-        self.items: List[Item] = []
-        self.next_id = 1
-
-    def create_item(self, item: ItemCreate) -> Item:
-        new_item = Item(id=self.next_id, **item.dict())
-        self.items.append(new_item)
-        self.next_id += 1
-        return new_item
-
-    def get_items(self) -> List[Item]:
-        return self.items
-
-    def get_item(self, item_id: int) -> Optional[Item]:
-        return next((item for item in self.items if item.id == item_id), None)
-```
+`ItemStore` keeps the items in `src/mocks/mock_items.json`. It exposes
+`list_page(offset, limit)`, `get`, `create`, `replace`, `update` and
+`delete`, serialises access with a lock, never reuses an id, and writes the
+file atomically. The routes receive it through the `ItemStoreDep` dependency
+from `src/api/deps.py`, which the tests override with a temporary file.
 
 ## Step 7: Expanding the Project
 
@@ -302,45 +310,51 @@ You can add new endpoints using the `fastkit addroute` command:
 <div class="termy">
 
 ```console
-$ fastkit addroute user
+$ fastkit addroute users
                        Adding New Route
 ┌──────────────────┬──────────────────────────────────────────┐
 │ Project          │ my-first-api                             │
-│ Route Name       │ user                                     │
-│ Target Directory │ /path/to/my-first-api                   │
+│ Route Name       │ users                                    │
+│ Layout           │ classic-layer                            │
+│ Path             │ /users                                   │
+│ Entity           │ User                                     │
+│ Schemas          │ UserCreate, UserUpdate, UserRead         │
 └──────────────────┴──────────────────────────────────────────┘
 
-Do you want to add route 'user' to the current project? [Y/n]: y
+Do you want to add route 'users' to the current project? [Y/n]: y
 
-✨ Successfully added new route 'user' to the current project!
+✨ Successfully added new route 'users' to the current project!
 ```
 
 </div>
 
 This command creates the following files:
 
-- `src/api/routes/user.py` - User-related endpoints
-- `src/schemas/user.py` - User data models
-- `src/crud/user.py` - User data processing logic
+- `src/api/routes/users.py` - CRUD endpoints under `/api/v1/users`
+- `src/schemas/users.py` - `UserCreate`, `UserUpdate`, `UserRead`
+- `src/crud/users.py` - In-memory repository
+- `tests/test_users.py` - Tests for the new endpoints
 
 ### Customizing Environment Configuration
 
 You can modify the `src/core/config.py` file to change project settings:
 
 ```python
-from pydantic_settings import BaseSettings
-
 class Settings(BaseSettings):
-    PROJECT_NAME: str = "My First API"
-    VERSION: str = "1.0.0"
-    DESCRIPTION: str = "My first FastAPI server"
-    API_V1_STR: str = "/api/v1"
+    model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")
 
-    class Config:
-        env_file = ".env"
+    PROJECT_NAME: str = "my-first-api"
+    ENVIRONMENT: Literal["development", "staging", "production"] = "development"
+    SECRET_KEY: str = secrets.token_urlsafe(32)
+    API_V1_PREFIX: str = "/api/v1"
+    BACKEND_CORS_ORIGINS: CorsOrigins = []
 
 settings = Settings()
 ```
+
+With any `ENVIRONMENT` other than `development` (`staging`, `production`), the
+app refuses to start unless `SECRET_KEY` is set explicitly to a non-example
+value of at least 32 bytes.
 
 ## Step 8: Running Tests
 
@@ -351,17 +365,17 @@ The project includes basic tests:
 ```console
 $ pytest tests/ -v
 ======================== test session starts ========================
-collected 4 items
-
-tests/test_items.py::test_create_item PASSED                   [ 25%]
-tests/test_items.py::test_read_items PASSED                    [ 50%]
-tests/test_items.py::test_read_item PASSED                     [ 75%]
-tests/test_items.py::test_update_item PASSED                   [100%]
-
-======================== 4 passed in 0.15s ========================
+tests/test_items.py::test_list_items_returns_a_page PASSED
+tests/test_items.py::test_create_item_returns_201_and_location PASSED
+tests/test_items.py::test_put_replaces_the_whole_item PASSED
+tests/test_items.py::test_delete_item_returns_204 PASSED
+...
 ```
 
 </div>
+
+The tests run against a temporary copy of the item data, so the shipped
+`mock_items.json` is never modified.
 
 ## Next Steps
 

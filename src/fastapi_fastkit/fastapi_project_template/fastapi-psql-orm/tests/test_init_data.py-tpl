@@ -1,0 +1,14 @@
+# --------------------------------------------------------------------------
+# Seed data
+# --------------------------------------------------------------------------
+from sqlmodel import Session, func, select
+
+from src.core.db import init_db
+from src.models.items import Item
+
+
+def test_init_db_seeds_once(db: Session) -> None:
+    init_db(db)
+    init_db(db)
+
+    assert db.exec(select(func.count()).select_from(Item)).one() == 2

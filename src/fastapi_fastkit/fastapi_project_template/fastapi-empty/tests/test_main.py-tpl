@@ -1,36 +1,75 @@
 # --------------------------------------------------------------------------
 # Main application testcases
 # --------------------------------------------------------------------------
+import pytest
 from fastapi.testclient import TestClient
 
+from src.core.config import Settings
+from src.core.responses import ErrorDetail, error_responses
+from src.main import app
 
-def test_root_endpoint(client: TestClient):
-    """Test root endpoint."""
+
+def test_root_endpoint(client: TestClient) -> None:
+    """The root route welcomes the client and points at the docs."""
     response = client.get("/")
     assert response.status_code == 200
-    data = response.json()
-    assert "message" in data
-    assert data["message"] == "Hello from FastAPI Empty Template!"
+    # The app title is the configured PROJECT_NAME.
+    assert response.json() == {"message": f"Welcome to {app.title}", "docs": "/docs"}
 
 
-def test_health_check(client: TestClient):
+def test_health_check(client: TestClient) -> None:
     """Test health check endpoint."""
     response = client.get("/health")
     assert response.status_code == 200
-    data = response.json()
-    assert data["status"] == "healthy"
+    assert response.json() == {"status": "ok"}
 
 
-def test_openapi_docs(client: TestClient):
+def test_openapi_docs(client: TestClient) -> None:
     """Test OpenAPI documentation access."""
     response = client.get("/docs")
     assert response.status_code == 200
 
 
-def test_openapi_json(client: TestClient):
+def test_openapi_json(client: TestClient) -> None:
     """Test OpenAPI JSON schema access."""
     response = client.get("/openapi.json")
     assert response.status_code == 200
     data = response.json()
     assert "openapi" in data
     assert "info" in data
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            "http://localhost:3000, ,https://example.com/",
+            ["http://localhost:3000", "https://example.com"],
+        ),
+        ('["http://localhost:3000", ""]', ["http://localhost:3000"]),
+        ("", []),
+    ],
+)
+def test_cors_origins_never_contain_an_empty_origin(
+    monkeypatch: pytest.MonkeyPatch, raw: str, expected: list[str]
+) -> None:
+    # _env_file=None: a developer's .env must not change the result.
+    monkeypatch.setenv("BACKEND_CORS_ORIGINS", raw)
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+
+    assert settings.all_cors_origins == expected
+
+
+def test_business_routes_default_to_the_v1_prefix(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("API_V1_PREFIX", raising=False)
+
+    assert Settings(_env_file=None).API_V1_PREFIX == "/api/v1"  # type: ignore[call-arg]
+
+
+def test_error_responses_helper_documents_error_bodies() -> None:
+    responses = error_responses(404, 409)
+
+    assert responses[404] == {"model": ErrorDetail, "description": "Not Found"}
+    assert responses[409]["description"] == "Conflict"

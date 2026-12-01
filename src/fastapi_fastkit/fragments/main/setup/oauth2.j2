@@ -1,3 +1,0 @@
-# Authlib stores the OAuth state in the session cookie.
-app.add_middleware(SessionMiddleware, secret_key=auth_settings.SECRET_KEY)
-app.include_router(auth_router)

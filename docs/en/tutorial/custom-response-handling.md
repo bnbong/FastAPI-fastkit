@@ -126,6 +126,32 @@ advanced-api-server/
     └── test_responses.py           # Response format tests
 ```
 
+!!! note "What the template ships"
+    Steps 3 to 8 build a richer response system than the template ships, as an
+    example. The generated project has `src/schemas/base.py` (the envelope
+    models), `src/helper/responses.py` (`success_response`),
+    `src/helper/exceptions.py` (the error handlers) and `src/core/pagination.py`
+    (the `Page` model); there is no `src/helper/pagination.py`. Its items API
+    is served at `/api/v1/items`, lists take `limit` (1-100, default 20) and
+    `offset`, POST returns 201 with a `Location` header, and DELETE returns
+    204 with no body. Every other response, errors included, uses one
+    envelope:
+
+    ```console
+    $ curl "http://localhost:8000/api/v1/items?limit=1"
+    {"timestamp": "2026-01-01T12:00:00.000Z", "status": 200, "code": "HTTP-200",
+     "path": "/api/v1/items",
+     "message": {"items": [...], "total": 3, "limit": 1, "offset": 0}}
+
+    $ curl "http://localhost:8000/api/v1/items/999"
+    {"timestamp": "2026-01-01T12:00:00.000Z", "status": 404, "code": "DATA-002",
+     "path": "/api/v1/items/999", "message": "Item not found"}
+    ```
+
+    Validation errors (422) list the invalid fields in `message`, and a 500
+    never contains exception text. `GET /health` returns `{"status": "ok"}`
+    without the envelope.
+
 ## Step 3: Implementing Standardized Response Schemas
 
 ### Base Response Schema (`src/schemas/base.py`)
@@ -1312,7 +1338,7 @@ $ fastkit runserver
 Starting FastAPI server at 127.0.0.1:8000...
 
 # Custom response format test
-$ curl -X POST "http://localhost:8000/api/v1/items/" \
+$ curl -X POST "http://localhost:8000/api/v1/items" \
   -H "Content-Type: application/json" \
   -d '{
     "name": "Advanced notebook",
@@ -1338,7 +1364,7 @@ $ curl -X POST "http://localhost:8000/api/v1/items/" \
 }
 
 # Pagination and filtering test
-$ curl "http://localhost:8000/api/v1/items/?page=1&size=10&search=notebook&sort_by=price&sort_order=desc"
+$ curl "http://localhost:8000/api/v1/items?page=1&size=10&search=notebook&sort_by=price&sort_order=desc"
 
 # Advanced search test
 $ curl "http://localhost:8000/api/v1/items/search/advanced?q=notebook&fields=name&fields=description&exact_match=false"

@@ -1,19 +1,28 @@
 # --------------------------------------------------------------------------
-# API router session dependency module
+# Shared API dependencies
 # --------------------------------------------------------------------------
 from collections.abc import Generator
+from typing import Annotated
 
+from fastapi import Depends
 from sqlmodel import Session
 
 from src.core.db import engine
 
 
 def get_db() -> Generator[Session, None, None]:
-    """
-    Dependency for database session.
+    """Yield a request-scoped session.
 
-    Yields:
-        Database session that will be automatically closed after request completion
+    The data layer commits its own writes; this dependency only rolls back
+    whatever is left uncommitted when the request fails, and closes the
+    session afterwards.
     """
     with Session(engine) as session:
-        yield session
+        try:
+            yield session
+        except Exception:
+            session.rollback()
+            raise
+
+
+SessionDep = Annotated[Session, Depends(get_db)]

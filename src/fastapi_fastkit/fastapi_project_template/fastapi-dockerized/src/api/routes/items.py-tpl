@@ -1,53 +1,73 @@
+# --------------------------------------------------------------------------
+# Item CRUD Endpoint
+# --------------------------------------------------------------------------
+from fastapi import APIRouter, HTTPException, Request, Response, status
 
-from fastapi import APIRouter, HTTPException
+from src.api.deps import ItemStoreDep
+from src.core.pagination import DEFAULT_LIMIT, LimitParam, OffsetParam, Page
+from src.core.responses import error_responses
+from src.schemas.items import ItemCreate, ItemRead, ItemUpdate
 
-from src.crud.items import read_items, write_items
-from src.schemas.items import ItemCreate, ItemResponse
-
-router = APIRouter()
-
-
-@router.get("/items", response_model=list[ItemResponse])
-async def read_all_items():
-    return read_items()
-
-
-@router.get("/items/{item_id}", response_model=ItemResponse)
-async def read_item(item_id: int):
-    items = read_items()
-    item = next((i for i in items if i["id"] == item_id), None)
-    if not item:
-        raise HTTPException(status_code=404, detail="Item not found")
-    return item
+router = APIRouter(prefix="/items", tags=["items"])
 
 
-@router.post("/items", response_model=ItemResponse, status_code=201)
-async def create_item(item: ItemCreate):
-    items = read_items()
-    new_id = max(i["id"] for i in items) + 1 if items else 1
-    new_item = {**item.model_dump(), "id": new_id}
-    items.append(new_item)
-    write_items(items)
-    return new_item
+def item_not_found() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
 
 
-@router.put("/items/{item_id}", response_model=ItemResponse)
-async def update_item(item_id: int, item: ItemCreate):
-    items = read_items()
-    index = next((i for i, v in enumerate(items) if v["id"] == item_id), None)
-    if index is None:
-        raise HTTPException(status_code=404, detail="Item not found")
-    updated_item = {**item.model_dump(), "id": item_id}
-    items[index] = updated_item
-    write_items(items)
-    return updated_item
+@router.get("")
+def list_items(
+    store: ItemStoreDep,
+    limit: LimitParam = DEFAULT_LIMIT,
+    offset: OffsetParam = 0,
+) -> Page[ItemRead]:
+    items, total = store.list_page(offset=offset, limit=limit)
+    return Page[ItemRead](
+        items=[ItemRead.model_validate(item) for item in items],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
 
 
-@router.delete("/items/{item_id}")
-async def delete_item(item_id: int):
-    items = read_items()
-    new_items = [i for i in items if i["id"] != item_id]
-    if len(new_items) == len(items):
-        raise HTTPException(status_code=404, detail="Item not found")
-    write_items(new_items)
-    return {"message": "Item deleted successfully"}
+@router.get("/{item_id}", responses=error_responses(404))
+def get_item(item_id: int, store: ItemStoreDep) -> ItemRead:
+    item = store.get(item_id)
+    if item is None:
+        raise item_not_found()
+    return ItemRead.model_validate(item)
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+def create_item(
+    payload: ItemCreate, request: Request, response: Response, store: ItemStoreDep
+) -> ItemRead:
+    item = store.create(payload.model_dump())
+    response.headers["Location"] = str(request.url_for("get_item", item_id=item["id"]))
+    return ItemRead.model_validate(item)
+
+
+@router.put("/{item_id}", responses=error_responses(404))
+def replace_item(item_id: int, payload: ItemCreate, store: ItemStoreDep) -> ItemRead:
+    item = store.replace(item_id, payload.model_dump())
+    if item is None:
+        raise item_not_found()
+    return ItemRead.model_validate(item)
+
+
+@router.patch("/{item_id}", responses=error_responses(404))
+def update_item(item_id: int, payload: ItemUpdate, store: ItemStoreDep) -> ItemRead:
+    item = store.update(item_id, payload.model_dump(exclude_unset=True))
+    if item is None:
+        raise item_not_found()
+    return ItemRead.model_validate(item)
+
+
+@router.delete(
+    "/{item_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(404),
+)
+def delete_item(item_id: int, store: ItemStoreDep) -> None:
+    if not store.delete(item_id):
+        raise item_not_found()

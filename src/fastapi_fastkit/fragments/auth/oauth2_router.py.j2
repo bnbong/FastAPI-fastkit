@@ -1,0 +1,236 @@
+{% include "header.j2" %}
+"""OAuth2 social login (Google, GitHub) on Authlib, kept in the session cookie.
+
+Authlib generates the ``state`` parameter, keeps it in the session cookie and
+rejects a callback whose state does not match (CSRF protection of the
+authorization-code flow). Provider errors (an Authlib error, a network or
+HTTP error of the ``httpx2`` client Authlib talks to the provider with, a
+malformed provider answer) are logged; clients only get a generic ``401``.
+
+A provider is available once its credentials are set (environment or
+``.env``): ``GOOGLE_CLIENT_ID`` / ``GOOGLE_CLIENT_SECRET``,
+``GITHUB_CLIENT_ID`` / ``GITHUB_CLIENT_SECRET``. Register
+``<OAUTH_REDIRECT_BASE_URL>{API_V1_PREFIX}/auth/callback/<provider>`` as the
+redirect URI at the provider. ``OAUTH_REDIRECT_BASE_URL`` is the public URL of
+the API, so the redirect URI stays right behind a TLS-terminating proxy; only
+with ``ENVIRONMENT=development`` may it be left empty, and the URL of the
+incoming request is used instead.
+
+The profile lives in the signed session cookie (there is no account store),
+so logout clears the cookie but cannot revoke a copy of it; every session
+ends ``SESSION_ABSOLUTE_MAX_AGE`` seconds after the login.
+
+Cookie sessions have no standard HTTP authentication scheme; 401 responses
+carry ``WWW-Authenticate: Cookie`` (every 401 must name a scheme, RFC 9110
+section 15.5.2).
+"""
+
+import logging
+import time
+from typing import Annotated, Any
+
+import httpx2
+from authlib.common.errors import AuthlibBaseError
+from authlib.integrations.starlette_client import OAuth, OAuthError
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel
+from starlette.responses import RedirectResponse
+
+{{ format_imports([
+    "from " ~ pkg ~ ".core.responses import error_responses",
+    "from " ~ settings_module ~ " import settings",
+]) }}
+
+logger = logging.getLogger(__name__)
+
+#: Session keys: the signed-in profile and the login time (Unix seconds).
+SESSION_USER_KEY = "user"
+SESSION_ISSUED_AT_KEY = "issued_at"
+
+#: What a failed exchange with the provider raises: Authlib's own errors
+#: (``OAuthError``, a mismatched ``state``, ...), the network and HTTP errors
+#: of ``httpx2`` (the client Authlib uses), and ``ValueError`` for a
+#: response that is not the JSON the provider documents.
+PROVIDER_ERRORS = (AuthlibBaseError, httpx2.HTTPError, ValueError)
+
+#: Authlib client settings per provider; credentials come from the settings.
+PROVIDERS: dict[str, dict[str, Any]] = {
+    "google": {
+        "server_metadata_url": (
+            "https://accounts.google.com/.well-known/openid-configuration"
+        ),
+        "client_kwargs": {"scope": "openid email profile"},
+    },
+    "github": {
+        "access_token_url": "https://github.com/login/oauth/access_token",
+        "authorize_url": "https://github.com/login/oauth/authorize",
+        "api_base_url": "https://api.github.com/",
+        "client_kwargs": {"scope": "read:user user:email"},
+    },
+}
+
+oauth = OAuth()
+
+
+class OAuthUser(BaseModel):
+    """The profile kept in the session after a successful login."""
+
+    provider: str
+    subject: str
+    email: str | None = None
+    name: str | None = None
+
+
+def _credentials(provider: str) -> tuple[str, str]:
+    credentials = {
+        "google": (settings.GOOGLE_CLIENT_ID, settings.GOOGLE_CLIENT_SECRET),
+        "github": (settings.GITHUB_CLIENT_ID, settings.GITHUB_CLIENT_SECRET),
+    }
+    return credentials[provider]
+
+
+def session_clock() -> float:
+    """The current time in Unix seconds (tests replace it to move time)."""
+    return time.time()
+
+
+def provider_not_found() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND, detail="OAuth provider not found"
+    )
+
+
+def get_oauth_client(provider: str) -> Any:
+    """The Authlib client of a configured provider; 404 for any other name."""
+    if provider not in PROVIDERS or not all(_credentials(provider)):
+        raise provider_not_found()
+    client = oauth.create_client(provider)
+    if client is None:
+        client_id, client_secret = _credentials(provider)
+        client = oauth.register(
+            provider,
+            client_id=client_id,
+            client_secret=client_secret,
+            **PROVIDERS[provider],
+        )
+    return client
+
+
+def not_authenticated(detail: str = "Not authenticated") -> HTTPException:
+    """A fresh 401 for a missing session or a failed login."""
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=detail,
+        headers={"WWW-Authenticate": "Cookie"},
+    )
+
+
+def get_current_user(request: Request) -> OAuthUser:
+    """The profile stored in the session cookie, while the session is valid."""
+    stored = request.session.get(SESSION_USER_KEY)
+    issued_at = request.session.get(SESSION_ISSUED_AT_KEY)
+    if not isinstance(stored, dict) or not isinstance(issued_at, int):
+        raise not_authenticated()
+    if session_clock() - issued_at > settings.SESSION_ABSOLUTE_MAX_AGE:
+        request.session.clear()
+        raise not_authenticated("Session expired")
+    return OAuthUser.model_validate(stored)
+
+
+def callback_url(request: Request, provider: str) -> str:
+    """The redirect URI sent to the provider.
+
+    Built from ``OAUTH_REDIRECT_BASE_URL``; the URL of the incoming request
+    (its ``Host`` header and scheme) is trusted only in development, since
+    behind a proxy it names the proxy hop, not the public address.
+    """
+    path = request.app.url_path_for("oauth_callback", provider=provider)
+    base = settings.OAUTH_REDIRECT_BASE_URL.strip().rstrip("/")
+    if base:
+        return f"{base}{path}"
+    if settings.ENVIRONMENT == "development":
+        return str(request.url_for("oauth_callback", provider=provider))
+    logger.error(
+        "OAuth login with %s refused: set OAUTH_REDIRECT_BASE_URL to the public "
+        "URL of the API (required unless ENVIRONMENT=development).",
+        provider,
+    )
+    raise provider_not_found()
+
+
+CurrentUser = Annotated[OAuthUser, Depends(get_current_user)]
+
+auth_router = APIRouter(prefix="/auth", tags=["auth"])
+users_router = APIRouter(prefix="/users", tags=["users"])
+
+
+@auth_router.get(
+    "/login/{provider}",
+    response_class=RedirectResponse,
+    status_code=status.HTTP_302_FOUND,
+    responses=error_responses(404),
+)
+async def login(provider: str, request: Request) -> RedirectResponse:
+    """Redirect to the provider's consent page."""
+    client = get_oauth_client(provider)
+    redirect: RedirectResponse = await client.authorize_redirect(
+        request, callback_url(request, provider)
+    )
+    return redirect
+
+
+async def _fetch_profile(provider: str, client: Any, request: Request) -> OAuthUser:
+    token = await client.authorize_access_token(request)
+    if provider == "google":
+        info = token.get("userinfo") or await client.userinfo(token=token)
+    else:
+        response = await client.get("user", token=token)
+        response.raise_for_status()
+        info = response.json()
+    subject = info.get("sub") or info.get("id")
+    if not subject:
+        raise OAuthError(description="the provider returned no user id")
+    return OAuthUser(
+        provider=provider,
+        subject=str(subject),
+        email=info.get("email"),
+        name=info.get("name") or info.get("login"),
+    )
+
+
+@auth_router.get(
+    "/callback/{provider}",
+    name="oauth_callback",
+    responses=error_responses(401, 404),
+)
+async def oauth_callback(provider: str, request: Request) -> OAuthUser:
+    """Exchange the authorization code and keep the profile in the session."""
+    client = get_oauth_client(provider)
+    try:
+        user = await _fetch_profile(provider, client, request)
+    except PROVIDER_ERRORS as exc:
+        logger.warning(
+            "OAuth login with %s failed: %s: %s", provider, type(exc).__name__, exc
+        )
+        raise not_authenticated("OAuth login failed") from exc
+    request.session.clear()
+    request.session[SESSION_USER_KEY] = user.model_dump()
+    request.session[SESSION_ISSUED_AT_KEY] = int(session_clock())
+    return user
+
+
+@auth_router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(request: Request) -> None:
+    """Clear the session cookie. Always succeeds, signed in or not."""
+    request.session.clear()
+
+
+@users_router.get("/me", responses=error_responses(401))
+async def read_current_user(current_user: CurrentUser) -> OAuthUser:
+    """The signed-in profile."""
+    return current_user
+
+
+router = APIRouter()
+router.include_router(auth_router)
+router.include_router(users_router)

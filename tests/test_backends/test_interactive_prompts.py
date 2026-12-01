@@ -393,6 +393,66 @@ class TestPromptToolingSelection:
         assert len(result) == 5
 
 
+class TestPromptUtilitiesSelection:
+    """Test cases for prompt_utilities_selection function."""
+
+    @patch("fastapi_fastkit.backend.interactive.prompts.console")
+    def test_descriptions_name_what_is_generated(self, mock_console) -> None:
+        """Rate-Limiting uses ``limits``; Pagination is built in."""
+        # given
+        settings = FastkitConfig()
+        mock_console.input.return_value = ""
+
+        # when
+        result = prompts.prompt_utilities_selection(settings)
+
+        # then
+        assert result == []
+        printed = " ".join(str(c.args[0]) for c in mock_console.print.call_args_list)
+        assert "Rate-Limiting Per-client API rate limits (limits)" in printed
+        assert "Pagination (Built-in, list endpoints are always paginated)" in printed
+        assert "slowapi" not in printed
+
+
+class TestFastapiUsersNeedsASqlDatabase:
+    """The auth prompt is asked again until the pair can be generated."""
+
+    @patch("fastapi_fastkit.backend.interactive.prompts.print_error")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_custom_packages")
+    @patch(
+        "fastapi_fastkit.backend.interactive.prompts.prompt_package_manager_selection"
+    )
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_deployment_options")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_tooling_selection")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_utilities_selection")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_migrations_selection")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_testing_selection")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_logging_selection")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_monitoring_selection")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_caching_selection")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_async_tasks_selection")
+    @patch(
+        "fastapi_fastkit.backend.interactive.prompts.prompt_authentication_selection"
+    )
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_database_selection")
+    def test_fastapi_users_on_mongodb_is_asked_again(
+        self, mock_database, mock_auth, *others
+    ) -> None:
+        # given
+        mock_error = others[-1]
+        mock_database.return_value = {"type": "MongoDB", "packages": []}
+        mock_auth.side_effect = ["FastAPI-Users", "JWT"]
+
+        # when
+        features = prompts.prompt_additional_features(FastkitConfig())
+
+        # then
+        assert features["authentication"] == "JWT"
+        assert mock_auth.call_count == 2
+        (message,), _ = mock_error.call_args
+        assert "'FastAPI-Users' needs a SQL database" in message
+
+
 class TestPromptAdditionalFeaturesCoversEveryAxis:
     """The aggregate flow must ask about every catalog axis."""
 

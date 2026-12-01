@@ -1,53 +1,43 @@
 # --------------------------------------------------------------------------
-# Item schema module
+# Item API schemas
+#
+# The table model lives in ``src/models/items.py``; these are the request and
+# response bodies built on its shared fields.
 # --------------------------------------------------------------------------
+from typing import Any
 
+from pydantic import field_validator
 from sqlmodel import Field, SQLModel
 
+from src.models.items import ItemBase
 
-class ItemBase(SQLModel, table=True):
+
+class ItemCreate(ItemBase):
+    """POST and PUT body: every client-writable field."""
+
+
+class ItemUpdate(SQLModel):
+    """PATCH body: every field optional, only the fields sent are applied.
+
+    ``name``, ``price`` and ``category`` back non-nullable columns, so an
+    explicit ``null`` for one of them is rejected with a 422. ``description``
+    is nullable and accepts ``null`` to clear it.
     """
-    Base Item model that serves both as a SQLModel table definition and a Pydantic model.
 
-    Attributes:
-        name: The name of the item
-        description: Optional description of the item
-        price: The price of the item
-        category: The category the item belongs to
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=1000)
+    price: float | None = Field(default=None, ge=0)
+    category: str | None = Field(default=None, min_length=1, max_length=60)
 
-    Notes:
-        This model can be extended with additional fields as needed for your specific
-        application requirements.
-    """
-    __tablename__ = "items"
-
-    id: int | None = Field(default=None, primary_key=True)
-    name: str
-    description: str | None = None
-    price: float
-    category: str
+    @field_validator("name", "price", "category")
+    @classmethod
+    def _reject_explicit_null(cls, value: Any, info: Any) -> Any:
+        if value is None:
+            raise ValueError(f"{info.field_name} must not be null")
+        return value
 
 
-class ItemCreate(SQLModel):
-    """
-    Item creation model for API requests.
+class ItemRead(ItemBase):
+    """Response body: the shared fields plus the server-assigned id."""
 
-    Use this model to validate incoming data when creating new items.
-    """
-    name: str
-    description: str | None = None
-    price: float
-    category: str
-
-
-class ItemResponse(SQLModel):
-    """
-    Item response model for API responses.
-
-    This model defines the structure of data returned to clients.
-    """
     id: int
-    name: str
-    description: str | None = None
-    price: float
-    category: str

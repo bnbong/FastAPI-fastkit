@@ -1,0 +1,194 @@
+{% include "header.j2" %}
+{% if auth_kind == "jwt" %}
+"""Authentication dependencies: the bearer scheme and the current user.
+
+``OAuth2PasswordBearer`` points Swagger UI's *Authorize* button at
+``POST {API_V1_PREFIX}/auth/token``. Use :data:`CurrentUser` in any route that
+needs a signed-in, active account::
+
+    @router.get("/orders")
+    async def list_orders(current_user: CurrentUser) -> ...
+"""
+{% else %}
+"""Authentication dependencies: the account stored in the session cookie.
+
+Use :data:`CurrentUser` in any route that needs a signed-in, active account::
+
+    @router.get("/orders")
+    async def list_orders(current_user: CurrentUser) -> ...
+
+The cookie is signed, client-side state: it holds the account id, the
+account's ``session_version`` at login and the login time. A session is
+accepted only while
+
+* the version still matches the account (logout increments it, which ends
+  every session of that account, on every device), and
+* it is younger than ``SESSION_ABSOLUTE_MAX_AGE``, however active it was
+  (``SESSION_MAX_AGE`` is the idle timeout of the cookie itself).
+
+Cookie sessions have no standard HTTP authentication scheme. A missing or
+stale session still answers ``401`` (not ``403``, which means "signed in but
+not allowed"), with ``WWW-Authenticate: Cookie`` naming the mechanism, since
+every 401 response must carry that header (RFC 9110, section 15.5.2).
+"""
+{% endif %}
+
+{% if auth_kind == "session" %}
+import time
+{% endif %}
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, {% if auth_kind == "session" %}Request, {% endif %}status
+{% if auth_kind == "jwt" %}
+from fastapi.security import OAuth2PasswordBearer
+{% endif %}
+
+{% set first_party = [
+    "from " ~ auth_module ~ ".models import User",
+    "from " ~ auth_module ~ ".service import UserService",
+] %}
+{% if backend == "sql" %}
+{% set first_party = first_party + [
+    "from " ~ auth_module ~ ".repository import UserRepository",
+    "from " ~ db_module ~ " import SessionDep",
+] %}
+{% elif backend == "mongo" %}
+{% set first_party = first_party + [
+    "from " ~ auth_module ~ ".repository import UserRepository",
+    "from " ~ db_module ~ " import MongoDatabaseDep",
+] %}
+{% else %}
+{% set first_party = first_party + [
+    "from " ~ auth_module ~ ".repository import UserRepository, user_store",
+] %}
+{% endif %}
+{% if auth_kind == "jwt" %}
+{% set first_party = first_party + [
+    "from " ~ auth_module ~ ".security import TokenError, decode_access_token",
+    "from " ~ settings_module ~ " import settings",
+] %}
+{% else %}
+{% set first_party = first_party + ["from " ~ settings_module ~ " import settings"] %}
+{% endif %}
+{{ format_imports(first_party) }}
+{% if backend == "sql" %}
+
+
+def get_user_repository(session: SessionDep) -> UserRepository:
+    return UserRepository(session)
+{% elif backend == "mongo" %}
+
+
+def get_user_repository(database: MongoDatabaseDep) -> UserRepository:
+    return UserRepository(database)
+{% else %}
+
+
+def get_user_repository() -> UserRepository:
+    """The process-wide in-memory store (tests override this dependency)."""
+    return user_store
+{% endif %}
+
+
+UserRepositoryDep = Annotated[UserRepository, Depends(get_user_repository)]
+
+
+def get_user_service(users: UserRepositoryDep) -> UserService:
+    return UserService(users)
+
+
+UserServiceDep = Annotated[UserService, Depends(get_user_service)]
+{% if auth_kind == "jwt" %}
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_PREFIX}/auth/token")
+
+TokenDep = Annotated[str, Depends(oauth2_scheme)]
+
+
+def credentials_error() -> HTTPException:
+    """A fresh 401 for a missing, invalid or expired access token."""
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+async def get_current_user(token: TokenDep, users: UserRepositoryDep) -> User:
+    """Resolve the bearer token into a live, active account."""
+    try:
+        user_id = decode_access_token(token)
+    except TokenError as exc:
+        raise credentials_error() from exc
+    user = await users.get(user_id)
+    if user is None:
+        raise credentials_error()
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Inactive user"
+        )
+    return user
+{% else %}
+
+#: Session keys: the signed-in account id, its session version at login and
+#: the login time (Unix seconds).
+SESSION_USER_KEY = "user_id"
+SESSION_VERSION_KEY = "session_version"
+SESSION_ISSUED_AT_KEY = "issued_at"
+
+
+def session_clock() -> float:
+    """The current time in Unix seconds (tests replace it to move time)."""
+    return time.time()
+
+
+def not_authenticated(detail: str = "Not authenticated") -> HTTPException:
+    """A fresh 401 for a missing session or rejected credentials."""
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=detail,
+        headers={"WWW-Authenticate": "Cookie"},
+    )
+
+
+def start_session(request: Request, user: User) -> None:
+    """Replace the session with a fresh one for ``user``.
+
+    Whatever the cookie held before is dropped; the new one records the
+    account's current session version and the login time.
+    """
+    request.session.clear()
+    request.session[SESSION_USER_KEY] = str(user.id)
+    request.session[SESSION_VERSION_KEY] = user.session_version
+    request.session[SESSION_ISSUED_AT_KEY] = int(session_clock())
+
+
+async def get_current_user(request: Request, users: UserRepositoryDep) -> User:
+    """Resolve the session cookie into a live, active account."""
+    user_id = request.session.get(SESSION_USER_KEY)
+    version = request.session.get(SESSION_VERSION_KEY)
+    issued_at = request.session.get(SESSION_ISSUED_AT_KEY)
+    if (
+        not isinstance(user_id, str)
+        or not isinstance(version, int)
+        or not isinstance(issued_at, int)
+    ):
+        request.session.clear()
+        raise not_authenticated()
+    if session_clock() - issued_at > settings.SESSION_ABSOLUTE_MAX_AGE:
+        request.session.clear()
+        raise not_authenticated("Session expired")
+    user = await users.get(user_id)
+    if user is None or user.session_version != version:
+        # The account is gone, or the session was ended by a logout.
+        request.session.clear()
+        raise not_authenticated()
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Inactive user"
+        )
+    return user
+{% endif %}
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]

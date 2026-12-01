@@ -1,30 +1,28 @@
 # --------------------------------------------------------------------------
 # Main server application module
 # --------------------------------------------------------------------------
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 
 from src.api.api import api_router
+from src.api.routes import health
 from src.core.config import settings
-from src.core.db import create_db_and_tables
+from src.core.db import engine
 
 # fastkit:imports
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
-    """
-    Application lifespan manager for startup and shutdown events.
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    """Release pooled database connections on shutdown.
 
-    Creates database tables on startup.
+    The schema is created by Alembic (``alembic upgrade head``), not here.
     """
-    # Create tables on startup (in development only)
-    if settings.ENVIRONMENT == "development":
-        create_db_and_tables()
     yield
-    # Clean up resources on shutdown if needed
+    engine.dispose()
 
 
 app = FastAPI(
@@ -38,17 +36,13 @@ if settings.all_cors_origins:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.all_cors_origins,
-        allow_credentials=True,
+        # Browsers refuse credentials with the "*" wildcard; never send both.
+        allow_credentials="*" not in settings.all_cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
 
+app.include_router(health.router)
 # fastkit:routes
-app.include_router(api_router)
-
-
-@app.get("/health")
-async def health_check() -> dict[str, str]:
-    """Health check endpoint."""
-    return {"status": "healthy"}
+app.include_router(api_router, prefix=settings.API_V1_PREFIX)

@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -137,6 +138,9 @@ def snapshot(root: Path) -> dict[str, bytes]:
     }
 
 
+SHARED_CORE = ("core/pagination.py", "core/responses.py")
+
+
 def test_shipped_items_domain_is_preserved(tmp_path: Path) -> None:
     """Keep the starter items domain unchanged."""
     template = Path(settings.FASTKIT_TEMPLATE_ROOT) / "fastapi-domain-starter"
@@ -147,24 +151,20 @@ def test_shipped_items_domain_is_preserved(tmp_path: Path) -> None:
     )
     before = snapshot(tmp_path)
     add_new_route(str(tmp_path), "items")
-    assert snapshot(tmp_path) == before
+    after = snapshot(tmp_path)
+    # Only the shared core modules may be added (when the template predates
+    # them); every shipped file stays byte-identical.
+    added = set(after) - set(before)
+    assert added <= {str(Path("src/app") / name) for name in SHARED_CORE}
+    assert {name: after[name] for name in before} == before
     add_new_route(str(tmp_path), "users")
     for name, content in before.items():
         if name != str(Path("src/app/api/router.py")):
             assert (tmp_path / name).read_bytes() == content
     router = (tmp_path / "src/app/api/router.py").read_text(encoding="utf-8")
-    assert (
-        router.count(
-            'api_router.include_router(items_router.router, prefix="/items", tags=["items"])'
-        )
-        == 1
-    )
-    assert (
-        router.count(
-            'api_router.include_router(users_router.router, prefix="/users", tags=["users"])'
-        )
-        == 1
-    )
+    assert router.count("api_router.include_router(items_router.router") == 1
+    assert router.count("api_router.include_router(users_router.router)") == 1
+    assert (tmp_path / "tests/test_users.py").exists()
 
     if all(importlib.util.find_spec(name) for name in ("fastapi", "httpx")):
         result = subprocess.run(
@@ -179,17 +179,19 @@ app = FastAPI()
 app.include_router(api_router, prefix="/api/v1")
 client = TestClient(app)
 assert client.get("/api/v1/items").status_code == 200
-created = client.post("/api/v1/items", json={"name": "Mug", "price": 9.5})
+created = client.post("/api/v1/users", json={"name": "Ann"})
 assert created.status_code == 201
-assert client.get("/api/v1/items/" + str(created.json()["id"])).status_code == 200
+assert client.get(created.headers["location"]).status_code == 200
 paths = app.openapi()["paths"]
-assert paths["/api/v1/items"]["get"]["tags"] == ["items"]
-assert "/api/v1/items/items" not in paths
+assert paths["/api/v1/users"]["get"]["tags"] == ["users"]
+assert "/api/v1/users/users" not in paths
 """,
             ],
             cwd=tmp_path,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=30,
         )
         assert result.returncode == 0, result.stdout + result.stderr
@@ -197,7 +199,7 @@ assert "/api/v1/items/items" not in paths
 
 @pytest.mark.parametrize("nested", [False, True])
 @pytest.mark.parametrize("layout", ["classic-layer", "domain"])
-def test_generation_preserves_edits_and_restores_missing_files(
+def test_generation_preserves_edits_and_refuses_partial_routes(
     tmp_path: Path, nested: bool, layout: str
 ) -> None:
     package = make_project(tmp_path, nested=nested)
@@ -215,11 +217,16 @@ def test_generation_preserves_edits_and_restores_missing_files(
         assert not (package / "domains").exists()
     edited.write_text("# User-edited implementation\n", encoding="utf-8")
     before = snapshot(tmp_path)
+    # A re-run that would change nothing is a no-op.
     add_new_route(str(tmp_path), "users", layout=layout)
     assert snapshot(tmp_path) == before
+    # A partly present route is refused (nothing written), never re-wired
+    # over the files that remain.
     missing.unlink()
-    add_new_route(str(tmp_path), "users", layout=layout)
-    assert snapshot(tmp_path) == before
+    partial = snapshot(tmp_path)
+    with pytest.raises(BackendExceptions, match="already exists"):
+        add_new_route(str(tmp_path), "users", layout=layout)
+    assert snapshot(tmp_path) == partial
     assert (tmp_path / "pyproject.toml").read_bytes() == metadata
 
 
@@ -250,9 +257,15 @@ def test_partial_classic_module_allows_domain(tmp_path: Path, directory: str) ->
 
 
 @pytest.mark.parametrize(
-    "name, class_name", [("checkups", "Checkups"), ("health_checks", "HealthChecks")]
+    "name, class_name, snake",
+    [
+        ("checkups", "Checkup", "checkup"),
+        ("health_checks", "HealthCheck", "health_check"),
+    ],
 )
-def test_domain_uses_subject_names(tmp_path: Path, name: str, class_name: str) -> None:
+def test_domain_uses_singular_entity_names(
+    tmp_path: Path, name: str, class_name: str, snake: str
+) -> None:
     package = make_project(tmp_path)
     add_new_route(str(tmp_path), name)
     assert f"class {class_name}:" in (package / f"domains/{name}/models.py").read_text()
@@ -260,32 +273,47 @@ def test_domain_uses_subject_names(tmp_path: Path, name: str, class_name: str) -
         f"class {class_name}Create"
         in (package / f"domains/{name}/schemas.py").read_text()
     )
-    assert (
-        f"def get_{name}_service" in (package / f"domains/{name}/router.py").read_text()
-    )
+    router = (package / f"domains/{name}/router.py").read_text()
+    assert f"def get_{snake}_service" in router
+    assert f"def list_{name}(" in router
+    assert f'"/{{{snake}_id}}"' in router
 
 
+def test_entity_option_overrides_the_derived_name(tmp_path: Path) -> None:
+    package = make_project(tmp_path, preset="minimal")
+    add_new_route(str(tmp_path), "people", entity="Member")
+    assert "class Member:" in (package / "crud/people.py").read_text()
+    assert "class MemberUpdate" in (package / "schemas/people.py").read_text()
+    assert "def get_member(" in (package / "api/routes/people.py").read_text()
+
+
+@pytest.mark.parametrize("layout", ["classic-layer", "domain"])
 @pytest.mark.parametrize("nested", [False, True])
 @pytest.mark.parametrize("anchors", [False, True])
 @pytest.mark.parametrize("aggregator", [False, True])
-def test_generated_domain_crud(
-    tmp_path: Path, nested: bool, anchors: bool, aggregator: bool
+def test_generated_crud(
+    tmp_path: Path, layout: str, nested: bool, anchors: bool, aggregator: bool
 ) -> None:
     """Run CRUD checks in a separate process to avoid src import collisions."""
     if any(importlib.util.find_spec(name) is None for name in ("fastapi", "httpx")):
         pytest.skip("Generated application runtime requires fastapi and httpx")
     make_project(tmp_path, nested=nested, aggregator=aggregator, anchors=anchors)
-    add_new_route(str(tmp_path), "users")
-    add_new_route(str(tmp_path), "groups")
-    add_new_route(str(tmp_path), "users")
+    add_new_route(str(tmp_path), "users", layout=layout)
+    add_new_route(str(tmp_path), "groups", layout=layout)
+    add_new_route(str(tmp_path), "users", layout=layout)
     prefix = "src.app" if nested else "src"
     api_prefix = "/api/v1" if aggregator else ""
-    script = f"PACKAGE = {prefix!r}\nAPI = {api_prefix!r}\n" + CRUD_CHECK
+    script = (
+        f"PACKAGE = {prefix!r}\nAPI = {api_prefix!r}\nLAYOUT = {layout!r}\n"
+        + CRUD_CHECK
+    )
     result = subprocess.run(
         [sys.executable, "-c", script],
         cwd=tmp_path,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=30,
     )
     assert result.returncode == 0, result.stdout + result.stderr
@@ -297,59 +325,89 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi.testclient import TestClient
 
 app = importlib.import_module(PACKAGE + ".main").app
-repository = importlib.import_module(PACKAGE + ".domains.users.repository")
-service = importlib.import_module(PACKAGE + ".domains.users.service")
-router = importlib.import_module(PACKAGE + ".domains.users.router")
 client = TestClient(app)
 users = API + "/users"
 groups = API + "/groups"
-assert client.get(users).json() == []
+
+
+def page(items, total, limit=20, offset=0):
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+
+assert client.get(users).json() == page([], 0)
 created = client.post(users, json={"name": "Alice"})
 assert created.status_code == 201
-assert created.json() == {"id": 1, "name": "Alice"}
-assert client.get(users + "/1").json() == created.json()
-assert client.get(users).json() == [created.json()]
+assert created.json() == {"id": 1, "name": "Alice", "description": None}
+assert created.headers["location"] == "http://testserver" + users + "/1"
+assert client.get(created.headers["location"]).json() == created.json()
+assert client.get(users).json() == page([created.json()], 1)
 for payload in ({}, {"name": ""}, {"name": "a" * 121}, {"name": None}):
     assert client.post(users, json=payload).status_code == 422
     assert client.put(users + "/1", json=payload).status_code == 422
+assert client.patch(users + "/1", json={"name": None}).status_code == 422
+assert client.patch(users + "/1", json={"name": ""}).status_code == 422
 assert client.post(users, json={"name": "a" * 120}).status_code == 201
 assert client.post(users, json={"name": "a"}).json()["id"] == 3
+listing = client.get(users, params={"limit": 2, "offset": 1}).json()
+assert [user["id"] for user in listing["items"]] == [2, 3]
+assert (listing["total"], listing["limit"], listing["offset"]) == (3, 2, 1)
+for params in ({"limit": 0}, {"limit": 101}, {"offset": -1}):
+    assert client.get(users, params=params).status_code == 422
+assert client.get(users, params={"offset": 10}).json() == page([], 3, offset=10)
+patched = client.patch(users + "/1", json={"description": "x"})
+assert patched.json() == {"id": 1, "name": "Alice", "description": "x"}
 updated = client.put(users + "/1", json={"name": "Bob"})
 assert updated.status_code == 200
-assert updated.json() == {"id": 1, "name": "Bob"}
-assert client.get(users + "/1").json() == updated.json()
-assert client.get(groups).json() == []
-assert client.post(groups, json={"name": "Team"}).json() == {"id": 1, "name": "Team"}
+assert updated.json() == {"id": 1, "name": "Bob", "description": None}
+assert client.get(groups).json() == page([], 0)
+assert client.post(groups, json={"name": "Team"}).json()["id"] == 1
 deleted = client.delete(users + "/1")
 assert deleted.status_code == 204 and deleted.content == b""
-assert client.get(users + "/1").status_code == 404
-assert client.get(users + "/999").status_code == 404
-assert client.put(users + "/999", json={"name": "Missing"}).status_code == 404
-assert client.delete(users + "/999").status_code == 404
-assert client.delete(users + "/1").status_code == 404
+for method in ("GET", "PUT", "PATCH", "DELETE"):
+    missing = client.request(method, users + "/1", json={"name": "Missing"})
+    assert missing.status_code == 404
+    assert missing.json() == {"detail": "User not found"}
 assert client.get(groups + "/1").status_code == 200
 assert client.post(users, json={"name": "Next"}).json()["id"] == 4
-assert client.patch(users + "/2", json={"name": "No PATCH"}).status_code == 405
+assert client.get(users, follow_redirects=False).status_code == 200
 schema = client.get("/openapi.json").json()
 assert set(schema["paths"][users]) == {"get", "post"}
-assert set(schema["paths"][users + "/{entity_id}"]) == {"get", "put", "delete"}
+item = schema["paths"][users + "/{user_id}"]
+assert set(item) == {"get", "put", "patch", "delete"}
+assert "404" in item["get"]["responses"]
+assert schema["paths"][users]["post"]["responses"].keys() >= {"201", "422"}
 operations = [op["operationId"] for path in schema["paths"].values() for op in path.values()]
 assert len(set(operations)) == len(operations)
 assert schema["paths"][users]["get"]["tags"] == ["users"]
 
-isolated = repository.UsersRepository()
-assert isolated.list_all() == []
-assert isolated.add(name="Isolated").id == 1
-assert repository.UsersRepository().list_all() == []
-app.dependency_overrides[router.get_users_service] = lambda: service.UsersService(isolated)
-assert client.get(users).json() == [{"id": 1, "name": "Isolated"}]
+if LAYOUT == "domain":
+    repository = importlib.import_module(PACKAGE + ".domains.users.repository")
+    service = importlib.import_module(PACKAGE + ".domains.users.service")
+    router = importlib.import_module(PACKAGE + ".domains.users.router")
+    Repository = repository.UserRepository
+    dependency = router.get_user_service
+    factory = lambda store: (lambda: service.UserService(store))
+else:
+    crud = importlib.import_module(PACKAGE + ".crud.users")
+    Repository = crud.UserRepository
+    dependency = crud.get_user_repository
+    factory = lambda store: (lambda: store)
+
+isolated = Repository()
+assert isolated.list_page(0, 20) == ([], 0)
+assert isolated.add({"name": "Isolated"}).id == 1
+assert Repository().list_page(0, 20) == ([], 0)
+app.dependency_overrides[dependency] = factory(isolated)
+assert client.get(users).json()["items"] == [
+    {"id": 1, "name": "Isolated", "description": None}
+]
 app.dependency_overrides.clear()
-assert len(client.get(users).json()) == 3
-parallel = repository.UsersRepository()
+assert client.get(users).json()["total"] == 3
+parallel = Repository()
 with ThreadPoolExecutor(max_workers=8) as pool:
-    entities = list(pool.map(lambda i: parallel.add(name=str(i)), range(100)))
+    entities = list(pool.map(lambda i: parallel.add({"name": str(i)}), range(100)))
 assert {entity.id for entity in entities} == set(range(1, 101))
-assert len(parallel.list_all()) == 100
+assert parallel.list_page(0, 200)[1] == 100
 """
 
 
@@ -435,7 +493,7 @@ def test_router_alias_collisions(tmp_path: Path, domain_first: bool) -> None:
         [
             sys.executable,
             "-c",
-            "from src.app.main import app; paths = app.openapi()['paths']; assert '/api/v1/users' in paths; assert '/api/v1/users_router/' in paths",
+            "from src.app.main import app; paths = app.openapi()['paths']; assert '/api/v1/users' in paths; assert '/api/v1/users_router' in paths",
         ],
         cwd=tmp_path,
         capture_output=True,
@@ -452,30 +510,21 @@ def test_existing_domain_registration_is_preserved(
     package = make_project(tmp_path)
     add_new_route(str(tmp_path), "users")
     aggregator = package / "api/router.py"
-    if legacy:
-        router = package / "domains/users/router.py"
-        router.write_text(
-            router.read_text().replace(
-                "router = APIRouter()",
-                'router = APIRouter(prefix="/users", tags=["users"])',
-            )
+    # A registration fastkit < 1.6 wrote, or one the user customised.
+    options = 'prefix="/users", tags=["users"]' if legacy else 'prefix="/custom"'
+    aggregator.write_text(
+        aggregator.read_text().replace(
+            "include_router(users_router.router)",
+            f"include_router(users_router.router, {options})",
         )
-        aggregator.write_text(
-            aggregator.read_text().replace(
-                'include_router(users_router.router, prefix="/users", tags=["users"])',
-                "include_router(users_router.router)",
-            )
-        )
-    else:
-        aggregator.write_text(
-            aggregator.read_text().replace(
-                'prefix="/users", tags=["users"]',
-                'prefix="/custom-users", tags=["custom"]',
-            )
-        )
+    )
     before = snapshot(tmp_path)
-    add_new_route(str(tmp_path), "users")
+    with patch("fastapi_fastkit.backend.route_wiring.print_info") as info:
+        add_new_route(str(tmp_path), "users")
     assert snapshot(tmp_path) == before
+    assert any(
+        "Keeping existing router registration" in str(c) for c in info.call_args_list
+    )
 
 
 @pytest.mark.parametrize(
@@ -541,23 +590,23 @@ def test_generated_domains_reset_between_tests(tmp_path: Path) -> None:
         pytest.skip("Starter runtime dependencies are required")
     project = scaffold_starter(tmp_path)
     add_new_route(str(project), "users")
-    test_file = project / "tests/test_generated_users.py"
+    test_file = project / "tests/test_generated_users_reset.py"
     test_file.write_text(
         """
 from src.app.domains.users import models, repository, router, schemas, service
 
 def test_first(client):
-    assert client.get('/api/v1/users').json() == []
+    assert client.get('/api/v1/users').json()['items'] == []
     assert client.post('/api/v1/users', json={'name': 'first'}).json()['id'] == 1
-    isolated = repository.UsersRepository()
-    isolated.add(name='isolated')
+    isolated = repository.UserRepository()
+    isolated.add({'name': 'isolated'})
     isolated.reset()
-    assert isolated.list_all() == []
-    assert isolated.add(name='fresh').id == 1
-    assert len(client.get('/api/v1/users').json()) == 1
+    assert isolated.list_page(0, 20) == ([], 0)
+    assert isolated.add({'name': 'fresh'}).id == 1
+    assert client.get('/api/v1/users').json()['total'] == 1
 
 def test_second(client):
-    assert client.get('/api/v1/users').json() == []
+    assert client.get('/api/v1/users').json()['items'] == []
     assert client.post('/api/v1/users', json={'name': 'second'}).json()['id'] == 1
 """,
         encoding="utf-8",
@@ -567,6 +616,8 @@ def test_second(client):
         cwd=project,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=60,
     )
     assert result.returncode == 0, result.stdout + result.stderr
@@ -610,17 +661,37 @@ def test_missing_domain_templates(
     assert snapshot(tmp_path) == before
 
 
-def test_domain_template_copy_failure(tmp_path: Path) -> None:
-    make_project(tmp_path)
-    with patch(
-        "fastapi_fastkit.backend.route_generators.copy_and_convert_template_file",
-        return_value=False,
-    ):
-        with pytest.raises(BackendExceptions, match="Failed to create domain file"):
-            add_new_route(str(tmp_path), "users")
+@pytest.mark.parametrize(
+    "layout, missing, message",
+    [
+        ("domain", "domain/router.py-tpl", "Missing domain template"),
+        ("classic-layer", "crud/new_route.py-tpl", "Missing route template"),
+        ("domain", "core/pagination.py-tpl", "Missing route template"),
+        ("classic-layer", "tests/test_new_route.py-tpl", "Missing route template"),
+    ],
+)
+def test_missing_module_template_writes_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    layout: str,
+    missing: str,
+    message: str,
+) -> None:
+    project = tmp_path / "project"
+    make_project(project)
+    (project / "tests").mkdir()
+    (project / "src/app/core").mkdir()
+    root = tmp_path / "templates"
+    shutil.copytree(Path(settings.FASTKIT_TEMPLATE_ROOT) / "modules", root / "modules")
+    (root / "modules" / missing).unlink()
+    monkeypatch.setattr(settings, "FASTKIT_TEMPLATE_ROOT", str(root))
+    before = snapshot(project)
+    with pytest.raises(BackendExceptions, match=message):
+        add_new_route(str(project), "users", layout=layout)
+    assert snapshot(project) == before
 
 
-@pytest.mark.parametrize("name", ["_", "none"])
+@pytest.mark.parametrize("name", ["none", "v2", "data"])
 def test_unusual_domain_names_compile(tmp_path: Path, name: str) -> None:
     package = make_project(tmp_path)
     add_new_route(str(tmp_path), name)
@@ -631,3 +702,78 @@ def test_unusual_domain_names_compile(tmp_path: Path, name: str) -> None:
 def test_invalid_generator_layout() -> None:
     with pytest.raises(BackendExceptions, match="Unknown route layout"):
         get_route_generator("invalid")
+
+
+def test_envelope_project_gets_enveloped_routes_and_tests(tmp_path: Path) -> None:
+    """A route added to fastapi-custom-response answers with its envelope."""
+    template = Path(settings.FASTKIT_TEMPLATE_ROOT) / "fastapi-custom-response"
+    copy_and_convert_template(str(template), str(tmp_path))
+    write_fastkit_metadata(
+        str(tmp_path),
+        {"template": "fastapi-custom-response", "app_module": "src.main:app"},
+    )
+
+    add_new_route(str(tmp_path), "orders")
+
+    route = (tmp_path / "src/api/routes/orders.py").read_text(encoding="utf-8")
+    assert "from src.helper.exceptions import error_responses" in route
+    assert "from src.helper.responses import success_response" in route
+    assert "from src.schemas.base import ResponseSchema" in route
+    assert "responses=error_responses(422, 500)," in route
+    assert "-> ResponseSchema[Page[OrderRead]]:" in route
+    assert "return success_response(request, created, status_code=201)" in route
+    # The project's own error_responses() is used, not a second helper.
+    assert not (tmp_path / "src/core/responses.py").exists()
+    tests = (tmp_path / "tests/test_orders.py").read_text(encoding="utf-8")
+    assert 'return response.json()["message"]' in tests
+    assert '"detail"' not in tests
+    for source in (route, tests):
+        compile(source, "generated", "exec")
+
+
+def test_plain_project_reads_detail_in_generated_tests(tmp_path: Path) -> None:
+    template = Path(settings.FASTKIT_TEMPLATE_ROOT) / "fastapi-default"
+    copy_and_convert_template(str(template), str(tmp_path))
+    write_fastkit_metadata(
+        str(tmp_path), {"template": "fastapi-default", "app_module": "src.main:app"}
+    )
+
+    add_new_route(str(tmp_path), "orders")
+
+    route = (tmp_path / "src/api/routes/orders.py").read_text(encoding="utf-8")
+    tests = (tmp_path / "tests/test_orders.py").read_text(encoding="utf-8")
+    assert "from src.core.responses import error_responses" in route
+    assert "success_response" not in route
+    assert "    return response.json()\n" in tests
+    assert 'return response.json()["detail"]' in tests
+
+
+def test_incomplete_envelope_modules_fall_back_to_plain_routes(tmp_path: Path) -> None:
+    package = make_project(tmp_path, nested=False, preset="classic-layered")
+    helper = package / "helper"
+    helper.mkdir()
+    (helper / "exceptions.py").write_text(
+        "def error_responses(*codes): ...\n", encoding="utf-8"
+    )
+
+    add_new_route(str(tmp_path), "orders")
+
+    route = (package / "api/routes/orders.py").read_text(encoding="utf-8")
+    assert "from src.core.responses import error_responses" in route
+
+
+def test_envelope_helpers_without_their_definitions_are_ignored(
+    tmp_path: Path,
+) -> None:
+    package = make_project(tmp_path, nested=False, preset="classic-layered")
+    helper = package / "helper"
+    helper.mkdir()
+    (helper / "exceptions.py").write_text(
+        "def error_responses(*codes): ...\n", encoding="utf-8"
+    )
+    (helper / "responses.py").write_text("# no success_response here\n", "utf-8")
+
+    add_new_route(str(tmp_path), "orders")
+
+    route = (package / "api/routes/orders.py").read_text(encoding="utf-8")
+    assert "success_response" not in route

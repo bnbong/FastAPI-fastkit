@@ -5,11 +5,12 @@
 # --------------------------------------------------------------------------
 from typing import Sequence
 
-from sqlmodel import select
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.app.crud.base import CRUDBase
-from src.app.domains.items.models import Item, ItemCreate, ItemUpdate
+from src.app.domains.items.models import Item
+from src.app.domains.items.schemas import ItemCreate, ItemUpdate
 
 
 class ItemCRUD(CRUDBase[Item, ItemCreate, ItemUpdate]):
@@ -18,7 +19,12 @@ class ItemCRUD(CRUDBase[Item, ItemCreate, ItemUpdate]):
     async def search_by_name(
         self, session: AsyncSession, term: str, *, limit: int = 20
     ) -> Sequence[Item]:
-        statement = select(Item).where(Item.name.like(f"%{term}%")).limit(limit)  # type: ignore[attr-defined]
+        statement = (
+            select(Item)
+            .where(col(Item.name).contains(term))
+            .order_by(col(Item.id))
+            .limit(limit)
+        )
         result = await session.exec(statement)
         return result.all()
 

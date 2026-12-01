@@ -130,8 +130,9 @@ class TestCLI:
         )
 
         # then
-        assert result.exit_code != 0
-        assert "Error" in result.output or "Invalid" in result.output
+        assert result.exit_code == 1
+        assert isinstance(result.exception, SystemExit)
+        assert "does not exist" in result.output
 
     def test_startdemo_cancel_confirmation(self, temp_dir: str) -> None:
         # given
@@ -154,7 +155,7 @@ class TestCLI:
         )
 
         # then
-        # CLI returns 0 even when user cancels (just prints error and returns)
+        # Declining the confirmation is a cancel, not a failure: exit status 0
         assert result.exit_code == 0
         assert "Project creation aborted!" in result.output
 
@@ -181,12 +182,8 @@ class TestCLI:
         )
 
         # then
-        # CLI should handle error gracefully
-        assert (
-            result.exit_code != 0
-            or "Error" in result.output
-            or "does not exist" in result.output
-        )
+        assert result.exit_code == 1
+        assert "does not exist" in result.output
 
     def test_delete_demoproject(self, temp_dir: str) -> None:
         # given
@@ -714,8 +711,7 @@ class TestCLI:
         )
 
         # then
-        # CLI returns 0 even when project doesn't exist (just prints error and returns)
-        assert result.exit_code == 0
+        assert result.exit_code == 1
         assert "does not exist" in result.output
 
     def test_addroute_cancel_confirmation(self, temp_dir: str) -> None:
@@ -748,7 +744,7 @@ class TestCLI:
         )
 
         # then
-        # CLI returns 0 even when user cancels (just prints error and returns)
+        # Declining the confirmation is not an error.
         assert result.exit_code == 0
         assert "Operation cancelled!" in result.output
 
@@ -804,7 +800,7 @@ class TestCLI:
         result = self.runner.invoke(fastkit_cli, ["addroute", "user", "."], input="Y")
 
         # then
-        assert result.exit_code == 0
+        assert result.exit_code == 1
         assert "Current directory is not a FastAPI-fastkit project." in result.output
 
     def test_startdemo_no_project_folder(self, tmp_path: Path) -> None:

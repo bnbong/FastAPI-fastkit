@@ -1,13 +1,13 @@
 # --------------------------------------------------------------------------
-# Top-level API router — aggregates the health probe with the chat endpoints.
+# Top-level API router, mounted under ``settings.API_V1_PREFIX`` by
+# ``src/app/main.py``. The health probe is mounted at the root instead.
 # --------------------------------------------------------------------------
 from fastapi import APIRouter
 
-from src.app.api import chat, health
+from src.app.api import chat
 
 # fastkit:imports
 
 api_router = APIRouter()
-api_router.include_router(health.router)
 api_router.include_router(chat.router)
 # fastkit:routes

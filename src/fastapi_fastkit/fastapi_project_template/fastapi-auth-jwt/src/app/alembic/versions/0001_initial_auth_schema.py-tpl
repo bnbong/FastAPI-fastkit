@@ -20,7 +20,9 @@ def upgrade() -> None:
     op.create_table(
         "users",
         sa.Column("id", sa.Integer(), nullable=False),
-        sa.Column("email", sqlmodel.sql.sqltypes.AutoString(length=320), nullable=False),
+        sa.Column(
+            "email", sqlmodel.sql.sqltypes.AutoString(length=320), nullable=False
+        ),
         sa.Column(
             "full_name", sqlmodel.sql.sqltypes.AutoString(length=255), nullable=True
         ),
@@ -48,7 +50,9 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["user_id"], ["users.id"]),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index(op.f("ix_refresh_tokens_jti"), "refresh_tokens", ["jti"], unique=True)
+    op.create_index(
+        op.f("ix_refresh_tokens_jti"), "refresh_tokens", ["jti"], unique=True
+    )
     op.create_index(
         op.f("ix_refresh_tokens_user_id"), "refresh_tokens", ["user_id"], unique=False
     )

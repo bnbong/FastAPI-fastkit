@@ -24,11 +24,9 @@ from fastapi_fastkit.backend.package_managers.pyproject import (
 from fastapi_fastkit.backend.project_builder.preset_layout import (
     app_module_from_main_path,
 )
-from fastapi_fastkit.backend.route_wiring import register_router, router_alias
-from fastapi_fastkit.backend.transducer import (
-    copy_and_convert_template,
-    copy_and_convert_template_file,
-)
+from fastapi_fastkit.backend.route_plan import RoutePlan
+from fastapi_fastkit.backend.route_wiring import router_alias
+from fastapi_fastkit.backend.transducer import copy_and_convert_template
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import settings
 from fastapi_fastkit.utils.config_file import format_toml_value
@@ -1180,6 +1178,69 @@ def generate_dependency_file_with_manager(
 # ------------------------------------------------------------
 
 
+#: A dotted module path, optionally with ``:attribute`` (``src.main:app``).
+_APP_MODULE_PATTERN = re.compile(
+    r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*(?::[A-Za-z_][A-Za-z0-9_]*)?"
+)
+
+
+def valid_app_module(value: str) -> bool:
+    """Whether ``value`` is ``package.module`` or ``package.module:attr``."""
+    return bool(_APP_MODULE_PATTERN.fullmatch(value.strip()))
+
+
+def is_within_directory(path: str, directory: str) -> bool:
+    """Whether ``path`` resolves (symlinks followed) to a place inside ``directory``."""
+    real_path = os.path.realpath(path)
+    real_dir = os.path.realpath(directory)
+    try:
+        return os.path.commonpath([real_path, real_dir]) == real_dir
+    except ValueError:  # different drives on Windows
+        return False
+
+
+def recorded_app_module_path(project_dir: str, recorded: Any) -> str:
+    """
+    The entry point file a recorded ``app_module`` names, if it is usable.
+
+    The value comes from ``pyproject.toml`` and is therefore untrusted: it
+    must be a dotted module name (``src.main:app``), and the file it names
+    must exist and resolve inside ``project_dir``. Anything else (a leading
+    dot, ``..``, an absolute path, a symlink out of the project) is ignored
+    with a warning.
+
+    :return: The path, or an empty string
+    """
+    if not isinstance(recorded, str) or not recorded.strip():
+        return ""
+    if not valid_app_module(recorded):
+        _warn_ignored_app_module(
+            recorded, "it is not a dotted module path such as 'src.main:app'"
+        )
+        return ""
+    module = recorded.strip().split(":", 1)[0]
+    candidate = os.path.join(project_dir, *module.split(".")) + ".py"
+    if not os.path.isfile(candidate):
+        return ""
+    if not is_within_directory(candidate, project_dir):
+        _warn_ignored_app_module(recorded, "it resolves outside the project directory")
+        return ""
+    return candidate
+
+
+_warned_app_modules: set[str] = set()
+
+
+def _warn_ignored_app_module(recorded: str, reason: str) -> None:
+    """Warn once per value: layout resolution runs several times per command."""
+    if recorded in _warned_app_modules:
+        return
+    _warned_app_modules.add(recorded)
+    print_warning(
+        f"Ignoring app_module = {recorded!r} in [tool.fastapi-fastkit]: {reason}."
+    )
+
+
 def resolve_project_layout(project_dir: str) -> Dict[str, str]:
     """
     Resolve where a generated project keeps its entrypoint and API router.
@@ -1199,16 +1260,12 @@ def resolve_project_layout(project_dir: str) -> Dict[str, str]:
     """
     metadata = read_fastkit_metadata(project_dir)
 
-    main_path = ""
-    recorded_module = metadata.get("app_module")
-    if isinstance(recorded_module, str) and recorded_module:
-        module_path = recorded_module.split(":")[0].replace(".", os.sep)
-        candidate = os.path.join(project_dir, f"{module_path}.py")
-        if os.path.exists(candidate):
-            main_path = candidate
+    main_path = recorded_app_module_path(project_dir, metadata.get("app_module"))
 
     if not main_path:
         main_path = find_template_core_modules(project_dir).get("main", "")
+    if main_path and not is_within_directory(main_path, project_dir):
+        main_path = ""
 
     if main_path:
         package_dir = os.path.dirname(main_path)
@@ -1544,12 +1601,16 @@ def insert_statement_line(
     """
     Insert a statement at the ``# fastkit:routes`` anchor, else append it.
 
+    Whether the statement is already present is decided from the code, not
+    the text: a commented-out copy (``# api_router.include_router(x)``) or
+    one inside a string does not count.
+
     :param content: Source of the module being edited
     :param statement: Statement to add
     :param anchor: Anchor comment to look for
     :return: Updated source (unchanged if the statement is already present)
     """
-    if statement in content:
+    if statement_present(content, statement):
         return content
 
     anchored = _insert_after_anchor(content, anchor, statement)
@@ -1559,6 +1620,49 @@ def insert_statement_line(
     if content and not content.endswith("\n"):
         content += "\n"
     return f"{content}{statement}\n"
+
+
+def code_without_comments(content: str) -> str:
+    """``content`` with every comment removed (strings are kept).
+
+    Uses the tokenizer; a source it cannot tokenize falls back to dropping
+    the lines that are only a comment.
+    """
+    try:
+        tokens = [
+            token
+            for token in tokenize.generate_tokens(io.StringIO(content).readline)
+            if token.type != tokenize.COMMENT
+        ]
+        return tokenize.untokenize(tokens)
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return "\n".join(
+            line for line in content.split("\n") if not line.lstrip().startswith("#")
+        )
+
+
+def statement_present(content: str, statement: str) -> bool:
+    """Whether ``statement`` is real code in ``content`` (not a comment).
+
+    Compared as AST when both parse (formatting differences do not
+    matter); otherwise as text with the comments removed.
+    """
+    try:
+        wanted = [ast.dump(node) for node in ast.parse(statement.strip()).body]
+        tree = ast.parse(content)
+    except SyntaxError:
+        return statement.strip() in code_without_comments(content)
+    if not wanted:
+        return True
+    for node in ast.walk(tree):
+        body = getattr(node, "body", None)
+        if not isinstance(body, list):
+            continue
+        dumped = [ast.dump(child) for child in body if isinstance(child, ast.stmt)]
+        for start in range(len(dumped) - len(wanted) + 1):
+            if dumped[start : start + len(wanted)] == wanted:
+                return True
+    return False
 
 
 def _anchor_line_numbers(content: str, anchor: str) -> List[int]:
@@ -1661,184 +1765,82 @@ def _last_import_line(content: str) -> int:
     return prelude_line
 
 
-def _ensure_project_structure(src_dir: str) -> Dict[str, str]:
-    """
-    Ensure the project structure exists for adding a new route.
-    Creates necessary directories if they don't exist.
-
-    :param src_dir: Source directory of the project
-    :return: Dictionary with paths to target directories
-    """
-    if not os.path.exists(src_dir):
-        raise BackendExceptions(f"Source directory not found at {src_dir}")
-
-    # Define target directories
-    target_dirs = {
-        "api": os.path.join(src_dir, "api"),
-        "api_routes": os.path.join(src_dir, "api", "routes"),
-        "crud": os.path.join(src_dir, "crud"),
-        "schemas": os.path.join(src_dir, "schemas"),
-    }
-
-    # Create directories and __init__.py files if needed
-    for dir_name, dir_path in target_dirs.items():
-        if not os.path.exists(dir_path):
-            os.makedirs(dir_path)
-
-            # Create __init__.py if it doesn't exist
-            init_file = os.path.join(dir_path, "__init__.py")
-            if not os.path.exists(init_file):
-                write_generated_text(init_file, "")
-
-    return target_dirs
-
-
-def _create_route_files(
-    modules_dir: str,
-    target_dirs: Dict[str, str],
+def _update_api_router(
+    api_router_file: str,
     route_name: str,
-    package_module: str = "src",
+    package_module: str = "",
+    plan: Optional[RoutePlan] = None,
 ) -> None:
     """
-    Create route files from templates.
+    Register a classic-layout route module in the API router file.
 
-    The route template imports its crud/schemas siblings through the
-    ``<package_root>`` placeholder, so the generated imports follow the
-    project's real package (``src`` for the classic layout, ``src.app`` for
-    the domain-starter one) instead of a hardcoded ``src``.
-
-    :param modules_dir: Path to the modules directory
-    :param target_dirs: Dictionary with paths to target directories
-    :param route_name: Name of the route to create
-    :param package_module: Dotted package holding ``api``/``crud``/``schemas``
-    """
-    replacements = {
-        "<new_route>": route_name,
-        "<package_root>": package_module or "src",
-    }
-    module_types = ["api/routes", "crud", "schemas"]
-
-    for module_type in module_types:
-        # Source template
-        source = os.path.join(modules_dir, module_type, "new_route.py-tpl")
-
-        # Target directory
-        if module_type == "api/routes":
-            target_dir = target_dirs["api_routes"]
-        else:
-            target_dir = target_dirs[module_type.split("/")[-1]]
-
-        # Target file
-        target = os.path.join(target_dir, f"{route_name}.py")
-
-        if os.path.exists(target):
-            print_warning(f"File {target} already exists, skipping...")
-            continue
-
-        if not copy_and_convert_template_file(source, target, replacements):
-            print_warning(f"Failed to copy template file {source} to {target}")
-
-
-def _handle_api_router_file(
-    target_dirs: Dict[str, str],
-    modules_dir: str,
-    route_name: str,
-    api_router_file: str = "",
-) -> None:
-    """
-    Handle API router file creation or update.
-
-    :param target_dirs: Dictionary with paths to target directories
-    :param modules_dir: Path to the modules directory
-    :param route_name: Name of the route
-    :param api_router_file: Router file resolved from the project layout.
-        Defaults to ``<api dir>/api.py`` for callers that don't resolve one.
-    """
-    api_dir = target_dirs["api"]
-    if not api_router_file:
-        api_router_file = os.path.join(api_dir, "api.py")
-
-    if not os.path.exists(api_router_file):
-        # Create the router module if it doesn't exist
-        api_source = os.path.join(modules_dir, "api", "__init__.py-tpl")
-        if os.path.exists(api_source):
-            copy_and_convert_template_file(api_source, api_router_file)
-
-        # The __init__ template may be empty; initialize the API router.
-        if os.path.exists(api_router_file):
-            with open(api_router_file, "r", encoding="utf-8") as f:
-                content = f.read()
-            if not content.strip():
-                write_generated_text(
-                    api_router_file,
-                    "from fastapi import APIRouter\n\napi_router = APIRouter()\n",
-                )
-
-    # Update API router to include new route
-    if os.path.exists(api_router_file):
-        _update_api_router(api_router_file, route_name)
-
-
-def _update_api_router(api_router_file: str, route_name: str) -> None:
-    """
-    Update API router file to include new route.
-
-    Insertion points come from the ``# fastkit:imports`` /
-    ``# fastkit:routes`` anchors when the template declares them, and from
-    the module's AST otherwise.
+    Each route module is imported on its own line, ``from
+    src.api.routes.orders import router as orders_router``, so the import
+    block stays isort-sorted however many routes are added (separate
+    ``from src.api.routes import a`` / ``import b`` lines would have to be
+    merged). A router module that already imports the route module itself
+    (the templates' ``from src.api.routes import items``, or the relative
+    ``from .routes import items`` older fastkit versions wrote) keeps that
+    import and its registration. The route's ``APIRouter`` carries its own
+    prefix and tags, so the registration takes none. Insertion points come
+    from the ``# fastkit:imports`` / ``# fastkit:routes`` anchors when the
+    module declares them, and from the module's AST otherwise.
 
     :param api_router_file: Path to API router file
     :param route_name: Name of the route
+    :param package_module: Dotted package holding ``api`` (``src``,
+        ``src.app``); empty for imports relative to the router module
+    :param plan: Plan to record the change in; applied here when omitted
     """
-    try:
-        with open(api_router_file, "r", encoding="utf-8") as f:
-            content = f.read()
+    from fastapi_fastkit.backend.route_wiring import (
+        existing_router_import,
+        plan_router_registration,
+        print_plan_notes,
+    )
 
-        alias = router_alias(api_router_file, "routes", route_name, route_name)
-        suffix = f" as {alias}" if alias != route_name else ""
-        route_import = f"from .routes import {route_name}{suffix}"
-        route_include = (
-            f"api_router.include_router({alias}.router, "
-            f'prefix="/{route_name}", tags=["{route_name}"])'
+    target_plan = plan if plan is not None else RoutePlan()
+    routes_package = f"{package_module}.api.routes" if package_module else ""
+    spellings = [(1, "routes")] + ([(0, routes_package)] if routes_package else [])
+    module_import = existing_router_import(
+        target_plan.read(api_router_file) or "", spellings, route_name
+    )
+    if module_import is not None:
+        bound = module_import.rsplit(" ", 1)[-1]
+        route_import, registered = module_import, f"{bound}.router"
+    else:
+        module = (
+            f"{routes_package}.{route_name}"
+            if routes_package
+            else f"routes.{route_name}"
         )
-
-        register_router(
-            {
-                "api_dir": os.path.dirname(api_router_file),
-                "api_router_file": api_router_file,
-            },
-            route_import,
-            route_include,
+        alias = router_alias(
+            api_router_file, module, "router", f"{route_name}_router", target_plan
         )
+        prefix = "" if routes_package else "."
+        suffix = f" as {alias}" if alias != "router" else ""
+        route_import = f"from {prefix}{module} import router{suffix}"
+        registered = alias
+    plan_router_registration(
+        target_plan,
+        {
+            "api_dir": os.path.dirname(api_router_file),
+            "api_router_file": api_router_file,
+        },
+        route_import,
+        f"api_router.include_router({registered})",
+    )
+    if plan is None:
+        print_plan_notes(target_plan)
+        target_plan.apply()
+    debug_log(f"Planned API router registration for {route_name}", "info")
 
-        debug_log(f"Updated API router to include {route_name}", "info")
 
-    except (OSError, UnicodeDecodeError) as e:
-        debug_log(f"Error updating API router: {e}", "error")
-
-
-def _process_init_files(
-    modules_dir: str, target_dirs: Dict[str, str], module_types: List[str]
-) -> None:
-    """
-    Process __init__.py files if they don't exist.
-
-    :param modules_dir: Path to the modules directory
-    :param target_dirs: Dictionary with paths to target directories
-    :param module_types: List of module types to process
-    """
-    for module_type in module_types:
-        module_base = module_type.split("/")[0]
-        init_source = os.path.join(modules_dir, module_base, "__init__.py-tpl")
-
-        if os.path.exists(init_source):
-            init_target_dir = target_dirs.get(module_base, None) or target_dirs.get(
-                f"{module_base}_routes"
-            )
-            if init_target_dir:
-                init_target = os.path.join(init_target_dir, "__init__.py")
-                if not os.path.exists(init_target):
-                    copy_and_convert_template_file(init_source, init_target)
+def _package_of_router_module(router_module: str) -> str:
+    """``src.app`` for ``src.app.api.router``; ``""`` for ``api.api``."""
+    parts = router_module.split(".")
+    if len(parts) >= 2 and parts[-2] == "api":
+        return ".".join(parts[:-2])
+    return ".".join(parts[:-1])
 
 
 def _update_main_app(
@@ -1846,9 +1848,13 @@ def _update_main_app(
     route_name: str,
     router_module: str = "",
     main_py_path: str = "",
+    plan: Optional[RoutePlan] = None,
 ) -> None:
     """
     Update the main application file to include the API router.
+
+    When the project's settings define ``API_V1_PREFIX`` the router is
+    mounted under it, as the templates mount their own routers.
 
     :param src_dir: Package directory holding ``main.py`` (``src`` or
         ``src/app`` depending on the template layout)
@@ -1857,85 +1863,173 @@ def _update_main_app(
         ``src_dir`` when omitted, preserving the classic ``src.api.api``.
     :param main_py_path: Explicit entrypoint path; defaults to
         ``<src_dir>/main.py``.
+    :param plan: Plan to record the change in; applied here when omitted
     """
+    from fastapi_fastkit.backend.route_wiring import print_plan_notes
+
     if not main_py_path:
         main_py_path = os.path.join(src_dir, "main.py")
     if not router_module:
         router_module = f"{os.path.basename(src_dir)}.api.api"
 
-    if not os.path.exists(main_py_path):
-        print_warning("main.py not found. Please manually add the API router.")
-        return
-
+    target_plan = plan if plan is not None else RoutePlan()
     try:
-        main_content, newline = read_text_preserving_newlines(main_py_path)
-
-        # Check if router is already imported or included
-        router_import = f"from {router_module} import api_router"
-        router_include = "app.include_router(api_router"
-
-        if router_import in main_content and router_include in main_content:
-            # Router already fully configured, nothing to do
-            return
-
-        # Check if FastAPI app is defined
-        if "app = FastAPI" not in main_content:
-            print_warning(
-                "FastAPI app instance not found in main.py. Please manually add router."
+        main_content = target_plan.read(main_py_path)
+        if main_content is None:
+            target_plan.note(
+                "main.py not found. Please manually add the API router.", "warning"
             )
-            return
-
-        main_content = insert_import_line(main_content, router_import)
-
-        if router_include not in main_content:
-            main_content = insert_statement_line(
-                main_content, "app.include_router(api_router)"
+        else:
+            _plan_main_app(
+                target_plan, src_dir, main_py_path, main_content, router_module
             )
-
-        write_text_preserving_newlines(main_py_path, main_content, newline)
-
-        debug_log(f"Updated main.py to include router for {route_name}", "info")
-
     except (OSError, UnicodeDecodeError) as e:
         debug_log(f"Error updating main.py: {e}", "error")
-        print_warning(f"Failed to update main.py: {e}")
+        target_plan.note(f"Failed to update main.py: {e}", "warning")
+
+    if plan is None:
+        print_plan_notes(target_plan)
+        target_plan.apply()
+    debug_log(f"Planned main.py update for {route_name}", "info")
+
+
+_PREFIXED_INCLUDE = "app.include_router(api_router, prefix=settings.API_V1_PREFIX)"
+
+
+def _binds_settings(content: str) -> bool:
+    """Whether a module binds ``settings`` at the top level."""
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return False
+    for node in tree.body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            if any((a.asname or a.name) == "settings" for a in node.names):
+                return True
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id == "settings" for t in targets):
+                return True
+    return False
+
+
+def _versioned_include(
+    plan: RoutePlan,
+    src_dir: str,
+    main_py_path: str,
+    main_content: str,
+    router_module: str,
+) -> tuple[str, str]:
+    """
+    Choose how ``main.py`` mounts the API router.
+
+    Business routers go under ``settings.API_V1_PREFIX`` whenever the
+    project's settings define it: settings living in ``main.py`` itself
+    (``fastapi-single-module``) or in ``core/config.py`` (imported when
+    ``main.py`` does not bind ``settings`` yet). Projects generated before
+    the setting existed get the router at the root, and the plan says so.
+
+    :return: ``(main_content, include statement)``
+    """
+    if "API_V1_PREFIX" in main_content and _binds_settings(main_content):
+        return main_content, _PREFIXED_INCLUDE
+    config = plan.read(os.path.join(src_dir, "core", "config.py")) or ""
+    if "API_V1_PREFIX" in config:
+        if not _binds_settings(main_content):
+            package = _package_of_router_module(router_module)
+            config_module = f"{package}.core.config" if package else "core.config"
+            main_content = insert_import_line(
+                main_content, f"from {config_module} import settings"
+            )
+        return main_content, _PREFIXED_INCLUDE
+    plan.note(
+        f"{plan.display(main_py_path)} mounts api_router at the root: the "
+        "project's settings define no API_V1_PREFIX. Add one and pass "
+        "prefix=settings.API_V1_PREFIX to app.include_router(api_router) to "
+        "version the API."
+    )
+    return main_content, "app.include_router(api_router)"
+
+
+def _plan_main_app(
+    plan: RoutePlan,
+    src_dir: str,
+    main_py_path: str,
+    main_content: str,
+    router_module: str,
+) -> None:
+    router_import = f"from {router_module} import api_router"
+    router_include = "app.include_router(api_router"
+    code = code_without_comments(main_content)
+
+    if router_import in code and router_include in code:
+        # Router already fully configured, nothing to do
+        return
+
+    if "app = FastAPI" not in code:
+        plan.note(
+            "FastAPI app instance not found in main.py. Please manually add router.",
+            "warning",
+        )
+        return
+
+    main_content = insert_import_line(main_content, router_import)
+
+    if router_include not in code_without_comments(main_content):
+        main_content, include = _versioned_include(
+            plan, src_dir, main_py_path, main_content, router_module
+        )
+        main_content = insert_statement_line(main_content, include)
+
+    plan.write(main_py_path, main_content)
 
 
 def add_new_route(
-    project_dir: str, route_name: str, layout: Optional[str] = None
-) -> None:
+    project_dir: str,
+    route_name: str,
+    layout: Optional[str] = None,
+    entity: Optional[str] = None,
+    plan: Optional[RoutePlan] = None,
+) -> RoutePlan:
     """
     Add a new API route to an existing FastAPI project.
 
     The target locations come from :func:`resolve_project_layout`, so the
     command works for both the classic ``src/main.py`` layout and the
-    domain-starter's ``src/app/main.py``.
+    domain-starter's ``src/app/main.py``. Every file is computed first
+    (:func:`~fastapi_fastkit.backend.route_generators.plan_new_route`) and
+    written only once the whole plan is known.
 
     :param project_dir: Path to the project directory
     :param route_name: Name of the new route to add
-    :param layout: Explicit route layout, or None to select from preset metadata
+    :param layout: Explicit route layout, or None to resolve it from the
+        project
+    :param entity: Explicit entity class name, or None to derive it
+    :param plan: A plan already computed by ``plan_new_route`` and shown to
+        the user (the CLI renders it before asking); computed here, and its
+        notes printed, when omitted
+    :return: The applied plan
     :raises BackendExceptions: If route addition fails
     """
     try:
         # Import here to avoid a circular import with route_generators.
-        from fastapi_fastkit.backend.route_generators import (
-            get_route_generator,
-            resolve_route_layout,
-        )
+        from fastapi_fastkit.backend.route_generators import plan_new_route
+        from fastapi_fastkit.backend.route_wiring import print_plan_notes
 
-        route_layout = resolve_route_layout(project_dir, layout)
-        project_layout = resolve_project_layout(project_dir)
-        get_route_generator(route_layout).add_new_route(
-            project_dir, route_name, project_layout
-        )
+        if plan is None:
+            plan = plan_new_route(project_dir, route_name, layout=layout, entity=entity)
+            print_plan_notes(plan)
+        plan.apply()
 
         debug_log(f"Successfully added new route: {route_name}", "info")
         print_success(f"Route '{route_name}' has been added successfully!")
+        return plan
 
-    except (OSError, PermissionError) as e:
+    except OSError as e:
+        # Reported once, as a plain message, by the caller (the CLI); the
+        # plan has already rolled back what it wrote.
         debug_log(f"File system error while adding route {route_name}: {e}", "error")
-        handle_exception(e, f"Error adding new route: {str(e)}")
-        raise BackendExceptions(f"Failed to add new route: {str(e)}")
+        raise BackendExceptions(f"Failed to add new route: {e}") from e
     except BackendExceptions:
         # Re-raise our own exceptions
         raise

@@ -11,10 +11,12 @@ testing:
   test_command: "pytest tests/ -v"
 
 # Alternative testing for environments without Docker
+# The suite normally runs on a dedicated PostgreSQL test database; without
+# one it can run on in-memory SQLite through the conftest option below.
 fallback_testing:
   strategy: "sqlite-mock"
   database_url: "sqlite:///:memory:"
-  test_command: "pytest tests/ -v"
+  test_command: "pytest tests/ -v --test-database-url sqlite://"
 
 # Default values for testing
 test_env_defaults:

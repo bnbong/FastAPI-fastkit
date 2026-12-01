@@ -117,6 +117,19 @@ todo-postgres-api/
 3. **asyncpg**: Asynchronous PostgreSQL driver
 4. **Docker Compose**: Development environment containerization
 
+!!! note "What the template ships"
+    The listings in Steps 3 to 6 and Step 11 show one way to extend the
+    project; the generated code differs in detail. The generated
+    `fastapi-psql-orm` project serves the items API at `/api/v1/items`
+    (`API_V1_PREFIX`), paginates the list with `limit` (1-100, default 20) and
+    `offset` and returns `{"items", "total", "limit", "offset"}`, answers
+    `GET /health` (process up) and `GET /ready` (database reachable, 503
+    otherwise), keeps the SQLAlchemy model in `src/models/items.py` and the
+    `ItemCreate` / `ItemUpdate` / `ItemRead` schemas in `src/schemas/items.py`.
+    Alembic owns the schema (`alembic upgrade head` applies both shipped
+    revisions), and the tests use a separate database, `<POSTGRES_DB>_test`
+    on the same server or `TEST_DATABASE_URL`.
+
 ## Step 3: Understanding Database Configuration
 
 ### Database Connection Setup (`src/core/db.py`)
@@ -627,7 +640,7 @@ def downgrade():
 
 ```console
 # Create new item
-$ curl -X POST "http://localhost:8000/items/" \
+$ curl -X POST "http://localhost:8000/api/v1/items" \
   -H "Content-Type: application/json" \
   -d '{
     "name": "MacBook Pro",
@@ -648,16 +661,16 @@ $ curl -X POST "http://localhost:8000/items/" \
 }
 
 # Get item list
-$ curl "http://localhost:8000/items/"
+$ curl "http://localhost:8000/api/v1/items"
 
 # Get item list with pagination
-$ curl "http://localhost:8000/items/?skip=0&limit=10"
+$ curl "http://localhost:8000/api/v1/items?offset=0&limit=10"
 
 # Search item
-$ curl "http://localhost:8000/items/search?q=MacBook"
+$ curl "http://localhost:8000/api/v1/items/search?q=MacBook"
 
 # Get item count
-$ curl "http://localhost:8000/items/count"
+$ curl "http://localhost:8000/api/v1/items/count"
 {"total": 1}
 ```
 
@@ -669,10 +682,10 @@ $ curl "http://localhost:8000/items/count"
 
 ```console
 # Get item list with inactive items
-$ curl "http://localhost:8000/items/?active_only=false"
+$ curl "http://localhost:8000/api/v1/items?active_only=false"
 
 # Update item
-$ curl -X PUT "http://localhost:8000/items/1" \
+$ curl -X PUT "http://localhost:8000/api/v1/items/1" \
   -H "Content-Type: application/json" \
   -d '{
     "price": 2300000,
@@ -680,10 +693,10 @@ $ curl -X PUT "http://localhost:8000/items/1" \
   }'
 
 # Soft delete item
-$ curl -X DELETE "http://localhost:8000/items/1"
+$ curl -X DELETE "http://localhost:8000/api/v1/items/1"
 
 # Hard delete item
-$ curl -X DELETE "http://localhost:8000/items/1?hard_delete=true"
+$ curl -X DELETE "http://localhost:8000/api/v1/items/1?hard_delete=true"
 ```
 
 </div>
@@ -852,7 +865,7 @@ async def test_create_and_read_item(client: AsyncClient):
         "tax": 5000
     }
 
-    response = await client.post("/items/", json=item_data)
+    response = await client.post("/api/v1/items", json=item_data)
     assert response.status_code == 201
 
     created_item = response.json()
@@ -862,7 +875,7 @@ async def test_create_and_read_item(client: AsyncClient):
 
     # Get created item
     item_id = created_item["id"]
-    response = await client.get(f"/items/{item_id}")
+    response = await client.get(f"/api/v1/items/{item_id}")
     assert response.status_code == 200
 
     retrieved_item = response.json()
@@ -880,21 +893,22 @@ async def test_item_pagination(client: AsyncClient):
             "price": i * 1000,
             "tax": i * 100
         }
-        await client.post("/items/", json=item_data)
+        await client.post("/api/v1/items", json=item_data)
 
     # Get first page
-    response = await client.get("/items/?skip=0&limit=10")
+    response = await client.get("/api/v1/items?offset=0&limit=10")
     assert response.status_code == 200
 
-    items = response.json()
-    assert len(items) == 10
+    page = response.json()
+    assert page["total"] == 15
+    assert len(page["items"]) == 10
 
     # Get second page
-    response = await client.get("/items/?skip=10&limit=10")
+    response = await client.get("/api/v1/items?offset=10&limit=10")
     assert response.status_code == 200
 
-    items = response.json()
-    assert len(items) == 5
+    page = response.json()
+    assert len(page["items"]) == 5
 
 @pytest.mark.asyncio
 async def test_item_search(client: AsyncClient):
@@ -907,10 +921,10 @@ async def test_item_search(client: AsyncClient):
     ]
 
     for item in items:
-        await client.post("/items/", json=item)
+        await client.post("/api/v1/items", json=item)
 
     # Search "iPhone"
-    response = await client.get("/items/search?q=iPhone")
+    response = await client.get("/api/v1/items/search?q=iPhone")
     assert response.status_code == 200
 
     results = response.json()
@@ -918,7 +932,7 @@ async def test_item_search(client: AsyncClient):
     assert results[0]["name"] == "iPhone 15"
 
     # Search "smartphone" (description)
-    response = await client.get("/items/search?q=smartphone")
+    response = await client.get("/api/v1/items/search?q=smartphone")
     assert response.status_code == 200
 
     results = response.json()

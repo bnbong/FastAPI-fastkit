@@ -1,15 +1,16 @@
 # --------------------------------------------------------------------------
-# Top-level API router — aggregates the health probe with every domain
-# module under ``src/app/domains/``.
+# Top-level API router — aggregates every domain module under
+# ``src/app/domains/``. ``src/app/main.py`` mounts it under
+# ``settings.API_V1_PREFIX``; ``fastkit addroute`` registers new domain
+# routers at the ``# fastkit:`` anchors. The health probes live at the root
+# (``src/app/api/health.py``), outside this router.
 # --------------------------------------------------------------------------
 from fastapi import APIRouter
 
-from src.app.api import health
 from src.app.domains.items import router as items_router
 
 # fastkit:imports
 
 api_router = APIRouter()
-api_router.include_router(health.router)
 api_router.include_router(items_router.router)
 # fastkit:routes

@@ -1,107 +1,79 @@
 # --------------------------------------------------------------------------
-# Item CRUD Endpoint
+# Item CRUD endpoints
+#
+# Handlers are plain ``def``: the psycopg driver is synchronous, so FastAPI
+# runs them in its threadpool instead of blocking the event loop.
 # --------------------------------------------------------------------------
+from fastapi import APIRouter, HTTPException, Request, Response, status
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import Session
+from src.api.deps import SessionDep
+from src.core.pagination import DEFAULT_LIMIT, LimitParam, OffsetParam, Page
+from src.core.responses import error_responses
+from src.crud import items as crud
+from src.models.items import Item
+from src.schemas.items import ItemCreate, ItemRead, ItemUpdate
 
-from src.api.deps import get_db
-from src.crud.items import create_item, delete_item, get_item, get_items, update_item
-from src.schemas.items import ItemCreate, ItemResponse
-
-router = APIRouter()
-
-
-@router.get("/items", response_model=list[ItemResponse])
-def read_items(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
-    """
-    Retrieve a list of items with optional pagination.
-
-    Args:
-        skip: Number of records to skip
-        limit: Maximum number of records to return
-        db: Database session dependency
-
-    Returns:
-        List of items
-    """
-    return get_items(db, skip=skip, limit=limit)
+router = APIRouter(prefix="/items", tags=["items"])
 
 
-@router.get("/items/{item_id}", response_model=ItemResponse)
-def read_item(item_id: int, db: Session = Depends(get_db)):
-    """
-    Retrieve a specific item by ID.
-
-    Args:
-        item_id: ID of the item to retrieve
-        db: Database session dependency
-
-    Returns:
-        The requested item
-
-    Raises:
-        HTTPException: If item is not found
-    """
-    db_item = get_item(db, item_id=item_id)
-    if db_item is None:
-        raise HTTPException(status_code=404, detail="Item not found")
-    return db_item
+def _get_or_404(db: SessionDep, item_id: int) -> Item:
+    item = crud.get_item(db, item_id)
+    if item is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Item not found"
+        )
+    return item
 
 
-@router.post("/items", response_model=ItemResponse, status_code=201)
-def create_new_item(item: ItemCreate, db: Session = Depends(get_db)):
-    """
-    Create a new item.
-
-    Args:
-        item: Item data from request body
-        db: Database session dependency
-
-    Returns:
-        The created item with its new ID
-    """
-    return create_item(db, item.model_dump())
-
-
-@router.put("/items/{item_id}", response_model=ItemResponse)
-def update_existing_item(item_id: int, item: ItemCreate, db: Session = Depends(get_db)):
-    """
-    Update an existing item.
-
-    Args:
-        item_id: ID of the item to update
-        item: Updated item data from request body
-        db: Database session dependency
-
-    Returns:
-        The updated item
-
-    Raises:
-        HTTPException: If item is not found
-    """
-    db_item = update_item(db, item_id=item_id, item_data=item.model_dump())
-    if db_item is None:
-        raise HTTPException(status_code=404, detail="Item not found")
-    return db_item
+@router.get("")
+def list_items(
+    db: SessionDep, limit: LimitParam = DEFAULT_LIMIT, offset: OffsetParam = 0
+) -> Page[ItemRead]:
+    """List items ordered by id, one page at a time."""
+    items = crud.list_page(db, offset=offset, limit=limit)
+    return Page[ItemRead](
+        items=[ItemRead.model_validate(item) for item in items],
+        total=crud.count(db),
+        limit=limit,
+        offset=offset,
+    )
 
 
-@router.delete("/items/{item_id}")
-def delete_existing_item(item_id: int, db: Session = Depends(get_db)):
-    """
-    Delete an item.
+@router.get("/{item_id}", responses=error_responses(404))
+def read_item(item_id: int, db: SessionDep) -> ItemRead:
+    """Return one item."""
+    return ItemRead.model_validate(_get_or_404(db, item_id))
 
-    Args:
-        item_id: ID of the item to delete
-        db: Database session dependency
 
-    Returns:
-        Success message
+@router.post("", status_code=status.HTTP_201_CREATED)
+def create_item(
+    payload: ItemCreate, db: SessionDep, request: Request, response: Response
+) -> ItemRead:
+    """Create an item; the ``Location`` header points at the new resource."""
+    item = crud.create_item(db, payload)
+    response.headers["Location"] = str(request.url_for("read_item", item_id=item.id))
+    return ItemRead.model_validate(item)
 
-    Raises:
-        HTTPException: If item is not found
-    """
-    success = delete_item(db, item_id=item_id)
-    if not success:
-        raise HTTPException(status_code=404, detail="Item not found")
-    return {"message": "Item deleted successfully"}
+
+@router.put("/{item_id}", responses=error_responses(404))
+def replace_item(item_id: int, payload: ItemCreate, db: SessionDep) -> ItemRead:
+    """Replace every field of an item; omitted optional fields are reset."""
+    item = _get_or_404(db, item_id)
+    return ItemRead.model_validate(crud.replace_item(db, item, payload))
+
+
+@router.patch("/{item_id}", responses=error_responses(404))
+def update_item(item_id: int, payload: ItemUpdate, db: SessionDep) -> ItemRead:
+    """Change only the fields present in the request body."""
+    item = _get_or_404(db, item_id)
+    return ItemRead.model_validate(crud.update_item(db, item, payload))
+
+
+@router.delete(
+    "/{item_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(404),
+)
+def delete_item(item_id: int, db: SessionDep) -> None:
+    """Delete an item."""
+    crud.delete_item(db, _get_or_404(db, item_id))

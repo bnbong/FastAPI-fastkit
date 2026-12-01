@@ -4,9 +4,10 @@
 from fastapi import FastAPI
 
 
-def add_description_at_api_tags(app: FastAPI):
+def add_description_at_api_tags(app: FastAPI) -> None:
     tag_descriptions = {
         "items": "Item API. Performs item CRUD operations...",
+        "health": "Liveness probe.",
         # put routers' description here after create and connect them.
     }
 

@@ -1,0 +1,296 @@
+{% include "header.j2" %}
+"""FastAPI-Users: register, JWT login / logout and ``/users/me``.
+
+Every test runs on its own SQLite database (in memory, or a file in the
+test's temporary directory), so nothing touches the configured one. Status
+codes are the library's: bad credentials and an already registered email
+answer 400 with an error code.
+"""
+
+import logging
+import secrets
+import threading
+import uuid
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+{% if rate_limit %}
+from limits import parse
+{% endif %}
+from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.pool import StaticPool
+
+{% set first_party = [
+    "from " ~ main_module ~ " import app",
+    "from " ~ auth_module ~ ".models import User",
+    "from " ~ auth_module ~ ".users import UserDatabase",
+    "from " ~ db_module ~ " import Base, get_db",
+    "from " ~ settings_module ~ " import Settings, settings",
+] %}
+{% if create_tables %}
+{% set first_party = first_party + ["from " ~ auth_module ~ " import router as auth_routes"] %}
+{% endif %}
+{% if rate_limit %}
+{% set first_party = first_party + ["from " ~ pkg ~ ".rate_limiting import limiter"] %}
+{% endif %}
+{{ format_imports(first_party) }}
+
+REGISTER_URL = f"{settings.API_V1_PREFIX}/auth/register"
+LOGIN_URL = f"{settings.API_V1_PREFIX}/auth/jwt/login"
+LOGOUT_URL = f"{settings.API_V1_PREFIX}/auth/jwt/logout"
+ME_URL = f"{settings.API_V1_PREFIX}/users/me"
+
+EMAIL = "alice@example.com"
+PASSWORD = "correct-horse-battery"
+
+
+@pytest.fixture
+def engine() -> AsyncEngine:
+    """A fresh in-memory SQLite database; the configured one is never touched."""
+    return create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+
+
+@pytest.fixture
+def sessions(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    return async_sessionmaker(engine, expire_on_commit=False)
+
+
+@pytest.fixture
+def api(
+    engine: AsyncEngine,
+    sessions: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[TestClient]:
+    async def get_test_db() -> AsyncIterator[AsyncSession]:
+        async with sessions() as session:
+            yield session
+
+    async def create_tables() -> None:
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all, tables=[User.__table__])
+{% if create_tables %}
+
+    async def skip_startup_ddl() -> None:
+        """The startup hook would create the table in the configured database."""
+
+    monkeypatch.setattr(auth_routes, "create_user_table", skip_startup_ddl)
+{% endif %}
+
+    app.dependency_overrides[get_db] = get_test_db
+    try:
+        with TestClient(app) as client:
+            client.portal.call(create_tables)
+            yield client
+            client.portal.call(engine.dispose)
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+{% if rate_limit %}
+
+
+@pytest.fixture(autouse=True)
+def fresh_limits() -> Iterator[None]:
+    """Start and end with empty rate-limit counters."""
+    limiter.reset()
+    yield
+    limiter.reset()
+{% endif %}
+
+
+def register(api: TestClient) -> dict:
+    response = api.post(REGISTER_URL, json={"email": EMAIL, "password": PASSWORD})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def log_in(api: TestClient, password: str = PASSWORD) -> Any:
+    return api.post(LOGIN_URL, data={"username": EMAIL, "password": password})
+
+
+def test_register_creates_an_active_account(api: TestClient) -> None:
+    body = register(api)
+
+    assert body["email"] == EMAIL
+    assert body["is_active"] is True
+    assert body["is_superuser"] is False
+    assert "password" not in body and "hashed_password" not in body
+
+
+def test_duplicate_email_is_rejected(api: TestClient) -> None:
+    register(api)
+
+    response = api.post(REGISTER_URL, json={"email": EMAIL, "password": PASSWORD})
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "REGISTER_USER_ALREADY_EXISTS"}
+
+
+def test_a_lost_registration_race_is_the_documented_400(
+    api: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The library's email check passed, the unique index refuses the insert."""
+    register(api)
+
+    async def nobody(self: UserDatabase, email: str) -> None:
+        return None
+
+    monkeypatch.setattr(UserDatabase, "get_by_email", nobody)
+    response = api.post(REGISTER_URL, json={"email": EMAIL, "password": PASSWORD})
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "REGISTER_USER_ALREADY_EXISTS"}
+
+
+@pytest.fixture
+def file_api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    """Like ``api``, on a database file, so requests use separate connections."""
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'users.db'}")
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def get_test_db() -> AsyncIterator[AsyncSession]:
+        async with sessions() as session:
+            yield session
+
+    async def create_tables() -> None:
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all, tables=[User.__table__])
+{% if create_tables %}
+
+    async def skip_startup_ddl() -> None:
+        """The startup hook would create the table in the configured database."""
+
+    monkeypatch.setattr(auth_routes, "create_user_table", skip_startup_ddl)
+{% endif %}
+
+    app.dependency_overrides[get_db] = get_test_db
+    try:
+        with TestClient(app, raise_server_exceptions=False) as client:
+            client.portal.call(create_tables)
+            yield client
+            client.portal.call(engine.dispose)
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+
+def test_concurrent_registrations_of_one_email(
+    file_api: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """One succeeds, the others get the library's 400; no 500, nothing leaks."""
+    # Below RATE_LIMIT_AUTH (5/minute by default), so no attempt gets a 429.
+    attempts = 4
+    checked = threading.Barrier(attempts, timeout=30)
+
+    async def nobody_yet(self: UserDatabase, email: str) -> None:
+        # Every request passes the library's "already registered?" check,
+        # as simultaneous requests do: the unique index decides.
+        return None
+
+    monkeypatch.setattr(UserDatabase, "get_by_email", nobody_yet)
+    statuses: list[int] = []
+    lock = threading.Lock()
+
+    def attempt() -> None:
+        try:
+            checked.wait()
+        except threading.BrokenBarrierError:
+            pass
+        response = file_api.post(
+            REGISTER_URL, json={"email": EMAIL, "password": PASSWORD}
+        )
+        with lock:
+            statuses.append(response.status_code)
+
+    # INFO and above: what a server logs (driver DEBUG output is opt-in).
+    caplog.set_level(logging.INFO)
+    threads = [threading.Thread(target=attempt) for _ in range(attempts)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sorted(statuses) == [201] + [400] * (attempts - 1)
+    assert "$argon2" not in caplog.text
+    assert EMAIL not in caplog.text
+
+
+def test_the_engine_keeps_statement_parameters_out_of_errors() -> None:
+    from {{ db_module }} import engine as app_engine
+
+    assert app_engine.sync_engine.hide_parameters is True
+
+
+def test_login_and_profile(api: TestClient) -> None:
+    register(api)
+
+    response = log_in(api)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["token_type"] == "bearer"
+    headers = {"Authorization": f"Bearer {body['access_token']}"}
+    assert api.get(ME_URL, headers=headers).json()["email"] == EMAIL
+    assert api.post(LOGOUT_URL, headers=headers).status_code == 204
+
+
+def test_wrong_password_is_rejected(api: TestClient) -> None:
+    register(api)
+
+    response = log_in(api, password="wrong-password")
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "LOGIN_BAD_CREDENTIALS"}
+
+
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer not-a-jwt"}])
+def test_profile_requires_a_valid_token(
+    api: TestClient, headers: dict[str, str]
+) -> None:
+    assert api.get(ME_URL, headers=headers).status_code == 401
+
+
+def test_inactive_account_cannot_log_in(
+    api: TestClient, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    user_id = uuid.UUID(register(api)["id"])
+    token = log_in(api).json()["access_token"]
+
+    async def deactivate() -> None:
+        async with sessions() as session:
+            user = await session.get(User, user_id)
+            assert user is not None
+            user.is_active = False
+            await session.commit()
+
+    api.portal.call(deactivate)
+
+    assert log_in(api).status_code == 400
+    headers = {"Authorization": f"Bearer {token}"}
+    assert api.get(ME_URL, headers=headers).status_code == 401
+
+
+def test_swagger_authorize_uses_the_login_endpoint(api: TestClient) -> None:
+    schemes = api.get("/openapi.json").json()["components"]["securitySchemes"]
+
+    assert schemes["OAuth2PasswordBearer"]["flows"]["password"]["tokenUrl"] == LOGIN_URL
+{% if rate_limit %}
+
+
+def test_login_has_a_stricter_rate_limit(api: TestClient) -> None:
+    attempts = parse(settings.RATE_LIMIT_AUTH).amount
+
+    statuses = [log_in(api).status_code for _ in range(attempts)]
+
+    assert set(statuses) == {400}
+    assert log_in(api).status_code == 429
+{% endif %}
+{% include "test/_auth_settings_tests.j2" %}

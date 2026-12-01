@@ -233,6 +233,7 @@ $ alembic upgrade head
 INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.
 INFO  [alembic.runtime.migration] Running upgrade -> bedcdc35b64a, first alembic
+INFO  [alembic.runtime.migration] Running upgrade bedcdc35b64a -> 5f2a9c1d7e3b, constrain item columns
 ```
 
 </div>
@@ -247,6 +248,11 @@ INFO:     Uvicorn running on http://127.0.0.1:8000
 ```
 
 </div>
+
+The items API is served at `/api/v1/items`, `GET /health` checks that the
+process is up, and `GET /ready` checks the database. The tests use a separate
+database, `<POSTGRES_DB>_test` on the same server (or `TEST_DATABASE_URL`),
+and never touch the application database.
 
 ### Using `fastapi-dockerized`
 
@@ -270,59 +276,46 @@ Successfully tagged my-dockerized-api:latest
 <div class="termy">
 
 ```console
-$ docker run -p 8000:8000 my-dockerized-api
+$ docker run -p 8000:8000 --env-file .env my-dockerized-api
 INFO:     Uvicorn running on http://0.0.0.0:8000
 ```
 
 </div>
 
+The image runs as a non-root user with `ENVIRONMENT=production` and does not
+contain `.env`, so settings such as `SECRET_KEY` must be passed at run time.
+
 ### Using `fastapi-custom-response`
 
 This template includes advanced response handling:
 
-1. **Custom response models:**
+1. **Every response uses one envelope** (`timestamp`, `status`, `code`,
+   `path`, `message`). A list returns a page in `message`:
 
 ```python
-from src.helper.pagination import PaginatedResponse
-from src.schemas.base import StandardResponse
-
-@router.get("/", response_model=PaginatedResponse[Item])
-def read_items(skip: int = 0, limit: int = 10):
-    items = items_crud.get_multi(skip=skip, limit=limit)
-    total = items_crud.count()
-
-    return PaginatedResponse(
-        data=items,
+@router.get("", summary="List items")
+async def list_items(
+    request: Request,
+    store: ItemStoreDep,
+    limit: LimitParam = DEFAULT_LIMIT,
+    offset: OffsetParam = 0,
+) -> ResponseSchema[Page[ItemRead]]:
+    items, total = await store.list_page(offset=offset, limit=limit)
+    page = Page[ItemRead](
+        items=[ItemRead.model_validate(item) for item in items],
         total=total,
-        page=skip // limit + 1,
-        pages=(total + limit - 1) // limit
+        limit=limit,
+        offset=offset,
     )
-
-@router.post("/", response_model=StandardResponse[Item])
-def create_item(item: ItemCreate):
-    new_item = items_crud.create(item)
-    return StandardResponse(
-        data=new_item,
-        message="Item created successfully",
-        status_code=201
-    )
+    return success_response(request, page)
 ```
 
-2. **Enhanced error handling:**
+2. **Errors use the same envelope**, including validation errors (422) and
+   unhandled exceptions (500, without exception text):
 
 ```python
-from src.helper.exceptions import ItemNotFoundError, ValidationError
-
-@router.get("/{item_id}", response_model=StandardResponse[Item])
-def read_item(item_id: int):
-    try:
-        item = items_crud.get(item_id)
-        return StandardResponse(data=item)
-    except ItemNotFoundError:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Item with id {item_id} not found"
-        )
+def item_not_found() -> InternalException:
+    return InternalException(message="Item not found", error_code=ErrorCode.ITEM_NOT_FOUND)
 ```
 
 ## Template Project Structure
@@ -334,9 +327,13 @@ Each template follows a consistent but customized structure:
 my-project/
 ├── src/
 │   ├── main.py
-│   ├── core/config.py
+│   ├── core/
+│   │   ├── config.py
+│   │   ├── pagination.py
+│   │   └── responses.py
 │   ├── api/
 │   │   ├── api.py
+│   │   ├── deps.py
 │   │   └── routes/items.py
 │   ├── crud/items.py
 │   ├── schemas/items.py
@@ -353,12 +350,17 @@ my-project/
 │   ├── main.py
 │   ├── core/
 │   │   ├── config.py
-│   │   └── db.py
+│   │   ├── db.py
+│   │   ├── pagination.py
+│   │   └── responses.py
 │   ├── api/
 │   │   ├── api.py
 │   │   ├── deps.py
-│   │   └── routes/items.py
+│   │   └── routes/
+│   │       ├── health.py
+│   │       └── items.py
 │   ├── crud/items.py
+│   ├── models/items.py
 │   ├── schemas/items.py
 │   ├── alembic/
 │   │   ├── env.py
@@ -393,25 +395,23 @@ $ fastkit addroute comments my-blog-api
 Edit `src/core/config.py` to match your needs:
 
 ```python
-from pydantic_settings import BaseSettings
-
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")
+
     PROJECT_NAME: str = "My Blog API"
-    VERSION: str = "1.0.0"
-    API_V1_STR: str = "/api/v1"
+    ENVIRONMENT: Literal["development", "staging", "production"] = "development"
+    API_V1_PREFIX: str = "/api/v1"
 
-    # Database settings (for PostgreSQL templates)
-    DATABASE_URL: str = "postgresql://user:password@localhost/dbname"
-
-    # Security settings
-    SECRET_KEY: str = "your-secret-key-here"
+    # Security settings: staging and production refuse a missing, example or
+    # short key
+    SECRET_KEY: str = secrets.token_urlsafe(32)
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
-
-    class Config:
-        env_file = ".env"
 
 settings = Settings()
 ```
+
+Keep every setting in this one module; generated code reads its configuration
+from it.
 
 ### 3. Add Environment Variables
 
@@ -432,7 +432,7 @@ POSTGRES_PASSWORD=password
 POSTGRES_DB=myblogdb
 
 # Security
-SECRET_KEY=your-super-secret-key-here
+SECRET_KEY=<generated by fastkit>
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 ```
 

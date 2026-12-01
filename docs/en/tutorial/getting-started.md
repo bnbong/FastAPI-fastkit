@@ -150,8 +150,7 @@ drwxr-xr-x  3 user user   96 Dec  7 10:30 ..
 drwxr-xr-x  5 user user  160 Dec  7 10:30 .venv
 -rw-r--r--  1 user user  156 Dec  7 10:30 README.md
 -rw-r--r--  1 user user  243 Dec  7 10:30 requirements.txt
-drwxr-xr-x  3 user user   96 Dec  7 10:30 scripts
--rw-r--r--  1 user user 1245 Dec  7 10:30 setup.py
+-rw-r--r--  1 user user 1245 Dec  7 10:30 pyproject.toml
 drwxr-xr-x  8 user user  256 Dec  7 10:30 src
 drwxr-xr-x  3 user user   96 Dec  7 10:30 tests
 ```
@@ -204,7 +203,7 @@ Open your web browser and visit:
 
 You should see:
 ```json
-{"message": "Hello World"}
+{"message": "Welcome to my-first-api", "docs": "/docs"}
 ```
 
 ### Method 2: Interactive API Documentation
@@ -229,19 +228,10 @@ Open a new terminal (keep the server running) and test with curl:
 
 ```console
 $ curl http://127.0.0.1:8000
-{"message":"Hello World"}
+{"message":"Welcome to my-first-api","docs":"/docs"}
 
-$ curl http://127.0.0.1:8000/api/v1/items/
-[]
-
-$ curl -X POST "http://127.0.0.1:8000/api/v1/items/" \
-     -H "Content-Type: application/json" \
-     -d '{"title": "My First Item", "description": "This is a test item"}'
-{
-  "id": 1,
-  "title": "My First Item",
-  "description": "This is a test item"
-}
+$ curl http://127.0.0.1:8000/health
+{"status":"ok"}
 ```
 
 </div>
@@ -257,24 +247,11 @@ $ tree src
 src/
 ├── __init__.py
 ├── main.py                 # FastAPI application entry point
-├── core/
-│   ├── __init__.py
-│   └── config.py          # Application configuration
-├── api/
-│   ├── __init__.py
-│   ├── api.py             # Main API router
-│   └── routes/
-│       ├── __init__.py
-│       └── items.py       # Items API endpoints
-├── crud/
-│   ├── __init__.py
-│   └── items.py           # Business logic for items
-├── schemas/
-│   ├── __init__.py
-│   └── items.py           # Data validation schemas
-└── mocks/
+└── core/
     ├── __init__.py
-    └── mock_items.json    # Sample data
+    ├── config.py          # Application configuration (reads .env)
+    ├── pagination.py      # Page envelope for list endpoints
+    └── responses.py       # Documented error responses
 ```
 
 </div>
@@ -284,55 +261,38 @@ src/
 **`src/main.py`** - The heart of your application:
 ```python
 from fastapi import FastAPI
-from src.api.api import api_router
+
 from src.core.config import settings
 
-app = FastAPI(
-    title=settings.PROJECT_NAME,
-    version=settings.VERSION,
-    openapi_url=f"{settings.API_V1_STR}/openapi.json"
-)
+app = FastAPI(title=settings.PROJECT_NAME)
 
-app.include_router(api_router, prefix=settings.API_V1_STR)
+# Mount business routers under the versioned prefix, for example:
+#     app.include_router(items_router, prefix=settings.API_V1_PREFIX)
+# fastkit:routes
 
-@app.get("/")
-def read_root():
-    return {"message": "Hello World"}
+
+@app.get("/", tags=["root"])
+async def root() -> dict[str, str]:
+    return {"message": f"Welcome to {settings.PROJECT_NAME}", "docs": "/docs"}
+
+
+@app.get("/health", tags=["health"])
+async def health_check() -> dict[str, str]:
+    return {"status": "ok"}
 ```
 
 **`src/core/config.py`** - Application settings:
 ```python
-from pydantic_settings import BaseSettings
-
 class Settings(BaseSettings):
-    PROJECT_NAME: str = "my-first-api"
-    VERSION: str = "1.0.0"
-    API_V1_STR: str = "/api/v1"
+    model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")
 
-    class Config:
-        env_file = ".env"
+    PROJECT_NAME: str = "my-first-api"
+    ENVIRONMENT: Literal["development", "staging", "production"] = "development"
+    SECRET_KEY: str = secrets.token_urlsafe(32)
+    API_V1_PREFIX: str = "/api/v1"
+    BACKEND_CORS_ORIGINS: CorsOrigins = []
 
 settings = Settings()
-```
-
-**`src/api/routes/items.py`** - API endpoints:
-```python
-from typing import List
-from fastapi import APIRouter, HTTPException
-from src.schemas.items import Item, ItemCreate, ItemUpdate
-from src.crud.items import items_crud
-
-router = APIRouter()
-
-@router.get("/", response_model=List[Item])
-def read_items():
-    """Get all items"""
-    return items_crud.get_all()
-
-@router.post("/", response_model=Item)
-def create_item(item: ItemCreate):
-    """Create a new item"""
-    return items_crud.create(item)
 ```
 
 ## Step 8: Add Your First Custom Route
@@ -359,33 +319,38 @@ Do you want to add route 'users' to project 'my-first-api'? [Y/n]: y
 
 The server will automatically restart and now you have new endpoints:
 
-- `GET /api/v1/users/` - Get all users
-- `POST /api/v1/users/` - Create a new user
+- `GET /api/v1/users` - List users, one page at a time
+- `POST /api/v1/users` - Create a new user (201)
 - `GET /api/v1/users/{user_id}` - Get a specific user
-- And more...
+- `PUT`, `PATCH` and `DELETE` on `/api/v1/users/{user_id}`
 
 ### Test Your New Route
 
 <div class="termy">
 
 ```console
-$ curl -X POST "http://127.0.0.1:8000/api/v1/users/" \
+$ curl -X POST "http://127.0.0.1:8000/api/v1/users" \
      -H "Content-Type: application/json" \
-     -d '{"title": "John Doe", "description": "Software Developer"}'
+     -d '{"name": "John Doe", "description": "Software Developer"}'
 {
   "id": 1,
-  "title": "John Doe",
+  "name": "John Doe",
   "description": "Software Developer"
 }
 
-$ curl http://127.0.0.1:8000/api/v1/users/
-[
-  {
-    "id": 1,
-    "title": "John Doe",
-    "description": "Software Developer"
-  }
-]
+$ curl http://127.0.0.1:8000/api/v1/users
+{
+  "items": [
+    {
+      "id": 1,
+      "name": "John Doe",
+      "description": "Software Developer"
+    }
+  ],
+  "total": 1,
+  "limit": 20,
+  "offset": 0
+}
 ```
 
 </div>

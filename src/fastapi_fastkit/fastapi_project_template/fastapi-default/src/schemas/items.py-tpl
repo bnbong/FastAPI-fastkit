@@ -1,21 +1,41 @@
 # --------------------------------------------------------------------------
 # Item schema module
 # --------------------------------------------------------------------------
-
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 
 class ItemBase(BaseModel):
-    name: str
-    description: str | None = None
-    price: float
-    category: str
+    name: str = Field(min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=1000)
+    price: float = Field(ge=0)
+    category: str = Field(min_length=1, max_length=50)
 
 
 class ItemCreate(ItemBase):
-    pass
+    """POST and PUT body: every required field must be sent."""
 
 
-class ItemResponse(ItemBase):
-    id: int
+class ItemUpdate(BaseModel):
+    """PATCH body: send only the fields to change.
+
+    ``description`` can be cleared with an explicit ``null``; the other
+    fields are required on an item, so ``null`` is rejected for them.
+    """
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=1000)
+    price: float | None = Field(default=None, ge=0)
+    category: str | None = Field(default=None, min_length=1, max_length=50)
+
+    @field_validator("name", "price", "category")
+    @classmethod
+    def _reject_null(cls, value: object, info: ValidationInfo) -> object:
+        if value is None:
+            raise ValueError(f"{info.field_name} must not be null")
+        return value
+
+
+class ItemRead(ItemBase):
     model_config = ConfigDict(from_attributes=True)
+
+    id: int

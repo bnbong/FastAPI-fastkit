@@ -1,12 +1,128 @@
 # --------------------------------------------------------------------------
-# Health endpoint smoke test.
+# Liveness and readiness probes.
 # --------------------------------------------------------------------------
+import asyncio
+import logging
+import time
+from collections.abc import AsyncGenerator
+from pathlib import Path
+from typing import Any
+
+import pytest
 from httpx import AsyncClient
-from src.app.core.config import settings
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from src.app.api import health
+from src.app.db.session import CONNECT_TIMEOUT_SECONDS, _connect_args, get_session
+from src.app.main import app
 
 
-async def test_health_endpoint_returns_ok(client: AsyncClient) -> None:
-    response = await client.get(f"{settings.API_V1_PREFIX}/health")
+class _FakeSession:
+    """Stands in for the request session; ``exec`` hangs or fails."""
+
+    def __init__(self, *, delay: float = 0.0, error: Exception | None = None):
+        self.delay = delay
+        self.error = error
+
+    async def exec(self, *_: Any, **__: Any) -> None:
+        await asyncio.sleep(self.delay)
+        if self.error is not None:
+            raise self.error
+
+
+def _use_session(fake: _FakeSession) -> None:
+    async def _override() -> AsyncGenerator[Any, None]:
+        yield fake
+
+    app.dependency_overrides[get_session] = _override
+
+
+async def test_health_is_served_at_the_root(client: AsyncClient) -> None:
+    response = await client.get("/health")
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+async def test_ready_reports_ok_when_the_database_answers(client: AsyncClient) -> None:
+    response = await client.get("/ready")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+async def test_ready_reports_503_when_the_database_is_down(
+    client: AsyncClient, tmp_path: Path
+) -> None:
+    # A SQLite file inside a directory that does not exist cannot be opened.
+    broken = create_async_engine(
+        f"sqlite+aiosqlite:///{tmp_path / 'missing' / 'app.db'}"
+    )
+    factory = async_sessionmaker(bind=broken, class_=AsyncSession)
+
+    async def _broken_session() -> AsyncGenerator[AsyncSession, None]:
+        async with factory() as session:
+            yield session
+
+    app.dependency_overrides[get_session] = _broken_session
+
+    response = await client.get("/ready")
+
+    assert response.status_code == 503
+    assert response.json() == {"status": "unavailable"}
+    await broken.dispose()
+
+
+async def test_ready_answers_503_within_the_timeout_when_the_database_hangs(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr(health, "READY_TIMEOUT_SECONDS", 0.2)
+    _use_session(_FakeSession(delay=30))
+
+    started = time.monotonic()
+    with caplog.at_level(logging.WARNING, logger=health.logger.name):
+        response = await client.get("/ready")
+    elapsed = time.monotonic() - started
+
+    assert response.status_code == 503
+    assert response.json() == {"status": "unavailable"}
+    assert elapsed < 5
+    assert "TimeoutError" in caplog.text
+
+
+async def test_ready_answers_503_for_any_error(
+    client: AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Not a SQLAlchemyError: the probe must still answer 503, not 500.
+    _use_session(_FakeSession(error=OSError("connection refused")))
+
+    with caplog.at_level(logging.WARNING, logger=health.logger.name):
+        response = await client.get("/ready")
+
+    assert response.status_code == 503
+    assert response.json() == {"status": "unavailable"}
+    assert "OSError" in caplog.text
+
+
+def test_ready_timeout_is_a_couple_of_seconds() -> None:
+    assert 0 < health.READY_TIMEOUT_SECONDS <= 5
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("postgresql+asyncpg://u:p@db/app", {"timeout": CONNECT_TIMEOUT_SECONDS}),
+        (
+            "postgresql+psycopg://u:p@db/app",
+            {"connect_timeout": CONNECT_TIMEOUT_SECONDS},
+        ),
+        ("sqlite+aiosqlite:///./app.db", {}),
+    ],
+)
+def test_postgres_drivers_get_a_connect_timeout(
+    url: str, expected: dict[str, int]
+) -> None:
+    assert _connect_args(url) == expected

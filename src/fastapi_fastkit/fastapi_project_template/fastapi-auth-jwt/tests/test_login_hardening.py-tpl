@@ -1,0 +1,223 @@
+# --------------------------------------------------------------------------
+# Login hardening: no user enumeration by timing, rate limits on the
+# anonymous auth endpoints, and tokens that must carry their claims.
+# --------------------------------------------------------------------------
+from typing import Any, Dict, List
+
+import jwt
+import pytest
+from httpx import AsyncClient
+
+from src.app.core import rate_limit
+from src.app.core.config import settings
+from src.app.core.rate_limit import RateLimiter
+from src.app.domains.users import service as user_service
+from tests.conftest import API
+
+LIMIT = 3
+
+
+@pytest.fixture(name="small_limit")
+def small_limit_fixture(monkeypatch: pytest.MonkeyPatch) -> RateLimiter:
+    """A fresh limiter allowing ``LIMIT`` requests per endpoint and minute."""
+    limiter = RateLimiter(LIMIT, 60)
+    monkeypatch.setattr(rate_limit, "auth_limiter", limiter)
+    return limiter
+
+
+@pytest.fixture(name="verify_calls")
+def verify_calls_fixture(monkeypatch: pytest.MonkeyPatch) -> List[str]:
+    """Record every hash the login path verifies a password against."""
+    calls: List[str] = []
+    real_verify = user_service.verify_password
+    real_dummy = user_service.verify_dummy_password
+
+    def spy_verify(password: str, hashed_password: str) -> bool:
+        calls.append("user")
+        return real_verify(password, hashed_password)
+
+    def spy_dummy(password: str) -> None:
+        calls.append("dummy")
+        real_dummy(password)
+
+    monkeypatch.setattr(user_service, "verify_password", spy_verify)
+    monkeypatch.setattr(user_service, "verify_dummy_password", spy_dummy)
+    return calls
+
+
+# --- timing: an unknown email costs one password verification too -----------
+
+
+@pytest.mark.asyncio
+async def test_unknown_email_is_verified_against_a_dummy_hash(
+    client: AsyncClient, verify_calls: List[str]
+) -> None:
+    response = await client.post(
+        f"{API}/auth/login",
+        data={"username": "nobody@example.com", "password": "whatever-123"},
+    )
+
+    assert response.status_code == 401
+    assert verify_calls == ["dummy"]
+
+
+@pytest.mark.asyncio
+async def test_known_and_unknown_email_take_the_same_path(
+    client: AsyncClient, registered_user: Dict[str, Any], verify_calls: List[str]
+) -> None:
+    email = registered_user["credentials"]["email"]
+
+    wrong_password = await client.post(
+        f"{API}/auth/login", data={"username": email, "password": "wrong-password"}
+    )
+    unknown_email = await client.post(
+        f"{API}/auth/login",
+        data={"username": "nobody@example.com", "password": "wrong-password"},
+    )
+
+    assert wrong_password.status_code == unknown_email.status_code == 401
+    assert wrong_password.json() == unknown_email.json()
+    # One argon2 verification each: the user's hash, then the dummy hash.
+    assert verify_calls == ["user", "dummy"]
+
+
+# --- rate limits ---------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_login_is_limited_with_retry_after(
+    client: AsyncClient, small_limit: RateLimiter
+) -> None:
+    form = {"username": "nobody@example.com", "password": "whatever-123"}
+    statuses = [
+        (await client.post(f"{API}/auth/login", data=form)).status_code
+        for _ in range(LIMIT)
+    ]
+    blocked = await client.post(f"{API}/auth/login", data=form)
+
+    assert statuses == [401] * LIMIT
+    assert blocked.status_code == 429
+    assert blocked.json() == {"detail": "Too many requests"}
+    assert 1 <= int(blocked.headers["Retry-After"]) <= 60
+
+
+@pytest.mark.asyncio
+async def test_register_and_refresh_are_limited(
+    client: AsyncClient, small_limit: RateLimiter
+) -> None:
+    for _ in range(LIMIT):
+        await client.post(f"{API}/auth/register", json={"email": "x"})
+        await client.post(f"{API}/auth/refresh", json={"refresh_token": "x"})
+
+    register = await client.post(f"{API}/auth/register", json={"email": "x"})
+    refresh = await client.post(f"{API}/auth/refresh", json={"refresh_token": "x"})
+
+    assert register.status_code == 429
+    assert refresh.status_code == 429
+    assert "Retry-After" in register.headers
+
+
+@pytest.mark.asyncio
+async def test_each_endpoint_has_its_own_budget(
+    client: AsyncClient, small_limit: RateLimiter
+) -> None:
+    form = {"username": "nobody@example.com", "password": "whatever-123"}
+    for _ in range(LIMIT + 1):
+        await client.post(f"{API}/auth/login", data=form)
+
+    refresh = await client.post(f"{API}/auth/refresh", json={"refresh_token": "x"})
+
+    assert refresh.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_can_be_switched_off(
+    client: AsyncClient, small_limit: RateLimiter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "AUTH_RATE_LIMIT_ENABLED", False)
+    form = {"username": "nobody@example.com", "password": "whatever-123"}
+
+    statuses = {
+        (await client.post(f"{API}/auth/login", data=form)).status_code
+        for _ in range(LIMIT + 2)
+    }
+
+    assert statuses == {401}
+
+
+@pytest.mark.asyncio
+async def test_counters_start_fresh_in_every_test(client: AsyncClient) -> None:
+    # The autouse fixture in conftest resets the shared limiter, so the
+    # login attempts of the other tests never leak in here.
+    assert rate_limit.auth_limiter._windows == {}
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_is_documented(client: AsyncClient) -> None:
+    paths = (await client.get("/openapi.json")).json()["paths"]
+
+    for path in ("/auth/register", "/auth/login", "/auth/refresh"):
+        assert "429" in paths[f"{API}{path}"]["post"]["responses"]
+
+
+def test_window_resets_after_it_expires() -> None:
+    now = [0.0]
+    limiter = RateLimiter(2, 10, clock=lambda: now[0])
+
+    assert limiter.hit("k") is None
+    assert limiter.hit("k") is None
+    assert limiter.hit("k") == pytest.approx(10)
+    now[0] = 4.0
+    assert limiter.hit("k") == pytest.approx(6)
+    now[0] = 10.0
+    assert limiter.hit("k") is None
+
+
+def test_limiter_memory_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = [0.0]
+    limiter = RateLimiter(1, 10, clock=lambda: now[0])
+    monkeypatch.setattr(RateLimiter, "MAX_KEYS", 3)
+
+    for key in ("a", "b", "c", "d"):
+        now[0] += 1
+        limiter.hit(key)
+
+    assert len(limiter._windows) == 3
+    assert "a" not in limiter._windows
+
+
+def test_limiter_refuses_an_empty_budget() -> None:
+    with pytest.raises(ValueError):
+        RateLimiter(0, 60)
+
+
+# --- required claims -----------------------------------------------------------
+
+
+def _signed(claims: Dict[str, Any]) -> str:
+    """A token signed with the real key, carrying exactly ``claims``."""
+    return jwt.encode(claims, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "missing", ["exp", "sub", "type", "jti"], ids=lambda claim: f"no-{claim}"
+)
+async def test_signed_token_missing_a_claim_is_rejected(
+    client: AsyncClient, registered_user: Dict[str, Any], missing: str
+) -> None:
+    claims: Dict[str, Any] = {
+        "sub": str(registered_user["user"]["id"]),
+        "type": "access",
+        "jti": "a-jti",
+        "exp": 4102444800,  # 2100-01-01
+        "scopes": ["me"],
+    }
+    del claims[missing]
+
+    response = await client.get(
+        f"{API}/users/me", headers={"Authorization": f"Bearer {_signed(claims)}"}
+    )
+
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"

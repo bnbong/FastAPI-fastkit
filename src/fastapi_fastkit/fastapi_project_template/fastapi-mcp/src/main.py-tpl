@@ -1,6 +1,9 @@
 """
 Main FastAPI application with MCP integration.
 """
+
+from typing import Any
+
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,37 +14,28 @@ from src.mcp_server.router import setup_mcp_server
 
 # fastkit:imports
 
-# Create FastAPI application
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
     description="FastAPI application with Model Context Protocol (MCP) integration",
-    openapi_url=f"{settings.API_V1_STR}/openapi.json",
 )
 
-# Set up CORS middleware
 if settings.all_cors_origins:
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[str(origin) for origin in settings.all_cors_origins],
-        allow_credentials=True,
+        allow_origins=settings.all_cors_origins,
+        # Browsers refuse credentials with the "*" wildcard; never send both.
+        allow_credentials="*" not in settings.all_cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
-# fastkit:routes
-# Include API routes
-app.include_router(api_router, prefix=settings.API_V1_STR)
 
-# Setup MCP server
-mcp_server = setup_mcp_server(app)
-
-# Root endpoint
 @app.get("/", tags=["root"])
-async def root():
-    """Root endpoint with application information."""
+def root() -> dict[str, Any]:
+    """Application information."""
     return {
-        "message": "FastAPI MCP Project",
+        "message": settings.PROJECT_NAME,
         "version": settings.VERSION,
         "mcp_enabled": settings.MCP_ENABLED,
         "mcp_endpoint": settings.MCP_MOUNT_PATH if settings.MCP_ENABLED else None,
@@ -49,13 +43,21 @@ async def root():
         "redoc_url": "/redoc",
     }
 
-# Health check endpoint
-@app.get("/health", tags=["health"])
-async def health_check():
-    """Health check endpoint."""
-    return {"status": "healthy", "version": settings.VERSION}
 
-def start_server():
+@app.get("/health", tags=["health"])
+def health() -> dict[str, str]:
+    """Liveness probe: no auth, no dependencies."""
+    return {"status": "ok"}
+
+
+# fastkit:routes
+app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+
+# Built last: MCP tools are generated from the routes registered above.
+mcp_server = setup_mcp_server(app)
+
+
+def start_server() -> None:
     """Start the server programmatically."""
     uvicorn.run(
         "src.main:app",
@@ -64,6 +66,7 @@ def start_server():
         reload=settings.DEBUG,
         log_level="info" if not settings.DEBUG else "debug",
     )
+
 
 if __name__ == "__main__":
     start_server()

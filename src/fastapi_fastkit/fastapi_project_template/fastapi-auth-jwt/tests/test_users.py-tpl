@@ -6,10 +6,10 @@ from typing import Any, Dict
 import pytest
 from httpx import AsyncClient
 from sqlmodel import Session
+
 from src.app.domains.users.repository import UserRepository
 from src.app.domains.users.schemas import UserCreate
 from src.app.domains.users.service import UserService
-
 from tests.conftest import API
 
 
@@ -18,6 +18,7 @@ async def test_me_requires_authentication(client: AsyncClient) -> None:
     response = await client.get(f"{API}/users/me")
 
     assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
 
 
 @pytest.mark.asyncio
@@ -30,6 +31,34 @@ async def test_update_current_user(client: AsyncClient, tokens: Dict[str, str]) 
 
     assert response.status_code == 200
     assert response.json()["full_name"] == "Alice Liddell"
+
+
+@pytest.mark.asyncio
+async def test_update_with_empty_body_changes_nothing(
+    client: AsyncClient, tokens: Dict[str, str]
+) -> None:
+    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
+
+    response = await client.patch(f"{API}/users/me", json={}, headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["full_name"] == "Alice"
+
+
+@pytest.mark.asyncio
+async def test_update_with_explicit_null_clears_full_name(
+    client: AsyncClient, tokens: Dict[str, str]
+) -> None:
+    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
+
+    response = await client.patch(
+        f"{API}/users/me", json={"full_name": None}, headers=headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["full_name"] is None
+    me = await client.get(f"{API}/users/me", headers=headers)
+    assert me.json()["full_name"] is None
 
 
 @pytest.mark.asyncio
@@ -53,10 +82,7 @@ async def test_listing_users_requires_superuser(
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
-async def test_superuser_can_list_users(
-    client: AsyncClient, session: Session, registered_user: Dict[str, Any]
-) -> None:
+async def _superuser_headers(client: AsyncClient, session: Session) -> Dict[str, str]:
     UserService(UserRepository(session)).register(
         UserCreate(
             email="root@example.com", password="root-password", full_name="Root"
@@ -68,10 +94,91 @@ async def test_superuser_can_list_users(
         f"{API}/auth/login",
         data={"username": "root@example.com", "password": "root-password"},
     )
-    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    return {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+
+@pytest.mark.asyncio
+async def test_superuser_can_list_users(
+    client: AsyncClient, session: Session, registered_user: Dict[str, Any]
+) -> None:
+    headers = await _superuser_headers(client, session)
 
     response = await client.get(f"{API}/users", headers=headers)
 
     assert response.status_code == 200
-    emails = {user["email"] for user in response.json()}
-    assert {"root@example.com", registered_user["user"]["email"]} <= emails
+    body = response.json()
+    assert set(body) == {"items", "total", "limit", "offset"}
+    assert body["total"] == 2
+    assert (body["limit"], body["offset"]) == (20, 0)
+    # Ordered by id: the registered user came first.
+    assert [user["email"] for user in body["items"]] == [
+        registered_user["user"]["email"],
+        "root@example.com",
+    ]
+    assert all("hashed_password" not in user for user in body["items"])
+
+
+@pytest.mark.asyncio
+async def test_user_listing_is_paginated(
+    client: AsyncClient, session: Session, registered_user: Dict[str, Any]
+) -> None:
+    headers = await _superuser_headers(client, session)
+
+    response = await client.get(
+        f"{API}/users", params={"limit": 1, "offset": 1}, headers=headers
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 2
+    assert [user["email"] for user in body["items"]] == ["root@example.com"]
+
+
+@pytest.mark.asyncio
+async def test_user_listing_rejects_out_of_range_parameters(
+    client: AsyncClient, session: Session
+) -> None:
+    headers = await _superuser_headers(client, session)
+
+    for params in ({"limit": 0}, {"limit": 101}, {"offset": -1}):
+        response = await client.get(f"{API}/users", params=params, headers=headers)
+        assert response.status_code == 422, params
+
+
+@pytest.mark.asyncio
+async def test_registration_location_resolves_for_a_superuser(
+    client: AsyncClient, session: Session
+) -> None:
+    headers = await _superuser_headers(client, session)
+    register = await client.post(
+        f"{API}/auth/register",
+        json={"email": "dave@example.com", "password": "dave-password"},
+    )
+
+    response = await client.get(register.headers["Location"], headers=headers)
+
+    assert response.status_code == 200
+    assert response.json() == register.json()
+
+
+@pytest.mark.asyncio
+async def test_unknown_user_returns_404(client: AsyncClient, session: Session) -> None:
+    headers = await _superuser_headers(client, session)
+
+    response = await client.get(f"{API}/users/999999", headers=headers)
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "User not found"}
+
+
+@pytest.mark.asyncio
+async def test_reading_a_user_requires_superuser(
+    client: AsyncClient, tokens: Dict[str, str], registered_user: Dict[str, Any]
+) -> None:
+    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
+
+    response = await client.get(
+        f"{API}/users/{registered_user['user']['id']}", headers=headers
+    )
+
+    assert response.status_code == 403

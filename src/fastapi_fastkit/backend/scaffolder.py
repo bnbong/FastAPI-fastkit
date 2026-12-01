@@ -452,10 +452,14 @@ class ProjectScaffolder:
             app_module=self.app_module,
             main_py_relpath=self.strategist.profile.main_py_relpath,
             db_config_relpath=self.strategist.profile.db_config_relpath,
-            auth_config_relpath=self.strategist.profile.auth_config_relpath,
-            omit_example_routers=self.strategist.skipped_example_labels(
-                self.options.config or {}
+            auth_package_relpath=self.strategist.profile.auth_package_relpath,
+            settings_relpath=self.strategist.profile.settings_relpath,
+            shipped_paths=(
+                ()
+                if self.strategist.should_regenerate_main
+                else self.strategist.profile.shipped_paths
             ),
+            provide_pagination=self.strategist.profile.provide_pagination,
         )
 
     def _generate_dynamic_config(
@@ -483,22 +487,20 @@ class ProjectScaffolder:
             print_success("Generated Docker deployment files")
 
         # Presets that preserve their template's main.py still get the
-        # generated feature routers mounted through the file's
-        # ``# fastkit:`` anchors; whatever can't be spliced in safely is
-        # reported instead so the user knows to wire it up themselves.
+        # generated features mounted through the file's ``# fastkit:``
+        # anchors; whatever can't be spliced in safely is reported instead
+        # so the user knows to wire it up themselves.
         wired = self.strategist.wire_generated_routers(project_dir, config)
-        # Features whose demo router was skipped (the base template already
-        # serves that collection) are wired without a router, so they are
-        # explained on their own line instead of listed as routers.
-        skipped = set(self.strategist.skipped_example_labels(config))
-        routers = [label for label in wired if label not in skipped]
-        if routers:
+        if wired:
             print_success(
-                f"Registered generated routers in "
-                f"{self.strategist.profile.main_py_relpath}: {', '.join(routers)}"
+                f"Wired generated features into "
+                f"{self.strategist.profile.main_py_relpath}: {', '.join(wired)}"
             )
-        for note in self.strategist.skipped_example_notes(config):
+        for note in self.strategist.generation_notes(config):
             print_info(note)
+        self.strategist.append_readme_notes(project_dir, config)
+        for conflict in self.strategist.auth_route_conflicts(project_dir, config):
+            print_warning(conflict, title="Authentication routes")
 
         # Surface preset-specific warnings (e.g. "you picked a preset whose
         # shipped main.py we kept; Prometheus must be wired manually").

@@ -22,6 +22,7 @@ from fastapi_fastkit.backend.package_managers.poetry_manager import (
 from fastapi_fastkit.core.settings import (
     MULTI_SELECT_AXES,
     NONE_CHOICE,
+    DatabaseChoice,
     FeatureAxis,
 )
 
@@ -139,6 +140,8 @@ class DependencyCollector:
                 self.add_axis_dependencies(axis, choice)
 
         # Add custom packages
+        self.add_combination_dependencies(config)
+
         custom = config.get("custom_packages", [])
         if custom:
             self.dependencies.update(custom)
@@ -185,6 +188,26 @@ class DependencyCollector:
         """
         catalog = self.settings.PACKAGE_CATALOG.get(axis, {})
         self.dependencies.update(catalog.get(choice, []))
+
+    def add_combination_dependencies(self, config: Dict[str, Any]) -> None:
+        """
+        Add packages one selection needs only together with another.
+
+        Generated tests run against an in-memory SQLite database
+        (``sqlite+aiosqlite://``, set by the root ``conftest.py``), so a
+        project on PostgreSQL or MySQL with testing selected also gets
+        ``aiosqlite``.
+
+        Args:
+            config: Project configuration dictionary
+        """
+        databases = self._selected_choices(config, FeatureAxis.DATABASE)
+        testing = self._selected_choices(config, FeatureAxis.TESTING)
+        if testing and set(databases) & {
+            DatabaseChoice.POSTGRESQL,
+            DatabaseChoice.MYSQL,
+        }:
+            self.dependencies.add("aiosqlite")
 
     def add_base_dependencies(self) -> None:
         """Add core FastAPI dependencies."""

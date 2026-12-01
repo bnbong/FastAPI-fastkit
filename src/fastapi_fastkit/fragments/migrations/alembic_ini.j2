@@ -3,8 +3,8 @@
 script_location = alembic
 prepend_sys_path = .
 path_separator = os
-# The URL is read from the DATABASE_URL environment variable in alembic/env.py;
-# this value is only the fallback.
+# alembic/env.py replaces this URL with DATABASE_URL from the project settings
+# (environment or .env); it is only documentation.
 sqlalchemy.url = {{ database_url }}
 
 [loggers]

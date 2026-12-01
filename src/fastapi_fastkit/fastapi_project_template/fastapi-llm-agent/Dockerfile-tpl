@@ -1,18 +1,35 @@
 FROM python:3.12-slim
 
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
 WORKDIR /app
+
+# Unprivileged runtime user with a fixed UID/GID, so file ownership on mounted
+# volumes stays predictable across rebuilds.
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --no-create-home \
+        --home-dir /nonexistent --shell /usr/sbin/nologin app
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# The source stays owned by root, read-only for the app user. .dockerignore
+# keeps .env, tests/, virtualenvs and local databases out of the build context.
 COPY src/ src/
-COPY tests/ tests/
 COPY scripts/ scripts/
 
 ENV PYTHONPATH=/app
 ENV ENVIRONMENT=production
 
+USER app
+
 EXPOSE 8000
 
-# ANTHROPIC_API_KEY must be supplied at run time, never baked into the image.
+# Liveness probe on GET /health (the slim image has no curl, so python).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+
+# ANTHROPIC_API_KEY must be supplied at run time, never baked into the image:
+#   docker run -p 8000:8000 -e ANTHROPIC_API_KEY=... <image>
 CMD ["uvicorn", "src.app.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,14 +1,24 @@
 """Router registration helpers."""
 
 import ast
+import os
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional, Sequence, Tuple
 
-from fastapi_fastkit.utils.main import print_info
-from fastapi_fastkit.utils.textio import (
-    read_text_preserving_newlines,
-    write_generated_text,
-    write_text_preserving_newlines,
+from fastapi_fastkit.backend.route_plan import RoutePlan
+from fastapi_fastkit.utils.main import print_info, print_warning
+from fastapi_fastkit.utils.textio import read_text_preserving_newlines
+
+#: Content of an API router module ``addroute`` has to create. The anchors
+#: let the import land in its own isort section and the registration below
+#: the router, so the new module is ruff-clean.
+NEW_API_ROUTER = (
+    "from fastapi import APIRouter\n"
+    "\n"
+    "# fastkit:imports\n"
+    "\n"
+    "api_router = APIRouter()\n"
+    "# fastkit:routes\n"
 )
 
 
@@ -31,26 +41,24 @@ def _router_argument(call: ast.Call) -> ast.expr | None:
     return next((item.value for item in call.keywords if item.arg == "router"), None)
 
 
-def register_router(
-    project_layout: Dict[str, str], import_line: str, statement: str
+def plan_router_registration(
+    plan: RoutePlan,
+    project_layout: Dict[str, str],
+    import_line: str,
+    statement: str,
 ) -> None:
-    """Register a router in the API router module."""
+    """Plan the import and registration of a router in the API router module."""
 
     from fastapi_fastkit.backend.main import insert_import_line, insert_statement_line
 
     api_dir = Path(project_layout["api_dir"])
-    api_dir.mkdir(parents=True, exist_ok=True)
     init = api_dir / "__init__.py"
-    if not init.exists():
-        write_generated_text(init, "")
-    target = Path(project_layout["api_router_file"])
-    # A router module created here is generated content (LF); an existing
-    # one keeps its own line endings.
-    content, newline = "", "\n"
-    if target.exists():
-        content, newline = read_text_preserving_newlines(target)
+    if not plan.exists(str(init)):
+        plan.write(str(init), "")
+    target = str(project_layout["api_router_file"])
+    content = plan.read(target) or ""
     if not content.strip():
-        content = "from fastapi import APIRouter\n\napi_router = APIRouter()\n"
+        content = NEW_API_ROUTER
     registration = ast.parse(statement).body[0]
     existing = None
     if isinstance(registration, ast.Expr) and isinstance(registration.value, ast.Call):
@@ -79,34 +87,46 @@ def register_router(
                 for item in expected.keywords
                 if item.arg != "router"
             }
-            if (
-                current_options != expected_options
-                or existing.args[1:] != expected.args[1:]
-            ):
-                print_info(
-                    f"Keeping existing router registration in {target} with its current prefix and options."
+            # Compare the extra positional arguments by structure: AST nodes
+            # themselves compare by identity, so two equal calls would
+            # always look different.
+            if current_options != expected_options or [
+                ast.dump(arg) for arg in existing.args[1:]
+            ] != [ast.dump(arg) for arg in expected.args[1:]]:
+                plan.note(
+                    f"Keeping existing router registration in {plan.display(target)} "
+                    "with its current prefix and options."
                 )
     updated = insert_import_line(content, import_line)
     if existing is None:
         updated = insert_statement_line(updated, statement)
-    if not target.exists() or updated != content:
-        write_text_preserving_newlines(target, updated, newline)
+    plan.write(target, updated)
 
 
-def router_alias(file: str, module: str, name: str, preferred: str) -> str:
-    """Reuse the router import alias or choose an unused name."""
+def print_plan_notes(plan: RoutePlan) -> None:
+    """Print the notes a plan collected (kept files, kept registrations)."""
+    for level, message in plan.notes:
+        if level == "warning":
+            print_warning(message)
+        else:
+            print_info(message)
 
-    target = Path(file)
-    if not target.exists():
-        return preferred
-    tree = _parse_module(target.read_text(encoding="utf-8"))
+
+def register_router(
+    project_layout: Dict[str, str], import_line: str, statement: str
+) -> None:
+    """Register a router in the API router module (plan and apply)."""
+    plan = RoutePlan()
+    plan_router_registration(plan, project_layout, import_line, statement)
+    print_plan_notes(plan)
+    plan.apply()
+
+
+def _bound_names(tree: ast.Module) -> set[str]:
     occupied: set[str] = set()
     for node in tree.body:
         if isinstance(node, ast.ImportFrom):
-            for imported in node.names:
-                if node.module == module and imported.name == name:
-                    return imported.asname or name
-                occupied.add(imported.asname or imported.name)
+            occupied.update(item.asname or item.name for item in node.names)
         elif isinstance(node, ast.Import):
             occupied.update(
                 item.asname or item.name.split(".")[0] for item in node.names
@@ -118,6 +138,56 @@ def router_alias(file: str, module: str, name: str, preferred: str) -> str:
             occupied.update(
                 target.id for target in targets if isinstance(target, ast.Name)
             )
+    return occupied
+
+
+def existing_router_import(
+    content: str, modules: Sequence[Tuple[int, str]], name: str
+) -> Optional[str]:
+    """Return the import line already binding ``name`` from one of ``modules``.
+
+    ``modules`` lists equivalent spellings as ``(level, module)`` pairs, e.g.
+    ``(0, "src.api.routes")`` and ``(1, "routes")`` for ``from .routes``,
+    so a project wired by an older fastkit keeps its relative import instead
+    of getting a second binding of the same router.
+    """
+    for node in _parse_module(content).body:
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        if (node.level, node.module or "") not in modules:
+            continue
+        for imported in node.names:
+            if imported.name == name:
+                module = "." * node.level + (node.module or "")
+                alias = f" as {imported.asname}" if imported.asname else ""
+                return f"from {module} import {name}{alias}"
+    return None
+
+
+def router_alias(
+    file: str,
+    module: str,
+    name: str,
+    preferred: str,
+    plan: Optional[RoutePlan] = None,
+) -> str:
+    """Reuse the router import alias or choose an unused name."""
+
+    if plan is not None:
+        content = plan.read(file)
+    else:
+        content = (
+            read_text_preserving_newlines(file)[0] if os.path.isfile(file) else None
+        )
+    if content is None:
+        return preferred
+    tree = _parse_module(content)
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module == module:
+            for imported in node.names:
+                if imported.name == name:
+                    return imported.asname or name
+    occupied = _bound_names(tree)
     alias = preferred
     counter = 2
     while alias in occupied:

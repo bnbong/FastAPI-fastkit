@@ -310,6 +310,25 @@ setup.py is the legacy fallback; matching is case-insensitive). Metadata
 injection ensures the markers end up in generated projects even if a template
 forgets them.
 
+### Conventions
+These are checked by the repository's test suite and in review rather than
+by the inspector:
+
+- Follow the API conventions checklist in the
+  [Template Creation Guide](../contributing/template-creation-guide.md#required-directory-structure):
+  business routes under `API_V1_PREFIX`, `GET /health` returning
+  `{"status": "ok"}`, paginated lists (`limit` / `offset`, `{"items",
+  "total", "limit", "offset"}`), 201 with `Location`, 204 on delete, and the
+  `XCreate` / `XUpdate` / `XRead` schema names.
+- Every shipped `core/pagination.py-tpl` and `core/responses.py-tpl` is
+  identical to the canonical file in `fastapi_project_template/modules/core/`.
+- Settings refuse to start with any `ENVIRONMENT` other than `development`
+  (`staging`, `production`) and a missing, example, or shorter than 32-byte
+  `SECRET_KEY`.
+- No `setup.cfg-tpl`: tool settings live in `pyproject.toml-tpl`.
+- A template with a `Dockerfile-tpl` also ships `.dockerignore-tpl`, and the
+  image runs as a non-root user without `.env`.
+
 ### Quality Standards
 - All template files must be syntactically correct
 - Dependencies must be properly specified

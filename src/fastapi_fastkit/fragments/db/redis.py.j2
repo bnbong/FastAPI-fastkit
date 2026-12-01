@@ -1,19 +1,24 @@
 {% include "header.j2" %}
 """Redis client wiring.
 
-The single ``redis.asyncio`` connection pool is created lazily and reused by
-every request through the :func:`get_redis` dependency.
+One ``redis.asyncio`` connection pool is shared by every request through the
+:data:`RedisDep` dependency. Connections open lazily; :func:`close_redis`
+releases them on application shutdown, called by the application's own
+lifespan or by :data:`lifespan_router`. Configure with ``REDIS_URL``
+(environment or ``.env``).
 """
 
-import os
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Annotated
 
 import redis.asyncio as redis
+from fastapi import APIRouter, Depends, FastAPI
 
-REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+from {{ settings_module }} import settings
 
 #: Shared connection pool. ``redis.asyncio`` clients are safe to share.
-redis_client: redis.Redis = redis.from_url(REDIS_URL, decode_responses=True)
+redis_client: redis.Redis = redis.from_url(settings.REDIS_URL, decode_responses=True)
 
 
 async def get_redis() -> AsyncIterator[redis.Redis]:
@@ -21,6 +26,24 @@ async def get_redis() -> AsyncIterator[redis.Redis]:
     yield redis_client
 
 
+#: ``cache: RedisDep`` in an endpoint signature.
+RedisDep = Annotated[redis.Redis, Depends(get_redis)]
+
+
 async def close_redis() -> None:
     """Close the pool on application shutdown."""
     await redis_client.aclose()
+
+
+@asynccontextmanager
+async def redis_lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Close the pool when the application shuts down."""
+    try:
+        yield
+    finally:
+        await close_redis()
+
+
+#: Route-less router running :func:`redis_lifespan` with the application's
+#: lifespan.
+lifespan_router = APIRouter(lifespan=redis_lifespan)

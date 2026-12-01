@@ -3,40 +3,64 @@
 #
 # Data is stored in memory, lost on restart, and not shared between workers.
 # --------------------------------------------------------------------------
-
-from threading import Lock
+import dataclasses
+import threading
+from typing import Any
 
 from <domain_module>.models import <entity_class>
 
 
 class <entity_class>Repository:
-    """In-memory storage for <entity_class>."""
+    """Thread-safe in-memory storage for <entity_label> records."""
 
     def __init__(self) -> None:
         self._data: dict[int, <entity_class>] = {}
         self._next_id = 1
-        self._lock = Lock()
+        self._lock = threading.Lock()
 
-    def list_all(self) -> list[<entity_class>]:
+    def list_page(
+        self,
+        offset: int,
+        limit: int,
+    ) -> tuple[list[<entity_class>], int]:
+        """One page ordered by id, and the total number of records."""
         with self._lock:
-            return list(self._data.values())
+            ids = sorted(self._data)[offset : offset + limit]
+            return [self._data[entity_id] for entity_id in ids], len(self._data)
 
     def get(self, entity_id: int) -> <entity_class> | None:
         with self._lock:
             return self._data.get(entity_id)
 
-    def add(self, name: str) -> <entity_class>:
+    def add(self, values: dict[str, Any]) -> <entity_class>:
         with self._lock:
-            entity = <entity_class>(id=self._next_id, name=name)
+            entity = <entity_class>(id=self._next_id, **values)
             self._data[entity.id] = entity
             self._next_id += 1
             return entity
 
-    def replace(self, entity_id: int, name: str) -> <entity_class> | None:
+    def replace(
+        self,
+        entity_id: int,
+        values: dict[str, Any],
+    ) -> <entity_class> | None:
         with self._lock:
             if entity_id not in self._data:
                 return None
-            entity = <entity_class>(id=entity_id, name=name)
+            entity = <entity_class>(id=entity_id, **values)
+            self._data[entity_id] = entity
+            return entity
+
+    def update(
+        self,
+        entity_id: int,
+        changes: dict[str, Any],
+    ) -> <entity_class> | None:
+        with self._lock:
+            current = self._data.get(entity_id)
+            if current is None:
+                return None
+            entity = dataclasses.replace(current, **changes)
             self._data[entity_id] = entity
             return entity
 

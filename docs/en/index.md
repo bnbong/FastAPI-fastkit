@@ -219,7 +219,7 @@ Select architecture preset: [4]
 Select database (PostgreSQL, MySQL, MongoDB, Redis, SQLite, None):
   1. PostgreSQL - PostgreSQL database with SQLAlchemy
   2. MySQL - MySQL database with SQLAlchemy
-  3. MongoDB - MongoDB with motor async driver
+  3. MongoDB - MongoDB with PyMongo's async client
   4. Redis - Redis for caching and session storage
   5. SQLite - SQLite database for development
   6. None - No database
@@ -274,7 +274,7 @@ Select testing framework: 2
 Select utilities (comma-separated numbers, e.g., 1,3,4):
   1. CORS - Cross-Origin Resource Sharing
   2. Rate-Limiting - Request rate limiting
-  3. Pagination - Pagination support
+  3. Pagination - (built in: list endpoints are always paginated)
   4. WebSocket - WebSocket support
 
 Select utilities: 1
@@ -356,15 +356,11 @@ Proceed with project creation? [Y/n]: y
 ╭─────────────────────── Success ───────────────────────╮
 │ ✨ Generated Docker deployment files                  │
 ╰───────────────────────────────────────────────────────╯
-╭────────────────────── Warning ────────────────────────╮
-│ ⚠ Preset compatibility                               │
-│ fastapi-domain-starter's shipped src/app/main.py is  │
-│ preserved. The selections below need manual wiring   │
-│ there (CORS is already wired — set                   │
-│ BACKEND_CORS_ORIGINS in .env to activate it).        │
-│ Affected selections (packages installed, but no      │
-│ dynamic main.py edits applied for the                │
-│ 'domain-starter' preset): Prometheus                 │
+╭─────────────────────── Success ───────────────────────╮
+│ ✨ Wired generated features into src/app/main.py:     │
+│ Structured logging, Prometheus, Database lifespan,    │
+│ Background tasks, Caching (Redis), Readiness probe,   │
+│ Authentication routes                                 │
 ╰───────────────────────────────────────────────────────╯
 ╭─────────────────────── Success ───────────────────────╮
 │ ✨ Generated configuration files for selected stack   │
@@ -387,30 +383,30 @@ The interactive mode provides:
 
 - **Architecture preset selection** (`minimal` / `single-module` / `classic-layered` / `domain-starter`) that picks the right base template and project layout
 - **Guided selection** for databases, authentication, background tasks, caching, monitoring, and more
-- **Auto-generated code** for selected features — varies by preset (regenerated `main.py` for `minimal` / `single-module`; preserve template-shipped `main.py` and overlay config modules for `classic-layered` / `domain-starter`)
+- **Auto-generated code** for selected features — varies by preset (regenerated `main.py` for `minimal` / `single-module`; for `classic-layered` / `domain-starter` the template-shipped `main.py` is kept and every feature is wired into it)
 - **Preset-aware Docker generation** — the generated `Dockerfile` `CMD` targets the preset's actual entrypoint (`src.main:app` or `src.app.main:app`)
 - **Smart dependency management** with automatic pip compatibility
-- **Feature validation** with manual-wiring warnings for selections the preset cannot auto-wire
+- **Feature validation**: combinations that cannot be generated (FastAPI-Users without a SQL database) are rejected before anything is written
 - **Identity markers** in the generated `pyproject.toml` (description marker + `[tool.fastapi-fastkit]` table) so `is_fastkit_project()` can recognize generated projects later
 - **Project metadata** recorded in `[tool.fastapi-fastkit]` — template, preset, package manager, `app_module` and the selected `features` — which `fastkit runserver` and `fastkit addroute` read back
 - **Reproducible runs**: `--save-config <path>` records the answers, `--config <path>` replays them without a single prompt, and `--dry-run` previews the result without writing anything
 
-Every catalog selection now generates real, working code rather than just
-installing a package — background tasks (Celery/Dramatiq), Redis caching,
-WebSocket, Pagination, OpenTelemetry tracing, and OAuth2 / session-based
-auth all ship with a matching module and `main.py` wiring. Three new axes
-round out the catalog:
+Every catalog selection generates real, working code with tests rather than
+just installing a package — background tasks (Celery/Dramatiq), Redis
+caching, WebSocket, rate limiting, OpenTelemetry tracing, and JWT,
+FastAPI-Users, OAuth2 and session-based auth all ship with a matching module
+and `main.py` wiring. Pagination is built into every list endpoint. Three
+more axes round out the catalog:
 
 - **Logging**: `structured` adds stdlib `logging` + `json` structured output with a request-id middleware — no new dependency
 - **Migrations**: `Alembic` generates a full async migration environment (`alembic.ini`, `alembic/env.py`, a baseline revision, `scripts/migrate.sh`) for any SQL database selection
 - **Tooling** (multi-select): `ruff`, `pre-commit`, `github-actions`, `devcontainer`, `makefile` — each generates its own config file; `ruff` also merges a `[tool.ruff]` block into `pyproject.toml`
 
-Every generated project also gets `/health` and `/ready` endpoints, and
-`--dry-run` lists the exact same file set a real run would write, including
-these new artifacts. `classic-layered` and `domain-starter` preserve their
-shipped `main.py`, so feature validation warns when a selection under any
-of these axes needs manual wiring — see the
-[preset / feature matrix](reference/preset-feature-matrix.md) for details.
+Every generated project serves `GET /health` at the root and mounts its API
+under `/api/v1`; with a database or cache it also serves `GET /ready`.
+`--dry-run` lists the exact same file set a real run would write. See the
+[preset / feature matrix](reference/preset-feature-matrix.md) for where each
+feature lands per preset.
 
 ### Add a new route to the FastAPI project
 
@@ -421,26 +417,58 @@ Add a new route endpoint to your FastAPI project with:
 <div class="termy">
 
 ```console
-$ fastkit addroute user my-awesome-project
+$ fastkit addroute users my-awesome-project
                        Adding New Route
 ┌──────────────────┬──────────────────────────────────────────┐
 │ Project          │ my-awesome-project                       │
-│ Route Name       │ user                                     │
+│ Route Name       │ users                                    │
+│ Layout           │ classic-layer                            │
+│ Path             │ /users                                   │
+│ Entity           │ User                                     │
+│ Schemas          │ UserCreate, UserUpdate, UserRead         │
 │ Target Directory │ ~your-project-path~                      │
 └──────────────────┴──────────────────────────────────────────┘
+Files to create (4):
+  + src/api/routes/users.py
+  + src/crud/users.py
+  + src/schemas/users.py
+  + tests/test_users.py
+Files to modify (1):
+  ~ src/api/api.py
 
-Do you want to add route 'user' to project 'my-awesome-project'? [Y/n]: y
+Do you want to add route 'users' to project 'my-awesome-project'? [Y/n]: y
 
-╭──────────────────────── Info ────────────────────────╮
-│ ℹ Updated main.py to include the API router          │
-╰──────────────────────────────────────────────────────╯
 ╭─────────────────────── Success ───────────────────────╮
-│ ✨ Successfully added new route 'user' to project     │
+│ ✨ Successfully added new route 'users' to project    │
 │ `my-awesome-project`                                  │
 ╰───────────────────────────────────────────────────────╯
 ```
 
 </div>
+
+The route is a complete CRUD resource with tests: a paginated list, 201 with
+`Location` on create, PUT, PATCH, 204 on delete and 404 for unknown ids,
+under `/api/v1/users`. `--dry-run` and `--diff` preview the change, and
+`--entity` sets the class name.
+
+### Check an existing project
+
+Upgrading fastkit never changes a project you already generated. `fastkit
+doctor` checks a project for problems that newer templates fixed (a committed
+`.env`, example secrets, CORS `*` with credentials, CRLF scripts, and more)
+and applies the safe fixes after showing the diff:
+
+<div class="termy">
+
+```console
+$ fastkit doctor my-awesome-project
+$ fastkit doctor my-awesome-project --fix
+```
+
+</div>
+
+See the [CLI reference](user-guide/cli-reference.md#doctor) for every check
+and option.
 
 ### Place a structured FastAPI demo project immediately
 
@@ -510,7 +538,7 @@ FastAPI template project will deploy at '~your-project-path~'
   - `--project-name`, `--author`, `--author-email`, `--description`
   - `--package-manager` [pip|uv|pdm|poetry]
   - `--dry-run`, `--no-venv`, `--no-install`, `--yes`/`-y` — same meaning as on `init`
-  - Refuses to run if the target project directory already exists (`--dry-run` excepted)
+  - Refuses to run if the target project directory already exists (`--dry-run` excepted), and then exits with status 1
 
 To view the list of available FastAPI demos, check with:
 

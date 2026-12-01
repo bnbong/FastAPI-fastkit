@@ -336,10 +336,22 @@ class TestCoreSettings:
         assert len(workspace) > 0
         assert os.path.exists(workspace)
 
-    def test_settings_error_handling_for_missing_template_files(self) -> None:
+    def test_settings_error_handling_for_missing_template_files(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Test error handling when template files are missing."""
         # given
         from fastapi_fastkit.core.settings import FastkitConfig
+
+        # FastkitConfig() writes these class attributes, which every other
+        # test reads through the shared ``settings``: restore them afterwards.
+        for name in (
+            "FASTKIT_PROJECT_ROOT",
+            "FASTKIT_TEMPLATE_ROOT",
+            "LOG_FILE_PATH",
+            "USER_WORKSPACE",
+        ):
+            monkeypatch.setattr(FastkitConfig, name, getattr(FastkitConfig, name))
 
         # Mock pathlib to simulate missing files
         with patch("pathlib.Path.exists", return_value=False):

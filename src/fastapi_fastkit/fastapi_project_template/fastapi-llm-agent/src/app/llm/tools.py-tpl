@@ -6,12 +6,31 @@
 # the two halves together so adding a tool is a single edit.
 # --------------------------------------------------------------------------
 import ast
+import inspect
+import logging
+import math
 import operator
 from datetime import datetime, timezone
 from typing import Any, Callable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+logger = logging.getLogger("app.tools")
+
 ToolHandler = Callable[..., str]
+
+# Limits for the calculator. The expression comes from the model, which may
+# be repeating text a user typed, so it is bounded before it is parsed and
+# every operation is checked before it runs: a deeply nested or oversized
+# expression is rejected instead of exhausting memory or the stack.
+MAX_EXPRESSION_LENGTH = 200
+#: Depth and node limits keep the recursive evaluator far from Python's
+#: recursion limit even if MAX_EXPRESSION_LENGTH is raised.
+MAX_EXPRESSION_DEPTH = 128
+MAX_EXPRESSION_NODES = 512
+#: Largest exponent ``**`` accepts, checked before the power is computed.
+MAX_EXPONENT = 1000
+#: Largest magnitude an operand or a result may have.
+MAX_MAGNITUDE = 1e100
 
 _BINARY_OPERATORS: dict[type[ast.operator], Callable[[Any, Any], Any]] = {
     ast.Add: operator.add,
@@ -28,20 +47,51 @@ _UNARY_OPERATORS: dict[type[ast.unaryop], Callable[[Any], Any]] = {
 }
 
 
+class _ExpressionTooLarge(ValueError):
+    """The expression or one of its values exceeds the calculator's limits."""
+
+
+def _check_size(tree: ast.AST) -> None:
+    """Reject trees that are too deep or too large, without recursing."""
+    pending: list[tuple[ast.AST, int]] = [(tree, 1)]
+    nodes = 0
+    while pending:
+        node, depth = pending.pop()
+        nodes += 1
+        if depth > MAX_EXPRESSION_DEPTH or nodes > MAX_EXPRESSION_NODES:
+            raise _ExpressionTooLarge
+        pending.extend((child, depth + 1) for child in ast.iter_child_nodes(node))
+
+
+def _bounded(value: float) -> float:
+    if not math.isfinite(value) or abs(value) > MAX_MAGNITUDE:
+        raise _ExpressionTooLarge
+    return value
+
+
 def _evaluate(node: ast.AST) -> float:
-    """Walk a parsed expression, allowing arithmetic and nothing else."""
+    """Walk a parsed expression, allowing arithmetic and nothing else.
+
+    Every value is a float, so integer arithmetic cannot grow without bound;
+    exponents are checked before ``**`` runs and every intermediate result
+    must stay finite and within ``MAX_MAGNITUDE``.
+    """
     if isinstance(node, ast.Expression):
         return _evaluate(node.body)
-    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
-        return float(node.value)
+    if (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, (int, float))
+        and not isinstance(node.value, bool)
+    ):
+        return _bounded(float(node.value))
     if isinstance(node, ast.BinOp) and type(node.op) in _BINARY_OPERATORS:
-        return float(
-            _BINARY_OPERATORS[type(node.op)](
-                _evaluate(node.left), _evaluate(node.right)
-            )
-        )
+        left = _evaluate(node.left)
+        right = _evaluate(node.right)
+        if isinstance(node.op, ast.Pow) and abs(right) > MAX_EXPONENT:
+            raise _ExpressionTooLarge
+        return _bounded(float(_BINARY_OPERATORS[type(node.op)](left, right)))
     if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPERATORS:
-        return float(_UNARY_OPERATORS[type(node.op)](_evaluate(node.operand)))
+        return _bounded(float(_UNARY_OPERATORS[type(node.op)](_evaluate(node.operand))))
     raise ValueError("unsupported expression")
 
 
@@ -50,13 +100,24 @@ def calculator(expression: str) -> str:
 
     Parsing to an AST and whitelisting node types keeps this away from
     ``eval``: names, calls, attribute access and imports are all rejected.
+    Length, nesting, node count, exponents and magnitudes are bounded (see
+    the ``MAX_*`` constants above), so hostile input gets an error message
+    instead of a ``MemoryError`` or ``RecursionError``.
     """
+    if len(expression) > MAX_EXPRESSION_LENGTH:
+        return (
+            "Error: expression is too long "
+            f"(at most {MAX_EXPRESSION_LENGTH} characters)."
+        )
     try:
         parsed = ast.parse(expression, mode="eval")
+        _check_size(parsed)
         result = _evaluate(parsed)
     except ZeroDivisionError:
         return "Error: division by zero."
-    except (SyntaxError, ValueError, TypeError, OverflowError):
+    except (_ExpressionTooLarge, OverflowError, RecursionError, MemoryError):
+        return "Error: expression or result is too large to evaluate."
+    except (SyntaxError, ValueError, TypeError):
         return f"Error: {expression!r} is not a supported arithmetic expression."
     # Render whole numbers without a trailing ".0".
     return str(int(result)) if result.is_integer() else str(result)
@@ -121,11 +182,21 @@ TOOL_HANDLERS: dict[str, ToolHandler] = {
 
 
 def run_tool(name: str, arguments: dict[str, Any]) -> str:
-    """Dispatch a tool call, turning every failure into a message Claude can read."""
+    """Dispatch a tool call, turning every failure into a message Claude can read.
+
+    Never raises. A handler that fails unexpectedly is logged with its
+    traceback and reported to the model as a generic error, so exception
+    text (paths, internals) never reaches the model or the client.
+    """
     handler = TOOL_HANDLERS.get(name)
     if handler is None:
         return f"Error: unknown tool {name!r}."
     try:
-        return handler(**arguments)
+        inspect.signature(handler).bind(**arguments)
     except TypeError as exc:
         return f"Error: bad arguments for {name!r} ({exc})."
+    try:
+        return handler(**arguments)
+    except Exception:
+        logger.exception("tool %r failed", name)
+        return f"Error: the {name!r} tool failed."

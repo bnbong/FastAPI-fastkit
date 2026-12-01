@@ -1,53 +1,45 @@
 # --------------------------------------------------------------------------
-# Database configuration module
+# Database engine and seed data
+#
+# The schema is owned by Alembic: run ``alembic upgrade head`` (the Docker
+# entrypoint ``scripts/pre-start.sh`` does) before starting the app.
 # --------------------------------------------------------------------------
 from sqlmodel import Session, create_engine, select
 
 from src.core.config import settings
-from src.schemas.items import ItemBase
+from src.models.items import Item
 
-engine = create_engine(str(settings.SQLALCHEMY_DATABASE_URI))
+#: Seconds psycopg may spend opening a connection (libpq's minimum is 2).
+#: Without it an unreachable server blocks for the OS TCP timeout.
+CONNECT_TIMEOUT_SECONDS = 5
 
-
-# make sure all SQLModel models are imported (src.schemas) before initializing DB
-# otherwise, SQLModel might fail to initialize relationships properly
+# ``pool_pre_ping`` replaces connections the server closed while idle.
+engine = create_engine(
+    str(settings.SQLALCHEMY_DATABASE_URI),
+    pool_pre_ping=True,
+    connect_args={"connect_timeout": CONNECT_TIMEOUT_SECONDS},
+)
 
 
 def init_db(session: Session) -> None:
-    """
-    Initialize the database with sample data.
+    """Seed the database with sample items when the table is empty."""
+    if session.exec(select(Item).limit(1)).first() is not None:
+        return
 
-    This function can be used to seed the database with initial data for testing or
-    demonstration purposes. Modify the sample data as needed for your application.
-
-    Args:
-        session: Database session
-    """
-    # Check if we already have items
-    statement = select(ItemBase)
-    results = session.exec(statement).all()
-    if results:
-        return  # Database already has data
-
-    # Add sample items
-    sample_items = [
-        {"name": "Test Item 1", "description": "This is a test item", "price": 19.99, "category": "test"},
-        {"name": "Test Item 2", "description": "Another test item", "price": 29.99, "category": "test"},
-    ]
-
-    for item_data in sample_items:
-        item = ItemBase(**item_data)
-        session.add(item)
-
+    session.add_all(
+        [
+            Item(
+                name="Test Item 1",
+                description="This is a test item",
+                price=19.99,
+                category="test",
+            ),
+            Item(
+                name="Test Item 2",
+                description="Another test item",
+                price=29.99,
+                category="test",
+            ),
+        ]
+    )
     session.commit()
-
-
-def create_db_and_tables():
-    """
-    Create database tables.
-
-    This function creates all tables defined via SQLModel. In production,
-    use Alembic migrations instead of this function.
-    """
-    # SQLModel.metadata.create_all(engine)
-    pass

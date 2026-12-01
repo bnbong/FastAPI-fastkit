@@ -41,12 +41,13 @@ next section explains).
 | 🇫🇷 French (`fr`) | ✅ Complete | 29 / 29 | Phases 1-3 complete. Re-synced with the v1.5.0 English sources on 2026-10-14: the three v1.4.0 tutorials (`tutorial/auth-jwt.md`, `tutorial/sqlmodel.md`, `tutorial/llm-agent.md`) are translated and pages that had drifted since their original translation were brought back in line. `docs/fr/changelog.md` intentionally reuses the canonical English `CHANGELOG.md`. |
 | 🇩🇪 German (`de`) | ✅ Complete | 29 / 29 | Phases 1-3 complete. Re-synced with the v1.5.0 English sources on 2026-10-14: the three v1.4.0 tutorials (`tutorial/auth-jwt.md`, `tutorial/sqlmodel.md`, `tutorial/llm-agent.md`) are translated and pages that had drifted since their original translation were brought back in line. `docs/de/changelog.md` intentionally reuses the canonical English `CHANGELOG.md`. |
 
-**Not yet re-synced after v1.5.2.** In all six locales these pages still
-describe v1.5.1; follow the English pages until they are updated:
+**Not yet re-synced after v1.5.2 and v2.0.0.** In all six locales these
+pages still describe v1.5.1; follow the English pages until they are updated:
 
-- `user-guide/`: `cli-reference`, `creating-projects`, `using-templates`, `installation`
-- `tutorial/`: `auth-jwt`, `domain-starter`, `llm-agent`, `sqlmodel`, `mcp-integration`, `docker-deployment`
-- `contributing/template-creation-guide`, `reference/preset-feature-matrix`
+- `index`
+- `user-guide/`: `cli-reference`, `adding-routes`, `creating-projects`, `using-templates`, `choosing-a-starter`, `quick-start`, `installation`
+- `tutorial/`: all twelve tutorials (`getting-started`, `first-project`, `basic-api-server`, `async-crud-api`, `database-integration`, `docker-deployment`, `custom-response-handling`, `mcp-integration`, `auth-jwt`, `sqlmodel`, `domain-starter`, `llm-agent`)
+- `contributing/template-creation-guide`, `reference/preset-feature-matrix`, `reference/template-quality-assurance`
 
 *Snapshot verified 2026-10-14, after the v1.5.0 release. All six translated
 locales were brought to parity with the English sources: the three tutorials

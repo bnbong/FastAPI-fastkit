@@ -1,19 +1,201 @@
-"""
-Tests for the production safety checks in application settings.
-"""
-
+# --------------------------------------------------------------------------
+# Settings validation: the SECRET_KEY rule, ENVIRONMENT values,
+# environment variable names, the CORS wildcard and the demo users.
+# --------------------------------------------------------------------------
+import json
+import os
+import secrets
+import subprocess
+import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
-from src.core.config import KNOWN_EXAMPLE_SECRET_KEYS, Settings
+from src.core.config import KNOWN_EXAMPLE_SECRET_KEYS, MIN_SECRET_KEY_BYTES, Settings
 
-STRONG_KEY = "x" * 64
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+APP_MODULE = "src.main"
+#: Settings without a default; none in this template.
+REQUIRED: dict[str, Any] = {}
+
+STRONG_KEY = "k" * MIN_SECRET_KEY_BYTES
+#: Every environment except development refuses a missing, public or short
+#: SECRET_KEY.
+STRICT_ENVIRONMENTS = ["staging", "production"]
 
 
 @pytest.fixture(autouse=True)
-def clean_env(monkeypatch):
+def _isolated_settings_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Shell variables, in any spelling, must not leak into Settings()."""
+    for name in list(os.environ):
+        if name.upper() in {"ENVIRONMENT", "SECRET_KEY", "BACKEND_CORS_ORIGINS"}:
+            monkeypatch.delenv(name)
+
+
+def make_settings(env_file: Path | None = None, **values: Any) -> Settings:
+    """Settings from explicit values; a developer's .env is never read."""
+    return Settings(_env_file=env_file, **{**REQUIRED, **values})  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("environment", STRICT_ENVIRONMENTS)
+def test_strict_environments_require_an_explicit_secret_key(environment: str) -> None:
+    with pytest.raises(
+        ValidationError, match=f"must be set explicitly when ENVIRONMENT={environment}"
+    ):
+        make_settings(ENVIRONMENT=environment)
+
+
+@pytest.mark.parametrize("environment", STRICT_ENVIRONMENTS)
+def test_strict_environments_refuse_a_short_secret_key(environment: str) -> None:
+    short_key = "k" * (MIN_SECRET_KEY_BYTES - 1)
+
+    with pytest.raises(ValidationError, match=f"at least {MIN_SECRET_KEY_BYTES} bytes"):
+        make_settings(ENVIRONMENT=environment, SECRET_KEY=short_key)
+
+
+@pytest.mark.parametrize("environment", STRICT_ENVIRONMENTS)
+@pytest.mark.parametrize("example_key", sorted(KNOWN_EXAMPLE_SECRET_KEYS))
+def test_strict_environments_refuse_every_public_example_key(
+    environment: str, example_key: str
+) -> None:
+    with pytest.raises(ValidationError, match="public example value"):
+        make_settings(ENVIRONMENT=environment, SECRET_KEY=f" {example_key} ")
+
+
+@pytest.mark.parametrize("environment", STRICT_ENVIRONMENTS)
+def test_strict_environment_errors_say_how_to_generate_a_key(environment: str) -> None:
+    with pytest.raises(ValidationError, match="token_urlsafe"):
+        make_settings(ENVIRONMENT=environment)
+
+
+@pytest.mark.parametrize("environment", STRICT_ENVIRONMENTS)
+def test_strict_environments_accept_an_explicit_strong_key(environment: str) -> None:
+    settings = make_settings(ENVIRONMENT=environment, SECRET_KEY=STRONG_KEY)
+
+    assert settings.ENVIRONMENT == environment
+    assert settings.SECRET_KEY == STRONG_KEY
+
+
+@pytest.mark.parametrize("environment", STRICT_ENVIRONMENTS)
+def test_strict_environments_accept_the_key_fastkit_writes_to_env(
+    tmp_path: Path, environment: str
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        f"ENVIRONMENT={environment}\nSECRET_KEY={secrets.token_urlsafe(32)}\n",
+        encoding="utf-8",
+    )
+
+    assert make_settings(env_file).ENVIRONMENT == environment
+
+
+def test_development_without_a_key_uses_a_random_one() -> None:
+    settings = make_settings(ENVIRONMENT="development")
+
+    assert len(settings.SECRET_KEY.encode()) >= MIN_SECRET_KEY_BYTES
+    assert settings.SECRET_KEY not in KNOWN_EXAMPLE_SECRET_KEYS
+
+
+def test_development_only_warns_about_an_example_key() -> None:
+    example_key = sorted(KNOWN_EXAMPLE_SECRET_KEYS)[0]
+
+    with pytest.warns(UserWarning, match="public example value"):
+        settings = make_settings(ENVIRONMENT="development", SECRET_KEY=example_key)
+
+    assert settings.SECRET_KEY == example_key
+
+
+@pytest.mark.parametrize("value", ["Production", "PRODUCTION", " production", "prod"])
+def test_unknown_environment_values_fail_closed(value: str) -> None:
+    with pytest.raises(ValidationError, match="ENVIRONMENT"):
+        make_settings(ENVIRONMENT=value, SECRET_KEY=STRONG_KEY)
+
+
+def test_environment_variable_names_are_case_insensitive(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("environment", "production")
+
+    with pytest.raises(ValidationError, match="must be set explicitly"):
+        make_settings()
+
+    monkeypatch.setenv("secret_key", STRONG_KEY)
+
+    assert make_settings().ENVIRONMENT == "production"
+
+
+@pytest.mark.parametrize("raw", ["*", " * ", '["*"]', "*,http://localhost:3000"])
+def test_cors_wildcard_is_accepted(monkeypatch: pytest.MonkeyPatch, raw: str) -> None:
+    monkeypatch.setenv("BACKEND_CORS_ORIGINS", raw)
+
+    assert make_settings().all_cors_origins == ["*"]
+
+
+def test_cors_origins_must_be_urls_or_the_wildcard(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BACKEND_CORS_ORIGINS", "not-a-url")
+
+    with pytest.raises(ValidationError):
+        make_settings()
+
+
+#: Runs in a fresh interpreter: the app reads its settings at import time.
+_PREFLIGHT = f"""
+import json
+from fastapi.testclient import TestClient
+from {APP_MODULE} import app
+
+headers = {{
+    "Origin": "http://localhost:3000",
+    "Access-Control-Request-Method": "GET",
+}}
+response = TestClient(app).options("/", headers=headers)
+allowed = {{
+    k: v for k, v in response.headers.items() if k.startswith("access-control-allow-")
+}}
+print(json.dumps(allowed))
+"""
+
+
+@pytest.mark.parametrize(
+    ("origins", "allow_origin", "allow_credentials"),
+    [
+        ("*", "*", None),
+        ("http://localhost:3000", "http://localhost:3000", "true"),
+    ],
+)
+def test_cors_wildcard_is_never_combined_with_credentials(
+    origins: str, allow_origin: str, allow_credentials: str | None
+) -> None:
+    env = {
+        **os.environ,
+        **{name: str(value) for name, value in REQUIRED.items()},
+        "BACKEND_CORS_ORIGINS": origins,
+        "ENVIRONMENT": "development",
+    }
+    result = subprocess.run(
+        [sys.executable, "-c", _PREFLIGHT],
+        cwd=PROJECT_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    headers = json.loads(result.stdout.strip().splitlines()[-1])
+    assert headers["access-control-allow-origin"] == allow_origin
+    assert headers.get("access-control-allow-credentials") == allow_credentials
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep shell environment variables from leaking into Settings()."""
     for name in (
         "ENVIRONMENT",
@@ -24,91 +206,58 @@ def clean_env(monkeypatch):
         monkeypatch.delenv(name, raising=False)
 
 
-def make_settings(**values) -> Settings:
-    """Build settings from explicit values only, ignoring any .env file."""
-    return Settings(_env_file=None, **values)
-
-
-@pytest.mark.parametrize("example_key", sorted(KNOWN_EXAMPLE_SECRET_KEYS))
-def test_production_rejects_example_secret_key(example_key: str):
-    with pytest.raises(ValidationError) as exc_info:
-        make_settings(ENVIRONMENT="production", SECRET_KEY=example_key)
-    message = str(exc_info.value)
-    assert "SECRET_KEY" in message
-    assert "openssl rand -hex 32" in message
-
-
-@pytest.mark.parametrize(
-    "example_key",
-    [
-        # Placeholders used by the other fastkit templates' examples; a key
-        # copied from one of them must not pass in production either.
-        "changethis",
-        "changethis-please-generate-a-real-32-byte-key",
-        "changethis-please-use-openssl-rand-hex-32",
-        "your-secret-key-here-change-in-production",
-    ],
-)
-def test_shared_placeholder_keys_are_rejected_in_production(example_key: str):
-    assert example_key in KNOWN_EXAMPLE_SECRET_KEYS
-    with pytest.raises(ValidationError, match="public example value"):
-        make_settings(ENVIRONMENT="production", SECRET_KEY=example_key)
-
-
-def test_env_example_secret_key_is_rejected_in_production():
+def test_env_example_secret_key_is_rejected_outside_development() -> None:
     """The SECRET_KEY shipped in .env.example is on the deny list."""
     env_example = Path(__file__).resolve().parent.parent / ".env.example"
     if not env_example.exists():
         pytest.skip(".env.example not present")
     lines = [
         line.split("=", 1)[1].strip()
-        for line in env_example.read_text().splitlines()
+        for line in env_example.read_text(encoding="utf-8").splitlines()
         if line.startswith("SECRET_KEY=")
     ]
     assert len(lines) == 1
     assert lines[0] in KNOWN_EXAMPLE_SECRET_KEYS
 
 
-def test_production_requires_explicit_secret_key():
-    with pytest.raises(ValidationError, match="SECRET_KEY must be set explicitly"):
-        make_settings(ENVIRONMENT="production")
-
-
-def test_production_rejects_demo_users():
-    with pytest.raises(ValidationError, match="ENABLE_DEMO_USERS"):
+@pytest.mark.parametrize("environment", STRICT_ENVIRONMENTS)
+def test_strict_environments_reject_demo_users(environment: str) -> None:
+    with pytest.raises(
+        ValidationError, match=f"ENABLE_DEMO_USERS.*ENVIRONMENT={environment}"
+    ):
         make_settings(
-            ENVIRONMENT="production", SECRET_KEY=STRONG_KEY, ENABLE_DEMO_USERS=True
+            ENVIRONMENT=environment, SECRET_KEY=STRONG_KEY, ENABLE_DEMO_USERS=True
         )
 
 
-def test_production_accepts_strong_key_without_demo_users():
-    settings = make_settings(ENVIRONMENT="production", SECRET_KEY=STRONG_KEY)
-    assert settings.ENVIRONMENT == "production"
+@pytest.mark.parametrize("environment", STRICT_ENVIRONMENTS)
+def test_strict_environments_accept_strong_key_without_demo_users(
+    environment: str,
+) -> None:
+    settings = make_settings(ENVIRONMENT=environment, SECRET_KEY=STRONG_KEY)
+    assert settings.ENVIRONMENT == environment
     assert settings.ENABLE_DEMO_USERS is False
 
 
-def test_production_guard_reads_environment_variables(monkeypatch):
+@pytest.mark.parametrize("environment", STRICT_ENVIRONMENTS)
+def test_strict_guard_reads_environment_variables(
+    monkeypatch: pytest.MonkeyPatch, environment: str
+) -> None:
     """The guard also fires when values come from the environment."""
-    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("ENVIRONMENT", environment)
     monkeypatch.setenv("SECRET_KEY", "changethis-please-use-openssl-rand-hex-32")
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None)
+    with pytest.raises(ValidationError, match="public example value"):
+        make_settings()
 
 
-@pytest.mark.parametrize("environment", ["development", "staging"])
-def test_non_production_allows_example_key_and_demo_users(environment: str):
-    settings = make_settings(
-        ENVIRONMENT=environment,
-        SECRET_KEY="changethis-please-use-openssl-rand-hex-32",
-        ENABLE_DEMO_USERS=True,
-    )
+def test_development_allows_example_key_and_demo_users() -> None:
+    with pytest.warns(UserWarning, match="public example value"):
+        settings = make_settings(
+            ENVIRONMENT="development",
+            SECRET_KEY="changethis-please-use-openssl-rand-hex-32",
+            ENABLE_DEMO_USERS=True,
+        )
     assert settings.ENABLE_DEMO_USERS is True
-
-
-def test_default_secret_key_is_random_per_process():
-    settings = make_settings()
-    assert settings.SECRET_KEY not in KNOWN_EXAMPLE_SECRET_KEYS
-    assert len(settings.SECRET_KEY) >= 32
 
 
 @pytest.mark.parametrize(
@@ -119,37 +268,33 @@ def test_default_secret_key_is_random_per_process():
         '["http://localhost:3000", "http://localhost:8080"]',
     ],
 )
-def test_cors_origins_from_environment(monkeypatch, raw: str):
+def test_cors_origins_from_environment(
+    monkeypatch: pytest.MonkeyPatch, raw: str
+) -> None:
     """Comma-separated and JSON-list values both load from the environment."""
     monkeypatch.setenv("BACKEND_CORS_ORIGINS", raw)
-    settings = Settings(_env_file=None)
+    settings = make_settings()
     assert settings.all_cors_origins == [
         "http://localhost:3000",
         "http://localhost:8080",
     ]
 
 
-def test_cors_origins_from_env_file(tmp_path: Path):
+def test_cors_origins_from_env_file(tmp_path: Path) -> None:
     """The commented example line in .env.example works once uncommented."""
     env_file = tmp_path / ".env"
     env_file.write_text(
-        "BACKEND_CORS_ORIGINS=http://localhost:3000,http://localhost:8080\n"
+        "BACKEND_CORS_ORIGINS=http://localhost:3000,http://localhost:8080\n",
+        encoding="utf-8",
     )
-    settings = Settings(_env_file=env_file)
+    settings = make_settings(env_file)
     assert settings.all_cors_origins == [
         "http://localhost:3000",
         "http://localhost:8080",
     ]
 
 
-def test_empty_cors_origins_is_empty_list(monkeypatch):
+def test_empty_cors_origins_is_empty_list(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("BACKEND_CORS_ORIGINS", "")
-    assert Settings(_env_file=None).all_cors_origins == []
     assert make_settings(BACKEND_CORS_ORIGINS="").all_cors_origins == []
     assert make_settings().all_cors_origins == []
-
-
-def test_invalid_cors_origin_is_rejected(monkeypatch):
-    monkeypatch.setenv("BACKEND_CORS_ORIGINS", "not-a-url")
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None)

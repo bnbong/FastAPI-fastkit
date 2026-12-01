@@ -2,23 +2,43 @@
 # Async SQLModel engine and session management.
 #
 # One engine is created per process; sessions are created per request and
-# handed to routers through the ``get_session`` dependency.
+# handed to routers through the ``get_session`` dependency (``SessionDep``
+# in ``src/app/api/deps.py``).
 # --------------------------------------------------------------------------
 from collections.abc import AsyncGenerator
+from typing import Any
 
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.app.core.config import settings
 
+#: Seconds the PostgreSQL driver may spend opening a connection. Without it
+#: an unreachable host blocks a request for the driver default (asyncpg:
+#: 60 s, libpq: no limit).
+CONNECT_TIMEOUT_SECONDS = 5
+
+
+def _connect_args(url: str) -> dict[str, Any]:
+    """Driver-specific connect timeout; SQLite needs none."""
+    driver = make_url(url).get_driver_name()
+    if driver == "asyncpg":
+        return {"timeout": CONNECT_TIMEOUT_SECONDS}
+    if driver == "psycopg":
+        return {"connect_timeout": CONNECT_TIMEOUT_SECONDS}
+    return {}
+
 
 def create_engine(url: str | None = None) -> AsyncEngine:
     """Build an async engine for ``url`` (defaults to ``settings.DATABASE_URL``)."""
+    database_url = url or settings.DATABASE_URL
     return create_async_engine(
-        url or settings.DATABASE_URL,
+        database_url,
         echo=settings.DB_ECHO,
         future=True,
+        connect_args=_connect_args(database_url),
     )
 
 
@@ -45,6 +65,14 @@ async def create_db_and_tables() -> None:
 
 
 async def get_session() -> AsyncGenerator[AsyncSession, None]:
-    """FastAPI dependency yielding a request-scoped session."""
+    """FastAPI dependency yielding a request-scoped session.
+
+    The CRUD layer commits its own writes; this dependency only rolls back
+    whatever is left uncommitted when the request fails.
+    """
     async with async_session_factory() as session:
-        yield session
+        try:
+            yield session
+        except Exception:
+            await session.rollback()
+            raise

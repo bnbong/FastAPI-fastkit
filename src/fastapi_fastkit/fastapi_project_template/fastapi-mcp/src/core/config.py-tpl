@@ -4,6 +4,7 @@ Application configuration settings.
 
 import json
 import secrets
+import warnings
 from typing import Annotated, Any, Literal
 
 from pydantic import AnyHttpUrl, BeforeValidator, model_validator
@@ -24,20 +25,28 @@ def parse_cors(v: Any) -> Any:
     return v
 
 
-# SECRET_KEY values that ship in this template's docs and example files. They
-# are public, so anyone could forge JWTs signed with them: the app refuses to
-# start in production while SECRET_KEY is still one of these.
+#: Every example SECRET_KEY fastkit has shipped in templates, ``.env`` files
+#: and ``fastkit init`` modules, in any version. They are public, so anyone
+#: could sign tokens or cookies with them: staging and production refuse
+#: them.
 KNOWN_EXAMPLE_SECRET_KEYS = frozenset(
     {
         "changethis",
         "changethis-please-generate-a-real-32-byte-key",
         "changethis-please-use-openssl-rand-hex-32",
         "your-secret-key-here-change-in-production",
+        "your-secret-key-here",
+        "change-me-in-production",
+        "your-mcp-api-key-here",
     }
 )
 
+#: Shortest SECRET_KEY staging and production accept. HMAC-SHA256 (HS256)
+#: wants a key of at least 32 bytes.
+MIN_SECRET_KEY_BYTES = 32
+
 _GENERATE_KEY_HINT = (
-    "Generate one with `openssl rand -hex 32` or "
+    "Generate one with "
     '`python -c "import secrets; print(secrets.token_urlsafe(32))"` '
     "and set it as SECRET_KEY in the environment or .env."
 )
@@ -48,7 +57,9 @@ class Settings(BaseSettings):
 
     PROJECT_NAME: str = "FastAPI MCP Project"
     VERSION: str = "0.1.0"
-    API_V1_STR: str = "/api/v1"
+    # Every business router is mounted under this prefix; /health, /docs,
+    # /openapi.json and the MCP mount path stay at the application root.
+    API_V1_PREFIX: str = "/api/v1"
     ENVIRONMENT: Literal["development", "staging", "production"] = "development"
 
     # Server settings
@@ -56,9 +67,11 @@ class Settings(BaseSettings):
     PORT: int = 8000
     DEBUG: bool = False
 
-    # CORS settings: comma-separated (http://a,http://b) or a JSON list
+    # CORS settings: comma-separated (http://a,http://b) or a JSON list. Each
+    # origin is a full URL, or "*" for any origin; "*" never goes together
+    # with credentials (browsers refuse that), so main.py turns them off.
     BACKEND_CORS_ORIGINS: Annotated[
-        list[AnyHttpUrl], NoDecode, BeforeValidator(parse_cors)
+        list[Literal["*"] | AnyHttpUrl], NoDecode, BeforeValidator(parse_cors)
     ] = []
 
     # MCP settings
@@ -69,14 +82,16 @@ class Settings(BaseSettings):
 
     # Authentication settings
     # Signing key for JWTs. Generated per-process when unset, which invalidates
-    # every token on restart and differs between workers, so production
-    # refuses to start without an explicit SECRET_KEY.
+    # every token on restart and differs between workers, so staging and
+    # production refuse to start without an explicit key of at least 32
+    # bytes that is not a public example value (see _check_secret_key below).
     SECRET_KEY: str = secrets.token_urlsafe(32)
-    ALGORITHM: str = "HS256"
+    # HMAC algorithms only: tokens are signed and verified with SECRET_KEY.
+    ALGORITHM: Literal["HS256", "HS384", "HS512"] = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
 
     # Built-in demo accounts (user1 / user2 / admin) with well-known passwords.
-    # Off by default; never allowed in production.
+    # Off by default; refused unless ENVIRONMENT=development.
     ENABLE_DEMO_USERS: bool = False
 
     # Static API key for the MCP endpoint. When set, MCP clients must send
@@ -85,25 +100,49 @@ class Settings(BaseSettings):
     MCP_API_KEY: str | None = None
 
     @model_validator(mode="after")
-    def check_production_safety(self) -> "Settings":
-        """Refuse insecure settings when running in production."""
-        if self.ENVIRONMENT != "production":
-            return self
+    def _check_secret_key(self) -> "Settings":
+        """Refuse a missing, public or short SECRET_KEY outside development.
 
+        Staging and production are usually reachable from the internet, so
+        both refuse to start without a strong explicit key. In development a
+        public example value only warns, so a fresh checkout still starts.
+        """
+        is_example = self.SECRET_KEY.strip() in KNOWN_EXAMPLE_SECRET_KEYS
+        if self.ENVIRONMENT == "development":
+            if is_example:
+                warnings.warn(
+                    "SECRET_KEY is a public example value; never deploy it. "
+                    + _GENERATE_KEY_HINT,
+                    stacklevel=2,
+                )
+            return self
+        env = f"ENVIRONMENT={self.ENVIRONMENT}"
         if "SECRET_KEY" not in self.model_fields_set:
             raise ValueError(
-                "SECRET_KEY must be set explicitly when ENVIRONMENT=production "
-                "(the per-process random default breaks tokens across restarts "
-                "and workers). " + _GENERATE_KEY_HINT
+                f"SECRET_KEY must be set explicitly when {env}: "
+                "the random default differs between processes and restarts, so "
+                "tokens and cookies signed by one would fail in another. "
+                + _GENERATE_KEY_HINT
             )
-        if self.SECRET_KEY in KNOWN_EXAMPLE_SECRET_KEYS:
+        if is_example:
             raise ValueError(
-                "SECRET_KEY is set to a public example value, which must not be "
-                "used when ENVIRONMENT=production. " + _GENERATE_KEY_HINT
+                "SECRET_KEY is a public example value, which must not be used "
+                f"when {env}. " + _GENERATE_KEY_HINT
             )
-        if self.ENABLE_DEMO_USERS:
+        if len(self.SECRET_KEY.encode()) < MIN_SECRET_KEY_BYTES:
             raise ValueError(
-                "ENABLE_DEMO_USERS=true is not allowed when ENVIRONMENT=production: "
+                f"SECRET_KEY must be at least {MIN_SECRET_KEY_BYTES} bytes when "
+                f"{env}. " + _GENERATE_KEY_HINT
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _check_demo_users(self) -> "Settings":
+        """Refuse demo accounts and their public passwords outside development."""
+        if self.ENVIRONMENT != "development" and self.ENABLE_DEMO_USERS:
+            raise ValueError(
+                "ENABLE_DEMO_USERS=true is not allowed when "
+                f"ENVIRONMENT={self.ENVIRONMENT}: "
                 "the demo accounts use well-known passwords. "
                 "Set ENABLE_DEMO_USERS=false."
             )
@@ -113,10 +152,11 @@ class Settings(BaseSettings):
     def all_cors_origins(self) -> list[str]:
         """CORS origins as plain strings, without the trailing slash that
         ``AnyHttpUrl`` adds (browsers send ``Origin`` without one)."""
-        return [str(origin).rstrip("/") for origin in self.BACKEND_CORS_ORIGINS]
+        origins = [str(origin).rstrip("/") for origin in self.BACKEND_CORS_ORIGINS]
+        # "*" already allows every origin; other entries next to it add nothing.
+        return ["*"] if "*" in origins else origins
 
     model_config = SettingsConfigDict(
-        case_sensitive=True,
         env_file=".env",
         env_ignore_empty=True,
         extra="ignore",

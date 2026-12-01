@@ -6,16 +6,21 @@ A minimal FastAPI template that provides the basic structure for building FastAP
 
 ## Features
 
-- FastAPI with basic CORS support
-- Basic configuration management
+- FastAPI with CORS enabled only for the origins in `BACKEND_CORS_ORIGINS` (`*` allows any
+  origin, but then without credentials such as cookies or `Authorization` headers)
+- Basic configuration management (`API_V1_PREFIX`, `ENVIRONMENT`, `SECRET_KEY`);
+  any `ENVIRONMENT` other than `development` (`staging`, `production`) refuses to start
+  unless `SECRET_KEY` is set explicitly, is at least 32 bytes long and is not a public
+  example value
+- Shared `Page[T]` model and `limit`/`offset` parameters for list endpoints (`src/core/pagination.py`)
 - Environment variable support
 - Simple project structure
 - Ready for development
 
 ## Stack
 
-- FastAPI 0.115+
-- Python 3.8+
+- FastAPI
+- Python 3.12+
 - Pydantic (data validation)
 - Uvicorn (ASGI server)
 
@@ -24,16 +29,19 @@ A minimal FastAPI template that provides the basic structure for building FastAP
 ```
 .
 ├── README.md
+├── pyproject.toml
 ├── requirements.txt
-├── setup.py
 ├── src/
 │   ├── main.py              # FastAPI application
 │   ├── core/                # Core configuration
-│   │   └── config.py        # Settings management
+│   │   ├── config.py        # Settings management
+│   │   ├── pagination.py    # Page[T] and limit/offset parameters
+│   │   └── responses.py     # OpenAPI error response helper
 │   └── __init__.py
 ├── tests/                   # Test code
-│   ├── conftest.py         # pytest configuration
-│   ├── test_main.py        # Main application tests
+│   ├── conftest.py          # pytest configuration
+│   ├── test_main.py         # Main application tests
+│   ├── test_pagination.py   # Pagination helper tests
 │   └── __init__.py
 ├── .env                     # Local environment variables (git-ignored)
 └── .env.example             # Shareable example, committed
@@ -52,6 +60,15 @@ uvicorn src.main:app --reload
 ```
 
 The application will be available at http://localhost:8000
+
+## Endpoints
+
+| Method | Endpoint  | Description                                 |
+|--------|-----------|---------------------------------------------|
+| GET    | `/`       | Welcome message                             |
+| GET    | `/health` | Liveness probe, returns `{"status": "ok"}`  |
+
+Mount your own routers under `settings.API_V1_PREFIX` (default `/api/v1`).
 
 ## API Documentation
 

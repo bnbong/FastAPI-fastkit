@@ -1,13 +1,12 @@
 # --------------------------------------------------------------------------
 # Main server application module
 # --------------------------------------------------------------------------
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 
 from src.api.api import api_router
 from src.core.config import settings
-from src.helper.exceptions import InternalException
+from src.helper.exceptions import register_exception_handlers
 from src.utils.documents import add_description_at_api_tags
 
 # fastkit:imports
@@ -16,33 +15,31 @@ app = FastAPI(
     title=settings.PROJECT_NAME,
 )
 
+# Origins come only from BACKEND_CORS_ORIGINS; with none configured the
+# middleware is not installed at all.
 if settings.all_cors_origins:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.all_cors_origins,
-        allow_credentials=True,
+        # Browsers refuse credentials with the "*" wildcard; never send both.
+        allow_credentials="*" not in settings.all_cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
-
-# Apply Custom Exception Handler
-@app.exception_handler(InternalException)
-async def internal_exception_handler(request: Request, exc: InternalException):
-    return JSONResponse(
-        status_code=exc.status,
-        content=exc.to_response(path=str(request.url)).model_dump(),
-    )
+# Every error (HTTPException, 404/405 from routing, validation errors and
+# unhandled exceptions) answers with the same envelope as a success.
+register_exception_handlers(app)
 
 
 # fastkit:routes
-app.include_router(api_router)
+app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
 # Apply Custom OpenAPI Tags description
 add_description_at_api_tags(app)
 
 
-@app.get("/health")
-async def health_check():
-    """Health check endpoint."""
-    return {"status": "healthy"}
+@app.get("/health", tags=["health"])
+async def health_check() -> dict[str, str]:
+    """Liveness probe: no authentication and no I/O (not enveloped)."""
+    return {"status": "ok"}

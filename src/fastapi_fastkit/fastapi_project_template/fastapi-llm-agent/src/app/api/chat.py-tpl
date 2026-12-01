@@ -4,19 +4,108 @@
 # The response is Server-Sent Events: each agent event is one SSE message
 # whose ``event`` field is the event type and whose ``data`` is the JSON
 # envelope, so a browser can attach a listener per type.
+#
+# Conversation ids are created by the server only: a new conversation gets a
+# random 256-bit id (``secrets.token_urlsafe(32)``) that the client receives
+# in the final ``done`` event. A request naming an id the server never issued
+# is answered with 404 instead of starting a conversation under that name, so
+# no client can pick an id another client might use. Without authentication
+# the id works like a password: whoever holds it can read, continue and
+# delete that conversation, and nobody can guess it. Wire ``authorize_chat``
+# (``src/app/api/deps.py``) to tie conversations to users.
+#
+# A conversation holding ``MAX_MESSAGES_PER_CONVERSATION`` messages or more
+# is closed: continuing it is 409 and the client starts a new conversation.
+# Rejecting was chosen over silently dropping old turns: trimming would
+# change what the model remembers without telling anyone, and it must never
+# split a ``tool_use`` from its ``tool_result`` or leave the history starting
+# with an assistant turn, which the Messages API rejects. The check runs
+# before a turn starts and one turn adds up to ``2 * MAX_TOOL_ITERATIONS + 1``
+# messages, so a stored conversation can exceed the limit by at most that.
+#
+# 401 and 429 are not declared here: the shipped ``authorize_chat`` and
+# ``limit_chat_rate`` hooks never raise, and an upstream LLM failure
+# (invalid key, rate limit) happens after the stream has started, so it
+# arrives as an ``error`` event, not as a status code. Add them to
+# ``responses=`` when you implement the hooks.
 # --------------------------------------------------------------------------
-import uuid
+import logging
+import secrets
 from collections.abc import AsyncIterator
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sse_starlette.sse import EventSourceResponse, ServerSentEvent
+from fastapi import APIRouter, Depends, HTTPException, Path, status
+from sse_starlette import EventSourceResponse, ServerSentEvent
 
-from src.app.api.deps import get_agent, get_store
+from src.app.api.deps import AgentDep, StoreDep, authorize_chat, limit_chat_rate
+from src.app.core.config import settings
+from src.app.core.responses import error_responses
 from src.app.llm.agent import ChatAgent
 from src.app.memory.base import ConversationStore
-from src.app.schemas.chat import AgentEvent, ChatRequest, ConversationHistory
+from src.app.schemas.chat import (
+    CONVERSATION_ID_MAX_LENGTH,
+    AgentEvent,
+    ChatRequest,
+    ConversationHistory,
+)
 
-router = APIRouter(tags=["chat"])
+logger = logging.getLogger("app.chat")
+
+router = APIRouter(tags=["chat"], dependencies=[Depends(authorize_chat)])
+
+ConversationId = Annotated[
+    str, Path(min_length=1, max_length=CONVERSATION_ID_MAX_LENGTH)
+]
+
+#: What a client sees when the agent fails mid-stream. The exception itself
+#: goes to the server log: upstream error text can carry request ids, quota
+#: details or other internals that are not the caller's business.
+STREAM_ERROR_DETAIL = "The assistant failed to answer. Please try again later."
+
+#: The 409 detail for a conversation that reached its message limit.
+CONVERSATION_FULL_DETAIL = (
+    "Conversation has reached its message limit; start a new conversation."
+)
+
+_SSE_RESPONSE = {
+    "description": (
+        "A stream of Server-Sent Events. Each event's `event` field is the "
+        "AgentEvent type and its `data` field is the AgentEvent as JSON. "
+        "The last event is `done` (with the conversation id) or `error`."
+    ),
+    "content": {
+        "text/event-stream": {
+            "schema": {"type": "string"},
+        }
+    },
+}
+
+
+def new_conversation_id() -> str:
+    return secrets.token_urlsafe(32)
+
+
+async def _require_conversation(store: ConversationStore, conversation_id: str) -> None:
+    if not await store.get(conversation_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found"
+        )
+
+
+async def _require_open_conversation(
+    store: ConversationStore, conversation_id: str
+) -> None:
+    """404 for an unknown id, 409 once the conversation reached its limit."""
+    history = await store.get(conversation_id)
+    if not history:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found"
+        )
+    if len(history) >= settings.MAX_MESSAGES_PER_CONVERSATION:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=CONVERSATION_FULL_DETAIL,
+        )
 
 
 async def _event_source(
@@ -25,25 +114,44 @@ async def _event_source(
     try:
         async for event in agent.stream(conversation_id, message):
             yield ServerSentEvent(event=event.type, data=event.model_dump_json())
-    except Exception as exc:  # noqa: BLE001
+    except Exception:
         # The status line is long gone by now, so a failure mid-stream can
         # only be reported as another event.
-        failure = AgentEvent(type="error", detail=str(exc))
+        logger.exception("chat stream failed")
+        failure = AgentEvent(type="error", detail=STREAM_ERROR_DETAIL)
         yield ServerSentEvent(event="error", data=failure.model_dump_json())
 
 
-@router.post("/chat")
+@router.post(
+    "/chat",
+    response_class=EventSourceResponse,
+    responses={200: _SSE_RESPONSE, **error_responses(404, 409)},
+    dependencies=[Depends(limit_chat_rate)],
+)
 async def chat(
-    payload: ChatRequest, agent: ChatAgent = Depends(get_agent)
+    payload: ChatRequest, agent: AgentDep, store: StoreDep
 ) -> EventSourceResponse:
-    """Stream the assistant's reply to one user message."""
-    conversation_id = payload.conversation_id or uuid.uuid4().hex
+    """Stream the assistant's reply to one user message.
+
+    Omit ``conversation_id`` to start a conversation; send back the id from
+    the ``done`` event to continue it. An id the server did not issue (or
+    one the store has since evicted) is 404; a conversation that reached
+    ``MAX_MESSAGES_PER_CONVERSATION`` messages is 409.
+    """
+    if payload.conversation_id is None:
+        conversation_id = new_conversation_id()
+    else:
+        conversation_id = payload.conversation_id
+        await _require_open_conversation(store, conversation_id)
     return EventSourceResponse(_event_source(agent, conversation_id, payload.message))
 
 
-@router.get("/conversations/{conversation_id}", response_model=ConversationHistory)
+@router.get(
+    "/conversations/{conversation_id}",
+    responses=error_responses(404),
+)
 async def read_conversation(
-    conversation_id: str, store: ConversationStore = Depends(get_store)
+    conversation_id: ConversationId, store: StoreDep
 ) -> ConversationHistory:
     messages = await store.get(conversation_id)
     if not messages:
@@ -54,9 +162,10 @@ async def read_conversation(
 
 
 @router.delete(
-    "/conversations/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT
+    "/conversations/{conversation_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(404),
 )
-async def delete_conversation(
-    conversation_id: str, store: ConversationStore = Depends(get_store)
-) -> None:
+async def delete_conversation(conversation_id: ConversationId, store: StoreDep) -> None:
+    await _require_conversation(store, conversation_id)
     await store.delete(conversation_id)

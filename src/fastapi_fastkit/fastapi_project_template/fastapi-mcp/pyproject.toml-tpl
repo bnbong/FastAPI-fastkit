@@ -13,12 +13,11 @@ dependencies = [
     "uvicorn[standard]>=0.52.4",
     "pydantic>=2.13.5",
     "pydantic-settings>=2.15.0",
-    "SQLAlchemy>=2.0.52",
     "python-dotenv>=1.2.3",
     "fastapi-mcp>=0.3.7,<0.4.0",
     "mcp>=1.30.0,<2.0.0",
     "pwdlib[argon2]>=0.3.1",
-    "PyJWT[crypto]>=2.15.1",
+    "PyJWT>=2.15.1",
     "python-multipart>=0.0.32",
 ]
 
@@ -30,7 +29,6 @@ dev = [
     "black>=26.10.1",
     "isort>=9.0.1",
     "mypy>=2.3.1",
-    "PyYAML>=6.0.3",
 ]
 
 [dependency-groups]
@@ -41,7 +39,6 @@ dev = [
     "black>=26.10.1",
     "isort>=9.0.1",
     "mypy>=2.3.1",
-    "PyYAML>=6.0.3",
 ]
 
 [tool.fastapi-fastkit]
@@ -83,9 +80,39 @@ warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
 
+[[tool.mypy.overrides]]
+# fastapi-mcp ships no type information.
+module = ["fastapi_mcp", "fastapi_mcp.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "-v --tb=short --cov=src --cov-report=term-missing"
+filterwarnings = [
+    # starlette's TestClient now prefers `httpx2`; this project pins httpx, so only
+    # that advisory notice (a UserWarning subclass) is silenced.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning",
+    # fastapi-mcp 0.3.7 (fastapi_mcp/types.py, OAuthMetadataDict) uses a pydantic
+    # model as Annotated metadata; needs an upstream fix (0.4.0 still emits it).
+    "ignore:The `__get_pydantic_core_schema__` method of the `BaseModel` class is deprecated:pydantic.warnings.PydanticDeprecatedSince211",
+]
+
+[tool.coverage.run]
+source = ["src"]
+omit = [
+    "*/tests/*",
+    "*/test_*",
+    "*/conftest.py",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+]

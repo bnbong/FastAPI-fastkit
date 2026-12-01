@@ -13,10 +13,14 @@ from rich.console import Console
 from fastapi_fastkit.core.settings import FastkitConfig
 
 
-@pytest.fixture(autouse=True, scope="session")
+@pytest.fixture(autouse=True)
 def temp_dir(tmp_path_factory: pytest.TempPathFactory) -> Generator[str, None, None]:
     """
-    Fixture that yields a session-scoped temporary workspace path.
+    Fixture that yields a fresh temporary workspace path for each test.
+
+    A workspace shared by the whole session let tests depend on the order
+    they ran in (a project another test left behind made ``startdemo``
+    refuse to overwrite it, or ``addroute`` find the wrong project).
 
     ``tmp_path_factory`` is used instead of a fixed ``tests/temp_test_workspace``
     directory so parallel/concurrent test runs never share (or delete) each

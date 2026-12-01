@@ -36,6 +36,7 @@ Options:
 
 Commands:
   addroute       Add a new route to FastAPI project
+  doctor         Check a generated project for known problems
   init           Create a new FastAPI project
   list-templates List available FastAPI templates
   runserver      Start FastAPI development server
@@ -226,8 +227,7 @@ skips that confirmation and proceeds with the overwrite. It does not affect
 the separate "Do you want to proceed with project creation?" prompt, which
 is still shown. In a non-interactive environment (stdin is not a TTY, as in
 CI or a piped run), fastkit refuses to overwrite anything unless `--yes`
-is given: `init` exits with status 1 before writing any file (`startdemo`
-exits with status 0). An existing `.env` is never overwritten (see
+is given: `init` and `startdemo` exit with status 1 before writing any file. An existing `.env` is never overwritten (see
 [Generated `.env` file](#generated-env-file)).
 
 #### Generated `.env` file
@@ -292,20 +292,25 @@ warnings) differ.
 
 | Axis | Choices | Installed packages | Generated files |
 |---|---|---|---|
-| `database` | PostgreSQL, MySQL, MongoDB, Redis, SQLite, None | PostgreSQL: `asyncpg`, `sqlalchemy[asyncio]` · MySQL: `aiomysql`, `sqlalchemy[asyncio]` · MongoDB: `motor` · Redis: `redis[hiredis]` · SQLite: `sqlalchemy[asyncio]`, `aiosqlite` | A database config module at the preset's path (e.g. `src/config/database.py`) |
-| `authentication` | JWT, OAuth2, FastAPI-Users, Session-based, None | JWT: `pyjwt[crypto]`, `pwdlib[argon2]` · OAuth2: `authlib`, `itsdangerous`, `httpx` · FastAPI-Users: `fastapi-users[sqlalchemy]`, `pyjwt[crypto]`, `pwdlib[argon2]` · Session-based: `itsdangerous` | An auth config module at the preset's path; OAuth2 and Session-based also add `main.py` middleware setup |
+| `database` | PostgreSQL, MySQL, MongoDB, Redis, SQLite, None | PostgreSQL: `asyncpg`, `sqlalchemy[asyncio]` · MySQL: `aiomysql`, `sqlalchemy[asyncio]` · MongoDB: `pymongo>=4.13` (its async client) · Redis: `redis[hiredis]` · SQLite: `sqlalchemy[asyncio]`, `aiosqlite` | A database module at the preset's path (e.g. `src/config/database.py`) that opens and closes the client with the app; with a database or Redis cache, `GET /ready` |
+| `authentication` | JWT, OAuth2, FastAPI-Users, Session-based, None | JWT: `pyjwt[crypto]`, `pwdlib[argon2]`, `email-validator`, `python-multipart` · OAuth2: `authlib`, `itsdangerous`, `httpx2` · FastAPI-Users: `fastapi-users[sqlalchemy]` · Session-based: `itsdangerous`, `pwdlib[argon2]`, `email-validator` | An auth package (`src/auth/`, or `src/app/domains/auth/` with `domain-starter`) with routes under `/api/v1` and tests. JWT: OAuth2 password flow (`POST /auth/register`, `POST /auth/token`, `GET /users/me`), users stored in the selected SQL database or MongoDB, in memory otherwise. FastAPI-Users: SQL databases only. Session-based: login, logout (204), demo account only with `ENABLE_DEMO_USERS=true`. OAuth2: needs `OAUTH_REDIRECT_BASE_URL` outside development |
 | `async_tasks` | Celery, Dramatiq, None | Celery: `celery[redis]`, `redis[hiredis]` · Dramatiq: `dramatiq[redis]`, `redis[hiredis]` | `<pkg>/worker.py` (background worker) + `<pkg>/features/tasks.py` (task routes) |
-| `testing` | Basic, Coverage, Advanced, None | Basic: `pytest`, `pytest-asyncio`, `httpx` · Coverage: + `pytest-cov` · Advanced: + `faker`, `factory-boy` | `pytest.ini`; Advanced also adds `tests/factories.py` and `tests/test_factories.py` |
+| `testing` | Basic, Coverage, Advanced, None | Basic: `pytest`, `pytest-asyncio`, `httpx`, `httpx2` · Coverage: + `pytest-cov` · Advanced: + `faker`, `factory-boy` | `pytest.ini`, a root `conftest.py` that runs tests against in-memory SQLite without telemetry export, and tests for the selected features; Advanced also adds `tests/factories.py` and `tests/test_factories.py` |
 | `caching` | Redis, None | Redis: `redis[hiredis]`, `fastapi-cache2`, `jinja2` | `<pkg>/features/cache.py` (cached endpoints) |
-| `monitoring` | Loguru, OpenTelemetry, Prometheus, None | Loguru: `loguru` · OpenTelemetry: `opentelemetry-api`, `opentelemetry-sdk`, `opentelemetry-instrumentation-fastapi`, `opentelemetry-exporter-otlp-proto-http` · Prometheus: `prometheus-client`, `prometheus-fastapi-instrumentator` | No standalone file — wired directly into `main.py` (import / setup) |
-| `utilities` (multi-select) | CORS, Rate-Limiting, Pagination, WebSocket, None | CORS: none (built into FastAPI) · Rate-Limiting: `slowapi` · Pagination: `fastapi-pagination` · WebSocket: `websockets` | CORS and Rate-Limiting wire into `main.py` directly (CORS stays off until `BACKEND_CORS_ORIGINS` is set); Pagination adds `<pkg>/features/pagination.py` (a demo list on `GET /api/v1/items`), or only `add_pagination(app)` with `classic-layered` / `domain-starter`; WebSocket adds `<pkg>/features/websocket.py` |
+| `monitoring` | Loguru, OpenTelemetry, Prometheus, None | Loguru: `loguru` · OpenTelemetry: `opentelemetry-api`, `opentelemetry-sdk`, `opentelemetry-instrumentation-fastapi`, `opentelemetry-exporter-otlp-proto-http` · Prometheus: `prometheus-client`, `prometheus-fastapi-instrumentator` | Loguru: `<pkg>/loguru_config.py` · OpenTelemetry: `<pkg>/telemetry.py` · Prometheus: set up in `main.py` (`GET /metrics`) |
+| `utilities` (multi-select) | CORS, Rate-Limiting, Pagination, WebSocket, None | CORS: none (built into FastAPI) · Rate-Limiting: `limits>=3.4` · Pagination: none · WebSocket: `websockets` | CORS wires into `main.py` (off until `BACKEND_CORS_ORIGINS` is set); Rate-Limiting adds `<pkg>/rate_limiting.py`, which applies `RATE_LIMIT_DEFAULT` to every route and `RATE_LIMIT_AUTH` to the auth endpoints (429 with `Retry-After`); Pagination generates nothing, because list endpoints are always paginated (`core/pagination.py`), and is kept so saved configs still load; WebSocket adds `<pkg>/features/websocket.py` (`/ws`, and `GET /api/v1/connections`) |
 | `migrations` | Alembic, None | Alembic: `alembic` | `alembic.ini`, `alembic/env.py`, `alembic/script.py.mako`, a baseline `alembic/versions/<id>_initial.py`, `scripts/migrate.sh` — only when the database axis is a SQL database |
 | `tooling` (multi-select) | ruff, pre-commit, github-actions, devcontainer, makefile, None | ruff: `ruff` · pre-commit: `pre-commit` · github-actions / devcontainer / makefile: none | ruff merges a `[tool.ruff]` block into `pyproject.toml` (or writes `ruff.toml` for `pip` projects) that allows FastAPI's `Depends`, `Query`, ... defaults (B008); pre-commit writes `.pre-commit-config.yaml` without pinning a Python interpreter (without ruff, it also adds a missing `[tool.black]` table); github-actions writes `.github/workflows/test.yml`; devcontainer writes `.devcontainer/devcontainer.json`; makefile writes `Makefile` |
 | `logging` | structured, None | None (stdlib `logging` + `json` only) | `<pkg>/logging_config.py` (structured JSON logging + request-id middleware), wired into `main.py` |
+| `deployment` (multi-select) | Docker, docker-compose | none | `Dockerfile` (non-root user, healthcheck on `/health`, `ENVIRONMENT=production`, no `.env` in the image), `.dockerignore`; docker-compose adds `docker-compose.yml` with the database / cache services, healthchecks and service URLs, reading `.env` at run time |
 
-Regardless of selection, every generated project gets `/health` and
-`/ready` endpoints in `main.py`, and `--dry-run` prints this exact file set
-before anything is written.
+Regardless of selection, every generated project serves `GET /health`
+(`{"status": "ok"}`) at the root and mounts feature routers under
+`API_V1_PREFIX` (default `/api/v1`). With a database or a Redis cache it also
+serves `GET /ready`, which returns 503 when the backend does not answer
+within a short timeout. All generated code reads its settings from the
+project's settings module (`core/config.py`), which loads `.env`.
+`--dry-run` prints the exact file set before anything is written.
 
 #### Examples
 
@@ -376,7 +381,7 @@ $ fastkit addroute ROUTE_NAME [PROJECT_DIR] [OPTIONS]
 
 | Argument | Description | Required |
 |----------|-------------|----------|
-| `ROUTE_NAME` | Name of the new route (plural recommended) | Yes |
+| `ROUTE_NAME` | Name of the new route (plural recommended): lower-case ASCII letters, digits and underscores, starting with a letter. It names the modules and the URL segment | Yes |
 | `PROJECT_DIR` | Project directory under your workspace (defaults to `.`, the current directory) | No |
 
 #### Options
@@ -384,7 +389,16 @@ $ fastkit addroute ROUTE_NAME [PROJECT_DIR] [OPTIONS]
 | Option | Description | Default |
 |--------|-------------|---------|
 | `--layout [classic-layer\|domain]` | Structure of the generated route module; overrides preset metadata | Automatic from preset |
+| `--entity TEXT` | Singular PascalCase class name for the resource (e.g. `Order`) | Derived from `ROUTE_NAME` |
+| `--dry-run` | List the files that would be created or modified; write nothing | off |
+| `--diff` | Like `--dry-run`, and also print a unified diff of each modified file and the content of each new file | off |
 | `--help` | Show command help | - |
+
+`addroute` exits with status 1 when it refuses to run (missing project
+directory, not a fastkit project, invalid route name or `--entity`, a route
+whose files already exist or that is named like an existing module) or when
+planning or writing fails; a failed write is rolled back. Declining the
+confirmation and a preview (`--dry-run` / `--diff`) exit with status 0.
 
 #### Examples
 
@@ -422,54 +436,57 @@ $ fastkit addroute users my-api
 With `--layout=classic-layer`, creates these files under the app package:
 
 - `src/api/routes/users.py` - Route handlers
-- `src/crud/users.py` - CRUD operations
-- `src/schemas/users.py` - Pydantic schemas
+- `src/crud/users.py` - In-memory repository
+- `src/schemas/users.py` - Pydantic schemas (`UserCreate`, `UserUpdate`, `UserRead`)
+- `tests/test_users.py` - Tests for the endpoints
 
 With `--layout=domain`, creates `domains/users/` containing `__init__.py`,
-`models.py`, `schemas.py`, `repository.py`, `service.py`, and `router.py`.
-The entity has `id: int` and `name: str`, with a working in-memory repository.
+`models.py`, `schemas.py`, `repository.py`, `service.py`, and `router.py`,
+plus `tests/test_users.py`. The entity has `id: int`, `name: str` and an
+optional `description`, with a working in-memory repository. A project
+without `core/pagination.py` (generated by an older fastkit) gets one.
 
 Both layouts update the existing API router and connect it to the application
 if necessary. Paths follow the actual app package, including `src/app/`.
 
 Without the option, `[tool.fastapi-fastkit].preset = "domain-starter"` selects
 `domain`. When `preset` is missing, the preset is inferred from `template`;
-`fastapi-domain-starter` also selects `domain`. Other presets and projects without
-either metadata value select `classic-layer`. An unknown preset falls back to `classic-layer` with a
-warning. Explicit selection does not change the project's preset.
+`fastapi-domain-starter` also selects `domain`, and so does any project with a
+`domains/` package. Other projects select `classic-layer`. An unknown preset
+falls back to `classic-layer` with a warning. Explicit selection does not
+change the project's preset.
 
 ```console
 $ fastkit addroute users . --layout=domain
 $ fastkit addroute products . --layout=classic-layer
+$ fastkit addroute orders . --entity Order --diff
 ```
 
-The command displays its selected layout before confirmation. Re-running it
-preserves existing files, restores missing files, and avoids duplicate router
-registrations. Same-named modules of different layouts can coexist through
-import aliases. The generator does not check HTTP method/path conflicts.
-Migration is manual.
+The command displays its selected layout, path, entity and schema names
+before confirmation. Running it again for a route that is already in place
+does nothing; a route whose files exist but are not registered is refused.
+The generator does not check HTTP method/path conflicts. Migration is
+manual.
 
 #### Generated Endpoints
 
-The domain layout creates these endpoints (shown with `/api/v1` as the app's
-existing prefix):
+Both layouts create these endpoints (shown with `/api/v1` as the app's
+`API_V1_PREFIX`):
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/v1/users` | List entities, 200 |
-| `POST` | `/api/v1/users` | Create entity, 201 |
-| `GET` | `/api/v1/users/{entity_id}` | Read entity, 200 or 404 |
-| `PUT` | `/api/v1/users/{entity_id}` | Replace entity, 200 or 404 |
-| `DELETE` | `/api/v1/users/{entity_id}` | Delete entity, empty 204 or 404 |
+| `GET` | `/api/v1/users?limit=20&offset=0` | List entities, 200 with `{"items", "total", "limit", "offset"}` (`limit` 1-100) |
+| `POST` | `/api/v1/users` | Create entity, 201 with a `Location` header |
+| `GET` | `/api/v1/users/{user_id}` | Read entity, 200 or 404 |
+| `PUT` | `/api/v1/users/{user_id}` | Replace entity, 200 or 404 |
+| `PATCH` | `/api/v1/users/{user_id}` | Update the fields sent, 200 or 404 |
+| `DELETE` | `/api/v1/users/{user_id}` | Delete entity, empty 204 or 404 |
 
-POST and PUT accept a `name` of 1–120 characters. IDs are assigned by the
-repository, and PUT preserves them. No PATCH endpoint is generated for domains.
-Storage is process-local, lost on restart, and independent between domains;
-replace the repository for durable persistence. Tests can inject a fresh
-repository through the service and override `get_users_service`.
-
-The classic layout retains its existing GET/POST/PUT/PATCH/DELETE stubs at
-`/<route_name>/` for you to implement.
+`name` takes 1–120 characters. IDs are assigned by the repository, and PUT
+preserves them. A 404 body is `{"detail": "User not found"}`. Storage is
+process-local, lost on restart, and independent between routes; replace the
+repository for durable persistence. In a `fastapi-custom-response` project
+the routes return that template's response envelope.
 
 #### Where the code is inserted
 
@@ -502,6 +519,73 @@ router registrations itself. The anchors simply make the result predictable.
 the entrypoint, so it works on layouts the on-disk scan alone would rank
 wrongly.
 
+### `doctor`
+
+Check a generated project for problems that newer fastkit versions fixed in
+their templates, and fix the safe ones. Upgrading fastkit never changes an
+existing project; `doctor` shows what still applies to it.
+
+#### Syntax
+
+```console
+$ fastkit doctor [PATH] [OPTIONS]
+```
+
+`PATH` is the project directory (default: the current directory).
+
+#### Options
+
+| Option | Description | Default |
+|--------|-------------|---------|
+| `--fix` | Apply the safe fixes: show every change as a diff first, then ask once. Advisory problems are never changed | off |
+| `--dry-run`, `--diff` | Show the changes `--fix` would make without writing anything (implies `--fix`) | off |
+| `--yes` / `-y` | Apply `--fix` changes without asking; required without a terminal | off |
+| `--format [text\|json]` | `json` prints one JSON document on stdout, for CI | `text` |
+| `--force` | Check a project without `[tool.fastapi-fastkit]` metadata (generated before fastkit 1.4.0, or not by fastkit); checks that need the metadata are skipped | off |
+| `--help` | Show command help | - |
+
+Exit status: 0 when no problem is found (or all were fixed), 1 when problems
+remain, 2 when `doctor` could not run (not a fastkit project, unreadable
+project, a failed check, or `--fix` without `--yes` and without a terminal).
+With `--format json`, `--fix` needs `--yes` or `--dry-run`. `doctor` never
+prints secret values.
+
+#### Checks
+
+| Check | Problem | `--fix` |
+|-------|---------|---------|
+| `env-tracked` | `.env` is committed to git | - |
+| `gitignore-env` | `.gitignore` does not keep `.env` out of git | Adds the rules |
+| `env-example-missing` | `.env` exists but `.env.example` does not | Writes it from `.env` without secret values |
+| `example-secret` | An example secret shipped by fastkit is still in use | - |
+| `session-secret` | The session signing key has a default value or is hard-coded | - |
+| `mcp-auth` | The `fastapi-mcp` server is created without authentication | - |
+| `mcp-demo-users` | Hard-coded `fastapi-mcp` demo users are always enabled | - |
+| `cors-credentials` | CORS allows every origin (`*`) with credentials | - |
+| `app-module-missing` | The recorded `app_module` does not exist | - |
+| `prometheus-lifespan` | Prometheus is set up inside the lifespan | - |
+| `commit-after-yield` | A session dependency commits after `yield` | - |
+| `slowapi-middleware` | The default rate limit relies on `SlowAPIMiddleware` | - |
+| `pagination-demo` | The `fastapi-pagination` demo router shadows the items list | - |
+| `motor-deprecated` | MongoDB is accessed through Motor | - |
+| `settings-sprawl` | Generated modules read configuration outside the settings module | - |
+| `sqlalchemy-asyncio` | Async SQLAlchemy is installed without `greenlet` | Depends on `sqlalchemy[asyncio]` |
+| `crlf-scripts` | Shell scripts or Dockerfiles have CRLF line endings | Converts them to LF |
+| `gitattributes-missing` | No `.gitattributes` pins LF line endings | Writes one |
+| `requires-python` | `requires-python` allows Python versions the template does not support | - |
+| `pre-commit-python` | `.pre-commit-config.yaml` pins a `python3.x` interpreter | Removes the pin |
+
+Each problem in the report says how to fix it by hand.
+
+#### Examples
+
+```console
+$ fastkit doctor                       # check the current directory
+$ fastkit doctor my-api --diff         # preview the safe fixes
+$ fastkit doctor my-api --fix          # apply them after one confirmation
+$ fastkit doctor . --format json       # machine-readable report for CI
+```
+
 ### `startdemo`
 
 Create a FastAPI project from a pre-built template.
@@ -524,14 +608,16 @@ $ fastkit startdemo [OPTIONS]
 | `--dry-run` | Show the files and packages that would be created, without writing anything | off |
 | `--no-venv` | Skip virtual environment creation (implies `--no-install`) | off |
 | `--no-install` | Skip dependency installation | off |
-| `--yes` / `-y` | Do not ask for confirmation before overwriting existing files when deploying the project in place | off |
+| `--yes` / `-y` | Create the project without asking and, when deploying in place, overwrite existing files | off |
 | `--help` | Show command help | - |
 
 Like `init`, `startdemo` refuses to run when the target project directory
 already exists (`Error: Project '{name}' already exists.`). `--dry-run` is
 the exception: since it never writes to disk, it is still allowed to target
-a name that already has a directory. Unlike `init`, `startdemo` still exits
-with status 0 when it refuses or when generation fails. See
+a name that already has a directory. `startdemo` exits with status 1 when it
+refuses to run (unknown template, invalid project name, existing project
+directory, in-place overwrite without a terminal or `--yes`) or generation
+fails; declining a confirmation exits with status 0. See
 [In-place deployment and overwrite confirmation](#in-place-deployment-and-overwrite-confirmation-yes-y)
 above for what `--yes` does when deploying into the current workspace.
 
@@ -638,7 +724,9 @@ INFO:     Uvicorn running on http://127.0.0.1:8000
 - Virtual environment should be activated
 
 If neither the recorded entrypoint nor the scan finds a module, `runserver`
-reports that it could not find `main.py` and stops.
+reports that it could not find `main.py` and stops. An `app_module` that is
+not a valid `module:attr` value, or that points outside the project, is
+rejected with an error.
 
 ### `list-templates`
 

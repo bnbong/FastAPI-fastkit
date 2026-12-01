@@ -2,28 +2,36 @@
 # pytest runtime configuration module
 # --------------------------------------------------------------------------
 import json
-import os
 from collections.abc import Generator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+
+from src.api.deps import get_item_store
+from src.core.config import settings
+from src.crud.items import ItemStore
 from src.main import app
 
-MOCK_FILE = os.path.join(os.path.dirname(__file__), "../src/mocks/mock_items.json")
+ITEMS_URL = f"{settings.API_V1_PREFIX}/items"
+
+SEED_ITEMS = [
+    {"id": 1, "name": "Test Item 1", "price": 10.5, "category": "test"},
+    {"id": 2, "name": "Test Item 2", "price": 20.0, "category": "test"},
+]
 
 
-@pytest.fixture(autouse=True)
-def reset_mock_data():
-    initial_data = [
-        {"id": 1, "name": "Test Item 1", "price": 10.5, "category": "test"},
-        {"id": 2, "name": "Test Item 2", "price": 20.0, "category": "test"},
-    ]
-    with open(MOCK_FILE, "w") as file:
-        json.dump(initial_data, file)
-    yield
+@pytest.fixture
+def store(tmp_path: Path) -> ItemStore:
+    """Item store on a temporary file, so tests never touch src/mocks."""
+    path = tmp_path / "items.json"
+    path.write_text(json.dumps(SEED_ITEMS), encoding="utf-8")
+    return ItemStore(path)
 
 
-@pytest.fixture(scope="module")
-def client() -> Generator[TestClient, None, None]:
+@pytest.fixture
+def client(store: ItemStore) -> Generator[TestClient, None, None]:
+    app.dependency_overrides[get_item_store] = lambda: store
     with TestClient(app) as c:
         yield c
+    app.dependency_overrides.clear()

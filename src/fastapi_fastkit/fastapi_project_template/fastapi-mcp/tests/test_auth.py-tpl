@@ -1,111 +1,167 @@
 """
-Tests for authentication API endpoints.
+Tests for the token endpoint, user endpoints and the demo-user gate.
 """
+
 import os
 import subprocess
 import sys
+from datetime import timedelta
 from pathlib import Path
 
+import jwt
+import pytest
 from fastapi.testclient import TestClient
 
-from src.api.routes.auth import DEMO_USER_CREDENTIALS
+from src.auth.security import create_access_token
+from src.auth.users import DEMO_USER_CREDENTIALS
 from src.core.config import Settings, settings
 
+TOKEN_URL = f"{settings.API_V1_PREFIX}/auth/token"
+ME_URL = f"{settings.API_V1_PREFIX}/users/me"
+USERS_URL = f"{settings.API_V1_PREFIX}/users"
 
-def test_login_valid_credentials(client: TestClient, demo_users):
-    """Test login with valid credentials."""
-    login_data = {"username": "user1", "password": "password123"}
-    response = client.post("/api/v1/auth/login", json=login_data)
+
+def _login(client: TestClient, username: str, password: str):
+    return client.post(TOKEN_URL, data={"username": username, "password": password})
+
+
+def test_token_valid_credentials(client: TestClient):
+    response = _login(client, "testuser", "testpass123")
     assert response.status_code == 200
     data = response.json()
-    assert "access_token" in data
-    assert "token_type" in data
     assert data["token_type"] == "bearer"
+    me = client.get(ME_URL, headers={"Authorization": f"Bearer {data['access_token']}"})
+    assert me.status_code == 200
+    assert me.json()["user_id"] == "test_user"
 
 
-def test_login_invalid_credentials(client: TestClient, demo_users):
-    """Test login with invalid credentials."""
-    login_data = {"username": "user1", "password": "wrongpassword"}
-    response = client.post("/api/v1/auth/login", json=login_data)
+def test_token_invalid_credentials(client: TestClient):
+    response = _login(client, "testuser", "wrongpassword")
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+    assert response.json() == {"detail": "Incorrect username or password"}
+
+
+def test_token_nonexistent_user(client: TestClient):
+    response = _login(client, "nonexistent", "password123")
     assert response.status_code == 401
 
 
-def test_login_nonexistent_user(client: TestClient):
-    """Test login with nonexistent user."""
-    login_data = {"username": "nonexistent", "password": "password123"}
-    response = client.post("/api/v1/auth/login", json=login_data)
+def test_token_endpoint_takes_a_form_not_json(client: TestClient):
+    response = client.post(
+        TOKEN_URL, json={"username": "testuser", "password": "testpass123"}
+    )
+    assert response.status_code == 422
+
+
+def test_json_login_endpoint_is_gone(client: TestClient):
+    response = client.post(
+        f"{settings.API_V1_PREFIX}/auth/login",
+        json={"username": "testuser", "password": "testpass123"},
+    )
+    assert response.status_code == 404
+
+
+def test_current_user_without_token(client: TestClient):
+    response = client.get(ME_URL)
     assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
 
 
-def test_oauth2_token_valid_credentials(client: TestClient, demo_users):
-    """Test OAuth2 token endpoint with valid credentials."""
-    token_data = {"username": "user1", "password": "password123"}
-    response = client.post("/api/v1/auth/token", data=token_data)
+def test_current_user_with_token(client: TestClient, auth_headers):
+    response = client.get(ME_URL, headers=auth_headers)
     assert response.status_code == 200
-    data = response.json()
-    assert "access_token" in data
-    assert "token_type" in data
-    assert data["token_type"] == "bearer"
+    assert response.json() == {
+        "user_id": "test_user",
+        "username": "testuser",
+        "active": True,
+        "is_superuser": False,
+    }
 
 
-def test_oauth2_token_invalid_credentials(client: TestClient, demo_users):
-    """Test OAuth2 token endpoint with invalid credentials."""
-    token_data = {"username": "user1", "password": "wrongpassword"}
-    response = client.post("/api/v1/auth/token", data=token_data)
+def test_current_user_with_invalid_token(client: TestClient):
+    response = client.get(ME_URL, headers={"Authorization": "Bearer invalid_token"})
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_expired_token_is_rejected(client: TestClient):
+    token = create_access_token({"sub": "test_user"}, timedelta(minutes=-1))
+    response = client.get(ME_URL, headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 401
 
 
-def test_get_current_user_without_token(client: TestClient):
-    """Test getting current user without authentication token."""
-    response = client.get("/api/v1/auth/me")
+def _signed(claims: dict[str, object]) -> str:
+    """A token signed with the real key, carrying exactly ``claims``."""
+    return jwt.encode(claims, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
+@pytest.mark.parametrize(
+    "claims",
+    [
+        {"sub": "test_user", "type": "access"},  # no exp: would never expire
+        {"type": "access", "exp": 4102444800},  # no subject
+        {"sub": "test_user", "exp": 4102444800},  # no type
+        {"sub": "test_user", "type": "refresh", "exp": 4102444800},
+    ],
+    ids=["no-exp", "no-sub", "no-type", "wrong-type"],
+)
+def test_signed_token_without_required_claims_is_rejected(
+    client: TestClient, claims: dict[str, object]
+):
+    response = client.get(
+        ME_URL, headers={"Authorization": f"Bearer {_signed(claims)}"}
+    )
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_issued_tokens_carry_the_required_claims():
+    token = create_access_token({"sub": "test_user"})
+    payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+    assert payload["type"] == "access"
+    assert {"exp", "sub", "type"} <= payload.keys()
+
+
+def test_token_for_unknown_user_is_rejected(client: TestClient, headers_for):
+    response = client.get(ME_URL, headers=headers_for("deleted_user"))
     assert response.status_code == 401
 
 
-def test_get_current_user_with_token(client: TestClient, demo_users):
-    """Test getting current user with valid token."""
-    # First, login to get a token
-    login_data = {"username": "user1", "password": "password123"}
-    login_response = client.post("/api/v1/auth/login", json=login_data)
-    token = login_response.json()["access_token"]
+def test_inactive_user_is_forbidden(client: TestClient, headers_for):
+    response = client.get(ME_URL, headers=headers_for("inactive_user"))
+    assert response.status_code == 403
+    assert response.json() == {"detail": "Inactive user"}
 
-    # Then, use the token to get current user
-    headers = {"Authorization": f"Bearer {token}"}
-    response = client.get("/api/v1/auth/me", headers=headers)
+
+def test_list_users_requires_authentication(client: TestClient):
+    response = client.get(USERS_URL)
+    assert response.status_code == 401
+
+
+def test_list_users_forbidden_for_regular_users(client: TestClient, auth_headers):
+    response = client.get(USERS_URL, headers=auth_headers)
+    assert response.status_code == 403
+    assert response.json() == {"detail": "Not enough privileges"}
+
+
+def test_list_users_for_superuser_is_paginated(client: TestClient, headers_for):
+    response = client.get(
+        USERS_URL, params={"limit": 2, "offset": 1}, headers=headers_for("test_admin")
+    )
     assert response.status_code == 200
-    data = response.json()
-    assert data["username"] == "user1"
-    assert data["user_id"] == "user1"
-    assert data["active"] == True
+    body = response.json()
+    assert body["total"] == 4
+    assert (body["limit"], body["offset"]) == (2, 1)
+    assert [user["user_id"] for user in body["items"]] == ["other_user", "test_admin"]
+    assert all("hashed_password" not in user for user in body["items"])
 
 
-def test_get_current_user_with_invalid_token(client: TestClient):
-    """Test getting current user with invalid token."""
-    headers = {"Authorization": "Bearer invalid_token"}
-    response = client.get("/api/v1/auth/me", headers=headers)
-    assert response.status_code == 401
-
-
-def test_get_users_without_auth(client: TestClient):
-    """Test getting users without authentication."""
-    response = client.get("/api/v1/auth/users")
-    assert response.status_code == 401
-
-
-def test_get_users_with_auth(client: TestClient, demo_users):
-    """Test getting users with authentication."""
-    # First, login to get a token
-    login_data = {"username": "user1", "password": "password123"}
-    login_response = client.post("/api/v1/auth/login", json=login_data)
-    token = login_response.json()["access_token"]
-
-    # Then, use the token to get users
-    headers = {"Authorization": f"Bearer {token}"}
-    response = client.get("/api/v1/auth/users", headers=headers)
-    assert response.status_code == 200
-    data = response.json()
-    assert isinstance(data, list)
-    assert len(data) > 0
-    assert all("username" in user for user in data)
+def test_list_users_rejects_out_of_range_limit(client: TestClient, headers_for):
+    response = client.get(
+        USERS_URL, params={"limit": 101}, headers=headers_for("test_admin")
+    )
+    assert response.status_code == 422
 
 
 def test_demo_users_flag_defaults_to_off(monkeypatch):
@@ -119,34 +175,22 @@ def test_demo_users_disabled(client: TestClient, monkeypatch):
     """Demo accounts must not authenticate while ENABLE_DEMO_USERS is off."""
     monkeypatch.setattr(settings, "ENABLE_DEMO_USERS", False)
     for username, password in DEMO_USER_CREDENTIALS.items():
-        response = client.post(
-            "/api/v1/auth/login", json={"username": username, "password": password}
-        )
-        assert response.status_code == 401
-        response = client.post(
-            "/api/v1/auth/token", data={"username": username, "password": password}
-        )
-        assert response.status_code == 401
+        assert _login(client, username, password).status_code == 401
 
 
 def test_demo_users_enabled(client: TestClient, demo_users):
     """Every demo account can log in once ENABLE_DEMO_USERS is on."""
     for username, password in DEMO_USER_CREDENTIALS.items():
-        response = client.post(
-            "/api/v1/auth/login", json={"username": username, "password": password}
-        )
+        response = _login(client, username, password)
         assert response.status_code == 200
         assert response.json()["token_type"] == "bearer"
 
 
-def test_users_list_empty_without_demo_users(
-    client: TestClient, auth_headers, monkeypatch
-):
-    """With demo users off the user store is empty."""
-    monkeypatch.setattr(settings, "ENABLE_DEMO_USERS", False)
-    response = client.get("/api/v1/auth/users", headers=auth_headers)
-    assert response.status_code == 200
-    assert response.json() == []
+def test_demo_admin_is_the_only_demo_superuser(client: TestClient, demo_users):
+    for username, password in DEMO_USER_CREDENTIALS.items():
+        token = _login(client, username, password).json()["access_token"]
+        response = client.get(USERS_URL, headers={"Authorization": f"Bearer {token}"})
+        assert response.status_code == (200 if username == "admin" else 403)
 
 
 def test_demo_user_hashes_not_computed_at_import():
@@ -155,7 +199,7 @@ def test_demo_user_hashes_not_computed_at_import():
     env = {**os.environ, "ENABLE_DEMO_USERS": "false", "ENVIRONMENT": "development"}
     code = (
         "import src.main\n"
-        "from src.api.routes.auth import _demo_users\n"
+        "from src.auth.users import _demo_users\n"
         "assert _demo_users.cache_info().currsize == 0\n"
     )
     result = subprocess.run(

@@ -1,0 +1,27 @@
+"""
+Read-only description of the MCP server this application mounts.
+
+A resource under the versioned API (``GET /api/v1/mcp-server``) rather than
+helper routes outside it: clients discover where the MCP endpoint lives and
+which API resources it exposes as tools. The MCP transport itself stays at
+``settings.MCP_MOUNT_PATH`` at the application root.
+"""
+
+from fastapi import APIRouter
+
+from src.core.config import settings
+from src.mcp_server.router import MCP_TOOL_TAGS
+from src.schemas.mcp_server import McpServerRead
+
+router = APIRouter(prefix="/mcp-server", tags=["mcp"])
+
+
+@router.get("", operation_id="get_mcp_server", summary="Describe the MCP server")
+def get_mcp_server() -> McpServerRead:
+    return McpServerRead(
+        enabled=settings.MCP_ENABLED,
+        mount_path=settings.MCP_MOUNT_PATH,
+        title=settings.MCP_TITLE,
+        description=settings.MCP_DESCRIPTION,
+        tool_tags=list(MCP_TOOL_TAGS),
+    )

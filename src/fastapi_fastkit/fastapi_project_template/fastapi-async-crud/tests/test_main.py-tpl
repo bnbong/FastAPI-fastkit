@@ -1,0 +1,59 @@
+# --------------------------------------------------------------------------
+# Application-level testcases (health, OpenAPI, settings)
+# --------------------------------------------------------------------------
+import pytest
+from httpx import AsyncClient
+
+from src.core.config import Settings
+from tests.conftest import ITEMS_URL
+
+
+async def test_health(client: AsyncClient) -> None:
+    response = await client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+async def test_openapi_documents_routes_tags_and_errors(client: AsyncClient) -> None:
+    schema = (await client.get("/openapi.json")).json()
+    paths = schema["paths"]
+
+    assert "/health" in paths
+    assert set(paths[ITEMS_URL]) == {"get", "post"}
+    assert set(paths[f"{ITEMS_URL}/{{item_id}}"]) == {"get", "put", "patch", "delete"}
+    item_routes = paths[f"{ITEMS_URL}/{{item_id}}"]
+    for operation in item_routes.values():
+        assert operation["tags"] == ["items"]
+        assert "404" in operation["responses"]
+    assert "201" in paths[ITEMS_URL]["post"]["responses"]
+    assert "204" in item_routes["delete"]["responses"]
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            "http://localhost:3000, ,https://example.com/",
+            ["http://localhost:3000", "https://example.com"],
+        ),
+        ('["http://localhost:3000", ""]', ["http://localhost:3000"]),
+        ("", []),
+    ],
+)
+def test_cors_origins_never_contain_an_empty_origin(
+    monkeypatch: pytest.MonkeyPatch, raw: str, expected: list[str]
+) -> None:
+    # _env_file=None: a developer's .env must not change the result.
+    monkeypatch.setenv("BACKEND_CORS_ORIGINS", raw)
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+
+    assert settings.all_cors_origins == expected
+
+
+def test_business_routes_default_to_the_v1_prefix(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("API_V1_PREFIX", raising=False)
+
+    assert Settings(_env_file=None).API_V1_PREFIX == "/api/v1"  # type: ignore[call-arg]

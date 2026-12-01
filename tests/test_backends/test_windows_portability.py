@@ -281,7 +281,10 @@ class TestInPlaceRewritesPreserveLineEndings:
         data = main_py.read_bytes()
         assert wired == ["Background tasks"]
         assert _only_crlf(data), data
-        assert b"app.include_router(tasks_router)\r\n" in data
+        assert (
+            b"app.include_router(tasks_router, prefix=settings.API_V1_PREFIX)\r\n"
+            in data
+        )
 
     def test_ruff_merge_keeps_crlf(self, tmp_path: Path) -> None:
         pyproject = tmp_path / "pyproject.toml"

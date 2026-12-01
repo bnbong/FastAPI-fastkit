@@ -1,7 +1,10 @@
 # --------------------------------------------------------------------------
-# API router connector module
+# API router aggregation
+#
+# Every business router is registered here; ``src/main.py`` mounts
+# ``api_router`` under ``settings.API_V1_PREFIX``. ``fastkit addroute`` adds
+# new routers at the ``# fastkit:`` anchors.
 # --------------------------------------------------------------------------
-
 from fastapi import APIRouter
 
 from src.api.routes import items

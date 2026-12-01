@@ -1,0 +1,186 @@
+# --------------------------------------------------------------------------
+# Liveness and readiness probes
+# --------------------------------------------------------------------------
+import logging
+import threading
+import time
+from contextlib import contextmanager
+from collections.abc import Generator, Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine
+from sqlmodel import Session, create_engine
+
+from src.api.deps import get_db
+from src.api.routes import health
+from src.main import app
+
+
+class _FakeSession:
+    """Stands in for the request session and its engine.
+
+    ``/ready`` asks the session for its engine (``get_bind().engine``) and
+    runs the query on a connection of its own; ``execute`` blocks or fails.
+    """
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.release = threading.Event()
+
+    def get_bind(self) -> "_FakeSession":
+        return self
+
+    @property
+    def engine(self) -> "_FakeSession":
+        return self
+
+    @contextmanager
+    def connect(self) -> Iterator["_FakeSession"]:
+        yield self
+
+    def execute(self, *_: Any, **__: Any) -> None:
+        if self.error is not None:
+            raise self.error
+        # Block like a driver waiting on an unreachable host, until released.
+        self.release.wait(timeout=30)
+
+
+@pytest.fixture
+def hanging_db() -> Iterator[_FakeSession]:
+    fake = _FakeSession()
+    app.dependency_overrides[get_db] = lambda: fake
+    yield fake
+    fake.release.set()
+
+
+def test_health_is_served_at_the_root(client: TestClient) -> None:
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_ready_reports_ok_when_the_database_answers(
+    client: TestClient, db: Session
+) -> None:
+    # The probe opens a connection of its own. The in-memory SQLite fallback
+    # (--test-database-url sqlite://) shares one connection that the test
+    # transaction holds, so there the probe gets a database of its own.
+    engine = db.get_bind().engine
+    if engine.dialect.name == "sqlite":
+        spare = create_engine("sqlite://")
+
+        def _spare_db() -> Generator[Session, None, None]:
+            with Session(spare) as session:
+                yield session
+
+        app.dependency_overrides[get_db] = _spare_db
+
+    response = client.get("/ready")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_ready_reports_503_when_the_database_is_down(
+    client: TestClient, tmp_path: Path
+) -> None:
+    # A SQLite file inside a directory that does not exist cannot be opened.
+    broken = create_engine(f"sqlite:///{tmp_path / 'missing' / 'app.db'}")
+
+    def _broken_db() -> Generator[Session, None, None]:
+        with Session(broken) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = _broken_db
+
+    response = client.get("/ready")
+
+    assert response.status_code == 503
+    assert response.json() == {"status": "unavailable"}
+    broken.dispose()
+
+
+def test_ready_answers_503_within_the_timeout_when_the_database_hangs(
+    client: TestClient,
+    hanging_db: _FakeSession,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setattr(health, "READY_TIMEOUT_SECONDS", 0.2)
+
+    started = time.monotonic()
+    with caplog.at_level(logging.WARNING, logger=health.logger.name):
+        response = client.get("/ready")
+    elapsed = time.monotonic() - started
+
+    assert response.status_code == 503
+    assert response.json() == {"status": "unavailable"}
+    assert elapsed < 5
+    assert "TimeoutError" in caplog.text
+
+
+def test_ready_answers_503_for_any_error(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Not a SQLAlchemyError: the probe must still answer 503, not 500.
+    fake = _FakeSession(error=OSError("connection refused"))
+    app.dependency_overrides[get_db] = lambda: fake
+
+    with caplog.at_level(logging.WARNING, logger=health.logger.name):
+        response = client.get("/ready")
+
+    assert response.status_code == 503
+    assert response.json() == {"status": "unavailable"}
+    assert "OSError" in caplog.text
+
+
+def test_ready_answers_503_quickly_when_postgres_refuses(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Nothing listens on port 1; the URL never leaves this machine.
+    secret = "s3cret-db-password"
+    refused = create_engine(
+        f"postgresql+psycopg://app:{secret}@127.0.0.1:1/app",
+        connect_args={"connect_timeout": 2},
+    )
+
+    def _refused_db() -> Generator[Session, None, None]:
+        with Session(refused) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = _refused_db
+
+    started = time.monotonic()
+    with caplog.at_level(logging.WARNING, logger=health.logger.name):
+        response = client.get("/ready")
+    elapsed = time.monotonic() - started
+
+    assert response.status_code == 503
+    assert response.json() == {"status": "unavailable"}
+    assert elapsed < 5
+    assert secret not in caplog.text
+    refused.dispose()
+
+
+def test_ready_probe_never_shares_the_request_session(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The probe thread may outlive the request after a timeout, so it gets
+    # the engine and opens its own connection instead of using the session
+    # the request closes when it ends.
+    probed: list[object] = []
+    monkeypatch.setattr(health, "_select_one", probed.append)
+
+    response = client.get("/ready")
+
+    assert response.status_code == 200
+    assert len(probed) == 1
+    assert isinstance(probed[0], Engine)
+
+
+def test_ready_timeout_is_a_couple_of_seconds() -> None:
+    assert 0 < health.READY_TIMEOUT_SECONDS <= 5

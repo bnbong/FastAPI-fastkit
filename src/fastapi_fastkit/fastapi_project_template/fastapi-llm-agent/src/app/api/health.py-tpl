@@ -1,5 +1,8 @@
 # --------------------------------------------------------------------------
 # Health endpoint — small, side-effect-free probe for liveness checks.
+#
+# Mounted at the application root (``GET /health``), outside the versioned
+# API prefix, and never behind ``authorize_chat``.
 # --------------------------------------------------------------------------
 from fastapi import APIRouter
 

@@ -7,7 +7,6 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import atexit
-import keyword
 import os
 import subprocess
 import sys
@@ -16,8 +15,11 @@ from typing import Any, Dict, List, Optional, Union, cast
 import click
 from click import Command, Context
 from rich import print
+from rich.console import Console
+from rich.logging import RichHandler
 from rich.panel import Panel
 
+from fastapi_fastkit.backend.doctor import DoctorOptions, run_doctor
 from fastapi_fastkit.backend.interactive import InteractiveConfigBuilder
 from fastapi_fastkit.backend.interactive.selectors import display_feature_catalog
 from fastapi_fastkit.backend.interactive.validators import validate_project_name
@@ -26,7 +28,9 @@ from fastapi_fastkit.backend.main import (
     ask_create_project_folder,
     find_template_core_modules,
     get_deployment_success_message,
+    is_within_directory,
     read_template_stack,
+    valid_app_module,
 )
 from fastapi_fastkit.backend.project_builder import (
     PresetLayoutStrategist,
@@ -36,14 +40,17 @@ from fastapi_fastkit.backend.project_builder.config_schema import (
     ConfigSchemaError,
     normalize_project_config,
 )
-from fastapi_fastkit.backend.route_generators import resolve_route_layout
+from fastapi_fastkit.backend.route_generators import (
+    plan_new_route,
+    resolve_route_names,
+)
 from fastapi_fastkit.backend.scaffolder import (
     ProjectScaffolder,
     ScaffoldCancelled,
     ScaffoldOptions,
     cleanup_failed_project,
 )
-from fastapi_fastkit.core.exceptions import CLIExceptions
+from fastapi_fastkit.core.exceptions import BackendExceptions, CLIExceptions
 from fastapi_fastkit.core.settings import FastkitConfig
 from fastapi_fastkit.utils.config_file import (
     ConfigFileError,
@@ -80,6 +87,23 @@ console = utils_console
 _cleanup_failed_project = cleanup_failed_project
 
 
+def _stderr_console() -> Console:
+    """A Rich console writing to stderr (looked up at print time)."""
+    return Console(stderr=True)
+
+
+def _log_to_stderr() -> None:
+    """Send fastkit's console log records to stderr.
+
+    Log lines are diagnostics; stdout is kept for command output, which for
+    ``doctor --format json`` must be the JSON document alone, also with
+    ``--debug``.
+    """
+    for handler in get_logger().handlers:
+        if isinstance(handler, RichHandler):
+            handler.console = _stderr_console()
+
+
 class _FastkitGroup(click.Group):
     """Root command group that makes the console safe before any output.
 
@@ -108,13 +132,16 @@ def fastkit_cli(ctx: Context, debug: bool) -> Union["Command", None]:
     ctx.ensure_object(dict)
 
     if debug:
-        print_warning("running at debugging mode!!")
+        # stderr: stdout may carry a machine-readable document
+        # (``doctor --format json``).
+        print_warning("running at debugging mode!!", console=_stderr_console())
         settings.set_debug_mode()
 
     ctx.obj["settings"] = settings
 
     # Setup logging and get debug capture if debug mode is enabled
     debug_capture = setup_logging(settings=settings)
+    _log_to_stderr()
     ctx.obj["debug_capture"] = debug_capture
 
     # If debug mode is enabled, start capturing output
@@ -348,8 +375,10 @@ def _scaffold(
     is_flag=True,
     default=False,
     help=(
-        "Do not ask for confirmation before overwriting existing files when "
-        "deploying the project in place."
+        "Answer yes to the confirmations: create the project without asking "
+        "and, when deploying in place, overwrite existing files. The "
+        "project-folder question is still asked; without a terminal and with "
+        "no answer piped in, the project goes into a new folder."
     ),
 )
 @click.pass_context
@@ -368,6 +397,17 @@ def startdemo(
 ) -> None:
     """
     Create a new FastAPI project from templates and inject metadata.
+
+    Exits with status 1 when it refuses to run (unknown template, invalid
+    project name, existing project directory, in-place overwrite without a
+    terminal or --yes) or generation fails. Declining a confirmation prompt
+    exits with status 0.
+
+    \b
+    Non-interactive use:
+        fastkit startdemo fastapi-default --project-name demo --author me \\
+            --author-email me@example.com --description demo \\
+            --package-manager uv -y </dev/null
     """
     # TODO : add --template-name option to specify the template name
     settings = ctx.obj["settings"]
@@ -384,9 +424,7 @@ def startdemo(
 
     if not os.path.exists(target_template):
         print_error(f"Template '{template}' does not exist in '{template_dir}'.")
-        raise CLIExceptions(
-            f"Template '{template}' does not exist in '{template_dir}'."
-        )
+        ctx.exit(1)
 
     # The name ends up inside pyproject.toml and Python source, and it names
     # the directory the project is written to, so reject anything unusable
@@ -394,7 +432,7 @@ def startdemo(
     name_valid, name_error = validate_project_name(project_name)
     if not name_valid:
         print_error(f"Invalid project name: {name_error}")
-        return
+        ctx.exit(1)
 
     # ``init`` refuses to overwrite an existing project; ``startdemo`` must do
     # the same, otherwise a failure mid-generation would roll back a directory
@@ -403,7 +441,7 @@ def startdemo(
     project_dir = os.path.join(settings.USER_WORKSPACE, project_name)
     if not dry_run and os.path.exists(project_dir):
         print_error(f"Error: Project '{project_name}' already exists.")
-        return
+        ctx.exit(1)
 
     table = create_info_table(
         "Project Information",
@@ -431,15 +469,27 @@ def startdemo(
     if not package_manager:
         package_manager = _select_package_manager(settings)
 
-    confirm = click.confirm(
-        "\nDo you want to proceed with project creation?", default=False
-    )
-    if not confirm:
-        print_error("Project creation aborted!")
-        return
+    if not assume_yes:
+        confirm = click.confirm(
+            "\nDo you want to proceed with project creation?", default=False
+        )
+        if not confirm:
+            print_error("Project creation aborted!")
+            return
 
     # Ask user whether to create a new project folder
-    create_project_folder = True if dry_run else ask_create_project_folder(project_name)
+    if dry_run:
+        create_project_folder = True
+    elif assume_yes and not stdin_is_interactive():
+        # Use a piped answer when there is one; with none (stdin closed or
+        # exhausted) take the default: a new folder, never an in-place
+        # overwrite.
+        try:
+            create_project_folder = ask_create_project_folder(project_name)
+        except click.exceptions.Abort:
+            create_project_folder = True
+    else:
+        create_project_folder = ask_create_project_folder(project_name)
 
     _scaffold(
         ctx,
@@ -457,6 +507,9 @@ def startdemo(
             assume_yes=assume_yes,
         ),
         error_context="startdemo",
+        # Declining the in-place overwrite prompt raises ScaffoldCancelled,
+        # which ``_scaffold`` reports with exit status 0.
+        exit_on_failure=True,
     )
 
 
@@ -899,20 +952,75 @@ def _init_from_config(
     "--layout",
     type=click.Choice(["classic-layer", "domain"]),
     default=None,
-    help="Route layout. Defaults to domain for domain-starter, otherwise classic-layer.",
+    help=(
+        "Route layout. Defaults to domain for domain-starter projects and "
+        "projects with a domains/ package, otherwise classic-layer."
+    ),
+)
+@click.option(
+    "--entity",
+    default=None,
+    help=(
+        "Singular PascalCase class name for the resource (e.g. Order). "
+        "Derived from ROUTE_NAME when omitted."
+    ),
+)
+@click.option(
+    "--dry-run",
+    is_flag=True,
+    default=False,
+    help="List the files that would be created or modified; write nothing.",
+)
+@click.option(
+    "--diff",
+    "show_diff",
+    is_flag=True,
+    default=False,
+    help=(
+        "Like --dry-run, and also print a unified diff of each modified file "
+        "and the content of each new file."
+    ),
 )
 @click.pass_context
 def addroute(
-    ctx: Context, route_name: str, project_dir: str, layout: Optional[str]
+    ctx: Context,
+    route_name: str,
+    project_dir: str,
+    layout: Optional[str],
+    entity: Optional[str],
+    dry_run: bool,
+    show_diff: bool,
 ) -> None:
     """
     Add a new route to the FastAPI project.
 
-    Examples:\n
-        fastkit addroute user .          # Add 'user' route to current directory
-        fastkit addroute user my_project # Add 'user' route to 'my_project' in workspace
+    ROUTE_NAME is lower-case ASCII (letters, digits, underscores, starting
+    with a letter); it names the modules and the URL segment. A route whose
+    files already exist, or one named like an existing module of the
+    project, is refused.
+
+    \b
+    Examples:
+        fastkit addroute orders .            # Add 'orders' to the current directory
+        fastkit addroute orders my_project   # Add 'orders' to 'my_project' in workspace
+        fastkit addroute orders . --diff     # Preview the change without writing
+
+    Exits with status 1 when it refuses to run (missing project directory,
+    not a fastkit project, invalid route name or --entity, existing route)
+    or planning or writing the route fails; a failed write is rolled back.
+    Declining the confirmation prompt and a preview (--dry-run / --diff)
+    exit with status 0.
     """
     settings = ctx.obj["settings"]
+    preview = dry_run or show_diff
+
+    # The route name and --entity are checked before anything else, with a
+    # plain one-line error.
+    try:
+        resolve_route_names(route_name, entity)
+    except BackendExceptions as e:
+        print_error(str(e))
+        ctx.exit(1)
 
     if project_dir == ".":
         actual_project_dir = os.getcwd()
@@ -930,7 +1038,7 @@ def addroute(
             print_error(
                 f"Project '{project_dir}' does not exist in '{settings.USER_WORKSPACE}'."
             )
-        return
+        ctx.exit(1)
 
     # Verify it's a fastkit project
     if not is_fastkit_project(actual_project_dir):
@@ -938,33 +1046,38 @@ def addroute(
             print_error("Current directory is not a FastAPI-fastkit project.")
         else:
             print_error(f"'{project_dir}' is not a FastAPI-fastkit project.")
-        return
-
-    # Validate route name
-    if not route_name.isidentifier():
-        print_error(f"Route name '{route_name}' is not a valid Python identifier.")
-        return
-
-    # Route name shouldn't match reserved keywords
-    if keyword.iskeyword(route_name):
-        print_error(
-            f"Route name '{route_name}' is a Python keyword and cannot be used."
-        )
-        return
+        ctx.exit(1)
 
     try:
-        route_layout = resolve_route_layout(actual_project_dir, layout)
-        # Show information about the operation
+        # Every file is computed before anything is written; the preview and
+        # the real run render / apply the same plan.
+        plan = plan_new_route(
+            actual_project_dir, route_name, layout=layout, entity=entity
+        )
+    except (BackendExceptions, OSError, UnicodeDecodeError) as e:
+        _addroute_failed(f"Error during route addition: {e}", e, settings)
+        ctx.exit(1)
+
+    try:
         table = create_info_table(
             "Adding New Route",
             {
                 "Project": project_name,
                 "Route Name": route_name,
-                "Layout": route_layout,
+                **plan.details,
                 "Target Directory": actual_project_dir,
             },
         )
         console.print(table)
+        plan.render(click.echo, show_diff=show_diff)
+
+        if preview:
+            print_info("Dry run: no files were written.")
+            return
+
+        if plan.is_empty:
+            print_info(f"Route '{route_name}' is already in place; nothing to do.")
+            return
 
         if project_dir == ".":
             confirm_message = (
@@ -979,7 +1092,7 @@ def addroute(
             return
 
         # Add the new route
-        add_new_route(actual_project_dir, route_name, layout=route_layout)
+        add_new_route(actual_project_dir, route_name, plan=plan)
 
         if project_dir == ".":
             print_success(
@@ -990,10 +1103,25 @@ def addroute(
                 f"Successfully added new route '{route_name}' to project '{project_name}'!"
             )
 
+    except click.exceptions.Abort:
+        # click.confirm without a terminal (stdin closed) cannot ask; that is
+        # not a success, and click reports "Aborted!" with status 1.
+        raise
+    except (BackendExceptions, OSError) as e:
+        _addroute_failed(f"Error during route addition: {e}", e, settings)
+        ctx.exit(1)
+    except click.exceptions.Exit:
+        raise
     except Exception as e:
-        logger = get_logger()
-        logger.exception(f"Error during route addition: {str(e)}")
-        print_error(f"Error during route addition: {str(e)}")
+        _addroute_failed(f"Error during route addition: {e}", e, settings)
+        ctx.exit(1)
+
+
+def _addroute_failed(message: str, error: BaseException, settings: Any) -> None:
+    """Print one plain error line; the traceback only goes to the debug log."""
+    if getattr(settings, "DEBUG_MODE", False):
+        get_logger().debug("addroute failed", exc_info=error)
+    print_error(message)
 
 
 @fastkit_cli.command()
@@ -1035,6 +1163,107 @@ def deleteproject(ctx: Context, project_name: str) -> None:
         print_error(f"Error during project deletion: {e}")
 
 
+@fastkit_cli.command()
+@click.argument("path", default=".", type=click.Path(file_okay=False))
+@click.option(
+    "--fix",
+    is_flag=True,
+    default=False,
+    help=(
+        "Apply the safe fixes: show every change as a diff first, then ask "
+        "once. Advisory problems are never changed automatically."
+    ),
+)
+@click.option(
+    "--dry-run",
+    "--diff",
+    "dry_run",
+    is_flag=True,
+    default=False,
+    help="Show the changes --fix would make, without writing anything. Implies --fix.",
+)
+@click.option(
+    "--yes",
+    "-y",
+    "assume_yes",
+    is_flag=True,
+    default=False,
+    help="Apply --fix changes without asking (required without a terminal).",
+)
+@click.option(
+    "--format",
+    "output_format",
+    type=click.Choice(["text", "json"]),
+    default="text",
+    show_default=True,
+    help="Output format. json prints only the JSON document on stdout.",
+)
+@click.option(
+    "--force",
+    is_flag=True,
+    default=False,
+    help=(
+        "Check a project without [tool.fastapi-fastkit] metadata (generated "
+        "before fastkit 1.4.0, or not by fastkit). Checks that need the "
+        "metadata are skipped."
+    ),
+)
+@click.pass_context
+def doctor(
+    ctx: Context,
+    path: str,
+    fix: bool,
+    dry_run: bool,
+    assume_yes: bool,
+    output_format: str,
+    force: bool,
+) -> None:
+    """
+    Check a generated project for known problems and fix the safe ones.
+
+    Looks for the problems newer fastkit versions fixed in their templates:
+    a committed or unignored .env, example SECRET_KEYs, an unauthenticated
+    MCP server, CORS "*" with credentials, CRLF shell scripts, plain
+    sqlalchemy without greenlet, and more. Never prints secret values.
+
+    PATH is the project directory (default: the current directory).
+
+    Exit status: 0 no problem found (or all fixed), 1 problems remain,
+    2 doctor could not run (not a fastkit project, unreadable project, a
+    check failed, or --fix without --yes and without a terminal).
+
+    \b
+    --format json prints one JSON document (schema_version 1):
+      schema_version, fastkit_version,
+      project   {path, template, preset, generated_with, app_module,
+                 has_metadata},
+      summary   {problems, fixable, by_severity {high, medium, low},
+                 checks {ok, problem, skipped, error}},
+      checks    [{id, title, severity, status, fixable, note}],
+      findings  [{check, severity, title, message, files, fixable,
+                  remediation}],
+      fix       null, or {dry_run, planned [{path, check, summary,
+                 new_file, diff}], applied [path], failed [{path, reason}]},
+      exit_code
+    When doctor cannot run: {schema_version, fastkit_version, error,
+    exit_code}. With json, --fix needs --yes or --dry-run.
+    """
+    settings = ctx.obj["settings"]
+    exit_code = run_doctor(
+        DoctorOptions(
+            path=path,
+            fix=fix,
+            dry_run=dry_run,
+            assume_yes=assume_yes,
+            output_format=output_format,
+            force=force,
+            template_root=settings.FASTKIT_TEMPLATE_ROOT,
+        ),
+        console=console,
+    )
+    ctx.exit(exit_code)
+
+
 def _derive_app_module(project_dir: str, main_path: str) -> str:
     """Convert a discovered ``main.py`` path into a uvicorn ``module:attr``.
 
@@ -1055,13 +1284,35 @@ def _resolve_runserver_app_module(project_dir: str) -> str:
     on-disk scan cannot rank. Discovery is the fallback for projects created
     before the metadata contract existed.
 
+    The recorded value is untrusted (it comes from ``pyproject.toml``): it
+    must be a dotted ``package.module[:attr]`` (so it can neither name a
+    path nor smuggle extra uvicorn options) and, when its file exists, that
+    file must resolve inside the project. A recorded module whose file does
+    not exist falls back to discovery.
+
     :param project_dir: Path to the project directory
     :return: ``module:attr`` string, or an empty string when no entrypoint exists
+    :raises CLIExceptions: The recorded ``app_module`` is invalid or points
+        outside the project
     """
-    recorded = read_fastkit_metadata(project_dir).get("app_module")
-    if isinstance(recorded, str) and recorded:
-        module_path = recorded.split(":")[0].replace(".", os.sep)
-        if os.path.exists(os.path.join(project_dir, f"{module_path}.py")):
+    metadata = read_fastkit_metadata(project_dir)
+    recorded = metadata.get("app_module")
+    if "app_module" in metadata and recorded != "":
+        if not isinstance(recorded, str) or not valid_app_module(recorded):
+            raise CLIExceptions(
+                f"Invalid app_module {recorded!r} in [tool.fastapi-fastkit] of "
+                "pyproject.toml: expected a dotted module path such as "
+                "'src.main:app'."
+            )
+        recorded = recorded.strip()
+        module = recorded.split(":", 1)[0]
+        candidate = os.path.join(project_dir, *module.split(".")) + ".py"
+        if os.path.isfile(candidate):
+            if not is_within_directory(candidate, project_dir):
+                raise CLIExceptions(
+                    f"app_module {recorded!r} in [tool.fastapi-fastkit] resolves "
+                    "outside the project directory."
+                )
             return recorded
 
     main_path = find_template_core_modules(project_dir).get("main", "")
@@ -1137,7 +1388,11 @@ def runserver(
                 return
             interpreter = None
 
-    app_module = _resolve_runserver_app_module(project_dir)
+    try:
+        app_module = _resolve_runserver_app_module(project_dir)
+    except CLIExceptions as error:
+        print_error(str(error))
+        ctx.exit(1)
     if not app_module:
         print_error(f"Could not find 'main.py' in '{project_dir}'.")
         return

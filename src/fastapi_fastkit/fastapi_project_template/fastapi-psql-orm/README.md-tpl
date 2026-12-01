@@ -24,37 +24,44 @@ This project is a Docker containerized FastAPI-based item management API applica
 ├── Dockerfile
 ├── README.md
 ├── docker-compose.yml
+├── pyproject.toml
 ├── requirements.txt
-├── setup.py
 ├── alembic.ini
 ├── scripts
 │   ├── pre-start.sh
 │   └── test.sh
 ├── src
 │   ├── api
-│   │   ├── api.py
-│   │   ├── deps.py
+│   │   ├── api.py              # aggregates business routers (fastkit addroute anchors)
+│   │   ├── deps.py             # SessionDep
 │   │   └── routes
+│   │       ├── health.py       # GET /health, GET /ready
 │   │       └── items.py
 │   ├── core
-│   │   ├── config.py
-│   │   └── db.py
+│   │   ├── config.py           # the project's settings
+│   │   ├── db.py               # engine and seed data
+│   │   ├── pagination.py       # Page[T], limit/offset parameters
+│   │   └── responses.py        # error_responses() for OpenAPI
 │   ├── crud
 │   │   └── items.py
+│   ├── models
+│   │   └── items.py            # ItemBase and the Item table
+│   ├── schemas
+│   │   └── items.py            # ItemCreate, ItemUpdate, ItemRead
 │   ├── alembic
 │   │   ├── env.py
 │   │   └── versions/
-│   ├── schemas
-│   │   └── items.py
 │   ├── utils
 │   │   ├── backend_pre_start.py
 │   │   ├── init_data.py
 │   │   └── tests_pre_start.py
 │   └── main.py
 └── tests
-    ├── __init__.py
-    ├── test_items.py
-    └── conftest.py
+    ├── conftest.py
+    ├── test_config.py
+    ├── test_health.py
+    ├── test_init_data.py
+    └── test_items.py
 ````
 
 
@@ -64,10 +71,10 @@ This project is a Docker containerized FastAPI-based item management API applica
 
 ````bash
 # Build and run with Docker Compose
-$ docker-compose up -d
+$ docker compose up -d
 
 # Check container status
-$ docker-compose ps
+$ docker compose ps
 ````
 
 
@@ -79,23 +86,41 @@ http://localhost:8000/redoc  # ReDoc format
 ````
 
 
-### Run in Development Mode (Inside Container)
+### Development Mode (Inside Container)
+
+The compose file already runs the app in development mode: the project
+directory is bind-mounted into the container and uvicorn starts with
+`--reload`, so edits on the host restart the server. Follow its output and
+run commands inside the container with:
 
 ````bash
-# Run the application in development mode (using `--reload` option)
-$ docker-compose exec app uvicorn src.main:app --reload --host 0.0.0.0
+$ docker compose logs -f app
+$ docker compose exec app bash scripts/test.sh
 ````
 
 
 ## API Endpoints
 
-| Method | Endpoint         | Description                |
-|--------|------------------|----------------------------|
-| GET    | `/items/`        | List all items             |
-| GET    | `/items/{id}`    | Get single item            |
-| POST   | `/items/`        | Create new item            |
-| PUT    | `/items/{id}`    | Update existing item       |
-| DELETE | `/items/{id}`    | Delete item                |
+Business routes are mounted under `API_V1_PREFIX` (`/api/v1`); the probes stay at the root.
+
+| Method | Endpoint                  | Description                                   |
+|--------|---------------------------|-----------------------------------------------|
+| GET    | `/health`                 | Liveness probe, no database access            |
+| GET    | `/ready`                  | Readiness probe: `SELECT 1`, 503 when down    |
+| GET    | `/api/v1/items`           | List items (`limit` 1-100, `offset` >= 0)     |
+| POST   | `/api/v1/items`           | Create an item (201 + `Location` header)      |
+| GET    | `/api/v1/items/{item_id}` | Read an item                                  |
+| PUT    | `/api/v1/items/{item_id}` | Replace an item (every field)                 |
+| PATCH  | `/api/v1/items/{item_id}` | Update only the fields sent                   |
+| DELETE | `/api/v1/items/{item_id}` | Delete an item (204)                          |
+
+The list endpoint returns a page ordered by id:
+
+```json
+{"items": [...], "total": 42, "limit": 20, "offset": 0}
+```
+
+A missing item answers 404 with `{"detail": "Item not found"}`.
 
 ## Key Features
 
@@ -104,31 +129,45 @@ $ docker-compose exec app uvicorn src.main:app --reload --host 0.0.0.0
 - ORM using SQLModel (SQLAlchemy + Pydantic)
 - Full containerization via Docker Compose
 - Automatic loading of initial sample data
+- Paginated, ordered list endpoint and `/health` + `/ready` probes
 - Pydantic model-based data validation
 - Integrated test cases
+- `ENVIRONMENT` (`development`, `staging` or `production`): every value except `development`
+  refuses to start unless `SECRET_KEY` is set explicitly, is at least 32 bytes long and is not a
+  public example value
+- `BACKEND_CORS_ORIGINS`: comma-separated origins or a JSON list; `*` allows any origin, but
+  then without credentials such as cookies or `Authorization` headers
 
 ## Running Tests
 
-Tests __must__ be run inside the Docker container:
+The tests never touch the application database (`POSTGRES_DB`). They use a
+dedicated PostgreSQL database, `<POSTGRES_DB>_test` on the same server (or
+`TEST_DATABASE_URL` when set), which the suite creates when it is missing.
+Every test runs inside a transaction that is rolled back afterwards.
 
 ````bash
 # Run all tests inside the container
-$ docker exec fastapi-psql-orm-app-1 bash scripts/test.sh
+$ docker compose exec app bash scripts/test.sh
 
-# Run specific test file (example)
-$ docker exec fastapi-psql-orm-app-1 bash -c "cd /app && pytest tests/test_items.py -v"
+# Run a specific test file
+$ docker compose exec app pytest tests/test_items.py -v
+
+# Without a PostgreSQL server: in-memory SQLite (PostgreSQL stays the reference)
+$ pytest --test-database-url sqlite://
 ````
 
 ## Database Management
 
-After making a new database's change, you must migrate it.
+Alembic owns the schema; the app does not create tables on startup.
+`scripts/pre-start.sh` (the container entrypoint) runs `alembic upgrade head`
+and seeds two sample items into an empty table.
 
 ````bash
 # Apply database migrations
-$ docker exec fastapi-psql-orm-app-1 bash -c "alembic upgrade head"
+$ docker compose exec app alembic upgrade head
 
-# Create new migrations
-$ docker exec fastapi-psql-orm-app-1 bash -c "alembic revision --autogenerate -m 'description'"
+# Create a new migration after changing a model in src/models/
+$ docker compose exec app alembic revision --autogenerate -m "description"
 ````
 
 For other FastAPI guides, please refer <https://fastapi.tiangolo.com/tutorial/>
