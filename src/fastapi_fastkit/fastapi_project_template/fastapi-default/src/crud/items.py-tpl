@@ -8,7 +8,7 @@ MOCK_FILE = os.path.join(os.path.dirname(__file__), "../mocks/mock_items.json")
 
 
 def read_items():
-    with open(MOCK_FILE, "r") as file:
+    with open(MOCK_FILE) as file:
         return json.load(file)
 
 

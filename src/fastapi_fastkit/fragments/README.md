@@ -21,6 +21,7 @@ main/lifespan/*.j2        4-space-indented statements inside the lifespan handle
 main/setup/*.j2           top-level statements placed right after `app = FastAPI(...)`
 db/*.py.j2                database configuration modules (sqlalchemy, mongodb, redis)
 auth/*.py.j2              authentication modules (jwt, fastapi_users, oauth2, session)
+auth/settings.j2          shared AuthSettings macro (SECRET_KEY + production guard)
 tasks/*.py.j2             background worker modules (celery, dramatiq)
 features/*.py.j2          routers main.py mounts (tasks, cache, websocket, pagination)
 logging/*.py.j2           structured logging + request-id middleware
@@ -65,7 +66,11 @@ project it is being generated into, so a fragment never hard-codes `src`:
    `selectors.confirm_selections()`.
 3. **Fragments.** Drop the pieces you need into `main/imports/`,
    `main/lifespan/` and/or `main/setup/`. Lifespan fragments are indented by
-   4 spaces; the other two are not. Register them in
+   4 spaces; the other two are not. Anything that adds middleware, routes or
+   instrumentation (`add_middleware`, `include_router`, `mount`,
+   `Instrumentator().instrument(app)`) belongs in `main/setup/`: Starlette
+   refuses new middleware once the app has started, which is when the
+   lifespan runs. Register them in
    `DynamicConfigGenerator._main_fragments()`, guarded by the relevant
    `self._choice(...)` lookup.
 4. **Standalone modules.** Add `<area>/<feature>.py.j2` and return it from

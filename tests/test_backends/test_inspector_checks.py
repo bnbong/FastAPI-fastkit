@@ -23,6 +23,7 @@ from fastapi_fastkit.backend.inspection.context import (
     InspectionContext,
     InspectionOptions,
 )
+from fastapi_fastkit.utils.platform import venv_python
 
 VALID_PYPROJECT = """
 [project]
@@ -553,9 +554,29 @@ class TestAppModuleResolution:
 FAKE_PID = 43210
 
 
+#: POSIX has process groups (``os.killpg`` / ``os.getpgid``); Windows has
+#: neither, and the smoke test stops the server with ``terminate()`` there.
+HAS_PROCESS_GROUPS = hasattr(os, "killpg")
+
+#: ``signal.SIGKILL`` does not exist on Windows.
+SIGKILL: Optional[int] = getattr(signal, "SIGKILL", None)
+
+posix_process_groups = pytest.mark.skipif(
+    not HAS_PROCESS_GROUPS, reason="POSIX process groups (os.killpg/os.getpgid)"
+)
+
+
 @contextmanager
 def no_real_signals(pid: int = FAKE_PID) -> Iterator[MagicMock]:
-    """Neuter the process-group calls so no test can ever signal a real group."""
+    """Neuter the process-group calls so no test can ever signal a real group.
+
+    Where the platform has no process groups (Windows) nothing is patched:
+    the production code never reaches ``os.killpg`` there, and the yielded
+    mock simply records no calls.
+    """
+    if not HAS_PROCESS_GROUPS:
+        yield MagicMock(name="killpg")
+        return
     with (
         patch.object(smoke_module.os, "getpgid", return_value=pid) as getpgid,
         patch.object(smoke_module.os, "killpg") as killpg,
@@ -564,6 +585,36 @@ def no_real_signals(pid: int = FAKE_PID) -> Iterator[MagicMock]:
         yield killpg
 
 
+def assert_stopped_with_sigterm(killpg: MagicMock, process: MagicMock) -> None:
+    """The server was asked to stop once, the platform's way.
+
+    POSIX signals the server's own process group (so uvicorn's children go
+    too) instead of the single process; Windows calls ``terminate()``.
+    """
+    if HAS_PROCESS_GROUPS:
+        killpg.assert_called_once_with(FAKE_PID, signal.SIGTERM)
+        process.terminate.assert_not_called()
+    else:
+        killpg.assert_not_called()
+        process.terminate.assert_called_once_with()
+
+
+class TestSignalGroupWithoutProcessGroups:
+    """Without ``os.killpg`` (Windows) the group path is never taken."""
+
+    def test_returns_false_so_the_caller_falls_back(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # given: a platform without process groups, simulated where needed
+        monkeypatch.delattr(smoke_module.os, "killpg", raising=False)
+        process = MagicMock()
+        process.pid = FAKE_PID
+
+        # when / then
+        assert smoke_module._signal_group(process, signal.SIGTERM) is False
+
+
+@posix_process_groups
 class TestSignalGroup:
     """``_signal_group`` must never signal a group that is not ours."""
 
@@ -669,9 +720,9 @@ class TestSmokeCheck:
         ctx = make_context(tmp_path)
         ctx.template_config = {"app_module": "src.main:app"}
         ctx.venv_path = str(tmp_path / "venv")
-        bin_dir = Path(ctx.venv_path) / "bin"
-        bin_dir.mkdir(parents=True)
-        (bin_dir / "python").write_text("")
+        interpreter = Path(venv_python(ctx.venv_path))
+        interpreter.parent.mkdir(parents=True)
+        interpreter.write_text("")
         return ctx
 
     def test_skipped_when_disabled(self, tmp_path: Path) -> None:
@@ -720,8 +771,7 @@ class TestSmokeCheck:
         assert result is True
         assert ctx.errors == []
         # The server's own group is signalled, not this process's.
-        killpg.assert_called_once_with(FAKE_PID, signal.SIGTERM)
-        process.terminate.assert_not_called()
+        assert_stopped_with_sigterm(killpg, process)
 
     def test_missing_health_endpoint_is_not_an_error(self, tmp_path: Path) -> None:
         # given
@@ -802,8 +852,7 @@ class TestSmokeCheck:
 
         # then
         assert result is False
-        killpg.assert_called_once_with(FAKE_PID, signal.SIGTERM)
-        process.terminate.assert_not_called()
+        assert_stopped_with_sigterm(killpg, process)
 
 
 class TestAppModulePyprojectHelper:
@@ -903,10 +952,19 @@ class TestTerminateEscalation:
             smoke_module._terminate(process)
 
         # then
-        assert killpg.call_args_list == [
-            ((FAKE_PID, signal.SIGTERM),),
-            ((FAKE_PID, signal.SIGKILL),),
-        ]
+        if HAS_PROCESS_GROUPS and SIGKILL is not None:
+            # POSIX: the whole group gets SIGTERM, then SIGKILL
+            assert killpg.call_args_list == [
+                ((FAKE_PID, signal.SIGTERM),),
+                ((FAKE_PID, SIGKILL),),
+            ]
+            process.terminate.assert_not_called()
+            process.kill.assert_not_called()
+        else:
+            # Windows: terminate(), then kill() (TerminateProcess)
+            killpg.assert_not_called()
+            process.terminate.assert_called_once_with()
+            process.kill.assert_called_once_with()
         assert process.wait.call_count == 2
 
     def test_falls_back_to_process_kill_when_group_signal_unavailable(self) -> None:
@@ -916,13 +974,20 @@ class TestTerminateEscalation:
         process.poll.return_value = None
         process.wait.side_effect = subprocess.TimeoutExpired(cmd="uvicorn", timeout=1)
 
-        # when
-        with patch.object(
-            smoke_module.os, "getpgid", side_effect=ProcessLookupError("gone")
+        # when: create=True, because Windows has neither function
+        with (
+            patch.object(
+                smoke_module.os,
+                "getpgid",
+                side_effect=ProcessLookupError("gone"),
+                create=True,
+            ),
+            patch.object(smoke_module.os, "killpg", create=True) as killpg,
         ):
             smoke_module._terminate(process)
 
         # then
+        killpg.assert_not_called()
         process.terminate.assert_called_once()
         process.kill.assert_called_once()
 
@@ -940,9 +1005,9 @@ class TestSmokeCheckPortConflictAndStartupErrors:
         ctx = make_context(tmp_path)
         ctx.template_config = {"app_module": "src.main:app"}
         ctx.venv_path = str(tmp_path / "venv")
-        bin_dir = Path(ctx.venv_path) / "bin"
-        bin_dir.mkdir(parents=True)
-        (bin_dir / "python").write_text("")
+        interpreter = Path(venv_python(ctx.venv_path))
+        interpreter.parent.mkdir(parents=True)
+        interpreter.write_text("")
         return ctx
 
     def test_popen_oserror_is_reported(self, tmp_path: Path) -> None:
@@ -1127,7 +1192,13 @@ class TestContextHelpers:
         ctx = make_context(tmp_path)
         assert ctx.python_executable() is None
         ctx.venv_path = "/tmp/venv"
-        assert ctx.python_executable() == "/tmp/venv/bin/python"
+        assert ctx.python_executable() == venv_python("/tmp/venv")
+        with patch("fastapi_fastkit.utils.platform.is_windows", return_value=True):
+            assert ctx.python_executable() == os.path.join(
+                "/tmp/venv", "Scripts", "python.exe"
+            )
+        with patch("fastapi_fastkit.utils.platform.is_windows", return_value=False):
+            assert ctx.python_executable() == os.path.join("/tmp/venv", "bin", "python")
 
     def test_options_defaults(self) -> None:
         options: Dict[str, Any] = vars(InspectionOptions())

@@ -111,6 +111,25 @@ class TestBackendMain:
         assert result["setup"] == str(setup_py)
         assert result["config"] == str(config_py)
 
+    def test_find_template_core_modules_uses_native_separators(self) -> None:
+        """``src/main.py`` from TEMPLATE_PATHS is joined part by part."""
+        # given: Windows path rules, simulated through ntpath
+        import ntpath
+        from types import SimpleNamespace
+
+        from fastapi_fastkit.backend import main as backend_main
+
+        fake_os = SimpleNamespace(path=ntpath)
+
+        # when
+        with patch.object(backend_main, "os", fake_os):
+            main_path = backend_main._project_file("C:\\proj", "src/main.py")
+            config_path = backend_main._project_file("C:\\proj", "", "config.py")
+
+        # then: no mixed ``\\src/main.py`` separators, no empty components
+        assert main_path == "C:\\proj\\src\\main.py"
+        assert config_path == "C:\\proj\\config.py"
+
     def test_find_template_core_modules_alternative_paths(self) -> None:
         """Test find_template_core_modules with alternative file locations."""
         # given
@@ -296,8 +315,9 @@ setup(
         main_py = self.project_path / "main.py"
         main_py.write_text('app = FastAPI(title="<project_name>")')
 
+        # main.py reads and rewrites through the newline-preserving helpers
         with patch(
-            "fastapi_fastkit.backend.main.open",
+            "fastapi_fastkit.utils.textio.open",
             side_effect=OSError("disk read failure"),
         ):
             # when & then
@@ -323,6 +343,26 @@ setup(
                 "test@example.com",
                 "Test description",
             )
+
+    @patch("fastapi_fastkit.backend.main._process_main_file")
+    def test_inject_project_metadata_keeps_specific_backend_errors(
+        self, mock_process_main: MagicMock
+    ) -> None:
+        """A step's own BackendExceptions reaches the caller unchanged."""
+        # given
+        original = BackendExceptions("Failed to process main.py: disk full")
+        mock_process_main.side_effect = original
+
+        # when & then: not re-wrapped as the generic metadata failure
+        with pytest.raises(BackendExceptions) as raised:
+            inject_project_metadata(
+                str(self.project_path),
+                "test-project",
+                "Test Author",
+                "test@example.com",
+                "Test description",
+            )
+        assert raised.value is original
 
     def test_read_template_stack(self) -> None:
         """Test read_template_stack function."""
@@ -1187,7 +1227,7 @@ class TestProjectFolderFunctions:
         )
 
         # then
-        expected_project_dir = "/tmp/test-project"
+        expected_project_dir = os.path.join(user_local, project_name)
         assert project_dir == expected_project_dir
         assert "test-project" in deployment_message
         assert "folder" in deployment_message

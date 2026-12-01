@@ -1,39 +1,49 @@
 {% include "header.j2" %}
+{% from "auth/settings.j2" import auth_settings_class %}
 """OAuth2 social login (Google / GitHub) built on Authlib.
 
 Wire it up by mounting :data:`router` and adding ``SessionMiddleware`` — both
 are done for you in the generated ``main.py``.
 
-Set the following environment variables before using a provider:
+Set the following variables (environment or ``.env``) before using a
+provider:
 
     GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
     GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET
-    SESSION_SECRET_KEY
+
+The session cookie that carries the OAuth state is signed with ``SECRET_KEY``.
 """
 
-import os
-from typing import Any
+import secrets
+from typing import Any, Literal
 
 from authlib.integrations.starlette_client import OAuth, OAuthError
 from fastapi import APIRouter, HTTPException, Request, status
+from pydantic import model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from starlette.responses import RedirectResponse
 
-SESSION_SECRET_KEY = os.getenv("SESSION_SECRET_KEY", "change-me-in-production")
+{% call auth_settings_class("the session cookie that stores the OAuth state") %}
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+    GITHUB_CLIENT_ID: str = ""
+    GITHUB_CLIENT_SECRET: str = ""
+{% endcall %}
 
 oauth = OAuth()
 
 oauth.register(
     name="google",
-    client_id=os.getenv("GOOGLE_CLIENT_ID", ""),
-    client_secret=os.getenv("GOOGLE_CLIENT_SECRET", ""),
+    client_id=auth_settings.GOOGLE_CLIENT_ID,
+    client_secret=auth_settings.GOOGLE_CLIENT_SECRET,
     server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
     client_kwargs={"scope": "openid email profile"},
 )
 
 oauth.register(
     name="github",
-    client_id=os.getenv("GITHUB_CLIENT_ID", ""),
-    client_secret=os.getenv("GITHUB_CLIENT_SECRET", ""),
+    client_id=auth_settings.GITHUB_CLIENT_ID,
+    client_secret=auth_settings.GITHUB_CLIENT_SECRET,
     access_token_url="https://github.com/login/oauth/access_token",
     authorize_url="https://github.com/login/oauth/authorize",
     api_base_url="https://api.github.com/",

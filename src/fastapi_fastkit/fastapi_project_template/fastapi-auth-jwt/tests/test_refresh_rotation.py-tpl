@@ -1,0 +1,281 @@
+# --------------------------------------------------------------------------
+# Refresh token rotation under concurrency and partial failure.
+#
+# These tests use a file-based SQLite database (not the shared in-memory
+# connection from conftest) so that separate sessions really are separate
+# connections and transactions, as they are in production.
+# --------------------------------------------------------------------------
+import threading
+from collections.abc import Callable, Generator
+from datetime import timedelta
+from pathlib import Path
+from typing import Any, List, Optional, Tuple
+
+import pytest
+from sqlalchemy import func
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, SQLModel, create_engine, select
+from src.app.core.security import (
+    REFRESH_TOKEN_TYPE,
+    TokenError,
+    _create_token,
+    create_refresh_token,
+    decode_token,
+    hash_password,
+)
+from src.app.domains.auth import service as auth_service_module
+from src.app.domains.auth.models import RefreshToken
+from src.app.domains.auth.repository import RefreshTokenRepository
+from src.app.domains.auth.service import AuthService
+from src.app.domains.users.models import User
+from src.app.domains.users.repository import UserRepository
+
+
+@pytest.fixture(name="engine")
+def engine_fixture(tmp_path: Path) -> Generator[Engine, None, None]:
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'rotation.db'}",
+        # Generous busy timeout: concurrent writers wait for the lock
+        # instead of failing with "database is locked".
+        connect_args={"check_same_thread": False, "timeout": 30},
+    )
+    SQLModel.metadata.create_all(engine)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture(name="user_id")
+def user_id_fixture(engine: Engine) -> int:
+    with Session(engine) as session:
+        user = UserRepository(session).add(
+            User(email="carol@example.com", hashed_password=hash_password("pw-123456"))
+        )
+        assert user.id is not None
+        return user.id
+
+
+def _service(session: Session) -> AuthService:
+    return AuthService(UserRepository(session), RefreshTokenRepository(session))
+
+
+def _login(engine: Engine, user_id: int) -> str:
+    with Session(engine) as session:
+        user = session.get(User, user_id)
+        assert user is not None
+        return _service(session).issue_token_pair(user).refresh_token
+
+
+def _record(engine: Engine, refresh_token: str) -> Optional[RefreshToken]:
+    jti = str(decode_token(refresh_token, REFRESH_TOKEN_TYPE)["jti"])
+    with Session(engine) as session:
+        return session.exec(select(RefreshToken).where(RefreshToken.jti == jti)).first()
+
+
+def _token_count(engine: Engine) -> int:
+    with Session(engine) as session:
+        return session.exec(select(func.count()).select_from(RefreshToken)).one()
+
+
+def test_revoke_if_active_affects_exactly_one_row(engine: Engine, user_id: int) -> None:
+    refresh_token = _login(engine, user_id)
+    jti = str(decode_token(refresh_token, REFRESH_TOKEN_TYPE)["jti"])
+
+    with Session(engine) as session:
+        repo = RefreshTokenRepository(session)
+        with repo.atomic():
+            assert repo.revoke_if_active(jti) is True
+        with repo.atomic():
+            assert repo.revoke_if_active(jti) is False
+        with repo.atomic():
+            assert repo.revoke_if_active("no-such-jti") is False
+
+
+def test_second_rotation_loses_when_its_check_ran_before_first_commit(
+    engine: Engine, user_id: int
+) -> None:
+    """Deterministic interleaving of two refreshes using the same token.
+
+    Session B reads the token record (sees it active), then session A runs
+    a complete rotation and commits, then B continues. B's conditional
+    update must find no active row, so B fails and issues nothing.
+    """
+    refresh_token = _login(engine, user_id)
+
+    with Session(engine) as session_a, Session(engine) as session_b:
+        service_a = _service(session_a)
+        service_b = _service(session_b)
+        results: List[Any] = []
+
+        original_get = service_b.refresh_tokens.get_by_jti
+
+        def get_then_let_a_win(jti: str) -> Optional[RefreshToken]:
+            record = original_get(jti)
+            assert record is not None and record.revoked is False
+            results.append(service_a.rotate(refresh_token))
+            return record
+
+        service_b.refresh_tokens.get_by_jti = get_then_let_a_win  # type: ignore[method-assign]
+
+        with pytest.raises(TokenError):
+            service_b.rotate(refresh_token)
+
+    assert len(results) == 1
+    # Exactly one successor exists: login token + A's new token.
+    assert _token_count(engine) == 2
+    record = _record(engine, refresh_token)
+    assert record is not None and record.revoked is True
+    # A's successor is usable; B left nothing behind.
+    assert _record(engine, results[0].refresh_token) is not None
+
+
+def test_concurrent_rotations_of_same_token_only_one_succeeds(
+    engine: Engine, user_id: int
+) -> None:
+    refresh_token = _login(engine, user_id)
+    workers = 8
+    barrier = threading.Barrier(workers)
+    outcomes: List[Tuple[str, Any]] = []
+    lock = threading.Lock()
+
+    def worker() -> None:
+        with Session(engine) as session:
+            service = _service(session)
+            barrier.wait()
+            try:
+                pair = service.rotate(refresh_token)
+                outcome: Tuple[str, Any] = ("ok", pair)
+            except TokenError as exc:
+                outcome = ("rejected", exc)
+            except Exception as exc:  # pragma: no cover - surfaced below
+                outcome = ("error", exc)
+        with lock:
+            outcomes.append(outcome)
+
+    threads = [threading.Thread(target=worker) for _ in range(workers)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+
+    kinds = [kind for kind, _ in outcomes]
+    assert len(outcomes) == workers
+    assert "error" not in kinds, outcomes
+    assert kinds.count("ok") == 1
+    assert kinds.count("rejected") == workers - 1
+    assert _token_count(engine) == 2
+
+
+def test_failed_successor_insert_keeps_presented_token_valid(
+    engine: Engine, user_id: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    refresh_token = _login(engine, user_id)
+    presented_jti = str(decode_token(refresh_token, REFRESH_TOKEN_TYPE)["jti"])
+
+    real_create: Callable[..., Tuple[str, str, Any]] = create_refresh_token
+
+    def colliding_create(*args: Any, **kwargs: Any) -> Tuple[str, str, Any]:
+        # Reuse the presented jti so the successor INSERT violates the
+        # unique constraint, after the revoke UPDATE already ran.
+        token, _, expires_at = real_create(*args, **kwargs)
+        return token, presented_jti, expires_at
+
+    monkeypatch.setattr(auth_service_module, "create_refresh_token", colliding_create)
+
+    with Session(engine) as session:
+        with pytest.raises(IntegrityError):
+            _service(session).rotate(refresh_token)
+
+    # No half-state: the revoke was rolled back and nothing was inserted.
+    record = _record(engine, refresh_token)
+    assert record is not None and record.revoked is False
+    assert _token_count(engine) == 1
+
+    # The presented token still works once the fault is gone.
+    monkeypatch.setattr(auth_service_module, "create_refresh_token", real_create)
+    with Session(engine) as session:
+        pair = _service(session).rotate(refresh_token)
+    assert _record(engine, pair.refresh_token) is not None
+    consumed = _record(engine, refresh_token)
+    assert consumed is not None and consumed.revoked is True
+
+
+def test_session_is_reusable_after_failed_rotation(
+    engine: Engine, user_id: int
+) -> None:
+    refresh_token = _login(engine, user_id)
+    with Session(engine) as session:
+        service = _service(session)
+        service.rotate(refresh_token)
+        with pytest.raises(TokenError):
+            service.rotate(refresh_token)
+        # Same session keeps working after the rolled-back attempt.
+        user = session.get(User, user_id)
+        assert user is not None
+        assert service.issue_token_pair(user).refresh_token
+
+
+def test_rotation_rejects_expired_record(engine: Engine, user_id: int) -> None:
+    # JWT still valid, but the stored record says it expired.
+    refresh_token = _login(engine, user_id)
+    jti = str(decode_token(refresh_token, REFRESH_TOKEN_TYPE)["jti"])
+    with Session(engine) as session:
+        record = session.exec(select(RefreshToken).where(RefreshToken.jti == jti)).one()
+        record.expires_at = record.expires_at - timedelta(days=365)
+        session.add(record)
+        session.commit()
+
+    with Session(engine) as session:
+        with pytest.raises(TokenError):
+            _service(session).rotate(refresh_token)
+    stored = _record(engine, refresh_token)
+    assert stored is not None and stored.revoked is False
+    assert _token_count(engine) == 1
+
+
+def test_rotation_rejects_inactive_user_without_consuming_token(
+    engine: Engine, user_id: int
+) -> None:
+    refresh_token = _login(engine, user_id)
+    with Session(engine) as session:
+        user = session.get(User, user_id)
+        assert user is not None
+        user.is_active = False
+        session.add(user)
+        session.commit()
+
+    with Session(engine) as session:
+        with pytest.raises(TokenError):
+            _service(session).rotate(refresh_token)
+    assert _token_count(engine) == 1
+
+
+def test_expired_jwt_is_rejected(engine: Engine, user_id: int) -> None:
+    expired, _, _ = _create_token(
+        str(user_id), REFRESH_TOKEN_TYPE, timedelta(minutes=-1), ["me"]
+    )
+    with Session(engine) as session:
+        with pytest.raises(TokenError):
+            _service(session).rotate(expired)
+
+
+def test_revoke_and_revoke_all(engine: Engine, user_id: int) -> None:
+    first = _login(engine, user_id)
+    second = _login(engine, user_id)
+    third = _login(engine, user_id)
+
+    with Session(engine) as session:
+        service = _service(session)
+        service.revoke(first)
+        service.revoke(first)  # idempotent
+        service.revoke("not-a-jwt")  # silently ignored
+        user = session.get(User, user_id)
+        assert user is not None
+        assert service.revoke_all(user) == 2
+
+    for token in (first, second, third):
+        record = _record(engine, token)
+        assert record is not None and record.revoked is True
+        with Session(engine) as session:
+            with pytest.raises(TokenError):
+                _service(session).rotate(token)

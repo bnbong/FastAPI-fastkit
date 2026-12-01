@@ -61,7 +61,7 @@ $ fastkit init [OPTIONS]
 | Option | Description | Default |
 |--------|-------------|---------|
 | `--interactive` | Guided setup: architecture preset, then feature selection | off |
-| `--config <path>` | Create the project from a saved configuration file, with no prompts | - |
+| `--config <path>` | Create the project from a saved configuration file in a new `./<project_name>/` folder, with no prompts | - |
 | `--save-config <path>` | With `--interactive`, write the answered configuration to this path | - |
 | `--project-name` | Project name (prompted when omitted) | - |
 | `--author` | Author name (prompted when omitted) | - |
@@ -71,8 +71,12 @@ $ fastkit init [OPTIONS]
 | `--dry-run` | Show the files and packages that would be created, without writing anything | off |
 | `--no-venv` | Skip virtual environment creation (implies `--no-install`) | off |
 | `--no-install` | Skip dependency installation | off |
-| `--yes` / `-y` | Do not ask for confirmation before overwriting existing files when deploying the project in place | off |
+| `--yes` / `-y` | Do not ask for confirmation before overwriting existing files when deploying the project in place; required when there is no terminal. Ignored with `--config` | off |
 | `--help` | Show command help | - |
+
+`init` exits with status 1 when the project name is invalid, the project
+directory already exists, or generation fails. Declining a confirmation
+prompt is not a failure and exits with status 0.
 
 #### Configuration files (`--config` / `--save-config`)
 
@@ -93,6 +97,12 @@ asks whether to save the selections and where to put them. That prompt only
 appears when a human is at the terminal — piped or CI runs stay silent and
 opt in with the flag instead.
 
+`--config` never prompts: it always creates `./<project_name>/` (no
+in-place deployment, so `--yes` has no effect). It exits with status 1 when
+the file is unusable (unreadable, invalid, missing `project_name`, or
+rejected by the schema below), when the folder already exists, or when
+generation fails.
+
 **Supported formats** are chosen from the file extension:
 
 | Extension | Availability |
@@ -100,6 +110,10 @@ opt in with the flag instead.
 | `.json` | Always (standard library) |
 | `.toml` | Always (standard library) |
 | `.yaml` / `.yml` | Only when PyYAML is installed — fastkit does not add it as a runtime dependency |
+
+Config files must be UTF-8; a UTF-8 byte order mark is accepted. UTF-16
+and UTF-32 files (PowerShell 5's `>` default) are rejected; re-save them as
+UTF-8.
 
 A loaded file must contain a mapping at its top level with at least
 `project_name`, `author` and `author_email`. It is then validated with the
@@ -211,8 +225,22 @@ replacing any file that already exists. `--yes` (or its short form `-y`)
 skips that confirmation and proceeds with the overwrite. It does not affect
 the separate "Do you want to proceed with project creation?" prompt, which
 is still shown. In a non-interactive environment (stdin is not a TTY, as in
-CI or a piped run), the overwrite confirmation is skipped automatically
-even without `--yes`.
+CI or a piped run), fastkit refuses to overwrite anything unless `--yes`
+is given: `init` exits with status 1 before writing any file (`startdemo`
+exits with status 0). An existing `.env` is never overwritten (see
+[Generated `.env` file](#generated-env-file)).
+
+#### Generated `.env` file
+
+Templates ship a shareable `.env.example`. fastkit creates the project's
+`.env` from it with a fresh random `SECRET_KEY`, so no two projects share a
+signing key; the key is not printed, and an existing `.env` is kept.
+Feature selections add the variables they read to `.env.example` (for
+example `ENVIRONMENT` for JWT, OAuth2 or Session-based auth).
+
+The generated `.gitignore` ignores `.env` and every `.env.*` file except
+`.env.example`: commit `.env.example`, and keep real values in `.env` or in
+the deployment environment.
 
 #### Interactive Prompts
 
@@ -264,15 +292,15 @@ warnings) differ.
 
 | Axis | Choices | Installed packages | Generated files |
 |---|---|---|---|
-| `database` | PostgreSQL, MySQL, MongoDB, Redis, SQLite, None | PostgreSQL: `asyncpg`, `sqlalchemy` · MySQL: `aiomysql`, `sqlalchemy` · MongoDB: `motor` · Redis: `redis[hiredis]` · SQLite: `sqlalchemy`, `aiosqlite` | A database config module at the preset's path (e.g. `src/config/database.py`) |
+| `database` | PostgreSQL, MySQL, MongoDB, Redis, SQLite, None | PostgreSQL: `asyncpg`, `sqlalchemy[asyncio]` · MySQL: `aiomysql`, `sqlalchemy[asyncio]` · MongoDB: `motor` · Redis: `redis[hiredis]` · SQLite: `sqlalchemy[asyncio]`, `aiosqlite` | A database config module at the preset's path (e.g. `src/config/database.py`) |
 | `authentication` | JWT, OAuth2, FastAPI-Users, Session-based, None | JWT: `pyjwt[crypto]`, `pwdlib[argon2]` · OAuth2: `authlib`, `itsdangerous`, `httpx` · FastAPI-Users: `fastapi-users[sqlalchemy]`, `pyjwt[crypto]`, `pwdlib[argon2]` · Session-based: `itsdangerous` | An auth config module at the preset's path; OAuth2 and Session-based also add `main.py` middleware setup |
 | `async_tasks` | Celery, Dramatiq, None | Celery: `celery[redis]`, `redis[hiredis]` · Dramatiq: `dramatiq[redis]`, `redis[hiredis]` | `<pkg>/worker.py` (background worker) + `<pkg>/features/tasks.py` (task routes) |
 | `testing` | Basic, Coverage, Advanced, None | Basic: `pytest`, `pytest-asyncio`, `httpx` · Coverage: + `pytest-cov` · Advanced: + `faker`, `factory-boy` | `pytest.ini`; Advanced also adds `tests/factories.py` and `tests/test_factories.py` |
 | `caching` | Redis, None | Redis: `redis[hiredis]`, `fastapi-cache2`, `jinja2` | `<pkg>/features/cache.py` (cached endpoints) |
-| `monitoring` | Loguru, OpenTelemetry, Prometheus, None | Loguru: `loguru` · OpenTelemetry: `opentelemetry-api`, `opentelemetry-sdk`, `opentelemetry-instrumentation-fastapi`, `opentelemetry-exporter-otlp-proto-http` · Prometheus: `prometheus-client`, `prometheus-fastapi-instrumentator` | No standalone file — wired directly into `main.py` (import / lifespan / setup) |
-| `utilities` (multi-select) | CORS, Rate-Limiting, Pagination, WebSocket, None | CORS: none (built into FastAPI) · Rate-Limiting: `slowapi` · Pagination: `fastapi-pagination` · WebSocket: `websockets` | CORS and Rate-Limiting wire into `main.py` directly; Pagination adds `<pkg>/features/pagination.py`, WebSocket adds `<pkg>/features/websocket.py` |
+| `monitoring` | Loguru, OpenTelemetry, Prometheus, None | Loguru: `loguru` · OpenTelemetry: `opentelemetry-api`, `opentelemetry-sdk`, `opentelemetry-instrumentation-fastapi`, `opentelemetry-exporter-otlp-proto-http` · Prometheus: `prometheus-client`, `prometheus-fastapi-instrumentator` | No standalone file — wired directly into `main.py` (import / setup) |
+| `utilities` (multi-select) | CORS, Rate-Limiting, Pagination, WebSocket, None | CORS: none (built into FastAPI) · Rate-Limiting: `slowapi` · Pagination: `fastapi-pagination` · WebSocket: `websockets` | CORS and Rate-Limiting wire into `main.py` directly (CORS stays off until `BACKEND_CORS_ORIGINS` is set); Pagination adds `<pkg>/features/pagination.py` (a demo list on `GET /api/v1/items`), or only `add_pagination(app)` with `classic-layered` / `domain-starter`; WebSocket adds `<pkg>/features/websocket.py` |
 | `migrations` | Alembic, None | Alembic: `alembic` | `alembic.ini`, `alembic/env.py`, `alembic/script.py.mako`, a baseline `alembic/versions/<id>_initial.py`, `scripts/migrate.sh` — only when the database axis is a SQL database |
-| `tooling` (multi-select) | ruff, pre-commit, github-actions, devcontainer, makefile, None | ruff: `ruff` · pre-commit: `pre-commit` · github-actions / devcontainer / makefile: none | ruff merges a `[tool.ruff]` block into `pyproject.toml` (or writes `ruff.toml` for `pip` projects); pre-commit writes `.pre-commit-config.yaml`; github-actions writes `.github/workflows/test.yml`; devcontainer writes `.devcontainer/devcontainer.json`; makefile writes `Makefile` |
+| `tooling` (multi-select) | ruff, pre-commit, github-actions, devcontainer, makefile, None | ruff: `ruff` · pre-commit: `pre-commit` · github-actions / devcontainer / makefile: none | ruff merges a `[tool.ruff]` block into `pyproject.toml` (or writes `ruff.toml` for `pip` projects) that allows FastAPI's `Depends`, `Query`, ... defaults (B008); pre-commit writes `.pre-commit-config.yaml` without pinning a Python interpreter (without ruff, it also adds a missing `[tool.black]` table); github-actions writes `.github/workflows/test.yml`; devcontainer writes `.devcontainer/devcontainer.json`; makefile writes `Makefile` |
 | `logging` | structured, None | None (stdlib `logging` + `json` only) | `<pkg>/logging_config.py` (structured JSON logging + request-id middleware), wired into `main.py` |
 
 Regardless of selection, every generated project gets `/health` and
@@ -461,8 +489,11 @@ api_router.include_router(health.router)
 # fastkit:routes
 ```
 
-Keep those comments in place when you edit the file — `addroute` inserts
-directly below `# fastkit:imports` and `# fastkit:routes`. A project that
+Keep those comments in place when you edit the file. `addroute` registers
+the router below `# fastkit:routes` and adds the import in sorted position
+below `# fastkit:imports` (or in its isort section higher up), so ruff stays
+clean. An import is skipped only when the same names are already imported.
+A project that
 lost them (or was generated before the anchors existed) still works: fastkit
 falls back to an AST-based insertion that finds the import block and the
 router registrations itself. The anchors simply make the result predictable.
@@ -499,7 +530,8 @@ $ fastkit startdemo [OPTIONS]
 Like `init`, `startdemo` refuses to run when the target project directory
 already exists (`Error: Project '{name}' already exists.`). `--dry-run` is
 the exception: since it never writes to disk, it is still allowed to target
-a name that already has a directory. See
+a name that already has a directory. Unlike `init`, `startdemo` still exits
+with status 0 when it refuses or when generation fails. See
 [In-place deployment and overwrite confirmation](#in-place-deployment-and-overwrite-confirmation-yes-y)
 above for what `--yes` does when deploying into the current workspace.
 
@@ -1024,6 +1056,17 @@ FastAPI-fastkit supports multiple Python package managers, allowing you to choos
 | **PDM** | Modern Python dependency management | `pyproject.toml` | Advanced dependency resolution |
 | **Poetry** | Python dependency management and packaging | `pyproject.toml` | Poetry-based workflows |
 | **PIP** | Standard Python package manager | `requirements.txt` | Traditional Python development |
+
+Every template ships a complete `pyproject.toml`. With uv, PDM or Poetry,
+`init` edits only the dependency and build sections the package manager
+owns and keeps everything else, including the template's `requires-python`,
+dependency groups, other `[tool.*]` tables and comments. If fastkit cannot
+edit the file safely, it stops with an error; a `pyproject.toml` that is not
+valid TOML is kept as `pyproject.toml.bak` and replaced. These projects
+also get a `requirements.txt` with the same dependencies.
+
+`--package-manager pip` also works when fastkit itself runs from
+`uv tool install` or pipx.
 
 ### Specifying Package Manager
 

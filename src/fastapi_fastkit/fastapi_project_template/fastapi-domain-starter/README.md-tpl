@@ -30,7 +30,8 @@ sandbox, use `fastapi-single-module`.
 .
 ├── README.md
 ├── pyproject.toml
-├── .env
+├── .env                # local settings, git-ignored (generated)
+├── .env.example        # shareable example, committed
 ├── .gitignore
 ├── scripts/
 │   ├── format.sh
@@ -80,6 +81,10 @@ $ bash scripts/run-server.sh
 $ uvicorn src.app.main:app --reload
 ```
 
+> **Windows:** activate the virtualenv with `.venv\Scripts\activate` instead of
+> `source .venv/bin/activate`. `fastkit runserver` starts the dev server on every
+> OS, while the `scripts/*.sh` helpers need Git Bash or WSL.
+
 API docs are then served at:
 
 - Swagger UI: <http://127.0.0.1:8000/docs>
@@ -107,8 +112,11 @@ $ pytest
 ## Configuration
 
 `src/app/core/config.py` reads settings from environment variables (or a
-local `.env` file). The provided `.env` only sets a placeholder
-`SECRET_KEY` — replace it before deploying.
+local `.env` file). fastkit generated `.env` from `.env.example` with a
+unique `SECRET_KEY`. `.env` is git-ignored and stays on your machine; commit
+`.env.example` and keep only placeholder values in it. With
+`ENVIRONMENT=production` the app refuses to start while `SECRET_KEY` is still
+an example value such as `changethis`.
 
 ## Project Origin
 

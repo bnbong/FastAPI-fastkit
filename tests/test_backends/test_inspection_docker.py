@@ -449,7 +449,11 @@ class TestCleanup:
     def test_ownership_reclaim_is_skipped_for_root(self) -> None:
         compose = DockerCompose("/tmp/project")
         with patch.object(compose, "_run", return_value=completed()) as mock_run:
-            with patch("os.getuid", return_value=0, create=True):
+            # create=True for both: Windows has neither function
+            with (
+                patch("os.getuid", return_value=0, create=True),
+                patch("os.getgid", return_value=0, create=True),
+            ):
                 compose.reclaim_bind_mount_ownership()
         mock_run.assert_not_called()
 

@@ -10,14 +10,32 @@ on:
 
 jobs:
   test-fastapi-fastkit-sources:
-    runs-on: ubuntu-latest
+    name: test (${{ matrix.os }}, py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
+      fail-fast: false
       matrix:
+        os:
+          - ubuntu-latest
         python-version:
-          - "3.12"  # the only supported version (requires-python = ">=3.12")
+          - "3.12"  # the oldest supported version (requires-python = ">=3.12")
           - "3.13"
           - "3.14"
-      fail-fast: false
+        include:
+          # Windows: the oldest and the newest supported Python.
+          - os: windows-latest
+            python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.14"
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Hard links from the uv cache fail across drives on Windows runners.
+      UV_LINK_MODE: copy
+      # PYTHONUTF8 / PYTHONIOENCODING are deliberately not set: the Windows
+      # runner's cp1252 console is part of what these jobs test.
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -40,10 +58,16 @@ jobs:
         run: pdm install -G dev
 
       - name: Run tests with coverage
+        if: runner.os == 'Linux'
         run: |
           pdm run pytest --cov=src/fastapi_fastkit --cov-report=term-missing --cov-report=xml --cov-fail-under=70
 
+      - name: Run tests
+        if: runner.os != 'Linux'
+        run: pdm run pytest
+
       - name: Upload coverage to Codecov
+        if: runner.os == 'Linux'
         uses: codecov/codecov-action@v4
         with:
           file: ./coverage.xml
@@ -51,3 +75,51 @@ jobs:
           name: codecov-umbrella
           fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  # Windows runners use cp1252; this job covers what they cannot: implicit
+  # locale encodings (EncodingWarning) and a non-UTF-8 C locale, which is how
+  # cp949 / cp932 / cp936 machines read files that lack an explicit encoding.
+  encoding-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UV_LINK_MODE: copy
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup PDM
+        uses: pdm-project/setup-pdm@v4
+
+      - name: Install package managers for tests
+        run: |
+          pip install uv
+          pip install poetry
+
+      - name: Install dependencies
+        run: pdm install -G dev
+
+      - name: Fail on implicit text encodings in fastapi_fastkit
+        env:
+          PYTHONWARNDEFAULTENCODING: "1"
+        # An ini-style filter (-o) matches the module as a prefix, so it
+        # covers every fastapi_fastkit submodule; -W would only match the
+        # top-level package name exactly.
+        run: |
+          pdm run pytest -q -o "filterwarnings=error::EncodingWarning:fastapi_fastkit"
+
+      - name: Run tests under a non-UTF-8 C locale
+        env:
+          LC_ALL: C
+          LANG: C
+          PYTHONCOERCECLOCALE: "0"
+          PYTHONUTF8: "0"
+          # Keeps pytest's own output readable; file reads still use the
+          # C locale's ASCII codec unless fastkit passes an encoding.
+          PYTHONIOENCODING: utf-8
+        run: pdm run pytest -q -m "not extended"

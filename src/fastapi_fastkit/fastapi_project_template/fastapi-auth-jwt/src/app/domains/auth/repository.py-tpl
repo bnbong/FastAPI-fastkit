@@ -1,9 +1,17 @@
 # --------------------------------------------------------------------------
 # Refresh token data access.
+#
+# Write methods only stage changes on the session; they never commit on
+# their own. Callers group them inside ``atomic()`` so a multi-step flow
+# (e.g. "revoke the old token + store its successor") is committed once,
+# or rolled back as a whole.
 # --------------------------------------------------------------------------
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Optional
 
+from sqlalchemy import update
 from sqlmodel import Session, select
 
 from src.app.domains.auth.models import RefreshToken
@@ -13,29 +21,62 @@ class RefreshTokenRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
 
+    @contextmanager
+    def atomic(self) -> Iterator[None]:
+        """Commit everything staged inside the block once, or roll it all back."""
+        try:
+            yield
+            self.session.commit()
+        except BaseException:
+            self.session.rollback()
+            raise
+
     def add(self, jti: str, user_id: int, expires_at: datetime) -> RefreshToken:
+        """Stage a new refresh token record (flushed, not committed)."""
         record = RefreshToken(jti=jti, user_id=user_id, expires_at=expires_at)
         self.session.add(record)
-        self.session.commit()
-        self.session.refresh(record)
+        # Flush so constraint violations surface inside the caller's transaction.
+        self.session.flush()
         return record
 
     def get_by_jti(self, jti: str) -> Optional[RefreshToken]:
         statement = select(RefreshToken).where(RefreshToken.jti == jti)
         return self.session.exec(statement).first()
 
-    def revoke(self, record: RefreshToken) -> None:
-        record.revoked = True
-        self.session.add(record)
-        self.session.commit()
+    def revoke_if_active(self, jti: str) -> bool:
+        """Atomically flip ``revoked`` from false to true for one token.
+
+        Runs ``UPDATE ... SET revoked = true WHERE jti = :jti AND revoked =
+        false``. The database serialises concurrent updates of the same row
+        (row lock on PostgreSQL, write lock on SQLite) and re-checks the
+        ``WHERE`` clause, so only one caller ever sees an affected row.
+
+        Returns:
+            True when this call revoked the token, False when it was already
+            revoked (or does not exist).
+        """
+        statement = (
+            update(RefreshToken)
+            .where(
+                RefreshToken.jti == jti,  # type: ignore[arg-type]
+                RefreshToken.revoked == False,  # type: ignore[arg-type]  # noqa: E712
+            )
+            .values(revoked=True)
+            .execution_options(synchronize_session=False)
+        )
+        result = self.session.exec(statement)
+        return result.rowcount == 1
 
     def revoke_all_for_user(self, user_id: int) -> int:
-        statement = select(RefreshToken).where(
-            RefreshToken.user_id == user_id, RefreshToken.revoked == False  # noqa: E712
+        """Revoke every active token of a user; returns how many were revoked."""
+        statement = (
+            update(RefreshToken)
+            .where(
+                RefreshToken.user_id == user_id,  # type: ignore[arg-type]
+                RefreshToken.revoked == False,  # type: ignore[arg-type]  # noqa: E712
+            )
+            .values(revoked=True)
+            .execution_options(synchronize_session=False)
         )
-        records = self.session.exec(statement).all()
-        for record in records:
-            record.revoked = True
-            self.session.add(record)
-        self.session.commit()
-        return len(records)
+        result = self.session.exec(statement)
+        return int(result.rowcount or 0)

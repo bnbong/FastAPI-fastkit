@@ -19,7 +19,18 @@ PLACEHOLDER_TOKENS = ("<project_name>", "<author>", "<author_email>", "<descript
 
 #: File suffixes worth scanning for placeholder residue. "" covers extensionless
 #: files such as Dockerfile and .env, which templates do use placeholders in.
-_TEXT_SUFFIXES = {"", ".py", ".toml", ".md", ".txt", ".yml", ".yaml", ".ini", ".sh"}
+_TEXT_SUFFIXES = {
+    "",
+    ".example",
+    ".py",
+    ".toml",
+    ".md",
+    ".txt",
+    ".yml",
+    ".yaml",
+    ".ini",
+    ".sh",
+}
 
 
 def _files_with_placeholder_residue(project_path: Path) -> List[str]:
@@ -65,7 +76,12 @@ class TemplateTestConfig:
         # Every template is pyproject-first: ``pyproject.toml`` is the single
         # metadata file, and ``setup.py-tpl`` no longer ships with any of them.
         metadata = {
-            "expected_files": ["pyproject.toml", "README.md", "src/main.py"],
+            "expected_files": [
+                "pyproject.toml",
+                "README.md",
+                "src/main.py",
+                ".gitattributes",
+            ],
             "required_dirs": ["src", "tests"],
             "package_manager": "uv",  # Default package manager
         }
@@ -75,6 +91,7 @@ class TemplateTestConfig:
         app_layout_files = [
             "README.md",
             "pyproject.toml",
+            ".gitattributes",
             "src/app/main.py",
             "src/app/core/config.py",
             "src/app/api/health.py",

@@ -319,6 +319,7 @@ def check_no_placeholder_residue(ctx: InspectionContext) -> bool:
         ".json",
         ".sh",
         ".env",
+        ".example",
         ".ini",
     }
     residue: List[str] = []

@@ -36,7 +36,8 @@ Select package manager (pip, uv, pdm, poetry) [uv]: uv
 Do you want to proceed with project creation? [y/N]: y
 ```
 
-Put your key in `.env` before the first run:
+Put your key in the generated `.env` (git-ignored, never in
+`.env.example`) before the first run:
 
 ```bash
 ANTHROPIC_API_KEY=sk-ant-...
@@ -68,7 +69,8 @@ support-agent/
 ├── pyproject.toml              # PEP 621 metadata + [tool.fastapi-fastkit]
 ├── requirements.txt
 ├── Dockerfile
-├── .env
+├── .env                        # local settings, git-ignored
+├── .env.example                # shareable copy with placeholder values
 ├── scripts/
 │   ├── chat.sh                 # send one message to a running server
 │   ├── format.sh  lint.sh  run-server.sh  test.sh

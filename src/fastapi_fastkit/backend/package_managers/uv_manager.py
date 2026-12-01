@@ -7,13 +7,55 @@ import subprocess
 from typing import List
 
 from fastapi_fastkit.core.exceptions import BackendExceptions
-from fastapi_fastkit.core.settings import settings
+from fastapi_fastkit.core.settings import DEFAULT_REQUIRES_PYTHON, settings
 from fastapi_fastkit.utils.logging import debug_log, get_logger
 from fastapi_fastkit.utils.main import print_success
+from fastapi_fastkit.utils.platform import resolve_command
+from fastapi_fastkit.utils.textio import write_generated_text
 
 from .base import BasePackageManager
+from .pyproject import (
+    render_dependency_array,
+    toml_string,
+    update_pep621_pyproject,
+)
 
 logger = get_logger(__name__)
+
+
+def _uv_pyproject(
+    dependencies: List[str],
+    project_name: str,
+    description: str,
+    author: str,
+    author_email: str,
+) -> str:
+    """Render a standalone pyproject.toml for a UV project."""
+    author_entry = (
+        f"{{name = {toml_string(author)}, " f"email = {toml_string(author_email)}}}"
+    )
+    return f"""[project]
+name = {toml_string(project_name)}
+version = "0.1.0"
+description = {toml_string(description)}
+authors = [
+    {author_entry},
+]
+dependencies = {render_dependency_array(dependencies)}
+requires-python = {toml_string(DEFAULT_REQUIRES_PYTHON)}
+readme = "README.md"
+license = {{text = "MIT"}}
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+[tool.uv]
+dev-dependencies = []
+"""
 
 
 class UvManager(BasePackageManager):
@@ -81,7 +123,13 @@ class UvManager(BasePackageManager):
         description: str = "",
     ) -> None:
         """
-        Generate a pyproject.toml file with the given dependencies and metadata.
+        Write the dependencies and metadata into pyproject.toml.
+
+        A pyproject.toml the template already shipped is updated in place:
+        only ``[project].dependencies`` is replaced (and ``requires-python``
+        filled in when missing), so the template's Python floor, dependency
+        groups, ``[tool.*]`` tables and fastkit marker are kept. Without an
+        existing file a standalone UV pyproject.toml is written.
 
         :param dependencies: List of dependency specifications
         :param project_name: Name of the project
@@ -92,45 +140,26 @@ class UvManager(BasePackageManager):
         pyproject_path = self.get_dependency_file_path()
 
         try:
-            # Create dependencies list as TOML format
-            deps_toml = "[\n"
-            for dep in dependencies:
-                deps_toml += f'    "{dep}",\n'
-            deps_toml += "]"
-
-            # Create basic pyproject.toml content for UV
-            pyproject_content = f"""[project]
-name = "{project_name or "fastapi-project"}"
-version = "0.1.0"
-description = "{description or "A FastAPI project"}"
-authors = [
-    {{name = "{author or "Author"}", email = "{author_email or "author@example.com"}"}},
-]
-dependencies = {deps_toml}
-requires-python = ">=3.8"
-readme = "README.md"
-license = {{text = "MIT"}}
-
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
-[tool.hatch.build.targets.wheel]
-packages = ["src"]
-
-[tool.uv]
-dev-dependencies = []
-"""
-
-            with open(pyproject_path, "w", encoding="utf-8") as f:
-                f.write(pyproject_content)
+            fresh_content = _uv_pyproject(
+                dependencies,
+                project_name or "fastapi-project",
+                description or "A FastAPI project",
+                author or "Author",
+                author_email or "author@example.com",
+            )
+            self._write_pyproject(
+                lambda existing: update_pep621_pyproject(
+                    existing, fresh_content, dependencies
+                ),
+                fresh_content,
+            )
 
             debug_log(
                 f"Generated {pyproject_path} with {len(dependencies)} dependencies",
                 "info",
             )
 
-        except (OSError, UnicodeEncodeError) as e:
+        except (OSError, UnicodeError) as e:
             debug_log(f"Error generating pyproject.toml: {e}", "error")
             raise BackendExceptions(f"Failed to generate pyproject.toml: {str(e)}")
 
@@ -149,11 +178,13 @@ dev-dependencies = []
             cmd.append(dependency)
 
             subprocess.run(
-                cmd,
+                resolve_command(cmd),
                 cwd=str(self.project_dir),
                 check=True,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=settings.get_subprocess_timeout("install"),
             )
 
@@ -183,43 +214,23 @@ dev-dependencies = []
         try:
             # Use UV init command to initialize project
             subprocess.run(
-                ["uv", "init", "--name", project_name],
+                resolve_command(["uv", "init", "--name", project_name]),
                 cwd=str(self.project_dir),
                 check=True,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=settings.get_subprocess_timeout(),
             )
 
             # Create custom pyproject.toml with provided metadata
             pyproject_path = self.get_dependency_file_path()
 
-            # Create pyproject.toml with project metadata
-            pyproject_content = f"""[project]
-name = "{project_name}"
-version = "0.1.0"
-description = "{description}"
-authors = [
-    {{name = "{author}", email = "{author_email}"}},
-]
-dependencies = []
-requires-python = ">=3.8"
-readme = "README.md"
-license = {{text = "MIT"}}
-
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
-[tool.hatch.build.targets.wheel]
-packages = ["src"]
-
-[tool.uv]
-dev-dependencies = []
-"""
-
-            with open(pyproject_path, "w", encoding="utf-8") as f:
-                f.write(pyproject_content)
+            pyproject_content = _uv_pyproject(
+                [], project_name, description, author, author_email
+            )
+            write_generated_text(pyproject_path, pyproject_content)
 
             debug_log(f"Initialized UV project: {project_name}", "info")
 
@@ -255,11 +266,13 @@ dev-dependencies = []
         """
         try:
             subprocess.run(
-                ["uv", "run"] + script_command.split(),
+                resolve_command(["uv", "run"] + script_command.split()),
                 cwd=str(self.project_dir),
                 check=True,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=settings.get_subprocess_timeout(),
             )
 

@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 from click.testing import CliRunner
 
 from fastapi_fastkit.cli import fastkit_cli
+from fastapi_fastkit.utils.platform import venv_python
 
 MINIMAL_CONFIG: Dict[str, Any] = {
     "project_name": "config-driven",
@@ -56,6 +57,7 @@ class TestConfigLoadErrorPaths(TestCLIBase):
         result = self.runner.invoke(fastkit_cli, ["init", "--config", str(config_path)])
 
         # then
+        assert result.exit_code == 1
         assert "Unsupported config file extension" in result.output
 
     def test_config_with_malformed_axis_is_rejected(self, tmp_path: Path) -> None:
@@ -70,6 +72,7 @@ class TestConfigLoadErrorPaths(TestCLIBase):
         result = self.runner.invoke(fastkit_cli, ["init", "--config", str(config_path)])
 
         # then
+        assert result.exit_code == 1
         assert "takes a single choice, not a list" in result.output
         assert not (tmp_path / "config-driven").exists()
 
@@ -104,7 +107,7 @@ class TestSaveConfigOption(TestCLIBase):
 
         # then
         assert save_path.exists(), result.output
-        saved = json.loads(save_path.read_text())
+        saved = json.loads(save_path.read_text(encoding="utf-8"))
         assert saved["project_name"] == "config-driven"
 
     def test_save_config_reports_unsupported_extension(self, tmp_path: Path) -> None:
@@ -156,7 +159,7 @@ class TestSaveConfigOption(TestCLIBase):
 
         # when: a tty session that declines the save prompt
         with (
-            patch("fastapi_fastkit.cli.sys.stdin.isatty", return_value=True),
+            patch("fastapi_fastkit.cli.stdin_is_interactive", return_value=True),
             patch("fastapi_fastkit.cli.click.confirm", return_value=False) as confirm,
         ):
             _offer_config_save(dict(MINIMAL_CONFIG), None)
@@ -176,7 +179,7 @@ class TestSaveConfigOption(TestCLIBase):
 
         # when
         with (
-            patch("fastapi_fastkit.cli.sys.stdin.isatty", return_value=True),
+            patch("fastapi_fastkit.cli.stdin_is_interactive", return_value=True),
             patch("fastapi_fastkit.cli.click.confirm", return_value=True),
             patch("fastapi_fastkit.cli.click.prompt", return_value=str(save_path)),
         ):
@@ -374,7 +377,7 @@ class TestDeleteprojectRejectionPaths(TestCLIBase):
                 str(tmp_path),
             ),
             patch(
-                "fastapi_fastkit.cli.shutil.rmtree",
+                "fastapi_fastkit.cli.rmtree_force",
                 side_effect=OSError("permission denied"),
             ),
         ):
@@ -431,7 +434,7 @@ class TestRunserverBranches(TestCLIBase):
     def test_missing_interpreter_in_venv_declined_returns(self, tmp_path: Path) -> None:
         # given: a .venv directory exists, but has no python interpreter
         os.chdir(tmp_path)
-        (tmp_path / ".venv" / "bin").mkdir(parents=True)
+        Path(venv_python(tmp_path / ".venv")).parent.mkdir(parents=True)
 
         # when
         with patch(
@@ -444,12 +447,40 @@ class TestRunserverBranches(TestCLIBase):
         assert "Python interpreter not found" in result.output
         assert "Starting FastAPI server" not in result.output
 
+    def test_missing_interpreter_in_venv_accepted_uses_system_python(
+        self, tmp_path: Path
+    ) -> None:
+        # given: a .venv without an interpreter, and a resolvable app module
+        os.chdir(tmp_path)
+        Path(venv_python(tmp_path / ".venv")).parent.mkdir(parents=True)
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "main.py").write_text("app = None\n")
+
+        # when
+        with (
+            patch(
+                "fastapi_fastkit.core.settings.FastkitConfig.USER_WORKSPACE",
+                str(tmp_path),
+            ),
+            patch("fastapi_fastkit.cli.subprocess.run") as mock_run,
+        ):
+            result = self.runner.invoke(fastkit_cli, ["runserver"], input="Y\n")
+
+        # then: the server starts with the system ``uvicorn``, and the venv's
+        # missing interpreter is not put on the command line
+        assert "Python interpreter not found" in result.output
+        assert "Starting FastAPI server" in result.output
+        command = mock_run.call_args[0][0]
+        assert command[:2] == ["uvicorn", "src.main:app"]
+        env = mock_run.call_args.kwargs["env"]
+        assert env.get("PYTHONPATH") == os.environ.get("PYTHONPATH")
+
     def test_app_module_unresolvable_is_reported(self, tmp_path: Path) -> None:
         # given: a valid venv but no main.py anywhere
         os.chdir(tmp_path)
-        bin_dir = tmp_path / ".venv" / "bin"
-        bin_dir.mkdir(parents=True)
-        (bin_dir / "python").write_text("")
+        interpreter = Path(venv_python(tmp_path / ".venv"))
+        interpreter.parent.mkdir(parents=True)
+        interpreter.write_text("")
 
         # when
         with patch(
@@ -466,9 +497,9 @@ class TestRunserverBranches(TestCLIBase):
     ) -> None:
         # given
         os.chdir(tmp_path)
-        bin_dir = tmp_path / ".venv" / "bin"
-        bin_dir.mkdir(parents=True)
-        (bin_dir / "python").write_text("")
+        interpreter = Path(venv_python(tmp_path / ".venv"))
+        interpreter.parent.mkdir(parents=True)
+        interpreter.write_text("")
         src_dir = tmp_path / "src"
         src_dir.mkdir()
         (src_dir / "main.py").write_text("app = None\n")
@@ -484,11 +515,61 @@ class TestRunserverBranches(TestCLIBase):
         ):
             result = self.runner.invoke(fastkit_cli, ["runserver"])
 
+        # then: the project directory goes first, joined with os.pathsep
+        assert "Using Python from virtual environment" in result.output
+        assert mock_run.call_args[0][0][0] == str(interpreter)
+        env = mock_run.call_args.kwargs["env"]
+        assert env["PYTHONPATH"] == os.pathsep.join([str(tmp_path), "/already/here"])
+
+    def test_runserver_pythonpath_is_project_dir_when_unset(
+        self, tmp_path: Path
+    ) -> None:
+        # given
+        os.chdir(tmp_path)
+        interpreter = Path(venv_python(tmp_path / ".venv"))
+        interpreter.parent.mkdir(parents=True)
+        interpreter.write_text("")
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "main.py").write_text("app = None\n")
+        env_without = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+
+        # when
+        with (
+            patch(
+                "fastapi_fastkit.core.settings.FastkitConfig.USER_WORKSPACE",
+                str(tmp_path),
+            ),
+            patch("fastapi_fastkit.cli.subprocess.run") as mock_run,
+            patch.dict(os.environ, env_without, clear=True),
+        ):
+            self.runner.invoke(fastkit_cli, ["runserver"])
+
+        # then
+        assert mock_run.call_args.kwargs["env"]["PYTHONPATH"] == str(tmp_path)
+
+    def test_runserver_uses_windows_venv_layout(self, tmp_path: Path) -> None:
+        # given: a Windows-style venv (Scripts\python.exe)
+        os.chdir(tmp_path)
+        scripts = tmp_path / ".venv" / "Scripts"
+        scripts.mkdir(parents=True)
+        (scripts / "python.exe").write_text("")
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "main.py").write_text("app = None\n")
+
+        # when
+        with (
+            patch(
+                "fastapi_fastkit.core.settings.FastkitConfig.USER_WORKSPACE",
+                str(tmp_path),
+            ),
+            patch("fastapi_fastkit.utils.platform.is_windows", return_value=True),
+            patch("fastapi_fastkit.cli.subprocess.run") as mock_run,
+        ):
+            result = self.runner.invoke(fastkit_cli, ["runserver"])
+
         # then
         assert "Using Python from virtual environment" in result.output
-        assert mock_run.call_args[0][0][0] == str(bin_dir / "python")
-        env = mock_run.call_args.kwargs["env"]
-        assert env["PYTHONPATH"].endswith(":/already/here")
+        assert mock_run.call_args[0][0][0] == str(scripts / "python.exe")
 
     def test_called_process_error_is_reported(self, tmp_path: Path) -> None:
         # given
@@ -518,9 +599,9 @@ class TestRunserverBranches(TestCLIBase):
     ) -> None:
         # given
         os.chdir(tmp_path)
-        bin_dir = tmp_path / ".venv" / "bin"
-        bin_dir.mkdir(parents=True)
-        (bin_dir / "python").write_text("")
+        interpreter = Path(venv_python(tmp_path / ".venv"))
+        interpreter.parent.mkdir(parents=True)
+        interpreter.write_text("")
         src_dir = tmp_path / "src"
         src_dir.mkdir()
         (src_dir / "main.py").write_text("app = None\n")

@@ -13,6 +13,7 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+import codecs
 import importlib
 import json
 import os
@@ -90,19 +91,67 @@ def load_project_config(path: str) -> Dict[str, Any]:
     return raw
 
 
-def _load_json(path: str) -> Any:
+#: Byte order marks of encodings that are not UTF-8. PowerShell 5's ``>``
+#: and ``Out-File`` write UTF-16 LE with a BOM by default, so a config file
+#: produced on Windows is often in one of these.
+_NON_UTF8_BOMS: Tuple[Tuple[bytes, str], ...] = (
+    (codecs.BOM_UTF32_LE, "UTF-32"),
+    (codecs.BOM_UTF32_BE, "UTF-32"),
+    (codecs.BOM_UTF16_LE, "UTF-16"),
+    (codecs.BOM_UTF16_BE, "UTF-16"),
+)
+
+
+def _read_config_text(path: str, kind: str) -> str:
+    """
+    Read a config file as UTF-8 text, tolerating a UTF-8 byte order mark.
+
+    Windows editors (Notepad, PowerShell's ``Out-File -Encoding utf8``) often
+    prefix UTF-8 files with a BOM, which ``json`` and ``tomllib`` reject, so
+    the file is decoded with ``utf-8-sig``. UTF-16 / UTF-32 files get an
+    error that names the actual problem instead of a parser traceback.
+
+    :param path: Path to the configuration file
+    :param kind: Format label used in error messages (``JSON``, ``TOML``...)
+    :return: Decoded file content without a BOM
+    :raises ConfigFileError: If the file cannot be read or is not UTF-8
+    """
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError as e:
+        raise ConfigFileError(f"Could not parse {kind} config '{path}': {e}")
+
+    for bom, encoding in _NON_UTF8_BOMS:
+        if data.startswith(bom):
+            raise ConfigFileError(
+                f"Could not parse {kind} config '{path}': the file is {encoding} "
+                "encoded, but config files must be UTF-8. Re-save it as UTF-8 "
+                "(in PowerShell: Get-Content <file> | Set-Content -Encoding utf8 <new file>)."
+            )
+
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError as e:
+        raise ConfigFileError(
+            f"Could not parse {kind} config '{path}': the file must be UTF-8 "
+            f"encoded ({e})."
+        )
+
+
+def _load_json(path: str) -> Any:
+    text = _read_config_text(path, "JSON")
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as e:
         raise ConfigFileError(f"Could not parse JSON config '{path}': {e}")
 
 
 def _load_toml(path: str) -> Any:
+    text = _read_config_text(path, "TOML")
     try:
-        with open(path, "rb") as f:
-            return tomllib.load(f)
-    except (OSError, tomllib.TOMLDecodeError) as e:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
         raise ConfigFileError(f"Could not parse TOML config '{path}': {e}")
 
 
@@ -113,9 +162,9 @@ def _load_yaml(path: str) -> Any:
             "YAML config files need PyYAML, which is not installed. "
             "Install it (pip install pyyaml) or use a .json / .toml config file instead."
         )
+    text = _read_config_text(path, "YAML")
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            return yaml.safe_load(f)
+        return yaml.safe_load(text)
     except Exception as e:
         # PyYAML raises its own YAMLError hierarchy; catching broadly keeps
         # this import-optional module free of a yaml type import.
@@ -210,7 +259,7 @@ def save_project_config(config: Dict[str, Any], path: str) -> None:
     try:
         parent = os.path.dirname(os.path.abspath(path))
         os.makedirs(parent, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(content)
     except OSError as e:
         raise ConfigFileError(f"Could not write config file '{path}': {e}")

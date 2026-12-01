@@ -3,13 +3,19 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+import codecs
+import json
+import os
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from click.testing import CliRunner
 
+from fastapi_fastkit.cli import fastkit_cli
 from fastapi_fastkit.utils.config_file import (
     ConfigFileError,
+    _yaml_module,
     format_toml_value,
     load_normalized_project_config,
     load_project_config,
@@ -54,6 +60,15 @@ class TestLoadProjectConfig:
 
         # when / then
         with pytest.raises(ConfigFileError, match="Could not parse JSON"):
+            load_project_config(str(path))
+
+    def test_unreadable_file_raises_config_error(self, tmp_path: Path) -> None:
+        # given: the path exists but cannot be read as a file
+        path = tmp_path / "config.json"
+        path.mkdir()
+
+        # when / then: reported as a config error, not an OSError traceback
+        with pytest.raises(ConfigFileError, match="Could not parse JSON config"):
             load_project_config(str(path))
 
     def test_loads_toml_file(self, tmp_path: Path) -> None:
@@ -294,3 +309,107 @@ class TestFormatTomlValue:
 
     def test_string_escaping(self) -> None:
         assert format_toml_value('say "hi"\\') == '"say \\"hi\\"\\\\"'
+
+
+class TestConfigFileEncodings:
+    """Windows editors and shells write BOM-prefixed UTF-8 or UTF-16 files."""
+
+    @pytest.mark.parametrize(
+        "extension,content",
+        [
+            (".json", '{"project_name": "démo", "author": "bnbong"}'),
+            (".toml", 'project_name = "démo"\nauthor = "bnbong"\n'),
+            (".yaml", "project_name: démo\nauthor: bnbong\n"),
+        ],
+    )
+    def test_utf8_bom_is_accepted(
+        self, tmp_path: Path, extension: str, content: str
+    ) -> None:
+        # given: what Notepad / Out-File -Encoding utf8 produce, with CRLF
+        if extension == ".yaml" and _yaml_module() is None:
+            pytest.skip("PyYAML is not installed")
+        path = tmp_path / f"config{extension}"
+        path.write_bytes(
+            codecs.BOM_UTF8 + content.replace("\n", "\r\n").encode("utf-8")
+        )
+
+        # when
+        result = load_project_config(str(path))
+
+        # then
+        assert result == {"project_name": "démo", "author": "bnbong"}
+
+    @pytest.mark.parametrize("encoding", ["utf-16", "utf-16-be", "utf-32"])
+    @pytest.mark.parametrize("extension", [".json", ".toml"])
+    def test_utf16_gives_a_readable_error(
+        self, tmp_path: Path, encoding: str, extension: str
+    ) -> None:
+        # given: PowerShell 5 ``>`` writes UTF-16 LE with a BOM
+        path = tmp_path / f"config{extension}"
+        text = '{"project_name": "demo"}' if extension == ".json" else 'a = "b"\n'
+        bom = codecs.BOM_UTF16_BE if encoding == "utf-16-be" else b""
+        path.write_bytes(bom + text.encode(encoding))
+
+        # when / then
+        with pytest.raises(ConfigFileError, match="must be UTF-8") as excinfo:
+            load_project_config(str(path))
+        assert "UTF-16" in str(excinfo.value) or "UTF-32" in str(excinfo.value)
+
+    def test_invalid_utf8_gives_a_readable_error(self, tmp_path: Path) -> None:
+        # given: a legacy code page file (cp949 bytes)
+        path = tmp_path / "config.json"
+        path.write_bytes('{"author": "홍길동"}'.encode("cp949"))
+
+        # when / then
+        with pytest.raises(ConfigFileError, match="must be UTF-8"):
+            load_project_config(str(path))
+
+    def test_init_with_utf16_config_exits_with_status_1(self, tmp_path: Path) -> None:
+        # given
+        config = {
+            **VALID_CONFIG,
+            "package_manager": "pip",
+            "architecture_preset": "minimal",
+        }
+        path = tmp_path / "fastkit.config.json"
+        path.write_bytes(json.dumps(config).encode("utf-16"))
+        previous = os.getcwd()
+        os.chdir(tmp_path)
+
+        # when
+        try:
+            result = CliRunner().invoke(
+                fastkit_cli, ["init", "--config", str(path), "--no-venv"]
+            )
+        finally:
+            os.chdir(previous)
+
+        # then
+        assert result.exit_code == 1, result.output
+        assert "UTF-8" in result.output
+        assert not (tmp_path / VALID_CONFIG["project_name"]).exists()
+
+    def test_init_with_bom_config_succeeds(self, tmp_path: Path) -> None:
+        # given
+        config = {
+            **VALID_CONFIG,
+            "package_manager": "pip",
+            "architecture_preset": "minimal",
+            "all_dependencies": ["fastapi", "uvicorn"],
+        }
+        path = tmp_path / "fastkit.config.json"
+        path.write_bytes(codecs.BOM_UTF8 + json.dumps(config).encode("utf-8"))
+        previous = os.getcwd()
+        os.chdir(tmp_path)
+
+        # when
+        try:
+            result = CliRunner().invoke(
+                fastkit_cli, ["init", "--config", str(path), "--no-venv"]
+            )
+        finally:
+            os.chdir(previous)
+
+        # then
+        assert result.exit_code == 0, result.output
+        assert (tmp_path / VALID_CONFIG["project_name"]).is_dir()

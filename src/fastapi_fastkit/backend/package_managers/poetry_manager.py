@@ -4,16 +4,31 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import subprocess
-from typing import List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi_fastkit.core.exceptions import BackendExceptions
-from fastapi_fastkit.core.settings import settings
+from fastapi_fastkit.core.settings import DEFAULT_POETRY_PYTHON, settings
 from fastapi_fastkit.utils.logging import debug_log, get_logger
 from fastapi_fastkit.utils.main import console, handle_exception, print_success
+from fastapi_fastkit.utils.platform import resolve_command
+from fastapi_fastkit.utils.textio import write_generated_text
 
 from .base import BasePackageManager
+from .pyproject import (
+    declared_requires_python,
+    merge_pyproject_tables,
+    parse_toml,
+    toml_string,
+    toml_string_array,
+)
 
 logger = get_logger(__name__)
+
+#: Tables whose whole content (sub-tables included) the manager rewrites.
+_POETRY_DEPENDENCY_TABLES = (
+    "tool.poetry.dependencies",
+    "tool.poetry.group.dev.dependencies",
+)
 
 # PEP 440 version specifier operators, longest-match first so "===" beats "==".
 _PEP440_OPERATORS = ("===", "==", "!=", "<=", ">=", "~=", "<", ">")
@@ -57,6 +72,80 @@ def _parse_pip_requirement(
     return req, extras, version_spec, marker
 
 
+def _poetry_dependency_line(requirement: str) -> str:
+    """Render one pip requirement as a Poetry dependency line ("" to skip)."""
+    name_part, extras, version_spec, marker = _parse_pip_requirement(requirement)
+    if not name_part:
+        return ""
+
+    if not version_spec:
+        version_str = "*"
+    elif version_spec.startswith("=="):
+        # Poetry treats a bare version as a pin; keep the old formatting to
+        # avoid churn in generated files.
+        version_str = version_spec[2:].strip()
+    else:
+        version_str = version_spec
+
+    if extras or marker:
+        parts = [f"version = {toml_string(version_str)}"]
+        if extras:
+            parts.append(f"extras = {toml_string_array(extras)}")
+        if marker:
+            parts.append(f"markers = {toml_string(marker)}")
+        return f"{name_part} = {{{', '.join(parts)}}}\n"
+    return f"{name_part} = {toml_string(version_str)}\n"
+
+
+def _dev_dependency_group(data: Dict[str, Any]) -> List[str]:
+    """The string entries of a parsed pyproject's ``[dependency-groups].dev``."""
+    groups = data.get("dependency-groups")
+    if not isinstance(groups, dict):
+        return []
+    dev = groups.get("dev")
+    if not isinstance(dev, list):
+        return []
+    return [entry for entry in dev if isinstance(entry, str)]
+
+
+def _poetry_tables(
+    dependencies: List[str],
+    dev_dependencies: List[str],
+    python: str,
+    project_name: str,
+    description: str,
+    author: str,
+    author_email: str,
+) -> str:
+    """Render the tables Poetry owns: ``[tool.poetry*]`` and ``[build-system]``.
+
+    Each requirement is parsed as PEP 508 so non-``==`` specifiers (``>=``,
+    ``~=``, ...), extras and environment markers all round-trip to valid
+    TOML.
+    """
+    deps_section = "".join(_poetry_dependency_line(dep) for dep in dependencies)
+    dev_section = "".join(_poetry_dependency_line(dep) for dep in dev_dependencies)
+    authors = toml_string_array([f"{author} <{author_email}>"])
+    return f"""[tool.poetry]
+name = {toml_string(project_name)}
+version = "0.1.0"
+description = {toml_string(description)}
+authors = {authors}
+readme = "README.md"
+license = "MIT"
+packages = [{{include = "src"}}]
+
+[tool.poetry.dependencies]
+python = {toml_string(python)}
+{deps_section}
+[tool.poetry.group.dev.dependencies]
+{dev_section}
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+"""
+
+
 class PoetryManager(BasePackageManager):
     """Poetry package manager implementation."""
 
@@ -85,10 +174,12 @@ class PoetryManager(BasePackageManager):
         try:
             with console.status("[bold green]Querying Poetry environment..."):
                 result = subprocess.run(
-                    ["poetry", "env", "info", "--path"],
+                    resolve_command(["poetry", "env", "info", "--path"]),
                     cwd=str(self.project_dir),
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     check=False,  # Don't fail if venv doesn't exist yet
                     timeout=venv_timeout,
                 )
@@ -132,14 +223,14 @@ class PoetryManager(BasePackageManager):
 
     def _create_minimal_pyproject(self) -> None:
         """Create a minimal pyproject.toml for Poetry."""
-        pyproject_content = """[tool.poetry]
+        pyproject_content = f"""[tool.poetry]
 name = "temp-project"
 version = "0.1.0"
 description = ""
 authors = ["Author <author@example.com>"]
 
 [tool.poetry.dependencies]
-python = "^3.8"
+python = "{DEFAULT_POETRY_PYTHON}"
 
 [tool.poetry.group.dev.dependencies]
 
@@ -148,8 +239,7 @@ requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
 """
         pyproject_path = self.get_dependency_file_path()
-        with open(pyproject_path, "w", encoding="utf-8") as f:
-            f.write(pyproject_content)
+        write_generated_text(pyproject_path, pyproject_content)
 
     def install_dependencies(self, venv_path: str) -> None:
         """
@@ -180,7 +270,17 @@ build-backend = "poetry.core.masonry.api"
         description: str = "",
     ) -> None:
         """
-        Generate a pyproject.toml file with the given dependencies and metadata.
+        Write the Poetry tables for the given dependencies into pyproject.toml.
+
+        Poetry owns ``[tool.poetry]``, ``[tool.poetry.dependencies]``,
+        ``[tool.poetry.group.dev.dependencies]`` and ``[build-system]``;
+        those are replaced (keys of ``[tool.poetry]`` fastkit does not set
+        are kept). Every other table of a pyproject.toml the template
+        already shipped is kept, including ``[project]``, other
+        ``[tool.poetry.*]`` tables, ``[tool.*]`` and the fastkit marker. Poetry's
+        ``python`` constraint is the template's ``requires-python`` (the
+        shared default when the template declares none), and the dev group
+        is filled from the template's ``[dependency-groups].dev``.
 
         :param dependencies: List of dependency specifications
         :param project_name: Name of the project
@@ -190,67 +290,46 @@ build-backend = "poetry.core.masonry.api"
         """
         pyproject_path = self.get_dependency_file_path()
 
+        def render(existing: Optional[str]) -> str:
+            python = DEFAULT_POETRY_PYTHON
+            dev_dependencies: List[str] = []
+            if existing is not None and existing.strip():
+                python = declared_requires_python(existing) or python
+                dev_dependencies = _dev_dependency_group(parse_toml(existing))
+            tables = _poetry_tables(
+                dependencies,
+                dev_dependencies,
+                python,
+                project_name or "fastapi-project",
+                description or "A FastAPI project",
+                author or "Author",
+                author_email or "author@example.com",
+            )
+            if existing is None or not existing.strip():
+                return tables
+            # Owned: [tool.poetry], [build-system] and the two dependency
+            # tables (with their sub-tables, which are dependency entries).
+            # Other [tool.poetry.*] tables ([[tool.poetry.source]],
+            # [tool.poetry.scripts], other groups, ...) are kept. Inside
+            # [tool.poetry] only the keys _poetry_tables sets (name, version,
+            # description, authors, readme, license, packages) are
+            # regenerated; every other key of the existing table is kept.
+            return merge_pyproject_tables(
+                existing,
+                tables,
+                owned_prefixes=_POETRY_DEPENDENCY_TABLES,
+                preserve_keys_in=("tool.poetry",),
+            )
+
         try:
-            # Create dependencies section for Poetry. Parse each requirement as
-            # PEP 508 so non-``==`` specifiers (``>=``, ``~=``, ...), extras, and
-            # environment markers all round-trip to valid TOML.
-            deps_section = ""
-            for dep in dependencies:
-                name_part, extras, version_spec, marker = _parse_pip_requirement(dep)
-                if not name_part:
-                    continue
-
-                if not version_spec:
-                    version_str = "*"
-                elif version_spec.startswith("=="):
-                    # Poetry treats a bare version as a pin; keep the old
-                    # formatting to avoid churn in generated files.
-                    version_str = version_spec[2:].strip()
-                else:
-                    version_str = version_spec
-
-                if extras or marker:
-                    parts = [f'version = "{version_str}"']
-                    if extras:
-                        extras_str = ", ".join(f'"{extra}"' for extra in extras)
-                        parts.append(f"extras = [{extras_str}]")
-                    if marker:
-                        escaped_marker = marker.replace('"', '\\"')
-                        parts.append(f'markers = "{escaped_marker}"')
-                    deps_section += f"{name_part} = {{{', '.join(parts)}}}\n"
-                else:
-                    deps_section += f'{name_part} = "{version_str}"\n'
-
-            # Create basic pyproject.toml content for Poetry
-            pyproject_content = f"""[tool.poetry]
-name = "{project_name or "fastapi-project"}"
-version = "0.1.0"
-description = "{description or "A FastAPI project"}"
-authors = ["{author or "Author"} <{author_email or "author@example.com"}>"]
-readme = "README.md"
-license = "MIT"
-packages = [{{include = "src"}}]
-
-[tool.poetry.dependencies]
-python = "^3.8"
-{deps_section}
-
-[tool.poetry.group.dev.dependencies]
-
-[build-system]
-requires = ["poetry-core"]
-build-backend = "poetry.core.masonry.api"
-"""
-
-            with open(pyproject_path, "w", encoding="utf-8") as f:
-                f.write(pyproject_content)
+            self._write_pyproject(render, render(None))
 
             debug_log(
                 f"Generated {pyproject_path} with {len(dependencies)} dependencies",
                 "info",
             )
 
-        except (OSError, UnicodeEncodeError) as e:
+        except (OSError, UnicodeError) as e:
             debug_log(f"Error generating pyproject.toml: {e}", "error")
             raise BackendExceptions(f"Failed to generate pyproject.toml: {str(e)}")
 
@@ -269,11 +348,13 @@ build-backend = "poetry.core.masonry.api"
             cmd.append(dependency)
 
             subprocess.run(
-                cmd,
+                resolve_command(cmd),
                 cwd=str(self.project_dir),
                 check=True,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=settings.get_subprocess_timeout("install"),
             )
 
@@ -303,25 +384,29 @@ build-backend = "poetry.core.masonry.api"
         try:
             # Use Poetry init command with non-interactive mode
             subprocess.run(
-                [
-                    "poetry",
-                    "init",
-                    "--name",
-                    project_name,
-                    "--description",
-                    description,
-                    "--author",
-                    f"{author} <{author_email}>",
-                    "--license",
-                    "MIT",
-                    "--python",
-                    "^3.8",
-                    "--no-interaction",
-                ],
+                resolve_command(
+                    [
+                        "poetry",
+                        "init",
+                        "--name",
+                        project_name,
+                        "--description",
+                        description,
+                        "--author",
+                        f"{author} <{author_email}>",
+                        "--license",
+                        "MIT",
+                        "--python",
+                        DEFAULT_POETRY_PYTHON,
+                        "--no-interaction",
+                    ]
+                ),
                 cwd=str(self.project_dir),
                 check=True,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=settings.get_subprocess_timeout(),
             )
 
@@ -359,11 +444,13 @@ build-backend = "poetry.core.masonry.api"
         """
         try:
             subprocess.run(
-                ["poetry", "run"] + script_command.split(),
+                resolve_command(["poetry", "run"] + script_command.split()),
                 cwd=str(self.project_dir),
                 check=True,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=settings.get_subprocess_timeout(),
             )
 
@@ -385,11 +472,13 @@ build-backend = "poetry.core.masonry.api"
         """
         try:
             result = subprocess.run(
-                ["poetry", "show"],
+                resolve_command(["poetry", "show"]),
                 cwd=str(self.project_dir),
                 check=True,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=settings.get_subprocess_timeout(),
             )
 

@@ -5,6 +5,11 @@ from pathlib import Path
 from typing import Dict
 
 from fastapi_fastkit.utils.main import print_info
+from fastapi_fastkit.utils.textio import (
+    read_text_preserving_newlines,
+    write_generated_text,
+    write_text_preserving_newlines,
+)
 
 
 def _parse_module(content: str) -> ast.Module:
@@ -37,9 +42,13 @@ def register_router(
     api_dir.mkdir(parents=True, exist_ok=True)
     init = api_dir / "__init__.py"
     if not init.exists():
-        init.write_text("", encoding="utf-8")
+        write_generated_text(init, "")
     target = Path(project_layout["api_router_file"])
-    content = target.read_text(encoding="utf-8") if target.exists() else ""
+    # A router module created here is generated content (LF); an existing
+    # one keeps its own line endings.
+    content, newline = "", "\n"
+    if target.exists():
+        content, newline = read_text_preserving_newlines(target)
     if not content.strip():
         content = "from fastapi import APIRouter\n\napi_router = APIRouter()\n"
     registration = ast.parse(statement).body[0]
@@ -81,7 +90,7 @@ def register_router(
     if existing is None:
         updated = insert_statement_line(updated, statement)
     if not target.exists() or updated != content:
-        target.write_text(updated, encoding="utf-8")
+        write_text_preserving_newlines(target, updated, newline)
 
 
 def router_alias(file: str, module: str, name: str, preferred: str) -> str:

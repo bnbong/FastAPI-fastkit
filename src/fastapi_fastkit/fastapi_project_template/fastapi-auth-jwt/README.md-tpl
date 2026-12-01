@@ -33,7 +33,8 @@ PostgreSQL-first CRUD without auth, use `fastapi-psql-orm`.
 ├── requirements.txt
 ├── alembic.ini
 ├── Dockerfile
-├── .env
+├── .env                # local settings, git-ignored (generated)
+├── .env.example        # shareable example, committed
 ├── .gitignore
 ├── scripts/
 │   ├── format.sh
@@ -89,6 +90,10 @@ $ bash scripts/run-server.sh
 # or directly:
 $ uvicorn src.app.main:app --reload
 ```
+
+> **Windows:** activate the virtualenv with `.venv\Scripts\activate` instead of
+> `source .venv/bin/activate`. `fastkit runserver` starts the dev server on every
+> OS, while the `scripts/*.sh` helpers need Git Bash or WSL.
 
 API docs are then served at:
 
@@ -189,8 +194,11 @@ register → login → me → refresh → logout flow plus the rejection paths
 `src/app/core/config.py` reads settings from environment variables (or a local
 `.env`). Two of them matter before you deploy:
 
-- **`SECRET_KEY`** signs every token. Leave it unset and a random key is generated
-  per process, which logs everyone out on restart.
+- **`SECRET_KEY`** signs every token. fastkit generated your local `.env` from
+  `.env.example` with a unique key. `.env` is git-ignored; commit `.env.example`,
+  which keeps only a placeholder. With `ENVIRONMENT=production` the app refuses
+  to start while `SECRET_KEY` is still an example value. Leave it unset and a
+  random key is generated per process, which logs everyone out on restart.
 - **`DATABASE_URL`** selects the database.
 
 Set `FIRST_SUPERUSER_EMAIL` and `FIRST_SUPERUSER_PASSWORD` to have a superuser

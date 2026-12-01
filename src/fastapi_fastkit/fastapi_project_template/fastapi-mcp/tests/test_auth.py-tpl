@@ -1,10 +1,18 @@
 """
 Tests for authentication API endpoints.
 """
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
+from src.api.routes.auth import DEMO_USER_CREDENTIALS
+from src.core.config import Settings, settings
 
-def test_login_valid_credentials(client: TestClient):
+
+def test_login_valid_credentials(client: TestClient, demo_users):
     """Test login with valid credentials."""
     login_data = {"username": "user1", "password": "password123"}
     response = client.post("/api/v1/auth/login", json=login_data)
@@ -15,7 +23,7 @@ def test_login_valid_credentials(client: TestClient):
     assert data["token_type"] == "bearer"
 
 
-def test_login_invalid_credentials(client: TestClient):
+def test_login_invalid_credentials(client: TestClient, demo_users):
     """Test login with invalid credentials."""
     login_data = {"username": "user1", "password": "wrongpassword"}
     response = client.post("/api/v1/auth/login", json=login_data)
@@ -29,7 +37,7 @@ def test_login_nonexistent_user(client: TestClient):
     assert response.status_code == 401
 
 
-def test_oauth2_token_valid_credentials(client: TestClient):
+def test_oauth2_token_valid_credentials(client: TestClient, demo_users):
     """Test OAuth2 token endpoint with valid credentials."""
     token_data = {"username": "user1", "password": "password123"}
     response = client.post("/api/v1/auth/token", data=token_data)
@@ -40,7 +48,7 @@ def test_oauth2_token_valid_credentials(client: TestClient):
     assert data["token_type"] == "bearer"
 
 
-def test_oauth2_token_invalid_credentials(client: TestClient):
+def test_oauth2_token_invalid_credentials(client: TestClient, demo_users):
     """Test OAuth2 token endpoint with invalid credentials."""
     token_data = {"username": "user1", "password": "wrongpassword"}
     response = client.post("/api/v1/auth/token", data=token_data)
@@ -53,7 +61,7 @@ def test_get_current_user_without_token(client: TestClient):
     assert response.status_code == 401
 
 
-def test_get_current_user_with_token(client: TestClient):
+def test_get_current_user_with_token(client: TestClient, demo_users):
     """Test getting current user with valid token."""
     # First, login to get a token
     login_data = {"username": "user1", "password": "password123"}
@@ -83,7 +91,7 @@ def test_get_users_without_auth(client: TestClient):
     assert response.status_code == 401
 
 
-def test_get_users_with_auth(client: TestClient):
+def test_get_users_with_auth(client: TestClient, demo_users):
     """Test getting users with authentication."""
     # First, login to get a token
     login_data = {"username": "user1", "password": "password123"}
@@ -98,3 +106,63 @@ def test_get_users_with_auth(client: TestClient):
     assert isinstance(data, list)
     assert len(data) > 0
     assert all("username" in user for user in data)
+
+
+def test_demo_users_flag_defaults_to_off(monkeypatch):
+    """ENABLE_DEMO_USERS is off unless explicitly enabled."""
+    monkeypatch.delenv("ENABLE_DEMO_USERS", raising=False)
+    assert Settings.model_fields["ENABLE_DEMO_USERS"].default is False
+    assert Settings(_env_file=None).ENABLE_DEMO_USERS is False
+
+
+def test_demo_users_disabled(client: TestClient, monkeypatch):
+    """Demo accounts must not authenticate while ENABLE_DEMO_USERS is off."""
+    monkeypatch.setattr(settings, "ENABLE_DEMO_USERS", False)
+    for username, password in DEMO_USER_CREDENTIALS.items():
+        response = client.post(
+            "/api/v1/auth/login", json={"username": username, "password": password}
+        )
+        assert response.status_code == 401
+        response = client.post(
+            "/api/v1/auth/token", data={"username": username, "password": password}
+        )
+        assert response.status_code == 401
+
+
+def test_demo_users_enabled(client: TestClient, demo_users):
+    """Every demo account can log in once ENABLE_DEMO_USERS is on."""
+    for username, password in DEMO_USER_CREDENTIALS.items():
+        response = client.post(
+            "/api/v1/auth/login", json={"username": username, "password": password}
+        )
+        assert response.status_code == 200
+        assert response.json()["token_type"] == "bearer"
+
+
+def test_users_list_empty_without_demo_users(
+    client: TestClient, auth_headers, monkeypatch
+):
+    """With demo users off the user store is empty."""
+    monkeypatch.setattr(settings, "ENABLE_DEMO_USERS", False)
+    response = client.get("/api/v1/auth/users", headers=auth_headers)
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_demo_user_hashes_not_computed_at_import():
+    """Importing the app must not hash the demo passwords when they are off."""
+    project_root = Path(__file__).resolve().parent.parent
+    env = {**os.environ, "ENABLE_DEMO_USERS": "false", "ENVIRONMENT": "development"}
+    code = (
+        "import src.main\n"
+        "from src.api.routes.auth import _demo_users\n"
+        "assert _demo_users.cache_info().currsize == 0\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=project_root,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr

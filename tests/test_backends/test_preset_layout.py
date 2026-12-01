@@ -349,3 +349,79 @@ class TestWireGeneratedRouters:
 
         assert wired == []
         assert main_py.read_text(encoding="utf-8") == self.MAIN_PY
+
+
+class TestSkippedExampleRouters:
+    """Demo routers are skipped where the base template ships the collection."""
+
+    PAGINATION = {"utilities": ["Pagination"]}
+
+    @pytest.mark.parametrize(
+        "preset,expected",
+        [
+            ("minimal", []),
+            ("single-module", []),
+            ("classic-layered", ["Pagination"]),
+            ("domain-starter", ["Pagination"]),
+        ],
+    )
+    def test_presets_with_an_items_api_skip_the_pagination_demo(
+        self, preset: str, expected: list
+    ) -> None:
+        strategist = PresetLayoutStrategist(preset)
+
+        assert strategist.skipped_example_labels(self.PAGINATION) == expected
+        assert strategist.skipped_example_labels({"utilities": ["WebSocket"]}) == []
+
+    def test_note_names_the_shipped_endpoint_and_the_skipped_module(self) -> None:
+        notes = PresetLayoutStrategist("domain-starter").skipped_example_notes(
+            self.PAGINATION
+        )
+
+        assert len(notes) == 1
+        assert "GET /api/v1/items" in notes[0]
+        assert "src/app/features/pagination.py was not generated" in notes[0]
+
+    def test_wiring_adds_only_add_pagination_after_the_template_routers(
+        self, tmp_path: Path
+    ) -> None:
+        # given
+        main_py = tmp_path / "src" / "app" / "main.py"
+        main_py.parent.mkdir(parents=True)
+        main_py.write_text(TestWireGeneratedRouters.MAIN_PY, encoding="utf-8")
+        strategist = PresetLayoutStrategist("domain-starter")
+
+        # when: wired twice, the second run must not duplicate anything
+        wired = strategist.wire_generated_routers(str(tmp_path), self.PAGINATION)
+        strategist.wire_generated_routers(str(tmp_path), self.PAGINATION)
+
+        # then
+        content = main_py.read_text(encoding="utf-8")
+        assert wired == ["Pagination"]
+        assert "from fastapi_pagination import add_pagination" in content
+        assert "pagination_router" not in content
+        assert content.count("add_pagination(app)") == 1
+        assert content.index("app.include_router(api_router)") < content.index(
+            "add_pagination(app)"
+        )
+        assert content.rstrip().endswith("add_pagination(app)")
+        assert "response_model=Page[ItemRead]" in content
+        assert "src/app/domains/items/router.py" in content
+        assert all(len(line) <= 88 for line in content.splitlines())
+        assert strategist.compatibility_warnings(self.PAGINATION, wired=wired) == []
+
+    def test_wiring_without_example_keeps_crlf(self, tmp_path: Path) -> None:
+        main_py = tmp_path / "src" / "main.py"
+        main_py.parent.mkdir(parents=True)
+        main_py.write_bytes(
+            TestWireGeneratedRouters.MAIN_PY.replace("\n", "\r\n").encode()
+        )
+
+        PresetLayoutStrategist("classic-layered").wire_generated_routers(
+            str(tmp_path), self.PAGINATION
+        )
+
+        data = main_py.read_bytes()
+        assert data.count(b"\n") == data.count(b"\r\n")
+        assert b"add_pagination(app)\r\n" in data
+        assert b"Page[ItemResponse]" in data

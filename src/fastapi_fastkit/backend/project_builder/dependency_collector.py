@@ -8,17 +8,91 @@
 # - Additional features
 # - Custom packages
 #
-# Handles deduplication and version conflict detection.
+# Handles deduplication, including folding ``pkg`` and ``pkg[extra]`` into a
+# single requirement so a package never appears twice.
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
-from typing import Any, Dict, List, Set
+import re
+from typing import Any, Dict, Iterable, List, Set, Tuple
 
+from fastapi_fastkit.backend.package_managers.poetry_manager import (
+    _parse_pip_requirement,
+)
 from fastapi_fastkit.core.settings import (
     MULTI_SELECT_AXES,
     NONE_CHOICE,
     FeatureAxis,
 )
+
+_SIMPLE_NAME_PATTERN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")
+
+
+def canonical_package_name(name: str) -> str:
+    """Normalise a distribution name the way PEP 503 does (``Foo_Bar`` -> ``foo-bar``)."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def merge_requirements(requirements: Iterable[str]) -> List[str]:
+    """
+    Deduplicate requirement strings, folding extras of one package together.
+
+    ``sqlalchemy`` and ``sqlalchemy[asyncio]`` name the same distribution;
+    listing both is redundant for pip/uv and a duplicate key in Poetry's
+    ``[tool.poetry.dependencies]`` table. Entries are grouped by canonical
+    name and environment marker. A group whose entries agree on the version
+    specifier (or leave it empty) collapses into one requirement carrying the
+    union of their extras; a group with conflicting specifiers is left as is
+    so the conflict stays visible to the resolver. Entries that are not plain
+    ``name[extras]<spec>; marker`` requirements (direct URLs, ...) pass
+    through untouched.
+
+    Args:
+        requirements: PEP 508 requirement strings
+
+    Returns:
+        Sorted, deduplicated requirement strings
+    """
+    passthrough: Set[str] = set()
+    groups: Dict[Tuple[str, str], List[Tuple[str, List[str], str]]] = {}
+    for requirement in requirements:
+        requirement = requirement.strip()
+        if not requirement:
+            continue
+        name, extras, spec, marker = _parse_pip_requirement(requirement)
+        if not _SIMPLE_NAME_PATTERN.match(name):
+            passthrough.add(requirement)
+            continue
+        key = (canonical_package_name(name), marker)
+        groups.setdefault(key, []).append((name, extras, spec))
+
+    merged: Set[str] = set(passthrough)
+    for (_, marker), entries in groups.items():
+        specs = {spec for _, _, spec in entries if spec}
+        if len(specs) > 1:
+            for name, extras, spec in entries:
+                merged.add(_format_requirement(name, extras, spec, marker))
+            continue
+        spec = specs.pop() if specs else ""
+        # Prefer the spelling of the entry that carries the version pin.
+        name = next((n for n, _, s in entries if s), entries[0][0])
+        extras = sorted(
+            {extra for _, group_extras, _ in entries for extra in group_extras}
+        )
+        merged.add(_format_requirement(name, extras, spec, marker))
+
+    return sorted(merged)
+
+
+def _format_requirement(name: str, extras: List[str], spec: str, marker: str) -> str:
+    """Render the pieces :func:`_parse_pip_requirement` returns back into PEP 508."""
+    text = name
+    if extras:
+        text += f"[{','.join(extras)}]"
+    text += spec
+    if marker:
+        text += f"; {marker}"
+    return text
 
 
 class DependencyCollector:
@@ -234,10 +308,13 @@ class DependencyCollector:
         """
         Return deduplicated, sorted dependency list.
 
+        ``pkg`` and ``pkg[extra]`` are folded into one entry (see
+        :func:`merge_requirements`).
+
         Returns:
             Sorted list of all dependencies
         """
-        return sorted(list(self.dependencies))
+        return merge_requirements(self.dependencies)
 
     def get_dependency_count(self) -> int:
         """

@@ -209,19 +209,15 @@ def create_info_table(
     :param console: Rich console instance
     :return: Configured Rich Table instance
     """
-    # Calculate exact content lengths if data exists
+    # Size the field column to its longest entry. Field values are often
+    # identifiers the user types back (template names, package managers), so
+    # that column never wraps; on a narrow terminal the value column wraps.
     if data:
         max_field_length = max(len(str(key)) for key in data.keys())
-        max_value_length = max(len(str(value)) for value in data.values())
-
-        # Set column widths to exactly match the longest content
-        # Add small padding to ensure content fits comfortably
         field_width = max_field_length + 2
-        value_width = max_value_length + 2
     else:
-        # Default widths for empty tables
+        # Default width for empty tables
         field_width = 15
-        value_width = 30
 
     # Create table that prioritizes full text display over terminal fitting
     table = Table(
@@ -237,7 +233,7 @@ def create_info_table(
     table.add_column(
         "Field",
         style="cyan",
-        no_wrap=False,  # Allow wrapping instead of truncating
+        no_wrap=True,  # Keep identifiers on one line
         width=field_width,  # Exact width for content
         min_width=field_width,  # Minimum width to prevent shrinking
         max_width=None,  # No maximum width limit
@@ -246,9 +242,7 @@ def create_info_table(
     table.add_column(
         "Value",
         style="green",
-        no_wrap=False,  # Allow wrapping instead of truncating
-        width=value_width,  # Exact width for content
-        min_width=value_width,  # Minimum width to prevent shrinking
+        no_wrap=False,  # Wrap to the terminal instead of truncating
         max_width=None,  # No maximum width limit
         overflow="fold",  # Fold text instead of truncating
     )

@@ -85,6 +85,8 @@ def check_mypy(ctx: InspectionContext) -> bool:
             cwd=ctx.temp_dir,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=MYPY_TIMEOUT,
         )
     except subprocess.TimeoutExpired:

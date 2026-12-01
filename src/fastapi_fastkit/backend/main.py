@@ -8,6 +8,8 @@ import io
 import json
 import os
 import re
+import secrets
+import sys
 import tokenize
 import tomllib
 from typing import Any, Dict, Iterable, List, Optional
@@ -15,6 +17,10 @@ from typing import Any, Dict, Iterable, List, Optional
 import click
 
 from fastapi_fastkit.backend.package_managers import PackageManagerFactory
+from fastapi_fastkit.backend.package_managers.pyproject import (
+    PyprojectMergeError,
+    replace_project_dependencies,
+)
 from fastapi_fastkit.backend.project_builder.preset_layout import (
     app_module_from_main_path,
 )
@@ -36,6 +42,11 @@ from fastapi_fastkit.utils.main import (
     print_warning,
     read_fastkit_metadata,
 )
+from fastapi_fastkit.utils.textio import (
+    read_text_preserving_newlines,
+    write_generated_text,
+    write_text_preserving_newlines,
+)
 
 # Explicit insertion points templates may declare so ``addroute`` never has
 # to guess where generated code belongs. See the route anchor contract in
@@ -51,6 +62,18 @@ logger = get_logger(__name__)
 # ------------------------------------------------------------
 
 
+def _project_file(project_dir: str, *relative: str) -> str:
+    """
+    Join ``project_dir`` with ``/``-separated template-relative paths.
+
+    ``settings.TEMPLATE_PATHS`` spells paths POSIX-style (``src/main.py``);
+    splitting them keeps the result on the native separator, so Windows gets
+    ``...\\src\\main.py`` instead of a mixed ``...\\src/main.py``.
+    """
+    parts = [part for rel in relative for part in rel.split("/") if part]
+    return os.path.join(project_dir, *parts)
+
+
 def find_template_core_modules(project_dir: str) -> Dict[str, str]:
     """
     Find core module files in the template project structure.
@@ -64,21 +87,21 @@ def find_template_core_modules(project_dir: str) -> Dict[str, str]:
 
     # Find main.py
     for main_path in template_paths["main"]:
-        full_path = os.path.join(project_dir, main_path)
+        full_path = _project_file(project_dir, main_path)
         if os.path.exists(full_path):
             core_modules["main"] = full_path
             break
 
     # Find setup.py
     for setup_path in template_paths["setup"]:
-        full_path = os.path.join(project_dir, setup_path)
+        full_path = _project_file(project_dir, setup_path)
         if os.path.exists(full_path):
             core_modules["setup"] = full_path
             break
 
     # Find pyproject.toml
     for pyproject_path in template_paths["pyproject"]:
-        full_path = os.path.join(project_dir, pyproject_path)
+        full_path = _project_file(project_dir, pyproject_path)
         if os.path.exists(full_path):
             core_modules["pyproject"] = full_path
             break
@@ -88,7 +111,7 @@ def find_template_core_modules(project_dir: str) -> Dict[str, str]:
     if isinstance(config_info, dict):
         for config_path in config_info["paths"]:
             for config_file in config_info["files"]:
-                full_path = os.path.join(project_dir, config_path, config_file)
+                full_path = _project_file(project_dir, config_path, config_file)
                 if os.path.exists(full_path):
                     core_modules["config"] = full_path
                     break
@@ -387,8 +410,7 @@ def replace_placeholders_in_project(
 
     for file_path in _substitution_targets(project_dir, files):
         try:
-            with open(file_path, "r", encoding="utf-8") as f:
-                content = f.read()
+            content, newline = read_text_preserving_newlines(file_path)
         except (OSError, UnicodeDecodeError) as e:
             debug_log(f"Skipping {file_path} during substitution: {e}", "debug")
             continue
@@ -399,8 +421,7 @@ def replace_placeholders_in_project(
             continue
 
         try:
-            with open(file_path, "w", encoding="utf-8") as f:
-                f.write(updated)
+            write_text_preserving_newlines(file_path, updated, newline)
         except OSError as e:
             debug_log(f"Failed to write substituted file {file_path}: {e}", "error")
             raise BackendExceptions(f"Failed to substitute placeholders: {e}")
@@ -513,6 +534,86 @@ def inject_project_metadata(
         raise BackendExceptions("Failed to inject project metadata")
 
 
+#: The shareable environment file templates ship (``.env.example-tpl``), and
+#: the local, git-ignored file generated from it.
+ENV_EXAMPLE_FILE = ".env.example"
+ENV_FILE = ".env"
+
+# A non-commented ``SECRET_KEY=`` assignment, optionally ``export``-prefixed.
+_SECRET_KEY_LINE = re.compile(r"^([ \t]*(?:export[ \t]+)?SECRET_KEY[ \t]*=).*$", re.M)
+
+
+def render_local_env(example_content: str) -> str:
+    """
+    Build the content of a local ``.env`` from a ``.env.example``.
+
+    Line endings are normalised to ``\\n`` and the value of every
+    ``SECRET_KEY=`` line is replaced with a fresh random key, so no two
+    generated projects share a signing key and the example value never
+    reaches a running app. Everything else is kept verbatim.
+
+    :param example_content: Text of the project's ``.env.example``
+    :return: Text for the project's ``.env``
+    """
+    content = example_content.replace("\r\n", "\n").replace("\r", "\n")
+    return _SECRET_KEY_LINE.sub(
+        lambda match: match.group(1) + secrets.token_urlsafe(32), content
+    )
+
+
+def create_local_env_file(project_dir: str) -> Optional[str]:
+    """
+    Create the project's local ``.env`` from its ``.env.example``.
+
+    Templates ship only ``.env.example`` (the shareable, committed file); the
+    ``.env`` an app actually reads is generated here with a unique
+    ``SECRET_KEY`` and is ignored by the template's ``.gitignore``. An
+    existing ``.env`` - an in-place deployment into a directory the user
+    already works in - is never overwritten. The generated key is never
+    printed.
+
+    :param project_dir: Path to the generated project
+    :return: Absolute path of the ``.env`` that was written, or None when the
+        project has no ``.env.example`` or already has a ``.env``
+    :raises BackendExceptions: If the file cannot be read or written
+    """
+    example_path = os.path.join(project_dir, ENV_EXAMPLE_FILE)
+    env_path = os.path.join(project_dir, ENV_FILE)
+
+    if not os.path.isfile(example_path):
+        return None
+    if os.path.lexists(env_path):
+        print_info(f"Keeping the existing {ENV_FILE}; it was not regenerated.")
+        return None
+
+    try:
+        with open(example_path, "r", encoding="utf-8", newline="") as f:
+            example_content = f.read()
+    except (OSError, UnicodeDecodeError) as e:
+        raise BackendExceptions(f"Failed to read {ENV_EXAMPLE_FILE}: {e}") from e
+
+    content = render_local_env(example_content)
+
+    try:
+        # "x" refuses to clobber a .env that appeared since the check above.
+        with open(env_path, "x", encoding="utf-8", newline="\n") as f:
+            f.write(content)
+    except FileExistsError:
+        print_info(f"Keeping the existing {ENV_FILE}; it was not regenerated.")
+        return None
+    except OSError as e:
+        raise BackendExceptions(f"Failed to create {ENV_FILE}: {e}") from e
+
+    if _SECRET_KEY_LINE.search(content):
+        print_success(
+            f"Created {ENV_FILE} from {ENV_EXAMPLE_FILE} with a unique SECRET_KEY "
+            f"(git-ignored; share {ENV_EXAMPLE_FILE} instead)"
+        )
+    else:
+        print_success(f"Created {ENV_FILE} from {ENV_EXAMPLE_FILE}")
+    return env_path
+
+
 def _process_setup_file(
     setup_py: str, project_name: str, author: str, author_email: str, description: str
 ) -> None:
@@ -529,8 +630,7 @@ def _process_setup_file(
         return
 
     try:
-        with open(setup_py, "r", encoding="utf-8") as f:
-            content = f.read()
+        content, newline = read_text_preserving_newlines(setup_py)
 
         # Replace placeholders
         replacements = {
@@ -542,8 +642,7 @@ def _process_setup_file(
 
         content = _apply_escaped_replacements(content, replacements, setup_py)
 
-        with open(setup_py, "w", encoding="utf-8") as f:
-            f.write(content)
+        write_text_preserving_newlines(setup_py, content, newline)
 
         debug_log("Injected metadata into setup.py", "info")
         print_info("Injected metadata into setup.py")
@@ -568,8 +667,7 @@ def _process_main_file(main_py: str, project_name: str) -> None:
         return
 
     try:
-        with open(main_py, "r", encoding="utf-8") as f:
-            content = f.read()
+        content, newline = read_text_preserving_newlines(main_py)
 
         if "<project_name>" not in content:
             return
@@ -578,8 +676,7 @@ def _process_main_file(main_py: str, project_name: str) -> None:
             "<project_name>", escape_placeholder_value(project_name, main_py)
         )
 
-        with open(main_py, "w", encoding="utf-8") as f:
-            f.write(content)
+        write_text_preserving_newlines(main_py, content, newline)
 
         debug_log("Injected project name into main.py", "info")
         print_info("Injected project name into main.py")
@@ -600,16 +697,14 @@ def _process_config_file(config_py: str, project_name: str) -> None:
         return
 
     try:
-        with open(config_py, "r", encoding="utf-8") as f:
-            content = f.read()
+        content, newline = read_text_preserving_newlines(config_py)
 
         # Replace project name placeholder
         content = content.replace(
             "<project_name>", escape_placeholder_value(project_name, config_py)
         )
 
-        with open(config_py, "w", encoding="utf-8") as f:
-            f.write(content)
+        write_text_preserving_newlines(config_py, content, newline)
 
         debug_log("Injected project name into config file", "info")
         print_info("Injected project name into config file")
@@ -639,8 +734,7 @@ def _process_pyproject_file(
         return
 
     try:
-        with open(pyproject_toml, "r", encoding="utf-8") as f:
-            content = f.read()
+        content, newline = read_text_preserving_newlines(pyproject_toml)
 
         # Replace placeholders
         replacements = {
@@ -654,8 +748,7 @@ def _process_pyproject_file(
 
         content = _ensure_pyproject_fastkit_markers(content)
 
-        with open(pyproject_toml, "w", encoding="utf-8") as f:
-            f.write(content)
+        write_text_preserving_newlines(pyproject_toml, content, newline)
 
         debug_log("Injected metadata into pyproject.toml", "info")
         print_info("Injected metadata into pyproject.toml")
@@ -824,13 +917,11 @@ def write_fastkit_metadata(project_dir: str, metadata: Dict[str, Any]) -> None:
         return
 
     try:
-        with open(pyproject_path, "r", encoding="utf-8") as f:
-            content = f.read()
+        content, newline = read_text_preserving_newlines(pyproject_path)
 
         content = _ensure_pyproject_fastkit_markers(content, metadata)
 
-        with open(pyproject_path, "w", encoding="utf-8") as f:
-            f.write(content)
+        write_text_preserving_newlines(pyproject_path, content, newline)
 
         debug_log("Wrote FastAPI-fastkit metadata into pyproject.toml", "info")
 
@@ -839,73 +930,44 @@ def write_fastkit_metadata(project_dir: str, metadata: Dict[str, Any]) -> None:
         print_warning(f"Could not write fastkit metadata: {e}")
 
 
-def _render_dependency_array(dependencies: List[str]) -> str:
-    """Render a PEP 621 ``dependencies`` array as multi-line TOML."""
-    if not dependencies:
-        return "[]"
-    body = "\n".join(f'    "{dep}",' for dep in dependencies)
-    return f"[\n{body}\n]"
-
-
 def _update_pyproject_dependencies(
     pyproject_path: str, dependencies: List[str]
 ) -> bool:
     """
     Replace ``[project].dependencies`` in a pyproject.toml file.
 
-    The array is located by bracket matching rather than a lazy regex so
-    requirement strings carrying extras (``redis[hiredis]``) don't truncate
-    the match.
+    See :func:`replace_project_dependencies` for how the array is located.
+    Nothing is written unless the result passes its semantic check (valid
+    TOML, nothing but ``dependencies`` changed). A leading UTF-8 BOM is
+    dropped.
 
     :param pyproject_path: Path to the project's pyproject.toml
     :param dependencies: Dependency specifications to write
     :return: True when the file was rewritten, False when no array was found
+        or it could not be replaced safely (the file is then left unchanged)
     """
     try:
-        with open(pyproject_path, "r", encoding="utf-8") as f:
-            content = f.read()
+        content, newline = read_text_preserving_newlines(pyproject_path)
     except (OSError, UnicodeDecodeError) as e:
         debug_log(f"Error reading pyproject.toml dependencies: {e}", "error")
         return False
 
-    project_match = re.search(r"^\[project\]\s*$", content, re.MULTILINE)
-    if not project_match:
+    try:
+        new_content = replace_project_dependencies(
+            content.removeprefix("\ufeff"), dependencies
+        )
+    except PyprojectMergeError as e:
+        debug_log(f"Leaving pyproject.toml unchanged: {e}", "warning")
+        print_warning(
+            f"Could not update dependencies in {pyproject_path} safely ({e}); "
+            "the file was left unchanged."
+        )
         return False
-
-    section_start = project_match.end()
-    next_table = re.search(r"^\[", content[section_start:], re.MULTILINE)
-    section_end = section_start + next_table.start() if next_table else len(content)
-    section = content[section_start:section_end]
-
-    deps_match = re.search(r"^dependencies\s*=\s*\[", section, re.MULTILINE)
-    if not deps_match:
+    if new_content is None:
         return False
-
-    array_start = section.rindex("[", deps_match.start(), deps_match.end())
-    depth = 0
-    array_end = -1
-    for index in range(array_start, len(section)):
-        char = section[index]
-        if char == "[":
-            depth += 1
-        elif char == "]":
-            depth -= 1
-            if depth == 0:
-                array_end = index + 1
-                break
-    if array_end == -1:
-        return False
-
-    new_section = (
-        section[: deps_match.start()]
-        + f"dependencies = {_render_dependency_array(dependencies)}"
-        + section[array_end:]
-    )
-    new_content = content[:section_start] + new_section + content[section_end:]
 
     try:
-        with open(pyproject_path, "w", encoding="utf-8") as f:
-            f.write(new_content)
+        write_text_preserving_newlines(pyproject_path, new_content, newline)
     except OSError as e:
         debug_log(f"Error writing pyproject.toml dependencies: {e}", "error")
         return False
@@ -950,8 +1012,7 @@ def update_setup_py_dependencies(project_dir: str, dependencies: List[str]) -> N
         return
 
     try:
-        with open(setup_py_path, "r", encoding="utf-8") as f:
-            content = f.read()
+        content, newline = read_text_preserving_newlines(setup_py_path)
 
         # Build the new install_requires list
         deps_str = ",\n    ".join(f'"{dep}"' for dep in dependencies)
@@ -984,8 +1045,7 @@ def update_setup_py_dependencies(project_dir: str, dependencies: List[str]) -> N
                 return
 
         # Write updated content
-        with open(setup_py_path, "w", encoding="utf-8") as f:
-            f.write(content)
+        write_text_preserving_newlines(setup_py_path, content, newline)
 
         print_info(f"Updated setup.py with {len(dependencies)} dependencies")
 
@@ -1092,15 +1152,18 @@ def generate_dependency_file_with_manager(
             dependencies, project_name, author, author_email, description
         )
 
-        # Also generate requirements.txt for pip compatibility (if not using pip)
-        if manager_type != "pip":
+        # Also generate requirements.txt for pip compatibility. Decided by the
+        # manager actually in use: auto-detection may have replaced the
+        # requested one, and a stale template requirements.txt would then
+        # disagree with pyproject.toml.
+        if package_manager.get_dependency_file_name() != "requirements.txt":
             from pathlib import Path
 
             requirements_path = Path(project_dir) / "requirements.txt"
             try:
-                with open(requirements_path, "w", encoding="utf-8") as f:
-                    for dep in dependencies:
-                        f.write(f"{dep}\n")
+                write_generated_text(
+                    requirements_path, "".join(f"{dep}\n" for dep in dependencies)
+                )
                 debug_log("Generated requirements.txt for pip compatibility", "info")
             except (OSError, UnicodeEncodeError) as e:
                 debug_log(
@@ -1178,11 +1241,26 @@ def resolve_project_layout(project_dir: str) -> Dict[str, str]:
 
 
 def _dotted_module(project_dir: str, path: str) -> str:
-    """Convert a path inside the project into a dotted module prefix."""
-    relative = os.path.relpath(path, project_dir)
-    if relative in (".", ""):
+    """
+    Convert a path inside the project into a dotted module prefix.
+
+    Both separators are normalised so a Windows path (``src\\app``) maps to
+    ``src.app`` on every OS. ``os.path.relpath`` raises ``ValueError`` on
+    Windows when the two paths sit on different drives; such a path is not
+    inside the project, so the historical ``src`` package is assumed.
+    """
+    try:
+        relative = os.path.relpath(path, project_dir)
+    except ValueError:
+        debug_log(
+            f"{path} is not on the same drive as {project_dir}; assuming 'src'",
+            "warning",
+        )
+        return "src"
+    normalized = relative.replace("\\", "/").strip("/")
+    if normalized in (".", ""):
         return ""
-    return relative.replace(os.sep, ".")
+    return ".".join(part for part in normalized.split("/") if part and part != ".")
 
 
 # Router module filenames templates use, in precedence order. ``api.py`` is
@@ -1217,7 +1295,12 @@ def insert_import_line(content: str, import_line: str) -> str:
     Insert an import statement using the ``# fastkit:imports`` anchor.
 
     Templates declare the anchor to say exactly where generated imports
-    belong. Without one the insertion point is computed from the module's
+    belong. When the anchor sits in the module's top-level import block the
+    import is placed where isort / ruff's ``I`` rule expects it (see
+    :func:`_insert_import_sorted`): below the anchor whenever that keeps the
+    block sorted, otherwise in its own section higher up (a third-party
+    ``from fastapi_pagination import ...`` joins ``from fastapi import ...``).
+    Without an anchor the insertion point is computed from the module's
     AST (right after the last top-level import), which is precise where the
     previous line-prefix scan was merely approximate.
 
@@ -1225,8 +1308,12 @@ def insert_import_line(content: str, import_line: str) -> str:
     :param import_line: Import statement to add
     :return: Updated source (unchanged if the import is already present)
     """
-    if import_line in content:
+    if _import_already_present(content, import_line):
         return content
+
+    placed = _insert_import_sorted(content, import_line)
+    if placed is not None:
+        return placed
 
     anchored = _insert_after_anchor(content, IMPORT_ANCHOR, import_line)
     if anchored is not None:
@@ -1235,6 +1322,219 @@ def insert_import_line(content: str, import_line: str) -> str:
     lines = content.split("\n")
     insert_at = _last_import_line(content)
     lines.insert(insert_at, import_line)
+    return "\n".join(lines)
+
+
+def _module_level_imports(body: List[ast.stmt]) -> Iterable[ast.stmt]:
+    """Imports binding module-level names (also inside ``if`` / ``try``)."""
+    for node in body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            yield node
+        elif isinstance(node, (ast.If, ast.Try, ast.With)):
+            for field in ("body", "orelse", "finalbody"):
+                yield from _module_level_imports(getattr(node, field, []))
+            for handler in getattr(node, "handlers", []):
+                yield from _module_level_imports(handler.body)
+
+
+def _import_bindings(nodes: Iterable[ast.stmt]) -> set[tuple[Any, ...]]:
+    """One key per imported name: what is imported, from where, bound as what."""
+    bindings: set[tuple[Any, ...]] = set()
+    for node in nodes:
+        if isinstance(node, ast.Import):
+            bindings.update(("import", a.name, a.asname) for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            bindings.update(
+                ("from", node.level, node.module, a.name, a.asname) for a in node.names
+            )
+    return bindings
+
+
+def _import_already_present(content: str, import_line: str) -> bool:
+    """
+    Whether every name ``import_line`` imports is already imported.
+
+    Compared as whole logical imports, never as substrings: an existing
+    ``from .routes import users`` does not satisfy ``from .routes import
+    user``. Modules that do not parse fall back to comparing whole stripped
+    lines.
+    """
+    try:
+        new_nodes = ast.parse(import_line.strip()).body
+        tree = ast.parse(content)
+    except SyntaxError:
+        new_nodes, tree = [], None
+    wanted = _import_bindings(new_nodes)
+    if tree is not None and wanted:
+        return wanted <= _import_bindings(_module_level_imports(tree.body))
+    target = import_line.strip()
+    return any(line.strip() == target for line in content.splitlines())
+
+
+#: Top-level packages generated projects import as first party. Matches the
+#: ``known-first-party`` the generated ruff configuration declares.
+_FIRST_PARTY_ROOTS = frozenset({"src"})
+
+# isort section order (ruff's default ``section-order``).
+_SECTION_FUTURE, _SECTION_STDLIB, _SECTION_THIRD_PARTY = 0, 1, 2
+_SECTION_FIRST_PARTY, _SECTION_LOCAL = 3, 4
+
+
+def _import_sort_key(node: ast.stmt) -> Optional[tuple[int, int, str]]:
+    """isort / ruff sort key of a top-level import: (section, kind, module).
+
+    Within a section ruff's defaults put ``import x`` before ``from x import
+    y`` and compare module names case-insensitively.
+    """
+    if isinstance(node, ast.Import):
+        module, level, kind = node.names[0].name, 0, 0
+    elif isinstance(node, ast.ImportFrom):
+        module, level, kind = node.module or "", node.level, 1
+    else:
+        return None
+
+    root = module.split(".", 1)[0]
+    if level:
+        section = _SECTION_LOCAL
+    elif module == "__future__":
+        section = _SECTION_FUTURE
+    elif root in _FIRST_PARTY_ROOTS:
+        section = _SECTION_FIRST_PARTY
+    elif root in sys.stdlib_module_names:
+        section = _SECTION_STDLIB
+    else:
+        section = _SECTION_THIRD_PARTY
+    return section, kind, module.lower()
+
+
+def _insert_import_sorted(content: str, import_line: str) -> Optional[str]:
+    """
+    Insert a single-line import into the anchored top-level import block,
+    keeping the block sorted the way ruff's ``I`` rule (isort) expects.
+
+    ``# fastkit:imports`` sits inside the template's import block, so ruff
+    sorts what comes after it together with what comes before it (the anchor
+    comment travels with the import right below it). Appending every import
+    under the anchor in wiring order therefore produced I001 findings. The
+    import goes below the anchor, sorted among the imports already there,
+    whenever it sorts after every import above the anchor (the usual case
+    for generated first-party routers); otherwise it joins its own isort
+    section above, at its sorted position, opening the section with a blank
+    line when it is new. Existing lines are never moved.
+
+    :param content: Module source
+    :param import_line: The import statement to add (one line)
+    :return: Updated source, or None when the module has no parsable
+        top-level import block holding the anchor (callers fall back)
+    """
+    try:
+        new_nodes = ast.parse(import_line.strip()).body
+        tree = ast.parse(content)
+    except SyntaxError:
+        return None
+    if len(new_nodes) != 1:
+        return None
+    new_key = _import_sort_key(new_nodes[0])
+    if new_key is None:
+        return None
+
+    block: List[ast.stmt] = []
+    block_end = 0
+    for node in tree.body:
+        if _import_sort_key(node) is not None:
+            block.append(node)
+            continue
+        if block:
+            block_end = node.lineno
+            break
+        if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)):
+            return None
+    if not block:
+        return None
+    if not block_end:
+        block_end = len(content.split("\n")) + 1
+
+    anchor_line = next(
+        (
+            number
+            for number in _anchor_line_numbers(content, IMPORT_ANCHOR)
+            if block[0].lineno < number < block_end
+        ),
+        None,
+    )
+    if anchor_line is None:
+        return None
+
+    lines = content.split("\n")
+    indent = ""
+    keyed = [(node, _import_sort_key(node)) for node in block]
+    above = [(node, key) for node, key in keyed if node.lineno < anchor_line]
+    below = [(node, key) for node, key in keyed if node.lineno > anchor_line]
+
+    def attached_start(node: ast.stmt, floor: int = 0) -> int:
+        """0-based first line of ``node`` including comments glued above it.
+
+        ``floor`` is the first line the comments may extend to (the line
+        right below the anchor for imports below it: the anchor comment
+        itself never belongs to the import that follows it).
+        """
+        start = node.lineno - 1
+        while start > floor and lines[start - 1].strip().startswith("#"):
+            start -= 1
+        return start
+
+    if all(key is not None and key < new_key for _, key in above):
+        greater = [(node, key) for node, key in below if key and key > new_key]
+        smaller = [(node, key) for node, key in below if key and key < new_key]
+        section = new_key[0]
+        if greater and greater[0][1] and greater[0][1][0] == section:
+            # Joins the section of the next import, right above it (and above
+            # any comment attached to it).
+            lines.insert(attached_start(greater[0][0], anchor_line), import_line)
+            return "\n".join(lines)
+        if smaller and smaller[-1][1] and smaller[-1][1][0] == section:
+            # Joins the section of the previous import, right below it.
+            last = smaller[-1][0]
+            lines.insert(last.end_lineno or last.lineno, import_line)
+            return "\n".join(lines)
+        if greater:
+            # A new section between two others (or opening the block below
+            # the anchor): separated from the next section by a blank line,
+            # from the previous one by the blank line already there.
+            at = attached_start(greater[0][0], anchor_line)
+            new_lines = [import_line, ""]
+            if smaller and at > 0 and lines[at - 1].strip():
+                new_lines.insert(0, "")
+            lines[at:at] = new_lines
+            return "\n".join(lines)
+        if smaller:
+            last = smaller[-1][0]
+            at = last.end_lineno or last.lineno
+            lines[at:at] = ["", import_line]
+            return "\n".join(lines)
+        anchor_text = lines[anchor_line - 1]
+        indent = anchor_text[: len(anchor_text) - len(anchor_text.lstrip())]
+        lines.insert(anchor_line, f"{indent}{import_line}")
+        return "\n".join(lines)
+
+    same = [(node, key) for node, key in keyed if key and key[0] == new_key[0]]
+    if same:
+        greater_same = [node for node, key in same if key > new_key]
+        if greater_same:
+            at = attached_start(greater_same[0])
+            lines.insert(at, import_line)
+        else:
+            last = same[-1][0]
+            lines.insert(last.end_lineno or last.lineno, import_line)
+        return "\n".join(lines)
+
+    earlier = [node for node, key in keyed if key and key[0] < new_key[0]]
+    if earlier:
+        at = earlier[-1].end_lineno or earlier[-1].lineno
+        lines[at:at] = ["", import_line]
+    else:
+        at = block[0].lineno - 1
+        lines[at:at] = [import_line, ""]
     return "\n".join(lines)
 
 
@@ -1388,8 +1688,7 @@ def _ensure_project_structure(src_dir: str) -> Dict[str, str]:
             # Create __init__.py if it doesn't exist
             init_file = os.path.join(dir_path, "__init__.py")
             if not os.path.exists(init_file):
-                with open(init_file, "w"):
-                    pass
+                write_generated_text(init_file, "")
 
     return target_dirs
 
@@ -1470,10 +1769,10 @@ def _handle_api_router_file(
             with open(api_router_file, "r", encoding="utf-8") as f:
                 content = f.read()
             if not content.strip():
-                with open(api_router_file, "w", encoding="utf-8") as f:
-                    f.write(
-                        "from fastapi import APIRouter\n\napi_router = APIRouter()\n"
-                    )
+                write_generated_text(
+                    api_router_file,
+                    "from fastapi import APIRouter\n\napi_router = APIRouter()\n",
+                )
 
     # Update API router to include new route
     if os.path.exists(api_router_file):
@@ -1569,8 +1868,7 @@ def _update_main_app(
         return
 
     try:
-        with open(main_py_path, "r", encoding="utf-8") as f:
-            main_content = f.read()
+        main_content, newline = read_text_preserving_newlines(main_py_path)
 
         # Check if router is already imported or included
         router_import = f"from {router_module} import api_router"
@@ -1594,8 +1892,7 @@ def _update_main_app(
                 main_content, "app.include_router(api_router)"
             )
 
-        with open(main_py_path, "w", encoding="utf-8") as f:
-            f.write(main_content)
+        write_text_preserving_newlines(main_py_path, main_content, newline)
 
         debug_log(f"Updated main.py to include router for {route_name}", "info")
 

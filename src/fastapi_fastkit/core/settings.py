@@ -4,6 +4,7 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import os
+import tempfile
 from enum import StrEnum
 from pathlib import Path
 
@@ -39,6 +40,18 @@ MULTI_SELECT_AXES: tuple[str, ...] = (
     FeatureAxis.UTILITIES,
     FeatureAxis.TOOLING,
 )
+
+#: Python version generated projects target. Matches fastkit's own
+#: ``requires-python`` floor and the interpreter the generated Dockerfiles and
+#: CI workflows use. A template's own ``requires-python`` always wins; this is
+#: only written when there is no template value to keep.
+DEFAULT_PYTHON_VERSION = "3.12"
+
+#: PEP 440 form of :data:`DEFAULT_PYTHON_VERSION` for ``requires-python``.
+DEFAULT_REQUIRES_PYTHON = f">={DEFAULT_PYTHON_VERSION}"
+
+#: Poetry caret form of :data:`DEFAULT_PYTHON_VERSION` (``>=3.12,<4.0``).
+DEFAULT_POETRY_PYTHON = f"^{DEFAULT_PYTHON_VERSION}"
 
 
 class DatabaseChoice(StrEnum):
@@ -247,13 +260,16 @@ class FastkitConfig:
     # Based on recommendations from: https://github.com/mjhea0/awesome-fastapi
     PACKAGE_CATALOG: dict[str, dict[str, list[str]]] = {
         FeatureAxis.DATABASE: {
-            DatabaseChoice.POSTGRESQL: ["asyncpg", "sqlalchemy"],
-            DatabaseChoice.MYSQL: ["aiomysql", "sqlalchemy"],
+            # The generated database module is async (``sqlalchemy.ext.asyncio``),
+            # which needs greenlet. SQLAlchemy 2.1 only installs it through the
+            # ``asyncio`` extra, and 2.0 skipped it on some platforms (macOS arm64).
+            DatabaseChoice.POSTGRESQL: ["asyncpg", "sqlalchemy[asyncio]"],
+            DatabaseChoice.MYSQL: ["aiomysql", "sqlalchemy[asyncio]"],
             DatabaseChoice.MONGODB: ["motor"],
             # ``aioredis`` is abandoned (merged into redis-py) and does not
             # install on Python 3.12 — redis[hiredis] ships the asyncio client.
             DatabaseChoice.REDIS: ["redis[hiredis]"],
-            DatabaseChoice.SQLITE: ["sqlalchemy", "aiosqlite"],
+            DatabaseChoice.SQLITE: ["sqlalchemy[asyncio]", "aiosqlite"],
             DatabaseChoice.NONE: [],
         },
         FeatureAxis.AUTHENTICATION: {
@@ -455,9 +471,38 @@ class FastkitConfig:
                 "FASTKIT_TEMPLATE_ROOT is not allocated to valid directory."
             )
 
-        log_dir = os.path.dirname(cls.LOG_FILE_PATH)
-        if not os.path.exists(log_dir):
-            os.makedirs(log_dir)
+        cls.LOG_FILE_PATH = cls._writable_log_file_path(cls.LOG_FILE_PATH)
+
+    @staticmethod
+    def _writable_log_file_path(preferred: str) -> str:
+        """
+        Return a log file path whose directory exists and can be created.
+
+        The default sits next to the installed package, which an all-users
+        install (``C:\\Program Files``, a system ``site-packages``) does not
+        let a normal user write to. Importing fastkit must not fail over a
+        debug log, so a per-user directory, then the temp directory, are
+        used instead.
+
+        :param preferred: The default log file path
+        :return: ``preferred``, or the same file name in a fallback directory
+        """
+        file_name = os.path.basename(preferred)
+        candidates = [
+            os.path.dirname(preferred),
+            os.path.join(os.path.expanduser("~"), ".fastapi-fastkit", "logs"),
+            os.path.join(tempfile.gettempdir(), "fastapi-fastkit", "logs"),
+        ]
+        for log_dir in candidates:
+            try:
+                os.makedirs(log_dir, exist_ok=True)
+            except OSError:
+                continue
+            if os.access(log_dir, os.W_OK):
+                return os.path.join(log_dir, file_name)
+        # Nothing writable: keep the default; the log handlers already
+        # swallow write failures.
+        return preferred
 
 
 settings = FastkitConfig()

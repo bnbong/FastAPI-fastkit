@@ -6,12 +6,12 @@
 # @author bnbong
 # --------------------------------------------------------------------------
 import os
-import shutil
 import stat
 import subprocess
 import time
 
 from fastapi_fastkit.utils.logging import debug_log
+from fastapi_fastkit.utils.platform import is_windows, rmtree_force
 
 CLEANUP_MAX_RETRIES = 5
 
@@ -83,7 +83,7 @@ def force_cleanup_directory(directory_path: str) -> None:
     """Remove ``directory_path`` using progressively more forceful strategies."""
     for attempt in range(CLEANUP_MAX_RETRIES):
         try:
-            shutil.rmtree(directory_path)
+            rmtree_force(directory_path)
             debug_log(
                 f"Successfully cleaned up temp directory: {directory_path}", "info"
             )
@@ -98,7 +98,7 @@ def force_cleanup_directory(directory_path: str) -> None:
 
             try:
                 fix_directory_permissions(directory_path)
-                shutil.rmtree(directory_path)
+                rmtree_force(directory_path)
                 debug_log(
                     "Successfully cleaned up temp directory after permission fix: "
                     f"{directory_path}",
@@ -128,10 +128,10 @@ def force_cleanup_directory(directory_path: str) -> None:
         "warning",
     )
     try:
-        if os.name == "nt":  # pragma: no cover - Windows-only branch
-            subprocess.run(
-                ["rmdir", "/s", "/q", directory_path], check=False, shell=True
-            )
+        if is_windows():
+            # No shell-out: ``rmdir /s /q`` through ``shell=True`` would hand
+            # the path to cmd.exe for parsing.
+            rmtree_force(directory_path, ignore_errors=True)
         else:
             subprocess.run(["rm", "-rf", directory_path], check=False)
         debug_log(f"Force cleanup completed for: {directory_path}", "info")

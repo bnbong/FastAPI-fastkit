@@ -4,6 +4,7 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import os
+from io import StringIO
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -82,8 +83,10 @@ class TestConsoleSizing:
             console = create_adaptive_console()
 
             assert isinstance(console, Console)
-            # Console should have adaptive sizing
-            assert console.width == 80
+            # Console should have adaptive sizing. Rich keeps the last column
+            # free on a legacy Windows console (no VT support), so it reports
+            # one column less there.
+            assert console.width == 80 - console.legacy_windows
             # Rich Console may use different height handling
             assert console.height >= 25 or console.height == 30
 
@@ -116,9 +119,8 @@ class TestConsoleSizing:
             assert (
                 table.columns[0].width is not None and table.columns[0].width >= 14
             )  # Length of "Project Name" + 2
-            assert (
-                table.columns[1].width is not None and table.columns[1].width >= 27
-            )  # Length of "A test project description" + 2
+            # The value column sizes itself to the content / terminal.
+            assert table.columns[1].width is None
 
     def test_create_info_table_long_content(self) -> None:
         """Test table creation with long content that needs scaling."""
@@ -138,14 +140,32 @@ class TestConsoleSizing:
                 table.columns[0].width is not None
                 and table.columns[0].width >= len("Very Long Project Name Field") + 2
             )
-            assert (
-                table.columns[1].width is not None
-                and table.columns[1].width
-                >= len(
-                    "This is a very long project description that might exceed normal terminal width"
-                )
-                + 2
-            )
+            assert table.columns[0].no_wrap is True
+            assert table.columns[1].no_wrap is False
+
+    @pytest.mark.parametrize("width", [80, 79, 60])
+    def test_info_table_keeps_field_values_on_one_line(self, width: int) -> None:
+        """Field values (e.g. template ids) never wrap; long values wrap instead."""
+        # given: the template list that wrapped ids on an 80/79-column console
+        data = {
+            "fastapi-custom-response": "Async Item Management API with Custom Response System",
+            "fastapi-domain-starter": "FastAPI Domain Starter",
+            "fastapi-psql-orm": "Dockerized FastAPI Item Management API with PostgreSQL",
+        }
+        console = Console(file=StringIO(), width=width, no_color=True)
+
+        # when
+        console.print(create_info_table("Available Templates", data))
+        output = console.file.getvalue()  # type: ignore[attr-defined]
+
+        # then: every line fits and every id is intact on a single line
+        lines = output.splitlines()
+        assert all(len(line) <= width for line in lines)
+        for key in data:
+            assert any(key in line for line in lines), f"{key!r} was wrapped"
+        words = " ".join(output.replace("\u2502", " ").split())
+        for value in data.values():
+            assert value in words
 
     @patch("fastapi_fastkit.utils.main.console")
     def test_print_functions_use_adaptive_sizing(self, mock_console: MagicMock) -> None:
@@ -180,7 +200,7 @@ class TestConsoleSizing:
             # Should create table with default column setup
             assert len(table.columns) == 2
             assert table.columns[0].width == 15  # Default field width
-            assert table.columns[1].width == 30  # Default value width
+            assert table.columns[1].width is None  # Sized by Rich
 
     def test_console_sizing_edge_cases(self) -> None:
         """Test edge cases in console sizing."""

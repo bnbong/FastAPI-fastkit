@@ -2,6 +2,7 @@
 Authentication-related API endpoints.
 """
 from datetime import datetime, timedelta, timezone
+from functools import cache
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -20,27 +21,35 @@ password_hash = PasswordHash.recommended()
 # OAuth2 scheme
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
-# Mock user database
-mock_users = {
-    "user1": {
-        "user_id": "user1",
-        "username": "user1",
-        "hashed_password": password_hash.hash("password123"),
-        "active": True,
-    },
-    "user2": {
-        "user_id": "user2",
-        "username": "user2",
-        "hashed_password": password_hash.hash("password456"),
-        "active": True,
-    },
-    "admin": {
-        "user_id": "admin",
-        "username": "admin",
-        "hashed_password": password_hash.hash("admin123"),
-        "active": True,
-    },
+# Demo accounts with well-known passwords. They only exist when
+# ENABLE_DEMO_USERS=true (never allowed in production), and their hashes are
+# computed lazily on first use, not at import time.
+DEMO_USER_CREDENTIALS = {
+    "user1": "password123",
+    "user2": "password456",
+    "admin": "admin123",
 }
+
+
+@cache
+def _demo_users() -> dict[str, dict]:
+    """Build the demo user records (hashed once, on first use)."""
+    return {
+        username: {
+            "user_id": username,
+            "username": username,
+            "hashed_password": password_hash.hash(password),
+            "active": True,
+        }
+        for username, password in DEMO_USER_CREDENTIALS.items()
+    }
+
+
+def get_users_db() -> dict[str, dict]:
+    """Return the user store. Replace this with a real database lookup."""
+    if settings.ENABLE_DEMO_USERS:
+        return _demo_users()
+    return {}
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -55,7 +64,7 @@ def get_password_hash(password: str) -> str:
 
 def authenticate_user(username: str, password: str) -> dict | None:
     """Authenticate user with username and password."""
-    user = mock_users.get(username)
+    user = get_users_db().get(username)
     if not user:
         return None
     if not verify_password(password, user["hashed_password"]):
@@ -129,5 +138,5 @@ async def get_users(current_user: dict = Depends(get_current_active_user)):
     """
     return [
         UserInfo(user_id=user["user_id"], username=user["username"], active=user["active"])
-        for user in mock_users.values()
+        for user in get_users_db().values()
     ]

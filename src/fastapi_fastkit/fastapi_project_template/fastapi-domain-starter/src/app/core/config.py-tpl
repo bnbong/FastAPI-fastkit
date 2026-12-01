@@ -4,16 +4,28 @@
 import secrets
 from typing import Annotated, Any, Literal
 
-from pydantic import AnyUrl, BeforeValidator, computed_field
+from pydantic import AnyUrl, BeforeValidator, computed_field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 def _parse_cors(v: Any) -> list[str] | str:
     if isinstance(v, str) and not v.startswith("["):
         return [item.strip() for item in v.split(",") if item.strip()]
-    if isinstance(v, (list, str)):
+    if isinstance(v, list | str):
         return v
     raise ValueError(v)
+
+
+#: Example SECRET_KEY values fastkit templates have shipped in ``.env``
+#: files. They are public, so a production deployment must never sign
+#: anything with one of them.
+KNOWN_EXAMPLE_SECRET_KEYS = frozenset(
+    {
+        "changethis",
+        "changethis-please-generate-a-real-32-byte-key",
+        "changethis-please-use-openssl-rand-hex-32",
+    }
+)
 
 
 class Settings(BaseSettings):
@@ -32,6 +44,9 @@ class Settings(BaseSettings):
 
     PROJECT_NAME: str = "<project_name>"
     ENVIRONMENT: Literal["development", "staging", "production"] = "development"
+    # Not read by the shipped code; reserved for signing features you add.
+    # fastkit writes a unique value to .env, and production refuses the
+    # public example values (see the validator below).
     SECRET_KEY: str = secrets.token_urlsafe(32)
 
     API_V1_PREFIX: str = "/api/v1"
@@ -44,6 +59,20 @@ class Settings(BaseSettings):
     @property
     def all_cors_origins(self) -> list[str]:
         return [str(origin).rstrip("/") for origin in self.BACKEND_CORS_ORIGINS]
+
+    @model_validator(mode="after")
+    def _reject_example_secret_key_in_production(self) -> "Settings":
+        if (
+            self.ENVIRONMENT == "production"
+            and self.SECRET_KEY.strip() in KNOWN_EXAMPLE_SECRET_KEYS
+        ):
+            raise ValueError(
+                "SECRET_KEY is set to a public example value while "
+                "ENVIRONMENT=production. Generate a real key with "
+                '`python -c "import secrets; print(secrets.token_urlsafe(32))"` '
+                "and set it as the SECRET_KEY environment variable (or in .env)."
+            )
+        return self
 
 
 settings = Settings()  # type: ignore[call-arg]

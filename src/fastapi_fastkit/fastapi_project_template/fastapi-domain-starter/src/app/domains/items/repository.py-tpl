@@ -31,7 +31,9 @@ class ItemRepository:
         item.id = new_id
         return item
 
-    def replace(self, item_id: int, name: str, price: float, in_stock: bool) -> Item | None:
+    def replace(
+        self, item_id: int, name: str, price: float, in_stock: bool
+    ) -> Item | None:
         existing = self._store.get(item_id)
         if existing is None:
             return None

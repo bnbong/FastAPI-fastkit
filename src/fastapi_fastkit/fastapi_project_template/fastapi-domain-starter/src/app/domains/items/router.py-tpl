@@ -21,11 +21,15 @@ def list_items(service: ItemService = Depends(get_item_service)) -> list[ItemRea
 
 
 @router.get("/{item_id}", response_model=ItemRead)
-def get_item(item_id: int, service: ItemService = Depends(get_item_service)) -> ItemRead:
+def get_item(
+    item_id: int, service: ItemService = Depends(get_item_service)
+) -> ItemRead:
     try:
         return ItemRead.model_validate(service.get_item(item_id))
     except ItemNotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
 
 
 @router.post("", response_model=ItemRead, status_code=status.HTTP_201_CREATED)
@@ -44,7 +48,9 @@ def replace_item(
     try:
         return ItemRead.model_validate(service.replace_item(item_id, payload))
     except ItemNotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
 
 
 @router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -54,5 +60,7 @@ def delete_item(
     try:
         service.delete_item(item_id)
     except ItemNotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+        ) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)

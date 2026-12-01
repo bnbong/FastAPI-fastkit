@@ -4,15 +4,30 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import os
+import shutil
 import subprocess
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import settings
 from fastapi_fastkit.utils.logging import debug_log
-from fastapi_fastkit.utils.main import console, handle_exception, print_error
+from fastapi_fastkit.utils.main import (
+    console,
+    handle_exception,
+    print_error,
+    print_warning,
+)
+from fastapi_fastkit.utils.platform import resolve_command, venv_executable
+from fastapi_fastkit.utils.textio import (
+    UNTRANSLATED,
+    read_text_preserving_newlines,
+    write_generated_text,
+    write_text_preserving_newlines,
+)
+
+from .pyproject import PyprojectMergeError, parse_toml
 
 
 def _with_stderr_tail(message: str, stderr: str, max_lines: int = 5) -> str:
@@ -125,15 +140,9 @@ class BasePackageManager(ABC):
         :param venv_path: Path to virtual environment (optional)
         :return: Full path to the executable
         """
-        import os
-
         if venv_path:
-            if os.name == "nt":  # Windows
-                return os.path.join(venv_path, "Scripts", f"{executable_name}.exe")
-            else:  # Unix-based
-                return os.path.join(venv_path, "bin", executable_name)
-        else:
-            return executable_name
+            return venv_executable(venv_path, executable_name)
+        return executable_name
 
     def run_command(
         self, command: List[str], **kwargs: Any
@@ -149,13 +158,17 @@ class BasePackageManager(ABC):
         default_kwargs: Dict[str, Any] = {
             "check": True,
             "capture_output": True,
+            # Child output is decoded as UTF-8 whatever the console code page
+            # is; undecodable bytes become U+FFFD instead of raising.
             "text": True,
+            "encoding": "utf-8",
+            "errors": "replace",
             "cwd": str(self.project_dir),
             "timeout": settings.get_subprocess_timeout(),
         }
         default_kwargs.update(kwargs)
 
-        return subprocess.run(command, **default_kwargs)
+        return subprocess.run(resolve_command(command), **default_kwargs)
 
     def _check_command_available(self, command: List[str]) -> bool:
         """
@@ -166,10 +179,12 @@ class BasePackageManager(ABC):
         """
         try:
             subprocess.run(
-                command,
+                resolve_command(command),
                 check=True,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=settings.get_subprocess_timeout("check"),
             )
             return True
@@ -207,11 +222,13 @@ class BasePackageManager(ABC):
         try:
             with console.status(f"[bold green]{status_msg}"):
                 result: subprocess.CompletedProcess[str] = subprocess.run(
-                    command,
+                    resolve_command(command),
                     cwd=cwd if cwd is not None else str(self.project_dir),
                     check=True,
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     timeout=timeout,
                 )
 
@@ -306,6 +323,82 @@ class BasePackageManager(ABC):
             print_error(f"{file_name} file not found at {dependency_path}")
             raise BackendExceptions(error_message or f"{file_name} file not found")
         return dependency_path
+
+    def _write_pyproject(
+        self, build: Callable[[Optional[str]], str], fresh_content: str
+    ) -> None:
+        """
+        Write the project's ``pyproject.toml`` without discarding its content.
+
+        ``build`` receives the current file text (None when there is no file)
+        and returns the text to write, merging the manager's own tables into
+        it; templates ship a complete pyproject whose ``requires-python``,
+        ``[tool.*]`` tables and ``[tool.fastapi-fastkit]`` marker must survive.
+        An existing file keeps its line endings; a leading UTF-8 BOM is
+        dropped (``tomllib`` rejects it).
+
+        - Existing file is not valid TOML: it cannot be merged into, so it is
+          kept as ``pyproject.toml.bak`` and ``fresh_content`` (the manager's
+          standalone skeleton) is written, with a warning naming the backup.
+        - Existing file is valid but ``build`` cannot update it safely: the
+          file is left untouched and :class:`BackendExceptions` is raised.
+
+        :param build: Produces the new text from the existing one
+        :param fresh_content: Standalone pyproject used when there is nothing
+            valid to merge into
+        :raises BackendExceptions: if a valid file cannot be updated safely
+        :raises OSError: if the file cannot be read or written
+        :raises UnicodeDecodeError: if the existing file is not UTF-8
+        """
+        pyproject_path = self.get_dependency_file_path()
+
+        existing: Optional[str] = None
+        newline = UNTRANSLATED
+        if pyproject_path.exists():
+            existing, newline = read_text_preserving_newlines(pyproject_path)
+            existing = existing.removeprefix("\ufeff")
+
+        if existing is not None and existing.strip():
+            try:
+                parse_toml(existing)
+            except PyprojectMergeError as e:
+                backup = self._backup_path(pyproject_path)
+                shutil.copy2(pyproject_path, backup)
+                debug_log(
+                    f"Replacing invalid pyproject.toml (backup: {backup}): {e}",
+                    "warning",
+                )
+                print_warning(
+                    f"Existing pyproject.toml is not valid TOML ({e}). "
+                    f"It was kept as {backup.name} and replaced with a "
+                    "generated one."
+                )
+                write_text_preserving_newlines(pyproject_path, fresh_content, newline)
+                return
+
+        try:
+            content = build(existing)
+        except PyprojectMergeError as e:
+            debug_log(f"Leaving pyproject.toml unchanged: {e}", "error")
+            raise BackendExceptions(
+                f"Could not update {pyproject_path} safely: {e}. "
+                "The file was left unchanged; add the dependencies manually."
+            ) from e
+
+        if existing is None:
+            write_generated_text(pyproject_path, content)
+        else:
+            write_text_preserving_newlines(pyproject_path, content, newline)
+
+    @staticmethod
+    def _backup_path(path: Path) -> Path:
+        """First of ``<name>.bak``, ``<name>.bak.1``, ... that does not exist."""
+        candidate = path.with_name(f"{path.name}.bak")
+        counter = 1
+        while candidate.exists():
+            candidate = path.with_name(f"{path.name}.bak.{counter}")
+            counter += 1
+        return candidate
 
     def get_dependency_file_path(self) -> Path:
         """

@@ -61,7 +61,8 @@ accounts-api/
 ├── requirements.txt
 ├── alembic.ini
 ├── Dockerfile
-├── .env                        # SECRET_KEY, DATABASE_URL, token lifetimes
+├── .env                        # SECRET_KEY, DATABASE_URL, token lifetimes (git-ignored)
+├── .env.example                # shareable copy with placeholder values
 ├── scripts/
 │   ├── format.sh  lint.sh  run-server.sh  test.sh
 ├── src/
@@ -142,6 +143,10 @@ into the database:
 
 ```python
 def issue_token_pair(self, user: User) -> TokenPair:
+    with self.refresh_tokens.atomic():
+        return self._stage_token_pair(user)
+
+def _stage_token_pair(self, user: User) -> TokenPair:
     scopes = user.scope_list
     access_token, _, _ = create_access_token(str(user.id), scopes)
     refresh_token, jti, expires_at = create_refresh_token(str(user.id), scopes)
@@ -149,19 +154,32 @@ def issue_token_pair(self, user: User) -> TokenPair:
     return TokenPair(access_token=access_token, refresh_token=refresh_token)
 ```
 
-On refresh, the presented token is revoked **before** the new pair is
-issued:
+On refresh, the presented token is revoked and its successor is stored in
+**one transaction** (`atomic()` commits once or rolls everything back):
 
 ```python
 def rotate(self, refresh_token: str) -> TokenPair:
     payload = decode_token(refresh_token, REFRESH_TOKEN_TYPE)
-    record = self.refresh_tokens.get_by_jti(str(payload.get("jti")))
-    if record is None or record.revoked:
-        raise TokenError("refresh token is no longer valid")
-    ...
-    self.refresh_tokens.revoke(record)
-    return self.issue_token_pair(user)
+    jti = str(payload.get("jti"))
+
+    with self.refresh_tokens.atomic():
+        record = self.refresh_tokens.get_by_jti(jti)
+        if record is None or record.revoked:
+            raise TokenError("refresh token is no longer valid")
+        if _as_utc(record.expires_at) <= datetime.now(timezone.utc):
+            raise TokenError("refresh token has expired")
+        ...
+        # The read above is only a fast path; this is the real guard.
+        if not self.refresh_tokens.revoke_if_active(jti):
+            raise TokenError("refresh token is no longer valid")
+
+        return self._stage_token_pair(user)
 ```
+
+`revoke_if_active(jti)` is a conditional `UPDATE ... WHERE jti = :jti AND
+revoked = false`, so when two requests present the same refresh token, only
+one gets a new pair. If storing the successor fails, the transaction rolls
+back and the presented token stays valid.
 
 Try it: refresh once, then send the *old* refresh token again.
 
@@ -263,10 +281,13 @@ $ alembic revision --autogenerate -m "add profile fields"
 
 Two settings in `.env` decide whether this is a demo or a real service:
 
-- **`SECRET_KEY`** signs every token. Leave it unset and a random key is
-  generated per process — which logs everyone out on every restart, and
-  makes multiple workers disagree about which tokens are valid. Generate
-  one and pin it:
+- **`SECRET_KEY`** signs every token. The generated `.env` already has a
+  unique key. Leave `SECRET_KEY` unset and a random
+  key is generated per process — which logs everyone out on every restart,
+  and makes multiple workers disagree about which tokens are valid. With
+  `ENVIRONMENT=production` the app refuses to start with an example key
+  such as the placeholder in `.env.example`. For a deployment, generate a
+  key and pin it:
 
   ```console
   $ python -c "import secrets; print(secrets.token_urlsafe(32))"

@@ -129,10 +129,11 @@ class TestCLIConfigOptions:
         result = self.runner.invoke(
             fastkit_cli,
             ["init", "--config", config_path, "--no-venv"],
-            input="Y\n",  # Create a new project folder
         )
 
-        # then
+        # then: no folder question is asked; the project gets its own folder
+        assert result.exit_code == 0, result.output
+        assert "Create a new project folder" not in result.output
         project_path = tmp_path / "config-driven"
         assert project_path.is_dir(), result.output
         metadata = read_fastkit_metadata(str(project_path))
@@ -153,6 +154,7 @@ class TestCLIConfigOptions:
         )
 
         # then
+        assert result.exit_code == 1
         assert "Invalid author email" in result.output
         assert not (tmp_path / "config-driven").exists()
 
@@ -166,6 +168,7 @@ class TestCLIConfigOptions:
         )
 
         # then
+        assert result.exit_code == 1
         assert "not found" in result.output
 
     def test_init_dry_run_writes_nothing(self, tmp_path: Path) -> None:
@@ -179,6 +182,7 @@ class TestCLIConfigOptions:
         )
 
         # then
+        assert result.exit_code == 0, result.output
         assert "Files that would be created" in result.output
         assert "Packages that would be installed" in result.output
         assert not (tmp_path / "config-driven").exists()
@@ -223,7 +227,6 @@ class TestCLIConfigOptions:
         result = self.runner.invoke(
             fastkit_cli,
             ["init", "--config", config_path, "--no-venv", "--no-install"],
-            input="Y\n",
         )
 
         # then
@@ -247,14 +250,15 @@ class TestCLIConfigOptions:
         result = self.runner.invoke(
             fastkit_cli,
             ["init", "--config", str(path), "--no-venv"],
-            input="Y\n",
         )
 
         # then
         project_path = tmp_path / "derived-deps"
         assert project_path.is_dir(), result.output
-        pyproject = (project_path / "pyproject.toml").read_text()
-        assert "sqlalchemy" in pyproject
+        pyproject = (project_path / "pyproject.toml").read_text(encoding="utf-8")
+        # The generated database module is async, so greenlet must come along.
+        assert '"sqlalchemy[asyncio]"' in pyproject
+        assert '"sqlalchemy",' not in pyproject
         assert "database:SQLite" in read_fastkit_metadata(str(project_path))["features"]
 
 
@@ -314,9 +318,9 @@ class TestLayoutAwareCommands:
         # the old package root must not be created alongside it
         assert not (project_path / "src" / "api").exists()
 
-        router_content = (
-            project_path / "src" / "app" / "api" / "router.py"
-        ).read_text()
+        router_content = (project_path / "src" / "app" / "api" / "router.py").read_text(
+            encoding="utf-8"
+        )
         assert (
             "from src.app.domains.user import router as user_router" in router_content
         )
@@ -346,7 +350,9 @@ class TestLayoutAwareCommands:
         assert "Successfully added new route" in result.output, result.output
         package = project_path / "src" / "app"
         if route_layout == "domain":
-            route_content = (package / "domains" / "user" / "router.py").read_text()
+            route_content = (package / "domains" / "user" / "router.py").read_text(
+                encoding="utf-8"
+            )
             assert (
                 "from src.app.domains.user.schemas import UserCreate, UserRead"
                 in route_content
@@ -356,7 +362,9 @@ class TestLayoutAwareCommands:
                 in route_content
             )
         else:
-            route_content = (package / "api" / "routes" / "user.py").read_text()
+            route_content = (package / "api" / "routes" / "user.py").read_text(
+                encoding="utf-8"
+            )
             assert "from src.app.crud.user import *" in route_content
             assert "from src.app.schemas.user import *" in route_content
         assert "<package_root>" not in route_content
@@ -375,9 +383,9 @@ class TestLayoutAwareCommands:
 
         # then
         assert "Successfully added new route" in result.output, result.output
-        route_content = (
-            project_path / "src" / "api" / "routes" / "user.py"
-        ).read_text()
+        route_content = (project_path / "src" / "api" / "routes" / "user.py").read_text(
+            encoding="utf-8"
+        )
         assert "from src.crud.user import *" in route_content
         assert "from src.schemas.user import *" in route_content
         assert _unresolved_project_imports(project_path) == []
@@ -431,7 +439,9 @@ def _unresolved_project_imports(project_path: Path) -> List[str]:
     missing: List[str] = []
 
     for module_path in sorted(project_path.rglob("*.py")):
-        tree = ast.parse(module_path.read_text(), filename=str(module_path))
+        tree = ast.parse(
+            module_path.read_text(encoding="utf-8"), filename=str(module_path)
+        )
         for node in ast.walk(tree):
             if not isinstance(node, ast.ImportFrom) or not node.module:
                 continue
@@ -456,7 +466,7 @@ class TestConfigSchemaNormalization:
         # then
         assert normalized["database"] == {
             "type": "PostgreSQL",
-            "packages": ["asyncpg", "sqlalchemy"],
+            "packages": ["asyncpg", "sqlalchemy[asyncio]"],
         }
         assert normalized["authentication"] == "JWT"
         assert normalized["async_tasks"] == "Celery"
@@ -771,7 +781,6 @@ class TestConfigDrivenProjectIsImportable:
         result = self.runner.invoke(
             fastkit_cli,
             ["init", "--config", str(path), "--no-venv"],
-            input="Y\n",
         )
 
         # then

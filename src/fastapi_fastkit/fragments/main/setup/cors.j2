@@ -1,8 +1,16 @@
-# CORS middleware
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # Configure appropriately
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS: BACKEND_CORS_ORIGINS is a comma-separated list of browser origins, e.g.
+# "http://localhost:3000,https://app.example.com". Unset means no cross-origin
+# access. "*" allows any origin, but then never with credentials (cookies).
+cors_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("BACKEND_CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+if cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
+        allow_credentials="*" not in cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )

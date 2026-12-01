@@ -101,8 +101,9 @@ fastapi-{template-name}/
 ├── requirements.txt-tpl         # 🟡 Optional when pyproject declares deps
 ├── setup.cfg-tpl               # Development tools configuration
 ├── README.md-tpl               # ✅ Project documentation (required)
-├── .env-tpl                    # Environment variables template
-└── .gitignore-tpl              # Git ignore file
+├── .env.example-tpl            # Shareable environment variables (fastkit creates .env from it)
+├── .gitattributes-tpl          # Line-ending policy (LF for scripts, Docker, env files)
+└── .gitignore-tpl              # Git ignore file (must ignore .env)
 ```
 
 **Minimum required files.** A template must provide:
@@ -124,7 +125,22 @@ out-of-tree templates keep working, but it is a legacy path.
 **Target Python 3.12 consistently**: `requires-python = ">=3.12"`, black
 `target-version = ["py312"]`, mypy `python_version = "3.12"`, and
 `python:3.12-slim` for any Docker base image. Inspection checks that the
-three pins agree.
+three pins agree. fastkit keeps the template's `requires-python` in the
+generated project.
+
+**Environment and Git files:**
+
+- Ship `.env.example-tpl` with placeholder values, never `.env-tpl`; fastkit
+  creates the project's `.env` from it with a unique `SECRET_KEY`.
+- `.gitignore-tpl` must ignore `.env` and `.env.*`, re-include
+  `!.env.example`, and not ignore files the template ships (a bare
+  `[Ss]cripts` rule hides `scripts/`).
+- Ship a `.gitattributes-tpl` that pins LF for shell scripts, Docker files,
+  `Makefile` and env files; copy one from an existing template.
+- If the settings read `SECRET_KEY`, refuse to start with
+  `ENVIRONMENT=production` and an example key (see
+  `KNOWN_EXAMPLE_SECRET_KEYS` in `fastapi-auth-jwt`'s
+  `src/app/core/config.py-tpl`).
 
 **Never declare `FastAPI-fastkit` as a runtime dependency** of a generated
 project. The CLI is a development tool; a template's dependency list should
@@ -232,6 +248,10 @@ build-backend = "hatchling.build"
 
 Optional when `pyproject.toml-tpl` declares `[project].dependencies`. Still
 useful for templates that prefer `pip`-only workflows.
+
+Packages that do not install on every platform need an environment marker.
+`uvloop` does not support Windows, so templates pin it as
+`uvloop==0.22.1; sys_platform != "win32"`.
 
 ```txt
 # FastAPI core dependencies (required)

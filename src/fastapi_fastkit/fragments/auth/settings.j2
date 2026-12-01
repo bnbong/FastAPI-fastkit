@@ -1,0 +1,61 @@
+{#
+  Shared ``AuthSettings`` class for the auth modules that sign something
+  (JWT, session cookie, OAuth2 state cookie). The caller block adds the
+  module's own fields. The module must import ``secrets``, ``Literal``,
+  ``model_validator``, ``BaseSettings`` and ``SettingsConfigDict``.
+#}
+{% macro auth_settings_class(purpose) %}
+#: SECRET_KEY values published in fastkit templates, fragments and docs. Anyone
+#: can sign with them, so the app refuses to start with one of them (or without
+#: an explicit SECRET_KEY) when ENVIRONMENT=production.
+KNOWN_EXAMPLE_SECRET_KEYS = frozenset(
+    {
+        "changethis",
+        "changethis-please-generate-a-real-32-byte-key",
+        "changethis-please-use-openssl-rand-hex-32",
+        "change-me-in-production",
+        "your-secret-key-here",
+        "your-secret-key-here-change-in-production",
+    }
+)
+
+_GENERATE_KEY_HINT = (
+    "Generate one with `python -c "
+    '"import secrets; print(secrets.token_urlsafe(32))"` '
+    "and set it as SECRET_KEY in the environment or .env."
+)
+
+
+class AuthSettings(BaseSettings):
+    """Authentication settings, read from the environment or ``.env``."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_ignore_empty=True,
+        extra="ignore",
+    )
+
+    ENVIRONMENT: Literal["development", "staging", "production"] = "development"
+    # Signs {{ purpose }}. fastkit writes a unique SECRET_KEY to .env; without
+    # one, a per-process random key is used (development only).
+    SECRET_KEY: str = secrets.token_urlsafe(32)
+{{ caller() }}
+    @model_validator(mode="after")
+    def _reject_unsafe_secret_key_in_production(self) -> "AuthSettings":
+        if self.ENVIRONMENT != "production":
+            return self
+        if "SECRET_KEY" not in self.model_fields_set:
+            raise ValueError(
+                "SECRET_KEY must be set explicitly when ENVIRONMENT=production. "
+                + _GENERATE_KEY_HINT
+            )
+        if self.SECRET_KEY.strip() in KNOWN_EXAMPLE_SECRET_KEYS:
+            raise ValueError(
+                "SECRET_KEY is set to a public example value, which must not be "
+                "used when ENVIRONMENT=production. " + _GENERATE_KEY_HINT
+            )
+        return self
+
+
+auth_settings = AuthSettings()
+{% endmacro %}

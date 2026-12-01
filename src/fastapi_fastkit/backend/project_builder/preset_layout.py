@@ -34,6 +34,10 @@ from fastapi_fastkit.core.settings import (
     MonitoringChoice,
     UtilityChoice,
 )
+from fastapi_fastkit.utils.textio import (
+    read_text_preserving_newlines,
+    write_text_preserving_newlines,
+)
 
 # Canonical preset id used when a caller doesn't supply one. Picked to
 # preserve pre-#45 behaviour: interactive ``init`` historically deployed
@@ -52,6 +56,25 @@ def _axis_is(config: Dict[str, Any], axis: str, choice: str) -> bool:
 
 
 @dataclass(frozen=True)
+class ShippedCollection:
+    """A list endpoint the base template already serves for one resource.
+
+    Feature overlays that would generate a demo router for the same
+    resource (see ``OverlayTarget.example_collection``) skip that router
+    instead of shadowing the template's own endpoint.
+    """
+
+    #: Resource name, matched against ``OverlayTarget.example_collection``.
+    name: str
+    #: ``"<METHOD> <path>"`` of the list endpoint as the app serves it.
+    endpoint: str
+    #: Project-relative module that defines the list endpoint.
+    module_relpath: str
+    #: Response schema of one element of the list.
+    schema: str
+
+
+@dataclass(frozen=True)
 class OverlayTarget:
     """One feature whose wiring normally lives in the dynamic main.py overlay.
 
@@ -60,12 +83,32 @@ class OverlayTarget:
     present) is the import / statement pair that can be spliced into a
     template-shipped ``main.py`` through its ``# fastkit:`` anchors instead
     of only being warned about.
+
+    A target whose generated router is a demo collection names that
+    resource in ``example_collection``. When the preset's base template
+    already ships that collection (``PresetProfile.shipped_collections``),
+    the demo router is not generated and ``collection_wiring`` replaces
+    ``wiring``; its statements are appended to the end of ``main.py``, after
+    the template's own routers are included, preceded by ``collection_hint``
+    as a comment.
     """
 
     label: str
     applies: Callable[[Dict[str, Any]], bool]
     #: ``(import lines, statement lines)`` rendered with ``{pkg}``.
     wiring: Tuple[Tuple[str, ...], Tuple[str, ...]] = ((), ())
+    #: Resource the generated demo router serves as a collection, if any.
+    example_collection: str = ""
+    #: Module (relative to the application package) holding the demo router.
+    example_module: str = ""
+    #: Wiring used instead of ``wiring`` when the demo router is skipped.
+    collection_wiring: Tuple[Tuple[str, ...], Tuple[str, ...]] = ((), ())
+    #: Comment lines for ``collection_wiring`` (without ``# ``), each rendered
+    #: with the fields of the matching :class:`ShippedCollection`.
+    collection_hint: Tuple[str, ...] = ()
+    #: One-line how-to shown with the manual-wiring warning, rendered with
+    #: ``{auth_module}`` (dotted path of the generated auth module).
+    manual_hint: str = ""
 
     @property
     def is_wirable(self) -> bool:
@@ -102,6 +145,27 @@ OVERLAY_TARGETS: Tuple[OverlayTarget, ...] = (
             ),
             ("app.include_router(pagination_router)", "add_pagination(app)"),
         ),
+        # The demo router serves ``GET /api/v1/items``; a template that already
+        # has an items API keeps its own endpoint and only gets
+        # ``add_pagination(app)`` plus a how-to comment.
+        example_collection="items",
+        example_module="features/pagination.py",
+        collection_wiring=(
+            ("from fastapi_pagination import add_pagination",),
+            ("add_pagination(app)",),
+        ),
+        collection_hint=(
+            "fastapi-pagination: this template already serves {endpoint},",
+            "so no example pagination router was generated. To paginate that",
+            "endpoint, edit {module_relpath}:",
+            "    from fastapi_pagination import Page, paginate",
+            "    @router.get(..., response_model=Page[{schema}])",
+            "    ...",
+            "        return paginate(items)",
+            "?page= and ?size= then become query parameters, and the response",
+            'body changes from a list to {{"items": [...], "total": ..., "page": ...,',
+            '"size": ..., "pages": ...}}, so update the template\'s list test too.',
+        ),
     ),
     OverlayTarget(
         label="Background tasks",
@@ -119,10 +183,17 @@ OVERLAY_TARGETS: Tuple[OverlayTarget, ...] = (
         label="Caching (Redis)",
         applies=lambda c: _axis_is(c, FeatureAxis.CACHING, CachingChoice.REDIS),
     ),
+    # Warn-only: the package is installed but nothing is generated, and the
+    # instrumentation must run at import time, right after ``app = FastAPI``.
     OverlayTarget(
         label="Prometheus",
         applies=lambda c: _axis_is(
             c, FeatureAxis.MONITORING, MonitoringChoice.PROMETHEUS
+        ),
+        manual_hint=(
+            "Prometheus: add `Instrumentator().instrument(app).expose(app)` "
+            "(from prometheus_fastapi_instrumentator) right after "
+            "`app = FastAPI(...)`, not inside a lifespan handler."
         ),
     ),
     OverlayTarget(
@@ -134,10 +205,23 @@ OVERLAY_TARGETS: Tuple[OverlayTarget, ...] = (
     OverlayTarget(
         label="OAuth2 session middleware",
         applies=lambda c: _axis_is(c, FeatureAxis.AUTHENTICATION, AuthChoice.OAUTH2),
+        manual_hint=(
+            "OAuth2: import `auth_settings` and `router` from {auth_module}, then "
+            "add `app.add_middleware(SessionMiddleware, "
+            "secret_key=auth_settings.SECRET_KEY)` and "
+            "`app.include_router(router)`."
+        ),
     ),
     OverlayTarget(
         label="Session-based auth middleware",
         applies=lambda c: _axis_is(c, FeatureAxis.AUTHENTICATION, AuthChoice.SESSION),
+        manual_hint=(
+            "Session auth: import `auth_settings` and `router` from {auth_module}, "
+            "then add `app.add_middleware(SessionMiddleware, "
+            "secret_key=auth_settings.SECRET_KEY, "
+            "max_age=auth_settings.SESSION_MAX_AGE)` and "
+            "`app.include_router(router)`."
+        ),
     ),
     OverlayTarget(
         label="Structured logging",
@@ -171,6 +255,10 @@ class PresetProfile:
     # "no special note for this preset".
     manual_wiring_note: str = ""
     extra_warning_targets: Tuple[str, ...] = field(default_factory=tuple)
+    # List endpoints the base template ships and keeps (only meaningful when
+    # ``regenerate_main`` is False: a regenerated main.py does not mount the
+    # template's routers, so nothing generated can shadow them).
+    shipped_collections: Tuple[ShippedCollection, ...] = field(default_factory=tuple)
 
 
 _PRESET_PROFILES: Dict[str, PresetProfile] = {
@@ -207,6 +295,14 @@ _PRESET_PROFILES: Dict[str, PresetProfile] = {
             "wired — set BACKEND_CORS_ORIGINS in .env to activate it)."
         ),
         extra_warning_targets=_NON_CORS_TARGETS,
+        shipped_collections=(
+            ShippedCollection(
+                name="items",
+                endpoint="GET /items",
+                module_relpath="src/api/routes/items.py",
+                schema="ItemResponse",
+            ),
+        ),
     ),
     "domain-starter": PresetProfile(
         preset_id="domain-starter",
@@ -221,6 +317,14 @@ _PRESET_PROFILES: Dict[str, PresetProfile] = {
             "wired — set BACKEND_CORS_ORIGINS in .env to activate it)."
         ),
         extra_warning_targets=_NON_CORS_TARGETS,
+        shipped_collections=(
+            ShippedCollection(
+                name="items",
+                endpoint="GET /api/v1/items",
+                module_relpath="src/app/domains/items/router.py",
+                schema="ItemRead",
+            ),
+        ),
     ),
 }
 
@@ -232,9 +336,47 @@ def _package_root(main_py_relpath: str) -> str:
     ``DynamicConfigGenerator.pkg`` so the import lines spliced into a
     preserved ``main.py`` match where the generator actually wrote them.
     """
+    return _package_dir(main_py_relpath).replace("/", ".")
+
+
+def _package_dir(main_py_relpath: str) -> str:
+    """Project-relative directory of the application package (``src/app``)."""
     normalized = main_py_relpath.replace("\\", "/").strip("/")
-    parent = normalized.rsplit("/", 1)[0] if "/" in normalized else "src"
-    return parent.replace("/", ".")
+    return normalized.rsplit("/", 1)[0] if "/" in normalized else "src"
+
+
+def _wire_without_example(
+    content: str, target: OverlayTarget, collection: ShippedCollection, pkg: str
+) -> str:
+    """Apply ``target.collection_wiring`` to a preserved ``main.py``.
+
+    Imports go through the usual sorted insertion. The statements are
+    appended to the end of the module, after the template's own
+    ``include_router`` calls, so that anything that inspects the mounted
+    routes at call time (``add_pagination``) sees the template's endpoints.
+    The how-to comment from ``target.collection_hint`` precedes them.
+    """
+    # Imported lazily: ``backend.main`` imports this module at load time.
+    from fastapi_fastkit.backend.main import insert_import_line
+
+    imports, statements = target.collection_wiring
+    for line in imports:
+        content = insert_import_line(content, line.format(pkg=pkg))
+
+    pending = [line.format(pkg=pkg) for line in statements]
+    pending = [line for line in pending if line not in content]
+    if not pending:
+        return content
+
+    fields = {
+        "endpoint": collection.endpoint,
+        "module_relpath": collection.module_relpath,
+        "schema": collection.schema,
+    }
+    block = [f"# {line.format(**fields)}".rstrip() for line in target.collection_hint]
+    block.extend(pending)
+    # Two blank lines keep the block valid after a top-level function too.
+    return content.rstrip("\n") + "\n\n\n" + "\n".join(block) + "\n"
 
 
 def app_module_from_relpath(relpath: str) -> str:
@@ -252,9 +394,24 @@ def app_module_from_relpath(relpath: str) -> str:
     return f"{module_part}:app"
 
 
+#: Entrypoint assumed when ``main.py`` cannot be expressed relative to the
+#: project (the historical ``src/main.py`` layout).
+_FALLBACK_APP_MODULE = "src.main:app"
+
+
 def app_module_from_main_path(project_dir: str, main_path: str) -> str:
-    """Convert an absolute ``main.py`` location into ``module:attr``."""
-    return app_module_from_relpath(os.path.relpath(main_path, project_dir))
+    """Convert an absolute ``main.py`` location into ``module:attr``.
+
+    ``os.path.relpath`` raises ``ValueError`` on Windows when the two paths
+    are on different drives. Such a ``main.py`` is not inside the project, so
+    the historical ``src.main:app`` entrypoint is returned instead of
+    crashing.
+    """
+    try:
+        relative = os.path.relpath(main_path, project_dir)
+    except ValueError:
+        return _FALLBACK_APP_MODULE
+    return app_module_from_relpath(relative)
 
 
 class PresetLayoutStrategist:
@@ -344,14 +501,21 @@ class PresetLayoutStrategist:
         if self.profile.manual_wiring_note:
             warnings.append(self.profile.manual_wiring_note)
         warnings.append(
-            "Affected selections (modules and packages generated, but you must "
-            "register them yourself in "
+            "Affected selections (packages installed and any modules generated, "
+            "but you must register them yourself in "
             + self.profile.main_py_relpath
             + " for the '"
             + self.profile.preset_id
             + "' preset): "
             + ", ".join(affected)
         )
+        auth_module = self.profile.auth_config_relpath.removesuffix(".py").replace(
+            "/", "."
+        )
+        for label in affected:
+            hint = _TARGETS_BY_LABEL[label].manual_hint
+            if hint:
+                warnings.append(hint.format(auth_module=auth_module))
         return warnings
 
     def _affected_overlay_targets(self, config: Dict[str, Any]) -> List[str]:
@@ -360,6 +524,51 @@ class PresetLayoutStrategist:
             label
             for label in self.profile.extra_warning_targets
             if label in _TARGETS_BY_LABEL and _TARGETS_BY_LABEL[label].applies(config)
+        ]
+
+    def skipped_example_routers(
+        self, config: Dict[str, Any]
+    ) -> List[Tuple[OverlayTarget, ShippedCollection]]:
+        """Selected features whose demo router the base template would clash with.
+
+        A feature that generates a demo collection router (for example the
+        pagination demo on ``GET /api/v1/items``) is not given that router
+        when the base template already serves the same collection: the demo
+        would shadow or duplicate the template's own endpoint.
+
+        Args:
+            config: Interactive project configuration
+
+        Returns:
+            ``(target, shipped collection)`` pairs, empty for presets that
+            regenerate ``main.py`` (they do not mount the template's routers)
+        """
+        if self.profile.regenerate_main:
+            return []
+        shipped = {
+            collection.name: collection
+            for collection in self.profile.shipped_collections
+        }
+        return [
+            (target, shipped[target.example_collection])
+            for target in OVERLAY_TARGETS
+            if target.example_collection in shipped and target.applies(config)
+        ]
+
+    def skipped_example_labels(self, config: Dict[str, Any]) -> List[str]:
+        """Labels of :meth:`skipped_example_routers`, for the config generator."""
+        return [target.label for target, _ in self.skipped_example_routers(config)]
+
+    def skipped_example_notes(self, config: Dict[str, Any]) -> List[str]:
+        """One user-facing line per demo router that was not generated."""
+        package_dir = _package_dir(self.profile.main_py_relpath)
+        return [
+            f"{target.label}: the base template already serves "
+            f"{collection.endpoint} ({collection.module_relpath}), so the example "
+            f"router {package_dir}/{target.example_module} was not generated. "
+            f"See the comment at the end of {self.profile.main_py_relpath} "
+            "for how to apply it to the existing endpoint."
+            for target, collection in self.skipped_example_routers(config)
         ]
 
     def wire_generated_routers(
@@ -396,14 +605,25 @@ class PresetLayoutStrategist:
             return []
 
         pkg = _package_root(self.profile.main_py_relpath)
-        content = original = main_path.read_text(encoding="utf-8")
+        content, newline = read_text_preserving_newlines(main_path)
+        original = content
         wired: List[str] = []
+        skipped = {
+            target.label: collection
+            for target, collection in self.skipped_example_routers(config)
+        }
 
         for label in self.profile.extra_warning_targets:
             target = _TARGETS_BY_LABEL.get(label)
             if target is None or not target.is_wirable:
                 continue
             if not target.applies(config):
+                continue
+
+            collection = skipped.get(label)
+            if collection is not None:
+                content = _wire_without_example(content, target, collection, pkg)
+                wired.append(label)
                 continue
 
             imports, statements = target.wiring
@@ -414,7 +634,7 @@ class PresetLayoutStrategist:
             wired.append(label)
 
         if content != original:
-            main_path.write_text(content, encoding="utf-8")
+            write_text_preserving_newlines(main_path, content, newline)
 
         return wired
 
@@ -424,6 +644,7 @@ __all__ = [
     "OverlayTarget",
     "PresetLayoutStrategist",
     "PresetProfile",
+    "ShippedCollection",
     "app_module_from_main_path",
     "app_module_from_relpath",
 ]

@@ -1,19 +1,23 @@
 {% include "header.j2" %}
+{% from "auth/settings.j2" import auth_settings_class %}
 """Cookie-session authentication.
 
 ``SessionMiddleware`` (Starlette + itsdangerous) signs the session cookie; the
 routes below show the minimal login / logout / whoami cycle. Replace
-:func:`authenticate_user` with a real user-store lookup.
+:func:`authenticate_user` with a real user-store lookup. The cookie is signed
+with ``SECRET_KEY`` (see :class:`AuthSettings`).
 """
 
-import os
 import secrets
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
-SESSION_SECRET_KEY = os.getenv("SESSION_SECRET_KEY", "change-me-in-production")
-SESSION_MAX_AGE = int(os.getenv("SESSION_MAX_AGE", "1209600"))  # 14 days
+{% call auth_settings_class("the session cookie") %}
+    SESSION_MAX_AGE: int = 1209600  # 14 days
+{% endcall %}
 
 #: Demo credential store. Swap for your database before going to production.
 _DEMO_USERS: dict[str, str] = {"demo": "demo-password"}

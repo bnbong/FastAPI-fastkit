@@ -2,8 +2,45 @@
 Application configuration settings.
 """
 
-from pydantic import AnyHttpUrl, ConfigDict, field_validator
-from pydantic_settings import BaseSettings
+import json
+import secrets
+from typing import Annotated, Any, Literal
+
+from pydantic import AnyHttpUrl, BeforeValidator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+def parse_cors(v: Any) -> Any:
+    """Accept CORS origins as a comma-separated string or a JSON list.
+
+    ``NoDecode`` on the field stops pydantic-settings from JSON-decoding the
+    raw environment value first, which would reject the comma-separated form.
+    """
+    if isinstance(v, str):
+        v = v.strip()
+        if v.startswith("["):
+            return json.loads(v)
+        return [item.strip() for item in v.split(",") if item.strip()]
+    return v
+
+
+# SECRET_KEY values that ship in this template's docs and example files. They
+# are public, so anyone could forge JWTs signed with them: the app refuses to
+# start in production while SECRET_KEY is still one of these.
+KNOWN_EXAMPLE_SECRET_KEYS = frozenset(
+    {
+        "changethis",
+        "changethis-please-generate-a-real-32-byte-key",
+        "changethis-please-use-openssl-rand-hex-32",
+        "your-secret-key-here-change-in-production",
+    }
+)
+
+_GENERATE_KEY_HINT = (
+    "Generate one with `openssl rand -hex 32` or "
+    '`python -c "import secrets; print(secrets.token_urlsafe(32))"` '
+    "and set it as SECRET_KEY in the environment or .env."
+)
 
 
 class Settings(BaseSettings):
@@ -12,14 +49,17 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "FastAPI MCP Project"
     VERSION: str = "0.1.0"
     API_V1_STR: str = "/api/v1"
+    ENVIRONMENT: Literal["development", "staging", "production"] = "development"
 
     # Server settings
     HOST: str = "0.0.0.0"
     PORT: int = 8000
     DEBUG: bool = False
 
-    # CORS settings
-    BACKEND_CORS_ORIGINS: list[AnyHttpUrl] = []
+    # CORS settings: comma-separated (http://a,http://b) or a JSON list
+    BACKEND_CORS_ORIGINS: Annotated[
+        list[AnyHttpUrl], NoDecode, BeforeValidator(parse_cors)
+    ] = []
 
     # MCP settings
     MCP_ENABLED: bool = True
@@ -28,31 +68,58 @@ class Settings(BaseSettings):
     MCP_DESCRIPTION: str = "FastAPI endpoints exposed as MCP tools"
 
     # Authentication settings
-    SECRET_KEY: str = "your-secret-key-here-change-in-production"
+    # Signing key for JWTs. Generated per-process when unset, which invalidates
+    # every token on restart and differs between workers, so production
+    # refuses to start without an explicit SECRET_KEY.
+    SECRET_KEY: str = secrets.token_urlsafe(32)
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
 
-    # API Key for MCP authentication (optional)
+    # Built-in demo accounts (user1 / user2 / admin) with well-known passwords.
+    # Off by default; never allowed in production.
+    ENABLE_DEMO_USERS: bool = False
+
+    # Static API key for the MCP endpoint. When set, MCP clients must send
+    # ``Authorization: Bearer <MCP_API_KEY>``. When unset, the MCP endpoint
+    # requires a valid JWT access token instead. It is never open.
     MCP_API_KEY: str | None = None
 
-    @field_validator("BACKEND_CORS_ORIGINS", mode="before")
-    @classmethod
-    def assemble_cors_origins(cls, v: str | list[str]) -> list[str] | str:
-        """Assemble CORS origins from environment variable."""
-        if isinstance(v, str) and not v.startswith("["):
-            return [i.strip() for i in v.split(",")]
-        elif isinstance(v, (list, str)):
-            return v
-        raise ValueError(v)
+    @model_validator(mode="after")
+    def check_production_safety(self) -> "Settings":
+        """Refuse insecure settings when running in production."""
+        if self.ENVIRONMENT != "production":
+            return self
+
+        if "SECRET_KEY" not in self.model_fields_set:
+            raise ValueError(
+                "SECRET_KEY must be set explicitly when ENVIRONMENT=production "
+                "(the per-process random default breaks tokens across restarts "
+                "and workers). " + _GENERATE_KEY_HINT
+            )
+        if self.SECRET_KEY in KNOWN_EXAMPLE_SECRET_KEYS:
+            raise ValueError(
+                "SECRET_KEY is set to a public example value, which must not be "
+                "used when ENVIRONMENT=production. " + _GENERATE_KEY_HINT
+            )
+        if self.ENABLE_DEMO_USERS:
+            raise ValueError(
+                "ENABLE_DEMO_USERS=true is not allowed when ENVIRONMENT=production: "
+                "the demo accounts use well-known passwords. "
+                "Set ENABLE_DEMO_USERS=false."
+            )
+        return self
 
     @property
     def all_cors_origins(self) -> list[str]:
-        """Get all CORS origins."""
-        return self.BACKEND_CORS_ORIGINS
+        """CORS origins as plain strings, without the trailing slash that
+        ``AnyHttpUrl`` adds (browsers send ``Origin`` without one)."""
+        return [str(origin).rstrip("/") for origin in self.BACKEND_CORS_ORIGINS]
 
-    model_config = ConfigDict(
+    model_config = SettingsConfigDict(
         case_sensitive=True,
-        env_file=".env"
+        env_file=".env",
+        env_ignore_empty=True,
+        extra="ignore",
     )
 
 

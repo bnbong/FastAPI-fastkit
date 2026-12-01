@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import os
 import subprocess
-import sys
 import tomllib
 from pathlib import Path
 from typing import Iterator
@@ -32,6 +31,7 @@ from fastapi_fastkit.backend.inspector import TemplateInspector
 from fastapi_fastkit.cli import fastkit_cli
 from fastapi_fastkit.core.settings import FastkitConfig
 from fastapi_fastkit.utils.main import is_fastkit_project
+from fastapi_fastkit.utils.platform import venv_python as platform_venv_python
 
 _TEMPLATE_NAME = "fastapi-domain-starter"
 
@@ -210,11 +210,6 @@ class TestStartdemoGeneratedAppRuns:
     files (e.g. wrong import paths after a refactor) would slip through.
     """
 
-    @pytest.mark.skipif(
-        sys.platform == "win32",
-        reason="venv binary path differs on Windows; the rest of the "
-        "domain-starter flow is already covered there by other tests.",
-    )
     def test_generated_app_serves_health_endpoint(
         self, runner: CliRunner, isolated_workspace: Path
     ) -> None:
@@ -227,7 +222,7 @@ class TestStartdemoGeneratedAppRuns:
         # template's deps installed. That's what we want to drive the
         # TestClient with — fastapi/httpx are not installed in the dev
         # environment that runs this test suite.
-        venv_python = project_path / ".venv" / "bin" / "python"
+        venv_python = Path(platform_venv_python(project_path / ".venv"))
         assert venv_python.exists(), (
             f"Generated venv python missing at {venv_python}. "
             f"startdemo did not provision a uv venv."

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi_fastkit.utils.logging import debug_log
+from fastapi_fastkit.utils.platform import venv_python
 
 
 @dataclass
@@ -66,6 +67,4 @@ class InspectionContext:
         """Return the interpreter of the inspection venv, if one was created."""
         if not self.venv_path:
             return None
-        if os.name == "nt":  # pragma: no cover - Windows-only branch
-            return os.path.join(self.venv_path, "Scripts", "python")
-        return os.path.join(self.venv_path, "bin", "python")
+        return venv_python(self.venv_path)

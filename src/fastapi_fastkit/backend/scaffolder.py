@@ -13,8 +13,6 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import os
-import shutil
-import sys
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -22,6 +20,9 @@ import click
 from rich.tree import Tree
 
 from fastapi_fastkit.backend.main import (
+    ENV_EXAMPLE_FILE,
+    ENV_FILE,
+    create_local_env_file,
     create_venv_with_manager,
     deploy_template_files,
     generate_dependency_file_with_manager,
@@ -40,6 +41,9 @@ from fastapi_fastkit.backend.project_builder import (
 from fastapi_fastkit.backend.project_builder.config_schema import (
     normalize_project_config,
 )
+from fastapi_fastkit.backend.project_builder.dependency_collector import (
+    merge_requirements,
+)
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import FeatureAxis
 from fastapi_fastkit.utils.logging import debug_log
@@ -49,8 +53,18 @@ from fastapi_fastkit.utils.main import (
     print_success,
     print_warning,
 )
+from fastapi_fastkit.utils.platform import rmtree_force, stdin_is_interactive
 
 from .. import __version__
+
+
+class ScaffoldCancelled(BackendExceptions):
+    """The user declined to go on (e.g. refused the in-place overwrite prompt).
+
+    A subclass of ``BackendExceptions`` so existing callers keep catching
+    it, while the CLI can tell a deliberate cancel (exit status 0) from a
+    real generation failure (exit status 1).
+    """
 
 
 def cleanup_failed_project(
@@ -84,9 +98,12 @@ def cleanup_failed_project(
         return
     if not project_dir or not os.path.exists(project_dir):
         return
-    if os.path.abspath(project_dir) == os.path.abspath(user_workspace):
+    # normcase: Windows paths compare case-insensitively.
+    if os.path.normcase(os.path.abspath(project_dir)) == os.path.normcase(
+        os.path.abspath(user_workspace)
+    ):
         return
-    shutil.rmtree(project_dir, ignore_errors=True)
+    rmtree_force(project_dir, ignore_errors=True)
 
 
 @dataclass
@@ -109,7 +126,8 @@ class ScaffoldOptions:
     create_project_folder: bool = True
     dry_run: bool = False
     # Skip the "this will overwrite existing files" confirmation. Set by the
-    # CLI's ``--yes`` flag; also implied when there is no terminal to ask.
+    # CLI's ``--yes`` flag. Without it, a run with no terminal to ask refuses
+    # to overwrite anything.
     assume_yes: bool = False
     with_venv: bool = True
     with_install: bool = True
@@ -192,11 +210,13 @@ class ProjectScaffolder:
         if self.options.dependencies is None:
             return read_template_stack(self.template_dir)
 
-        dependencies = set(self.options.dependencies)
+        dependencies = list(self.options.dependencies)
         if self.options.config:
             collector = DependencyCollector(self.settings)
-            dependencies.update(collector.collect_from_config(self.options.config))
-        return sorted(dependencies)
+            dependencies.extend(collector.collect_from_config(self.options.config))
+        # A config saved before a catalog entry gained an extra (plain
+        # ``sqlalchemy`` vs ``sqlalchemy[asyncio]``) must not list both.
+        return merge_requirements(dependencies)
 
     def build_metadata(self) -> Dict[str, Any]:
         """
@@ -272,7 +292,10 @@ class ProjectScaffolder:
         project (never the user's workspace itself).
 
         :return: Details of the generated project
-        :raises BackendExceptions: If any generation step fails
+        :raises ScaffoldCancelled: If the user declines the overwrite prompt
+        :raises BackendExceptions: If any generation step fails, or an
+            in-place deployment would overwrite files and there is neither
+            ``--yes`` nor a terminal to confirm it
         """
         self._require_template()
 
@@ -280,7 +303,7 @@ class ProjectScaffolder:
             return self.preview()
 
         if not self._confirm_overwrites():
-            raise BackendExceptions("Project creation aborted by user.")
+            raise ScaffoldCancelled("Project creation aborted by user.")
 
         pre_existed = os.path.isdir(self.project_dir)
         project_dir = ""
@@ -307,6 +330,12 @@ class ProjectScaffolder:
 
             if self.options.config:
                 self._generate_dynamic_config(project_dir, self.options.config)
+
+            # After substitution, so placeholders in .env.example are filled
+            # in the generated .env too, and after the feature overlay, which
+            # appends the variables the selected features read. Never
+            # overwrites an existing .env.
+            create_local_env_file(project_dir)
 
             metadata = self.build_metadata()
             write_fastkit_metadata(project_dir, metadata)
@@ -347,14 +376,21 @@ class ProjectScaffolder:
         return [
             relative_path
             for relative_path in self._planned_files()
-            if os.path.isfile(os.path.join(project_dir, *relative_path.split("/")))
+            # The generated .env never replaces an existing one.
+            if relative_path != ENV_FILE
+            and os.path.isfile(os.path.join(project_dir, *relative_path.split("/")))
         ]
 
     def _confirm_overwrites(self) -> bool:
         """Ask before overwriting files that are already in the target directory.
 
-        Returns True when the run may proceed. Non-interactive sessions and
-        ``--yes`` skip the prompt rather than hanging on a dead stdin.
+        Returns True when the run may proceed and False when the user
+        declines. ``--yes`` skips the prompt. A non-interactive session
+        without ``--yes`` cannot be asked, and overwriting the user's files
+        unasked is not a safe default, so it fails instead of proceeding.
+
+        :raises BackendExceptions: If files would be overwritten, stdin is not
+            interactive and ``assume_yes`` is not set
         """
         if self.options.create_project_folder:
             return True
@@ -370,9 +406,19 @@ class ProjectScaffolder:
         for relative_path in clashes:
             console.print(f"  [yellow]{relative_path}[/yellow]")
 
-        if self.options.assume_yes or not sys.stdin.isatty():
-            print_warning("Proceeding without confirmation (--yes / non-interactive).")
+        if self.options.assume_yes:
+            print_warning("Proceeding without confirmation (--yes).")
             return True
+
+        if not stdin_is_interactive():
+            # Raised before anything is written, so there is nothing to roll
+            # back. Not ScaffoldCancelled: nobody declined, and a script must
+            # see a non-zero exit status.
+            raise BackendExceptions(
+                f"Deploying in place would overwrite {len(clashes)} existing "
+                f"file(s) in '{self.project_dir}' and there is no terminal to "
+                "confirm it; re-run with --yes to allow it."
+            )
 
         return bool(click.confirm("Overwrite these files?", default=False))
 
@@ -407,6 +453,9 @@ class ProjectScaffolder:
             main_py_relpath=self.strategist.profile.main_py_relpath,
             db_config_relpath=self.strategist.profile.db_config_relpath,
             auth_config_relpath=self.strategist.profile.auth_config_relpath,
+            omit_example_routers=self.strategist.skipped_example_labels(
+                self.options.config or {}
+            ),
         )
 
     def _generate_dynamic_config(
@@ -438,11 +487,18 @@ class ProjectScaffolder:
         # ``# fastkit:`` anchors; whatever can't be spliced in safely is
         # reported instead so the user knows to wire it up themselves.
         wired = self.strategist.wire_generated_routers(project_dir, config)
-        if wired:
+        # Features whose demo router was skipped (the base template already
+        # serves that collection) are wired without a router, so they are
+        # explained on their own line instead of listed as routers.
+        skipped = set(self.strategist.skipped_example_labels(config))
+        routers = [label for label in wired if label not in skipped]
+        if routers:
             print_success(
                 f"Registered generated routers in "
-                f"{self.strategist.profile.main_py_relpath}: {', '.join(wired)}"
+                f"{self.strategist.profile.main_py_relpath}: {', '.join(routers)}"
             )
+        for note in self.strategist.skipped_example_notes(config):
+            print_info(note)
 
         # Surface preset-specific warnings (e.g. "you picked a preset whose
         # shipped main.py we kept; Prometheus must be wired manually").
@@ -546,6 +602,13 @@ class ProjectScaffolder:
             if deployment and deployment != ["None"]:
                 planned.append(".dockerignore")
 
+        # ``.env`` is generated from ``.env.example`` (see
+        # ``create_local_env_file``) unless the target already has one.
+        if ENV_EXAMPLE_FILE in planned and not os.path.lexists(
+            os.path.join(self.project_dir, ENV_FILE)
+        ):
+            planned.append(ENV_FILE)
+
         if self.options.dependencies is not None:
             planned.append(
                 self.settings.PACKAGE_MANAGER_CONFIG[self.options.package_manager][
@@ -572,6 +635,7 @@ def _add_tree_path(tree: Tree, relative_path: str) -> None:
 
 __all__ = [
     "ProjectScaffolder",
+    "ScaffoldCancelled",
     "ScaffoldOptions",
     "ScaffoldResult",
     "cleanup_failed_project",

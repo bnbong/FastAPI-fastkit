@@ -412,12 +412,17 @@ class TestTransducer:
 
     def test_ensure_directory_exists_permission_error(self) -> None:
         """Test _ensure_directory_exists raises on failure."""
-        # given
-        new_dir = "/invalid/path/that/cannot/be/created"
+        # given: a directory below a regular file can never be created. (An
+        # absolute path such as "/invalid/..." is creatable on Windows, where
+        # it resolves to the current drive and CI runs as an administrator.)
+        blocker = self.dest_path / "not-a-directory"
+        blocker.write_text("file", encoding="utf-8")
+        new_dir = str(blocker / "child")
 
         # when & then
-        with pytest.raises(TemplateExceptions):
+        with pytest.raises(TemplateExceptions, match="Failed to create directory"):
             _ensure_directory_exists(new_dir)
+        assert blocker.is_file()
 
     def test_copy_template_file_success(self) -> None:
         """Test _copy_template_file with successful copy."""
@@ -614,6 +619,7 @@ class TestLineEndingNormalization:
             "setup.cfg-tpl": b"[flake8]\r\nmax-line-length = 88\r\n",
             "alembic.ini-tpl": b"[alembic]\r\nscript_location = m\r\n",
             ".env-tpl": b"ENVIRONMENT=development\r\nSECRET_KEY=changethis\r\n",
+            ".env.example-tpl": b"ENVIRONMENT=development\r\nSECRET_KEY=x\r\n",
             "Dockerfile-tpl": b"FROM python:3.12\r\nWORKDIR /app\r\n",
             "Makefile-tpl": b"all:\r\n\techo hi\r\n",
             "script.py.mako-tpl": b"# ${message}\r\n",
@@ -621,6 +627,7 @@ class TestLineEndingNormalization:
             "requirements.txt-tpl": b"fastapi\r\nuvicorn\r\n",
             # Extension-less text files (alembic ships a bare ``README``).
             "README-tpl": b"Generic single-database configuration.\r\n",
+            ".gitattributes-tpl": b"* text=auto\r\n*.sh text eol=lf\r\n",
         }
         for name, payload in crlf_files.items():
             (self.source_path / name).write_bytes(payload)
@@ -648,6 +655,8 @@ class TestLineEndingNormalization:
         # then
         converted = self.dest_path / "pre-start.sh"
         assert converted.read_bytes() == b"#!/usr/bin/env bash\nexit 0\n"
+        if os.name == "nt":
+            pytest.skip("Windows has no POSIX executable bit to check")
         assert os.access(str(converted), os.X_OK)
         assert converted.stat().st_mode & 0o111 == 0o111
 
