@@ -823,6 +823,11 @@ CORS_ORIGINS=["https://your-frontend.com"]
 SENTRY_DSN=https://your-sentry-dsn@sentry.io/project-id
 ```
 
+!!! warning "Keep `.env.prod` out of Git"
+    The generated `.gitignore` already ignores `.env.prod` (every `.env.*`
+    file except `.env.example`). Keep real values out of `.env.example`, or
+    use your platform's secret store instead of a file.
+
 ### Production deployment command
 
 <div class="termy">

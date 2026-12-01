@@ -6,8 +6,14 @@
 import ast
 import itertools
 import json
+import os
+import re
 import tempfile
+import tomllib
 from pathlib import Path
+from typing import List
+
+import pytest
 
 from fastapi_fastkit.backend.project_builder.config_generator import (
     DynamicConfigGenerator,
@@ -363,7 +369,7 @@ class TestGenerateDockerFiles:
             # then
             dockerfile = Path(tmp) / "Dockerfile"
             assert dockerfile.exists()
-            content = dockerfile.read_text()
+            content = dockerfile.read_text(encoding="utf-8")
 
             # Find the CMD line and validate it parses as JSON array (exec form)
             cmd_lines = [
@@ -400,7 +406,7 @@ class TestGenerateDockerFiles:
 
             # then
             dockerfile = Path(tmp) / "Dockerfile"
-            content = dockerfile.read_text()
+            content = dockerfile.read_text(encoding="utf-8")
             cmd_lines = [
                 line for line in content.splitlines() if line.startswith("CMD ")
             ]
@@ -503,11 +509,11 @@ class TestRenderedOutputIsValidPython:
                 for relative in written:
                     if relative.endswith(".py"):
                         ast.parse(
-                            (Path(tmp) / relative).read_text(),
+                            (Path(tmp) / relative).read_text(encoding="utf-8"),
                             filename=f"{label}:{relative}",
                         )
 
-                main_py = (Path(tmp) / "src/main.py").read_text()
+                main_py = (Path(tmp) / "src/main.py").read_text(encoding="utf-8")
                 assert "# fastkit:imports" in main_py, label
                 assert "# fastkit:routes" in main_py, label
                 assert '@app.get("/health", tags=["Health"])' in main_py, label
@@ -529,8 +535,10 @@ class TestRenderedOutputIsValidPython:
                 assert dockerfile.exists() is with_docker, label
                 assert compose.exists() is with_docker, label
                 if with_docker:
-                    assert "FROM python:3.12-slim" in dockerfile.read_text(), label
-                    compose_text = compose.read_text()
+                    assert "FROM python:3.12-slim" in dockerfile.read_text(
+                        encoding="utf-8"
+                    ), label
+                    compose_text = compose.read_text(encoding="utf-8")
                     # Caching is always Redis here, so the service is mandatory.
                     assert "redis:" in compose_text, label
                     if tasks != "None":
@@ -635,7 +643,7 @@ class TestFeatureModuleGeneration:
         # when
         with tempfile.TemporaryDirectory() as tmp:
             DynamicConfigGenerator(config, tmp).generate_docker_files()
-            compose = (Path(tmp) / "docker-compose.yml").read_text()
+            compose = (Path(tmp) / "docker-compose.yml").read_text(encoding="utf-8")
 
         # then
         assert "worker:" in compose
@@ -680,6 +688,28 @@ class TestFeatureModuleGeneration:
         ast.parse(module)
         assert "Page[Item]" in module
         assert "add_pagination(app)" in artifacts["src/main.py"]
+
+    def test_omitted_pagination_example_is_neither_written_nor_planned(
+        self,
+    ) -> None:
+        """A skipped demo router is absent from both the plan and the output."""
+        # given
+        config = {"project_name": "p", "utilities": ["Pagination", "WebSocket"]}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            generator = DynamicConfigGenerator(
+                config, tmp, omit_example_routers=["Pagination"]
+            )
+
+            # when
+            planned = generator.planned_files(include_main=False)
+            written = generator.generate_all_files(include_main=False)
+
+        # then
+        assert "src/features/pagination.py" not in planned
+        assert "src/features/pagination.py" not in written
+        assert "src/features/websocket.py" in planned
+        assert "src/features/websocket.py" in written
 
     def test_opentelemetry_instruments_the_app(self) -> None:
         """OpenTelemetry must instrument the app and configure an exporter."""
@@ -746,7 +776,7 @@ class TestFeatureModuleGeneration:
         # when
         with tempfile.TemporaryDirectory() as tmp:
             DynamicConfigGenerator(config, tmp).generate_docker_files()
-            compose = (Path(tmp) / "docker-compose.yml").read_text()
+            compose = (Path(tmp) / "docker-compose.yml").read_text(encoding="utf-8")
 
         # then
         assert "mysql:" in compose
@@ -924,9 +954,9 @@ class TestMigrationsAndTooling:
         # when
         with tempfile.TemporaryDirectory() as tmp:
             pyproject = Path(tmp) / "pyproject.toml"
-            pyproject.write_text('[project]\nname = "p"\n')
+            pyproject.write_text('[project]\nname = "p"\n', encoding="utf-8")
             target = DynamicConfigGenerator(config, tmp).apply_ruff_configuration()
-            content = pyproject.read_text()
+            content = pyproject.read_text(encoding="utf-8")
 
         # then
         assert target == "pyproject.toml"
@@ -943,7 +973,7 @@ class TestMigrationsAndTooling:
         # when
         with tempfile.TemporaryDirectory() as tmp:
             target = DynamicConfigGenerator(config, tmp).apply_ruff_configuration()
-            content = (Path(tmp) / "ruff.toml").read_text()
+            content = (Path(tmp) / "ruff.toml").read_text(encoding="utf-8")
 
         # then
         assert target == "ruff.toml"
@@ -963,6 +993,106 @@ class TestMigrationsAndTooling:
         assert "psf/black" not in with_ruff
         assert "psf/black" in without_ruff
         assert "ruff" not in without_ruff
+
+    @pytest.mark.parametrize(
+        "tooling", [["pre-commit"], ["pre-commit", "ruff"]], ids=["black", "ruff"]
+    )
+    def test_pre_commit_does_not_depend_on_the_hook_shell(
+        self, tooling: List[str]
+    ) -> None:
+        """Hooks must run from a Git GUI shell with no venv and a bare PATH.
+
+        A ``default_language_version`` pin fails every hook on a machine
+        without that exact ``python3.X``, and a ``language: system`` (or
+        ``repo: local``) hook needs the tool on the hook shell's PATH.
+        """
+        # given / when
+        content = self._generate(tooling=tooling)[".pre-commit-config.yaml"]
+
+        # then
+        assert "default_language_version" not in content
+        assert "language_version" not in content
+        assert "python3.12" not in content
+        # black reads its target version from pyproject.toml instead.
+        assert "--target-version" not in content
+        assert not re.search(r"^\s*language:\s*system\b", content, re.M)
+        assert not re.search(r"^\s*-?\s*repo:\s*(local|meta)\b", content, re.M)
+        assert re.search(r"^\s*-\s*id:\s*\S", content, re.M)
+
+    def test_black_target_version_moves_into_pyproject(self) -> None:
+        """Without the hook argument, black must find py312 in pyproject."""
+        # given
+        config = {
+            "project_name": "P",
+            "database": {"type": "None"},
+            "tooling": ["pre-commit"],
+        }
+
+        # when
+        with tempfile.TemporaryDirectory() as tmp:
+            pyproject = Path(tmp) / "pyproject.toml"
+            pyproject.write_text(
+                '[project]\nname = "p"\nrequires-python = ">=3.12"', encoding="utf-8"
+            )
+            written = DynamicConfigGenerator(config, tmp).generate_all_files()
+            content = pyproject.read_text(encoding="utf-8")
+
+        # then
+        assert "pyproject.toml" in written
+        assert '[project]\nname = "p"' in content
+        assert '[tool.black]\nline-length = 88\ntarget-version = ["py312"]' in content
+        assert tomllib.loads(content)["tool"]["black"]["target-version"] == ["py312"]
+
+    def test_black_configuration_keeps_an_existing_table(self) -> None:
+        """A template-shipped ``[tool.black]`` is not duplicated."""
+        # given
+        config = {"project_name": "P", "database": {"type": "None"}}
+        original = '[project]\nname = "p"\n\n[tool.black]\ntarget-version = ["py313"]\n'
+
+        # when
+        with tempfile.TemporaryDirectory() as tmp:
+            pyproject = Path(tmp) / "pyproject.toml"
+            pyproject.write_text(original, encoding="utf-8")
+            target = DynamicConfigGenerator(config, tmp).apply_black_configuration()
+            content = pyproject.read_text(encoding="utf-8")
+
+        # then
+        assert target == "pyproject.toml"
+        assert content == original
+
+    def test_black_configuration_needs_a_pyproject(self) -> None:
+        """black only reads pyproject.toml, so nothing is written without it."""
+        # given
+        config = {"project_name": "P", "database": {"type": "None"}}
+
+        # when
+        with tempfile.TemporaryDirectory() as tmp:
+            target = DynamicConfigGenerator(config, tmp).apply_black_configuration()
+            leftovers = list(Path(tmp).iterdir())
+
+        # then
+        assert target is None
+        assert leftovers == []
+
+    def test_ruff_tooling_writes_no_black_table(self) -> None:
+        """ruff replaces black, so pyproject must not configure both."""
+        # given
+        config = {
+            "project_name": "P",
+            "database": {"type": "None"},
+            "tooling": ["pre-commit", "ruff"],
+        }
+
+        # when
+        with tempfile.TemporaryDirectory() as tmp:
+            pyproject = Path(tmp) / "pyproject.toml"
+            pyproject.write_text('[project]\nname = "p"\n', encoding="utf-8")
+            DynamicConfigGenerator(config, tmp).generate_all_files()
+            content = pyproject.read_text(encoding="utf-8")
+
+        # then
+        assert "[tool.ruff]" in content
+        assert "[tool.black]" not in content
 
 
 class TestGenerateAllFiles:
@@ -988,7 +1118,9 @@ class TestGenerateAllFiles:
         """Everything the config implies lands under the project directory."""
         # given
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "pyproject.toml").write_text('[project]\nname = "p"\n')
+            (Path(tmp) / "pyproject.toml").write_text(
+                '[project]\nname = "p"\n', encoding="utf-8"
+            )
             generator = DynamicConfigGenerator(self.FULL_CONFIG, tmp)
 
             # when
@@ -999,7 +1131,7 @@ class TestGenerateAllFiles:
                 target = Path(tmp) / relative
                 assert target.exists(), relative
                 if relative.endswith(".py"):
-                    ast.parse(target.read_text(), filename=relative)
+                    ast.parse(target.read_text(encoding="utf-8"), filename=relative)
 
             for expected in (
                 "src/main.py",
@@ -1032,14 +1164,20 @@ class TestGenerateAllFiles:
             generator.generate_all_files()
 
             # then
-            mode = (Path(tmp) / "scripts" / "migrate.sh").stat().st_mode
+            script = Path(tmp) / "scripts" / "migrate.sh"
+            assert b"\r\n" not in script.read_bytes()
+            if os.name == "nt":
+                pytest.skip("Windows has no POSIX executable bit to check")
+            mode = script.stat().st_mode
             assert mode & 0o111, oct(mode)
 
     def test_planned_files_matches_what_gets_written(self) -> None:
         """``--dry-run`` must not lie about what a real run produces."""
         # given
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "pyproject.toml").write_text('[project]\nname = "p"\n')
+            (Path(tmp) / "pyproject.toml").write_text(
+                '[project]\nname = "p"\n', encoding="utf-8"
+            )
             generator = DynamicConfigGenerator(self.FULL_CONFIG, tmp)
 
             # when
@@ -1055,7 +1193,7 @@ class TestGenerateAllFiles:
         with tempfile.TemporaryDirectory() as tmp:
             main_py = Path(tmp) / "src" / "main.py"
             main_py.parent.mkdir(parents=True)
-            main_py.write_text("# template-shipped\n")
+            main_py.write_text("# template-shipped\n", encoding="utf-8")
             generator = DynamicConfigGenerator(self.FULL_CONFIG, tmp)
 
             # when
@@ -1063,7 +1201,7 @@ class TestGenerateAllFiles:
 
             # then
             assert "src/main.py" not in written
-            assert main_py.read_text() == "# template-shipped\n"
+            assert main_py.read_text(encoding="utf-8") == "# template-shipped\n"
 
     def test_layout_paths_flow_into_generated_imports(self) -> None:
         """A domain-starter layout must import from ``src.app``, not ``src``."""
@@ -1085,7 +1223,9 @@ class TestGenerateAllFiles:
             assert "src/app/worker.py" in written
             assert "src/app/features/tasks.py" in written
             assert "src/app/core/database.py" in written
-            routes = (Path(tmp) / "src/app/features/tasks.py").read_text()
+            routes = (Path(tmp) / "src/app/features/tasks.py").read_text(
+                encoding="utf-8"
+            )
             assert "from src.app.worker import" in routes
-            main_py = (Path(tmp) / "src/app/main.py").read_text()
+            main_py = (Path(tmp) / "src/app/main.py").read_text(encoding="utf-8")
             assert "from src.app.features.tasks import router" in main_py

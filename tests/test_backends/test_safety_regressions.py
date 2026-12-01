@@ -172,7 +172,8 @@ class TestInPlaceDeploymentScope:
         # when
         with (
             patch(
-                "fastapi_fastkit.backend.scaffolder.sys.stdin.isatty", return_value=True
+                "fastapi_fastkit.backend.scaffolder.stdin_is_interactive",
+                return_value=True,
             ),
             patch(
                 "fastapi_fastkit.backend.scaffolder.click.confirm", return_value=False

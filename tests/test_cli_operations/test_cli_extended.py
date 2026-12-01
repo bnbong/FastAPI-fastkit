@@ -399,7 +399,7 @@ class TestCleanupFailedProject:
         # then
         assert workspace.exists()
         assert sibling_file.exists()
-        assert sibling_file.read_text() == "precious user data"
+        assert sibling_file.read_text(encoding="utf-8") == "precious user data"
 
     def test_folder_init_failure_deletes_only_project_folder(
         self, temp_dir: str

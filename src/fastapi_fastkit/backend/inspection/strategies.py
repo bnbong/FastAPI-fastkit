@@ -9,12 +9,15 @@
 # @author bnbong
 # --------------------------------------------------------------------------
 import os
+import shutil
 import subprocess
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from fastapi_fastkit.backend.main import create_venv, install_dependencies_with_manager
 from fastapi_fastkit.utils.logging import debug_log
+from fastapi_fastkit.utils.platform import is_windows, venv_bin_dir
+from fastapi_fastkit.utils.textio import write_generated_text
 
 from . import smoke
 from .context import InspectionContext
@@ -23,6 +26,28 @@ from .fsutils import fix_all_script_line_endings, fix_script_line_endings
 
 TEST_TIMEOUT = 300
 DEFAULT_TEST_COMMAND = "pytest tests/ -v"
+
+
+def windows_bash() -> Optional[str]:
+    """Return a bash that can run a template's ``scripts/test.sh`` on Windows.
+
+    ``C:\\Windows\\System32\\bash.exe`` is the WSL launcher: it runs the
+    script inside a Linux distribution that cannot see the Windows venv, so
+    it is not accepted. Git for Windows' bash is.
+    """
+    bash = shutil.which("bash")
+    if not bash:
+        return None
+    system_root = os.environ.get("SystemRoot") or os.environ.get("SYSTEMROOT")
+    if system_root:
+        try:
+            if os.path.commonpath(
+                [os.path.normcase(bash), os.path.normcase(system_root)]
+            ) == os.path.normcase(system_root):
+                return None
+        except ValueError:  # different drives
+            pass
+    return bash
 
 
 def detect_package_manager(project_dir: str) -> str:
@@ -111,11 +136,7 @@ class LocalVenvStrategy(TestStrategy):
         assert venv_path is not None  # prepare_environment guarantees this
 
         env = self.environment()
-        bin_dir = "Scripts" if os.name == "nt" else "bin"
-        separator = ";" if os.name == "nt" else ":"
-        env["PATH"] = (
-            f"{os.path.join(venv_path, bin_dir)}{separator}{env.get('PATH', '')}"
-        )
+        env["PATH"] = os.pathsep.join([venv_bin_dir(venv_path), env.get("PATH", "")])
 
         test_script_path = self.ctx.temp_path("scripts", "test.sh")
         try:
@@ -143,14 +164,33 @@ class LocalVenvStrategy(TestStrategy):
     def _run_test_script(
         self, test_script_path: str, env: Dict[str, str]
     ) -> subprocess.CompletedProcess[str]:
-        """Run the template's own test script."""
+        """Run the template's own test script.
+
+        Windows cannot execute a shell script directly (WinError 193): it is
+        run through Git Bash when one is installed, and replaced by the
+        plain pytest invocation otherwise.
+        """
         fix_script_line_endings(test_script_path)
-        os.chmod(test_script_path, 0o755)
+        if is_windows():
+            bash = windows_bash()
+            if bash is None:
+                debug_log(
+                    "No usable bash on Windows; running pytest instead of "
+                    "scripts/test.sh",
+                    "info",
+                )
+                return self._run_pytest(env)
+            command = [bash, test_script_path]
+        else:
+            os.chmod(test_script_path, 0o755)
+            command = [test_script_path]
         return subprocess.run(
-            [test_script_path],
+            command,
             cwd=self.ctx.temp_dir,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             env=env,
             timeout=TEST_TIMEOUT,
         )
@@ -164,6 +204,8 @@ class LocalVenvStrategy(TestStrategy):
             cwd=self.ctx.temp_dir,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             env=env,
             timeout=TEST_TIMEOUT,
         )
@@ -231,9 +273,10 @@ class DockerStrategy(TestStrategy):
                 debug_log(f"Error reading existing .env file: {e}", "warning")
 
         final_vars = {**env_defaults, **existing_vars}
-        with open(env_file_path, "w", encoding="utf-8") as f:
-            for key, value in final_vars.items():
-                f.write(f"{key}={value}\n")
+        write_generated_text(
+            env_file_path,
+            "".join(f"{key}={value}\n" for key, value in final_vars.items()),
+        )
 
         debug_log(
             f"Set up environment file: {env_file_path} "

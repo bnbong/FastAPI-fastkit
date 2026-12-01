@@ -1,0 +1,155 @@
+"""
+Tests for the production safety checks in application settings.
+"""
+
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from src.core.config import KNOWN_EXAMPLE_SECRET_KEYS, Settings
+
+STRONG_KEY = "x" * 64
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch):
+    """Keep shell environment variables from leaking into Settings()."""
+    for name in (
+        "ENVIRONMENT",
+        "SECRET_KEY",
+        "ENABLE_DEMO_USERS",
+        "BACKEND_CORS_ORIGINS",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
+def make_settings(**values) -> Settings:
+    """Build settings from explicit values only, ignoring any .env file."""
+    return Settings(_env_file=None, **values)
+
+
+@pytest.mark.parametrize("example_key", sorted(KNOWN_EXAMPLE_SECRET_KEYS))
+def test_production_rejects_example_secret_key(example_key: str):
+    with pytest.raises(ValidationError) as exc_info:
+        make_settings(ENVIRONMENT="production", SECRET_KEY=example_key)
+    message = str(exc_info.value)
+    assert "SECRET_KEY" in message
+    assert "openssl rand -hex 32" in message
+
+
+@pytest.mark.parametrize(
+    "example_key",
+    [
+        # Placeholders used by the other fastkit templates' examples; a key
+        # copied from one of them must not pass in production either.
+        "changethis",
+        "changethis-please-generate-a-real-32-byte-key",
+        "changethis-please-use-openssl-rand-hex-32",
+        "your-secret-key-here-change-in-production",
+    ],
+)
+def test_shared_placeholder_keys_are_rejected_in_production(example_key: str):
+    assert example_key in KNOWN_EXAMPLE_SECRET_KEYS
+    with pytest.raises(ValidationError, match="public example value"):
+        make_settings(ENVIRONMENT="production", SECRET_KEY=example_key)
+
+
+def test_env_example_secret_key_is_rejected_in_production():
+    """The SECRET_KEY shipped in .env.example is on the deny list."""
+    env_example = Path(__file__).resolve().parent.parent / ".env.example"
+    if not env_example.exists():
+        pytest.skip(".env.example not present")
+    lines = [
+        line.split("=", 1)[1].strip()
+        for line in env_example.read_text().splitlines()
+        if line.startswith("SECRET_KEY=")
+    ]
+    assert len(lines) == 1
+    assert lines[0] in KNOWN_EXAMPLE_SECRET_KEYS
+
+
+def test_production_requires_explicit_secret_key():
+    with pytest.raises(ValidationError, match="SECRET_KEY must be set explicitly"):
+        make_settings(ENVIRONMENT="production")
+
+
+def test_production_rejects_demo_users():
+    with pytest.raises(ValidationError, match="ENABLE_DEMO_USERS"):
+        make_settings(
+            ENVIRONMENT="production", SECRET_KEY=STRONG_KEY, ENABLE_DEMO_USERS=True
+        )
+
+
+def test_production_accepts_strong_key_without_demo_users():
+    settings = make_settings(ENVIRONMENT="production", SECRET_KEY=STRONG_KEY)
+    assert settings.ENVIRONMENT == "production"
+    assert settings.ENABLE_DEMO_USERS is False
+
+
+def test_production_guard_reads_environment_variables(monkeypatch):
+    """The guard also fires when values come from the environment."""
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("SECRET_KEY", "changethis-please-use-openssl-rand-hex-32")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+@pytest.mark.parametrize("environment", ["development", "staging"])
+def test_non_production_allows_example_key_and_demo_users(environment: str):
+    settings = make_settings(
+        ENVIRONMENT=environment,
+        SECRET_KEY="changethis-please-use-openssl-rand-hex-32",
+        ENABLE_DEMO_USERS=True,
+    )
+    assert settings.ENABLE_DEMO_USERS is True
+
+
+def test_default_secret_key_is_random_per_process():
+    settings = make_settings()
+    assert settings.SECRET_KEY not in KNOWN_EXAMPLE_SECRET_KEYS
+    assert len(settings.SECRET_KEY) >= 32
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "http://localhost:3000,http://localhost:8080",
+        " http://localhost:3000 , http://localhost:8080 ,",
+        '["http://localhost:3000", "http://localhost:8080"]',
+    ],
+)
+def test_cors_origins_from_environment(monkeypatch, raw: str):
+    """Comma-separated and JSON-list values both load from the environment."""
+    monkeypatch.setenv("BACKEND_CORS_ORIGINS", raw)
+    settings = Settings(_env_file=None)
+    assert settings.all_cors_origins == [
+        "http://localhost:3000",
+        "http://localhost:8080",
+    ]
+
+
+def test_cors_origins_from_env_file(tmp_path: Path):
+    """The commented example line in .env.example works once uncommented."""
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "BACKEND_CORS_ORIGINS=http://localhost:3000,http://localhost:8080\n"
+    )
+    settings = Settings(_env_file=env_file)
+    assert settings.all_cors_origins == [
+        "http://localhost:3000",
+        "http://localhost:8080",
+    ]
+
+
+def test_empty_cors_origins_is_empty_list(monkeypatch):
+    monkeypatch.setenv("BACKEND_CORS_ORIGINS", "")
+    assert Settings(_env_file=None).all_cors_origins == []
+    assert make_settings(BACKEND_CORS_ORIGINS="").all_cors_origins == []
+    assert make_settings().all_cors_origins == []
+
+
+def test_invalid_cors_origin_is_rejected(monkeypatch):
+    monkeypatch.setenv("BACKEND_CORS_ORIGINS", "not-a-url")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

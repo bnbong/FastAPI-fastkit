@@ -44,6 +44,8 @@ class DockerCompose:
                 cwd=self.project_dir,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=timeout,
             )
         except (subprocess.TimeoutExpired, OSError) as e:
@@ -68,7 +70,12 @@ class DockerCompose:
         """Return whether ``command`` exits successfully."""
         try:
             result = subprocess.run(
-                list(command), capture_output=True, text=True, timeout=SHORT_TIMEOUT
+                list(command),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=SHORT_TIMEOUT,
             )
         except (subprocess.TimeoutExpired, OSError):
             return False

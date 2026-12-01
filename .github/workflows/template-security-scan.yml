@@ -88,6 +88,7 @@ jobs:
           templates = []
           total_vulnerabilities = 0
           affected_templates = []
+          failed_templates = []
 
           for name in template_names:
               audit_file = os.path.join(temp_dir, f"{name}.json")
@@ -119,13 +120,24 @@ jobs:
               else:
                   print(f"❌ pip-audit failed for {name}: {entry['error']}")
 
+              if "error" in entry:
+                  failed_templates.append(name)
+
               templates.append(entry)
+
+          scan_total = len(template_names)
+          failed_count = len(failed_templates)
+          scanned_ok = scan_total - failed_count
 
           results = {
               "scan_date": scan_date,
               "templates": templates,
               "total_vulnerabilities": total_vulnerabilities,
               "affected_templates": " ".join(affected_templates),
+              "scan_total": scan_total,
+              "scanned_ok": scanned_ok,
+              "failed_count": failed_count,
+              "failed_templates": " ".join(failed_templates),
           }
 
           with open(results_file, "w") as rf:
@@ -136,6 +148,10 @@ jobs:
               with open(github_output, "a") as gh:
                   gh.write(f"total_vulnerabilities={total_vulnerabilities}\n")
                   gh.write(f"affected_templates={' '.join(affected_templates)}\n")
+                  gh.write(f"scan_total={scan_total}\n")
+                  gh.write(f"scanned_ok={scanned_ok}\n")
+                  gh.write(f"failed_count={failed_count}\n")
+                  gh.write(f"failed_templates={' '.join(failed_templates)}\n")
           PYEOF
 
       - name: Upload scan results
@@ -159,6 +175,11 @@ jobs:
 
             try {
               const results = JSON.parse(fs.readFileSync('security_scan_results.json', 'utf8'));
+
+              issueBody += `**Scanned:** ${results.scanned_ok}/${results.scan_total} templates\n\n`;
+              if (results.failed_count > 0) {
+                issueBody += `> ⚠️ **Incomplete scan:** pip-audit failed for ${results.failed_count} template(s): ${results.failed_templates}\n\n`;
+              }
 
               results.templates.forEach(template => {
                 if (template.error) {
@@ -215,16 +236,59 @@ jobs:
 
       - name: Report Summary
         if: always()
+        env:
+          TOTAL_VULNERABILITIES: ${{ steps.scan.outputs.total_vulnerabilities }}
+          AFFECTED_TEMPLATES: ${{ steps.scan.outputs.affected_templates }}
+          SCAN_TOTAL: ${{ steps.scan.outputs.scan_total }}
+          SCANNED_OK: ${{ steps.scan.outputs.scanned_ok }}
+          FAILED_TEMPLATES: ${{ steps.scan.outputs.failed_templates }}
         run: |
           echo "## 🔒 Security Scan Summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Scanned: ${SCANNED_OK:-0}/${SCAN_TOTAL:-0} templates" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
 
-          if [ "${{ steps.scan.outputs.total_vulnerabilities }}" = "0" ]; then
-            echo "✅ **No vulnerabilities found in any template!**" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "⚠️ **Found ${{ steps.scan.outputs.total_vulnerabilities }} vulnerabilities**" >> $GITHUB_STEP_SUMMARY
+          if [ -z "$SCAN_TOTAL" ] || [ "$SCAN_TOTAL" = "0" ]; then
+            echo "❌ **No templates were scanned (scan did not run or no templates were discovered). The result is incomplete.**" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
-            echo "Affected templates: ${{ steps.scan.outputs.affected_templates }}" >> $GITHUB_STEP_SUMMARY
+          elif [ "$SCANNED_OK" != "$SCAN_TOTAL" ]; then
+            echo "❌ **Some scans failed, so the result is incomplete.**" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "Failed templates: $FAILED_TEMPLATES" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          if [ "$TOTAL_VULNERABILITIES" = "0" ]; then
+            if [ -n "$SCAN_TOTAL" ] && [ "$SCAN_TOTAL" != "0" ] && [ "$SCANNED_OK" = "$SCAN_TOTAL" ]; then
+              echo "✅ **No vulnerabilities found in any template!**" >> $GITHUB_STEP_SUMMARY
+            else
+              echo "No vulnerabilities found in the templates that were scanned." >> $GITHUB_STEP_SUMMARY
+            fi
+          elif [ -n "$TOTAL_VULNERABILITIES" ]; then
+            echo "⚠️ **Found $TOTAL_VULNERABILITIES vulnerabilities**" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "Affected templates: $AFFECTED_TEMPLATES" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
             echo "A GitHub Issue has been created with detailed information." >> $GITHUB_STEP_SUMMARY
+          fi
+
+      - name: Fail if any scan did not complete
+        if: always()
+        env:
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
+          SCAN_TOTAL: ${{ steps.scan.outputs.scan_total }}
+          SCANNED_OK: ${{ steps.scan.outputs.scanned_ok }}
+          FAILED_TEMPLATES: ${{ steps.scan.outputs.failed_templates }}
+        run: |
+          if [ "$SCAN_OUTCOME" != "success" ]; then
+            echo "::error::Scan step did not complete successfully (outcome: $SCAN_OUTCOME)"
+            exit 1
+          fi
+          if [ -z "$SCAN_TOTAL" ] || [ "$SCAN_TOTAL" = "0" ]; then
+            echo "::error::No templates were discovered to scan"
+            exit 1
+          fi
+          if [ "$SCANNED_OK" != "$SCAN_TOTAL" ]; then
+            echo "::error::Scan incomplete ($SCANNED_OK/$SCAN_TOTAL). Failed templates: $FAILED_TEMPLATES"
+            exit 1
           fi

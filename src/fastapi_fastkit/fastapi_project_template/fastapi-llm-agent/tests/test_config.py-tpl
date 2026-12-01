@@ -1,0 +1,50 @@
+# --------------------------------------------------------------------------
+# Settings validation: production refuses a public example SECRET_KEY.
+# --------------------------------------------------------------------------
+import re
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from src.app.core.config import KNOWN_EXAMPLE_SECRET_KEYS, Settings
+
+ENV_EXAMPLE = Path(__file__).resolve().parents[1] / ".env.example"
+
+
+@pytest.mark.parametrize("example_key", sorted(KNOWN_EXAMPLE_SECRET_KEYS))
+def test_production_refuses_example_secret_key(example_key: str) -> None:
+    with pytest.raises(ValidationError, match="token_urlsafe"):
+        Settings(_env_file=None, ENVIRONMENT="production", SECRET_KEY=example_key)
+
+
+@pytest.mark.parametrize("environment", ["development", "staging"])
+def test_example_secret_key_is_allowed_outside_production(environment: str) -> None:
+    settings = Settings(
+        _env_file=None, ENVIRONMENT=environment, SECRET_KEY="changethis"
+    )
+
+    assert settings.SECRET_KEY == "changethis"
+
+
+def test_production_accepts_a_real_secret_key() -> None:
+    settings = Settings(
+        _env_file=None,
+        ENVIRONMENT="production",
+        SECRET_KEY="a-real-unique-key-0123456789abcdef",
+    )
+
+    assert settings.ENVIRONMENT == "production"
+
+
+def test_env_example_secret_key_is_a_known_example_value() -> None:
+    """Whatever .env.example ships must be one the production guard rejects."""
+    if not ENV_EXAMPLE.is_file():
+        pytest.skip(".env.example is not part of this checkout")
+
+    match = re.search(
+        r"^SECRET_KEY=(.*)$", ENV_EXAMPLE.read_text(encoding="utf-8"), re.M
+    )
+
+    assert match is not None
+    assert match.group(1).strip() in KNOWN_EXAMPLE_SECRET_KEYS

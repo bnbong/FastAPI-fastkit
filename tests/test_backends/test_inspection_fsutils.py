@@ -9,6 +9,8 @@ import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from fastapi_fastkit.backend.inspection import fsutils
 
 
@@ -63,6 +65,9 @@ class TestFixDirectoryPermissions:
         # given / when / then - should not raise even for a bogus path
         fsutils._fix_permissions(str(tmp_path / "does-not-exist"))
 
+    @pytest.mark.skipif(
+        os.name == "nt", reason="Windows only has a read-only bit, no mode bits"
+    )
     def test_fix_directory_permissions_applies_to_tree(self, tmp_path: Path) -> None:
         # given
         (tmp_path / "sub").mkdir()
@@ -171,12 +176,45 @@ class TestForceCleanupDirectory:
                     side_effect=OSError("locked"),
                 ):
                     with patch("time.sleep"):
-                        with patch("subprocess.run") as mock_run:
+                        with (
+                            patch.object(fsutils, "is_windows", return_value=False),
+                            patch("subprocess.run") as mock_run,
+                        ):
                             fsutils.force_cleanup_directory(str(target))
 
         # then
         mock_run.assert_called_once()
         assert mock_run.call_args.args[0] == ["rm", "-rf", str(target)]
+
+    def test_windows_last_resort_uses_rmtree_force_not_a_shell(
+        self, tmp_path: Path
+    ) -> None:
+        # given
+        target = tmp_path / "victim"
+        target.mkdir()
+
+        def force(path: str, ignore_errors: bool = False) -> None:
+            if not ignore_errors:
+                raise OSError("locked")
+
+        # when - every strategy fails on a (simulated) Windows host
+        with patch.object(fsutils, "rmtree_force", side_effect=force) as mock_force:
+            with patch.object(fsutils, "fix_directory_permissions"):
+                with patch.object(
+                    fsutils,
+                    "remove_directory_contents",
+                    side_effect=OSError("locked"),
+                ):
+                    with patch("time.sleep"):
+                        with (
+                            patch.object(fsutils, "is_windows", return_value=True),
+                            patch("subprocess.run") as mock_run,
+                        ):
+                            fsutils.force_cleanup_directory(str(target))
+
+        # then - no ``rmdir /s /q`` through cmd.exe
+        mock_run.assert_not_called()
+        mock_force.assert_called_with(str(target), ignore_errors=True)
 
     def test_subprocess_fallback_oserror_is_logged(self, tmp_path: Path) -> None:
         # given
@@ -192,7 +230,10 @@ class TestForceCleanupDirectory:
                     side_effect=OSError("locked"),
                 ):
                     with patch("time.sleep"):
-                        with patch("subprocess.run", side_effect=OSError("no rm")):
+                        with (
+                            patch.object(fsutils, "is_windows", return_value=False),
+                            patch("subprocess.run", side_effect=OSError("no rm")),
+                        ):
                             fsutils.force_cleanup_directory(str(target))
 
         # then - should not raise; failure is only logged

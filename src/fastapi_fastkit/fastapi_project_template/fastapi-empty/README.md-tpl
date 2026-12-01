@@ -35,7 +35,8 @@ A minimal FastAPI template that provides the basic structure for building FastAP
 │   ├── conftest.py         # pytest configuration
 │   ├── test_main.py        # Main application tests
 │   └── __init__.py
-└── .env                     # Environment variables
+├── .env                     # Local environment variables (git-ignored)
+└── .env.example             # Shareable example, committed
 ```
 
 ## Environment settings

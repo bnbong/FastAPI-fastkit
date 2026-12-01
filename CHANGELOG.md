@@ -1,96 +1,183 @@
 # Changelog
 
+## v1.5.2 (2026-12-01)
+
+### Security
+
+- Templates ship `.env.example` instead of `.env` (template authors: `.env-tpl` is now `.env.example-tpl`). `init` and `startdemo` create the local `.env` from it with a freshly generated `SECRET_KEY`, so projects no longer share the public example key. An existing `.env` is never overwritten, and the generated key is never printed.
+- Every template's `.gitignore` now ignores `.env` and `.env.*` and keeps `.env.example`; before, most templates did not ignore `.env`, and `fastapi-mcp` had no `.gitignore` at all.
+- `fastapi-auth-jwt`, `fastapi-llm-agent`, `fastapi-domain-starter` and `fastapi-sqlmodel` refuse to start with `ENVIRONMENT=production` and an example `SECRET_KEY`. `fastapi-mcp` also refuses a missing `SECRET_KEY` or `ENABLE_DEMO_USERS=true` in production. Templates with `src/core/config.py` already rejected `changethis` outside `development`.
+- `fastapi-mcp`: the MCP endpoint had no authentication, and `MCP_API_KEY` had no effect. It now requires `Authorization: Bearer <MCP_API_KEY>` when `MCP_API_KEY` is set, and a valid JWT access token otherwise.
+- `fastapi-mcp`: the demo accounts (`user1`, `user2`, `admin`) exist only with the new `ENABLE_DEMO_USERS=true` (default `false`), and the default `SECRET_KEY` is a random per-process key instead of a fixed string.
+- `fastapi-auth-jwt`: refresh-token rotation runs in one transaction, so a refresh token can be used only once even under concurrent requests, and its stored expiry is checked. `RefreshTokenRepository.revoke(record)` is replaced by `revoke_if_active(jti)`.
+- `fastkit init` with the CORS utility no longer allows every origin with credentials: CORS is enabled only for the origins in `BACKEND_CORS_ORIGINS`, and `*` turns credentials off.
+- `fastkit init` auth modules (JWT, OAuth2, Session-based) no longer ship a default secret. They sign with `SECRET_KEY` from `.env` and refuse to start with a missing or example key in production. `SESSION_SECRET_KEY` is no longer read.
+
+### Templates
+
+- `fastapi-mcp`: new `ENVIRONMENT` setting; `MCP_MOUNT_PATH` is now honoured (the server always mounted at `/mcp`); `BACKEND_CORS_ORIGINS` accepts a comma-separated value. Known limitation: in `MCP_API_KEY` mode, tools that call JWT-protected endpoints return `401` (see the template README).
+- `fastapi-custom-response`: `.gitignore` no longer hides the project's `scripts/` directory.
+- Every template ships a `.gitattributes` that keeps LF in shell scripts, Dockerfiles, compose files, `Makefile` and `.env` files, even with `core.autocrlf=true`.
+- `uvloop` is no longer installed on Windows, which it does not support.
+- `fastapi-auth-jwt`, `fastapi-domain-starter`, `fastapi-llm-agent`, `fastapi-mcp` and `fastapi-sqlmodel` ship tests for the production guard, and `fastapi-auth-jwt` for refresh-token rotation.
+
+### CLI
+
+- `fastkit init --config <file>` never prompts and always creates `./<project_name>/`. An unusable config, an existing project directory or a generation failure now exits with status 1 instead of 0. `--yes` has no effect with `--config`.
+- Plain and `--interactive` `init` exit with status 1 on an invalid project name, an existing project directory or a generation failure. Declining a confirmation still exits 0; `startdemo` exit statuses are unchanged.
+- In-place deployment that would overwrite files now refuses to run without a terminal (CI, piped input) unless `--yes` is given; `init` then exits with status 1 and `startdemo` with 0.
+- Config files with a UTF-8 BOM now load; UTF-16 and UTF-32 files fail with an error that explains how to re-save them. `--save-config` writes LF line endings.
+- uv, PDM and Poetry no longer replace the template's `pyproject.toml` with a fixed skeleton: fastkit edits only the dependency and build sections it owns and keeps everything else, including `requires-python`. If it cannot edit the file safely, it stops with an error; an invalid `pyproject.toml` is kept as `pyproject.toml.bak`.
+- `--package-manager pip` now works when fastkit itself was installed with `uv tool install` or pipx, instead of silently switching to uv. A `requirements.txt` is written whenever the manager actually used is not pip.
+- `fastkit addroute` no longer drops an import whose text is part of an existing one (`user` next to `users`), which caused a `NameError` at runtime.
+- Generated tooling passes its own checks: `.pre-commit-config.yaml` no longer requires `python3.12` on `PATH`, ruff no longer flags FastAPI's `Depends` / `Query` defaults (B008), and injected imports are sorted. This was checked by hand; there is no automated end-to-end test yet.
+- With `classic-layered` and `domain-starter`, Pagination no longer generates an example router that replaced the template's items list (`GET /api/v1/items`). It adds `add_pagination(app)` to `main.py` with a comment on how to paginate the existing endpoint. `minimal` and `single-module` keep the example router.
+- Projects with a SQL database (PostgreSQL, MySQL or SQLite) now depend on `sqlalchemy[asyncio]`. Plain `sqlalchemy` could install without `greenlet`, and the app or Alembic then failed at import.
+- `fastkit init` projects with Prometheus monitoring (`minimal`, `single-module`) no longer crash at startup.
+
+### Windows / Portability
+
+- fastkit reads and writes every file as UTF-8, writes generated files with LF, and keeps the existing line endings when it edits a file in place.
+- Console output on non-UTF-8 consoles and pipes no longer crashes, and `list-templates` and interactive template selection work on non-UTF-8 locales.
+- `deleteproject`, rollback, `runserver`, package-manager calls, prompts and the template inspector now handle Windows paths, read-only files, `.cmd` / `.bat` shims and Git Bash.
+- The debug log falls back to `~/.fastapi-fastkit/logs` when the package directory is not writable.
+- Windows behaviour is covered by tests that simulate Windows and by the new `windows-latest` CI job; it has not been verified by hand on a Windows machine. Generated projects' `scripts/*.sh` still need Git Bash or WSL.
+
+### Documentation
+
+- The English docs cover the changes above: the generated `.env` / `.env.example`, `init --config` and exit statuses, Windows notes, how package managers keep `pyproject.toml`, Pagination per preset, the MCP security defaults and the new template-authoring rules.
+- The translated locales (ko/ja/zh/es/fr/de) are not re-synced in this release; `reference/translation-status` lists the affected pages. Where a translation disagrees with English, English applies.
+
+### Maintenance
+
+- CI tests on `windows-latest` and adds an `encoding-guard` job. Check names change to `test (<os>, py<version>)`; update required status checks accordingly.
+- The template security scan now fails when a template could not be scanned, instead of reporting a clean result.
+
+### Upgrade notes for existing projects
+
+These apply to projects generated with v1.5.1 or earlier. Upgrading fastkit does not change an existing project.
+
+1. **If `.env` was committed:** add these rules to `.gitignore`, run `git rm --cached .env`, commit, and keep a copy without real values as `.env.example`.
+
+    ```gitignore
+    .env
+    .env.*
+    !.env.example
+    ```
+
+    The old file stays in Git history, so rotate every secret it contained (`SECRET_KEY`, database passwords, `ANTHROPIC_API_KEY` / `LLM_AUTH_TOKEN`, `MCP_API_KEY`, `FIRST_SUPERUSER_PASSWORD`, ...). Rewrite history only if the old values must also disappear from the repository.
+
+2. **Replace the example `SECRET_KEY`** (`changethis` or another `changethis-...` value) with a key from `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Users have to log in again afterwards.
+
+3. **`fastapi-mcp`:** in `src/mcp_server/router.py`, pass `auth_config=AuthConfig(dependencies=[Depends(verify_mcp_access)])` to `FastApiMCP(...)`, and compare the key with `secrets.compare_digest` in `verify_mcp_access`. Remove the hard-coded demo users from `src/api/routes/auth.py` or put them behind `ENABLE_DEMO_USERS`. A newly generated project shows the full change.
+
+4. **`fastapi-auth-jwt`:** compare `src/app/domains/auth/repository.py` and `service.py` with a newly generated project to get transactional rotation; code that calls `revoke(record)` must move to `revoke_if_active(jti)` inside `atomic()`.
+
+5. **SQL database in a `fastkit init` project:** change `sqlalchemy` to `sqlalchemy[asyncio]` (or add `greenlet`) in `pyproject.toml` and `requirements.txt`, then reinstall.
+
+6. **Prometheus in a `fastkit init` project:** move `Instrumentator().instrument(app).expose(app)` out of `lifespan` to the line after `app = FastAPI(...)`.
+
+7. **CORS in a `fastkit init` project:** replace `allow_origins=["*"]` with your frontend origins, or set `allow_credentials=False`.
+
+8. **JWT, OAuth2 or Session-based auth in a `fastkit init` project:** remove the default `"your-secret-key-here-change-in-production"` / `"change-me-in-production"` from the auth module and set a unique `SECRET_KEY` in `.env` and in the deployment environment.
+
+9. **Pagination with `classic-layered` or `domain-starter`:** delete `features/pagination.py` and its import and `include_router` line in `main.py`.
+
+10. **Scripts and CI that call `fastkit init`:** `init` can now exit with status 1, and `init --config` no longer asks whether to create a project folder; it always creates `./<project_name>/` and ignores `--yes`, so adjust piped answers and paths.
+
+### Notes
+
+- New projects get a `.env` that Git ignores. Commit `.env.example` and keep real values in `.env` or in the deployment environment.
+- An in-place deployment keeps an existing `.env`; check that its `SECRET_KEY` is not an example value.
+
 ## v1.5.1 (2026-10-27)
 
 ### Security
 
-- Templates: `black` pinned to 26.10.1 in 11 templates and the `black>=26.10.1` floor applied to every `pyproject.toml-tpl` and the `fastapi-mcp` `setup.cfg-tpl` (GHSA-cg8m-r9f2-5wm2); `certifi` 2026.10.23 in 9 templates (GHSA-6q48-6c7w-9gw2, critical); `fastapi-dockerized` pins `setuptools==84.2.1` (GHSA-xmj3-9gf7-h52w); `fastapi-mcp` pins `mcp==1.30.0` with constraint `mcp>=1.30.0,<2.0.0` (GHSA-84m7-p3x7-pcfv). `pip-audit` reports no known vulnerabilities for all 12 template `requirements.txt-tpl` files (#86, #88, #90).
-- Workspace: 40 open Dependabot alerts resolved (#90). Docs group floor `certifi>=2026.10.19` (GHSA-6q48-6c7w-9gw2, critical, transitive via `requests`); dev extra floors `black>=26.10.1`, `virtualenv>=21.14.9` (GHSA-8rjx-v5ww-45pp, GHSA-c947-3pg5-gm8q, GHSA-5vjq-rrrf-7h2q, GHSA-vxj4-q4g9-crj7 and 12 related advisories, transitive via `pre-commit`) and new `filelock>=4.2.1` (GHSA-v4x8-3wr5-3wq8 plus two related advisories, transitive via `virtualenv`). `uv.lock`, `pdm.lock`, `requirements.txt`, and `requirements-docs.txt` relocked on certifi 2026.10.23, black 26.10.1, virtualenv 21.14.13, filelock 4.2.4; `distlib`, `packaging`, and `python-discovery` moved as `virtualenv` requirements.
+- Templates: `black` (GHSA-cg8m-r9f2-5wm2), `certifi` (GHSA-6q48-6c7w-9gw2, critical), `setuptools` in `fastapi-dockerized` (GHSA-xmj3-9gf7-h52w) and `mcp` in `fastapi-mcp` (GHSA-84m7-p3x7-pcfv) upgraded. `pip-audit` reports no known vulnerabilities in any template (#86, #88, #90).
+- Workspace: 40 open Dependabot alerts resolved by raising `certifi`, `black`, `virtualenv` and `filelock` (GHSA-6q48-6c7w-9gw2, GHSA-8rjx-v5ww-45pp and 18 more) (#90).
 
 ### Maintenance
 
-- `scripts/update_nav_translations.py` moved its AI fallback from `gpt-4` (retired by OpenAI on 2026-10-23) to `gpt-5.6-sol`, using `max_completion_tokens=1000` and dropping `temperature`, which reasoning models reject (contributed by @brunobuddy, #89).
+- `scripts/update_nav_translations.py` moved its AI fallback from the retired `gpt-4` to `gpt-5.6-sol` (contributed by @brunobuddy, #89).
 
 ### Notes
 
-- `mcp` 1.30.0 changes some defaults in generated `fastapi-mcp` projects: HTTP clients follow redirects only within the same origin, idle Streamable HTTP sessions close after 30 minutes (`FastMCP(session_idle_timeout=None, max_sessions=None)` disables this), and the OAuth client validates the authorization server's `issuer`. The template's own tests pass unchanged.
+- `mcp` 1.30.0 changes some defaults in `fastapi-mcp` projects: redirects are followed only within the same origin, idle Streamable HTTP sessions close after 30 minutes, and the OAuth client validates the authorization server's `issuer`.
 
 ## v1.5.0 (2026-10-14)
 
 ### Features
 
-- `fastkit addroute --layout classic-layer|domain` (contributed by @vastimofeev, #83). Without the option, the layout is resolved from `[tool.fastapi-fastkit]`: `preset = "domain-starter"` selects `domain`, other presets keep `classic-layer`; when no preset is recorded (`startdemo`, older `init` projects), a `template = "fastapi-domain-starter"` entry selects `domain`. The resolved layout is shown in the confirmation table.
-- `domain` layout generates `domains/<route>/` with `models.py`, `schemas.py`, `repository.py`, `service.py`, `router.py`, and a re-exporting `__init__.py`; class names are derived from the route (`health_checks` → `HealthChecksService`). The example is a typed CRUD API backed by a thread-safe in-memory repository (process-local, lost on restart) with a `reset_store()` hook, and is registered in the shared API router with `prefix="/<route>"` and `tags=["<route>"]`.
-- Re-running `addroute` is idempotent for both layouts: existing files are kept, existing `include_router` registrations (positional or `router=` keyword form) are not duplicated, and custom prefix/options on an existing registration are preserved with an info message. An unparsable router module falls back to text insertion, and import aliases (`<route>_router`, `<route>_2`, …) let same-named modules from different layouts coexist.
+- `fastkit addroute --layout classic-layer|domain` (contributed by @vastimofeev, #83). Without the option, `domain-starter` projects get the `domain` layout and others keep `classic-layer`; the chosen layout is shown before generation.
+- The `domain` layout generates `domains/<route>/` with models, schemas, repository, service and router, an in-memory CRUD example, and registers it in the API router.
+- Re-running `addroute` is safe: existing files and router registrations are kept, not duplicated.
 
 ### Templates
 
-- `fastapi-domain-starter`: the shipped `items` domain now follows the same convention (`APIRouter()` in the domain, `prefix="/items", tags=["items"]` on `include_router`; endpoints unchanged), and `tests/conftest.py` resets the in-memory store of every domain that exposes `service.reset_store()` before and after each test, so generated domains stay isolated (#83).
+- `fastapi-domain-starter`: the `items` domain follows the same convention, and tests reset each domain's in-memory store so generated domains stay isolated (#83).
 
 ### Security
 
-- `PyJWT` floor raised to 2.15.1 in `fastapi-auth-jwt` and `fastapi-mcp` (PYSEC-2026-4140 ~ 4152); `fastapi-mcp` pins `urllib3==2.8.0` (PYSEC-2026-4175 ~ 4177).
-- Workspace security floors `urllib3>=2.8.0` (GHSA-gh4c-6fx4-qh6g) and `anyio>=4.14.2` (GHSA-82r6-8w77-94w6, GHSA-5p39-cfhj-2xmp) added to `pyproject.toml`; `uv.lock` (anyio 4.14.2, urllib3 2.8.0), `pdm.lock` (anyio 4.15.1, urllib3 2.8.0), and `requirements-docs.txt` (urllib3 2.8.0) relocked (#80, #82).
-- Dev extra floor `virtualenv>=21.7.13` (transitive via `pre-commit`) closes GHSA-p58f-9548-mpm2 (bash/fish activation scripts execute commands embedded in paths), GHSA-x78j-v8h9-3j2q (command injection via `--prompt` in `activate.bat`), GHSA-94p9-xgh2-xp45 (seed wheels not integrity-checked) and GHSA-9h9j-4vrj-gf7g (`pyvenv.cfg` prompt injection); `requirements.txt` pinned to 21.7.16 and `uv.lock` / `pdm.lock` relocked (virtualenv 21.7.9 → 21.7.16, no other packages moved).
+- `PyJWT` raised to 2.15.1 in `fastapi-auth-jwt` and `fastapi-mcp` (PYSEC-2026-4140 ~ 4152); `fastapi-mcp` pins `urllib3==2.8.0` (PYSEC-2026-4175 ~ 4177).
+- Workspace floors `urllib3>=2.8.0` (GHSA-gh4c-6fx4-qh6g) and `anyio>=4.14.2` (GHSA-82r6-8w77-94w6, GHSA-5p39-cfhj-2xmp) (#80, #82).
+- Dev floor `virtualenv>=21.7.13` closes GHSA-p58f-9548-mpm2, GHSA-x78j-v8h9-3j2q, GHSA-94p9-xgh2-xp45 and GHSA-9h9j-4vrj-gf7g.
 
 ### Documentation
 
-- Docs landing pages (root and every locale) now load the logo from `img/fastkit_general_logo.png` instead of the repo-only `.github/` path (#81).
-- English: `adding-routes`, `cli-reference`, and the domain-starter tutorial document `--layout` and the domain layout (#83); the MCP tutorial's `dependencies.py` snippet gains the missing `import jwt`; `development-setup` says "see above" instead of "see below".
-- All six translated locales (ko/ja/zh/es/fr/de) brought to parity with English: the `auth-jwt`, `sqlmodel`, and `llm-agent` tutorials translated, drifted pages (`index`, `development-setup`, `template-creation-guide`, `preset-feature-matrix`, `template-quality-assurance`, `cli-reference`, `creating-projects`, `choosing-a-starter`, `mcp-integration`) re-synced, and the translation-status page updated (#84). The three pages changed by #83 (domain-starter tutorial, `adding-routes`, `cli-reference`) are re-synced in every locale in this release.
+- Landing pages load the logo from a path that works on the docs site (#81).
+- English: `adding-routes`, `cli-reference` and the domain-starter tutorial document `--layout` (#83); small fixes to the MCP tutorial and `development-setup`.
+- All six translated locales (ko/ja/zh/es/fr/de) brought to parity with English, including the pages changed by #83 (#84).
 
 ### Maintenance
 
-- `addroute` generation moved into `backend/route_generators.py` (`ClassicLayeredRouteGenerator`, `DomainRouteGenerator`, `resolve_route_layout`) and `backend/route_wiring.py` (`register_router`, `router_alias`); `add_new_route()` gained an optional `layout` argument. Suite size: **1047 tests passing**.
+- `addroute` generation moved into separate modules; `add_new_route()` gained an optional `layout` argument.
 
 ### Breaking Changes
 
-- `addroute` in a `domain-starter` project (or a project generated from `fastapi-domain-starter` without a recorded preset) now generates the domain layout instead of `api/routes` / `crud` / `schemas` modules; pass `--layout classic-layer` to keep the old output.
+- `addroute` in a `domain-starter` project now generates the domain layout; pass `--layout classic-layer` to keep the old output.
 
 ## v1.4.1 (2026-09-10)
 
 ### Security
 
-- `python-jose` → `PyJWT[crypto]` in the JWT / FastAPI-Users catalog entries and the `fastapi-mcp` template (drops the unpatched `ecdsa` CVE-2024-23342); docs dependency floors raised for Dependabot advisories (mkdocs-material ≥ 9.7.7, pymdown-extensions ≥ 11.0.1, idna ≥ 3.15; urllib3 / virtualenv / filelock refreshed in lock files).
-- `passlib[bcrypt]` → `pwdlib[argon2]` in the JWT / FastAPI-Users catalog entries and the `fastapi-mcp` template (passlib is unmaintained and pinned bcrypt to 4.0.1; generated projects now hash with argon2id like `fastapi-auth-jwt`).
+- `python-jose` replaced by `PyJWT[crypto]` in the JWT / FastAPI-Users options and `fastapi-mcp` (drops the unpatched `ecdsa` CVE-2024-23342); docs dependencies raised for Dependabot advisories.
+- `passlib[bcrypt]` replaced by `pwdlib[argon2]` in the same places; generated projects now hash passwords with argon2id.
 
 ### Fixes
 
-- Template inspector's compile check no longer writes bytecode and runs before the Docker test step (fixes the weekly `fastapi-psql-orm` PermissionError); Docker strategy reclaims bind-mount ownership after container runs; CI pins PDM's interpreter to 3.12; security-scan workflow now builds a valid JSON report and counts vulnerabilities correctly.
-- Template inspector parses every `docker-compose ps --format json` shape (single JSON array on Compose < 2.21, NDJSON on newer releases) and falls back to the `docker compose` plugin when the standalone binary is missing.
-- Docker-backed templates are smoke-tested against the container's published port instead of requiring a host virtualenv (the weekly `fastapi-psql-orm` run now reaches and passes the smoke step).
-- `startdemo` / `init` normalize copied text files to LF and keep executable bits, and a new `.gitattributes` pins template line endings, so shell scripts generated on Windows or with `core.autocrlf=true` no longer fail with `bash\r: No such file or directory`. `fastapi-psql-orm` `.env` now sets `ENVIRONMENT=development`.
+- Template inspector and CI fixes: the weekly `fastapi-psql-orm` inspection passes again, every `docker-compose ps` output format is parsed with a fallback to the `docker compose` plugin, Docker templates are smoke-tested on the container's port, and the security-scan report counts vulnerabilities correctly.
+- `startdemo` / `init` write text files with LF and keep executable bits, so shell scripts no longer fail with `bash\r: No such file or directory`. `fastapi-psql-orm` `.env` now sets `ENVIRONMENT=development`.
 
 ## v1.4.0 (2026-09-04)
 
 ### Features
 
-- `fastkit init --config <file>` (JSON/TOML/YAML) for prompt-free, reproducible generation, plus `--save-config` to capture an interactive session. Configs are normalized and schema-validated.
-- `--dry-run`, `--no-venv`, `--no-install`, and `--yes` for `init` and `startdemo`.
-- Generated projects record a `[tool.fastapi-fastkit]` metadata block (`template`, `preset`, `package_manager`, `app_module`, `features`); `runserver` and `addroute` use it instead of guessing the layout.
-- Interactive builder now generates working code for every catalog choice (Celery/Dramatiq, Redis cache, WebSocket, Pagination, OpenTelemetry, OAuth2, Session auth) and adds three axes: `migrations` (Alembic), `tooling` (ruff, pre-commit, GitHub Actions, devcontainer, Makefile), `logging` (structured JSON). `/health` and `/ready` are always generated.
-- `# fastkit:imports` / `# fastkit:routes` anchors in templates; `addroute` falls back to AST-based insertion.
-- Package-manager subprocesses are bounded by timeouts (`FASTKIT_SUBPROCESS_TIMEOUT`); auto-detection prefers `uv`.
+- `fastkit init --config <file>` (JSON/TOML/YAML) for prompt-free, reproducible generation, and `--save-config` to save an interactive session.
+- `--dry-run`, `--no-venv`, `--no-install` and `--yes` for `init` and `startdemo`.
+- Generated projects record a `[tool.fastapi-fastkit]` block that `runserver` and `addroute` use instead of guessing the layout.
+- The interactive builder generates working code for every option and adds `migrations` (Alembic), `tooling` (ruff, pre-commit, GitHub Actions, devcontainer, Makefile) and `logging` (structured JSON). `/health` and `/ready` are always generated.
+- Templates carry `# fastkit:imports` / `# fastkit:routes` anchors for `addroute`.
+- Package-manager commands time out (`FASTKIT_SUBPROCESS_TIMEOUT`); auto-detection prefers `uv`.
 
 ### Templates
 
-- New: `fastapi-auth-jwt` (refresh-token rotation, argon2, scopes), `fastapi-sqlmodel` (async SQLModel + Alembic + generic CRUD), `fastapi-llm-agent` (Claude SSE streaming with tool loop).
+- New: `fastapi-auth-jwt`, `fastapi-sqlmodel` and `fastapi-llm-agent`.
 - Deprecated: `fastapi-dockerized`, `fastapi-async-crud` (still shipped).
-- All templates aligned on Python 3.12, `setup.py-tpl` removed, self-dependency on `FastAPI-fastkit` removed, dependency pins refreshed, `fastapi-mcp` package renamed to `mcp_server` to stop shadowing the `mcp` library.
+- All templates target Python 3.12, drop `setup.py-tpl` and the `FastAPI-fastkit` dependency; the `fastapi-mcp` package is renamed to `mcp_server`.
 
 ### Fixes
 
-- Rollback on a failed run no longer deletes a project directory that existed before the run; `startdemo` refuses an existing target.
-- In-place deployment only substitutes placeholders in files it copied and asks before overwriting.
-- Quotes and backslashes in project name/author/description no longer break `pyproject.toml` or generated Python.
+- A failed run no longer deletes a project directory that existed before it; `startdemo` refuses an existing target.
+- In-place deployment asks before overwriting and only edits files it copied.
+- Quotes and backslashes in the project name, author or description no longer break generated files.
 - Rewriting the `[tool.fastapi-fastkit]` block no longer corrupts arrays in it.
 
 ### Maintenance
 
-- Interactive code generation moved from string concatenation to Jinja2 fragments (`src/fastapi_fastkit/fragments/`); generated apps use `lifespan` and `python:3.12-slim`. `jinja2` is the only new runtime dependency.
-- Template inspector split into `fastapi_fastkit.backend.inspection` with real smoke tests (boots uvicorn, probes `/docs` and `/health`), config-consistency, dependency-drift, and placeholder-residue checks. `scripts/inspect-templates.py` gained `--offline`, `--no-smoke`, `--mypy`.
-- `cli.init` orchestration extracted into `backend/scaffolder.py`; package managers share one checked-run helper.
-- Docs: tutorials for the three new templates, CLI reference and starter guide updated (EN/KO). Suite size: **781 tests passing**.
+- Interactive code generation uses Jinja2 templates; generated apps use `lifespan` and `python:3.12-slim`. `jinja2` is the only new runtime dependency.
+- The template inspector runs real smoke tests and more consistency checks; `scripts/inspect-templates.py` gained `--offline`, `--no-smoke` and `--mypy`.
+- Docs: tutorials for the new templates; CLI reference and starter guide updated (EN/KO).
 
 ### Breaking Changes
 
@@ -98,254 +185,143 @@
 - Generated projects no longer list `FastAPI-fastkit` as a runtime dependency.
 - `pip` is no longer auto-upgraded during environment setup.
 - Auto-detection prefers `uv` over `pip`; pass `--package-manager pip` to keep the old behaviour.
-- `TemplateInspector` / `inspect_fastapi_template` take an `InspectionOptions` argument; check functions moved to `fastapi_fastkit.backend.inspection`.
+- `TemplateInspector` / `inspect_fastapi_template` take an `InspectionOptions` argument.
 
 ## v1.3.0 (2026-05-06)
 
 ### Features
 
-- **Architecture preset selection in interactive init**
-  - `fastkit init --interactive` now includes an `Architecture Preset` step with `minimal`, `single-module`, `classic-layered`, and `domain-starter`.
-  - The selected preset is saved in the interactive config and shown in the final summary.
-  - CLI help and interactive docs were updated to match the new flow.
-- **Preset-aware project generation**
-  - Interactive generation now selects a different base template for each preset.
-  - `minimal` and `single-module` continue to use generated `main.py`, while `classic-layered` and `domain-starter` preserve the template-shipped entrypoint.
-  - Database/auth config output paths, compatibility warnings, and app module resolution are now preset-aware.
-  - `fastkit runserver` and generated Dockerfiles now resolve the correct app module for non-default layouts such as `src/app/main.py`.
+- `fastkit init --interactive` adds an `Architecture Preset` step: `minimal`, `single-module`, `classic-layered` and `domain-starter`.
+- Each preset uses its own base template; `classic-layered` and `domain-starter` keep the template's entrypoint, and `runserver` and generated Dockerfiles find the app module in layouts such as `src/app/main.py`.
 
 ### Templates
 
-- **Add `fastapi-domain-starter` template**
-  - New pyproject-first, domain-oriented starter for medium-sized FastAPI APIs.
-  - Includes a built-in `/api/v1/health` endpoint and an example `items` domain.
-  - Ships with FastAPI-fastkit identity markers in `pyproject.toml`.
-- Improve template metadata/path handling for the domain-oriented layout.
-- Update template README titles so `fastkit list-templates` shows readable descriptions.
+- New `fastapi-domain-starter` template: a domain-oriented starter with `/api/v1/health` and an example `items` domain.
+- Template READMEs have titles that `fastkit list-templates` shows as descriptions.
 
 ### Documentation
 
-- Add `Choosing a Starter` guide for template and preset selection.
-- Add `Preset Feature Matrix` reference docs for preset-specific generation behavior.
-- Add `fastapi-domain-starter` tutorial and generated project walkthrough.
-- Add translation status and source-of-truth policy docs, plus translation status notices on the English and Korean landing pages.
-- Refresh CLI examples and fix the Korean `init --interactive` walkthrough so docs match the current flow.
+- New `Choosing a Starter` guide, `Preset Feature Matrix` reference, `fastapi-domain-starter` tutorial, and translation status and source-of-truth pages.
+- CLI examples refreshed; the Korean `init --interactive` walkthrough fixed.
 
 ### Tests
 
-- Add end-to-end coverage for architecture presets and `fastapi-domain-starter`.
-- Add regression tests for preset layout decisions, app module derivation, and interactive summary rendering.
-- Add package-manager compatibility coverage for `fastapi-domain-starter`, including the `pip` path.
-- Suite size: **612 tests passing** at the close of v1.3.0.
+- End-to-end and regression tests for the presets and `fastapi-domain-starter`, including the `pip` path.
 
 ### Maintenances
 
-- **Modernize template contract to be pyproject-first**
-  - Template inspection now accepts `pyproject.toml-tpl` as a primary metadata source.
-  - Dependency inspection and `read_template_stack` now support `pyproject.toml-tpl` alongside existing files.
-  - Template authoring and QA docs were updated for the new contract.
-- **Add pyproject-aware project identity detection**
-  - `is_fastkit_project()` now detects FastAPI-fastkit-managed projects from `pyproject.toml` as well as legacy `setup.py`.
-  - Standardize the FastAPI-fastkit description marker and `[tool.fastapi-fastkit] managed = true` metadata across shipped pyproject templates.
-- Add `requirements.txt-tpl` to `fastapi-domain-starter` for full package-manager compatibility, including `pip`.
+- Templates are pyproject-first: inspection and project detection read `pyproject.toml`.
+- `fastapi-domain-starter` ships `requirements.txt-tpl` so it works with `pip`.
 
 ## v1.2.1 (2026-04-17)
 
 ### Fixes
 
-- **`fastkit init` failure no longer wipes the user workspace**
-  - Introduced `_cleanup_failed_project` helper; the previous `shutil.rmtree(project_dir)` on error could delete the entire workspace when `create_project_folder=False` (in-place deploy). Cleanup now refuses to remove the workspace and only deletes freshly created project folders.
-- **Single-module template (`fastapi-single-module`) now renders the project name**
-  - `inject_project_metadata()` was not substituting `<project_name>` placeholders that live directly in `main.py`. Added `_process_main_file` so single-module templates come out with the correct title/name.
-- **Generated test configuration written to `pytest.ini`, not `tests/conftest.py`**
-  - Interactive init used to dump INI-format content into a Python module, breaking the generated project's test suite immediately. Test config now lands in `pytest.ini` at the project root.
-- **Poetry dependency generation now handles the full PEP 508 spec**
-  - `PoetryManager.generate_dependency_file` previously only split on `==`. Any other specifier (`>=`, `~=`, `<=`, `!=`, `===`), environment marker (e.g. `; sys_platform != 'win32'`), or `extras + version` combination was emitted as part of the TOML key, producing an invalid `pyproject.toml` that `poetry install` could not parse. Added `_parse_pip_requirement` to split name, extras, version specifier, and marker, emitting inline tables when needed.
-- **SQLite stack now installs `aiosqlite`**
-  - `core/settings.py` catalog previously omitted the async driver, so SQLite projects failed at runtime when the generated code used async sessions.
-- **Dockerfile `CMD` uses exec form with double-quoted JSON array**
-  - The previous single-quoted form was interpreted as shell form by some Docker versions and bypassed signal handling (no graceful shutdown on `SIGTERM`).
+- A failed `fastkit init` with in-place deployment could delete the whole working directory; cleanup now removes only a project folder it created.
+- `fastapi-single-module` projects now get the project name in `main.py`.
+- Interactive init writes test configuration to `pytest.ini` instead of `tests/conftest.py`, which broke the generated test suite.
+- Poetry projects get a valid `pyproject.toml` for any version specifier, marker or extra, not just `==`.
+- SQLite projects now install `aiosqlite`.
+- The generated Dockerfile `CMD` uses exec form, so the app shuts down gracefully on `SIGTERM`.
 
 ### Security
 
-Addressed open Dependabot advisories by bumping minimum versions:
-
-- `pytest >= 9.0.3` — tmpdir handling advisory (GHSA)
-- `black >= 26.3.1` — arbitrary file writes via cache file name
-- `pygments >= 2.20.0` — ReDoS in GUID regex (transitive via `rich`)
-- `requests >= 2.33.0` — insecure temp file reuse in `extract_zipped_paths`
-- `pymdown-extensions >= 10.17.2` — required to run on `pygments` 2.20+ (prevents `html.escape(None)` crash during docs build)
+- Minimum versions raised for Dependabot advisories: `pytest>=9.0.3`, `black>=26.3.1`, `pygments>=2.20.0`, `requests>=2.33.0` (and `pymdown-extensions>=10.17.2` to keep the docs building).
 
 ### Documentation
 
-- **FAQ (`docs/en/reference/faq.md`)**: the "interactive mode automatically generates" bullets now accurately describe what is generated conditionally — database/auth files only when the selected option supports code generation, Docker files only for the selected deployment option, and coverage config only when `Coverage` or `Advanced` testing is selected.
-- Contributing and development-setup guides updated; `fastkit --version` example refreshed to 1.2.1.
+- FAQ: the interactive mode section now says which files are generated only for certain options.
+- Contributing and development-setup guides updated.
 
 ### Maintenances
 
-- Added regression tests for every fix above, plus targeted tests to close Codecov patch-coverage gaps (`_process_main_file` error handling, `_cleanup_failed_project` edge cases, interactive init failure branch).
-- Cleaned up Ruff warnings in `src/fastapi_fastkit/cli.py` (E402 import ordering for `__version__`, four stray F541 `f""` prefixes).
-- Refreshed `requirements.txt`, `requirements-docs.txt`, `pdm.lock`, and `uv.lock` to the new security floors.
+- Regression tests for every fix above, Ruff warnings cleaned up in the CLI, and lock files refreshed to the new security floors.
 
 ## v1.2.0 (2025-11-27)
 
 ### Features
 
-- **(Breaking Change) Add `fastkit init --interactive` feature**: Revolutionary feature-by-feature project builder
-  - `fastkit init --interactive` now provides guided project setup with intelligent feature selection
-  - Always uses Empty project (fastapi-empty template) as base template to prevent conflicts with DynamicConfigGenerator
-  - Interactive project configuration with validation and compatibility warnings
-  - Real-time dependency collection based on selected features
-  - Confirmation summary before project creation
-
-- **Dynamic Code Generation**: Intelligent code generation based on feature selections
-  - Integrated DynamicConfigGenerator for automatic code scaffolding
-  - Generates `main.py` with selected features (auth, database, monitoring, etc.)
-  - Creates database configuration files for PostgreSQL, MySQL, MongoDB, SQLite
-  - Generates authentication setup for JWT, OAuth2, FastAPI-Users
-  - Auto-generates test configuration (pytest with optional coverage)
-  - Docker deployment files (Dockerfile, docker-compose.yml) generation
-
-- **Enhanced Dependency Management**: Multi-format dependency file generation
-  - Automatically generates both package-manager-specific files AND requirements.txt
-  - Ensures pip compatibility regardless of selected package manager
-  - Dependencies correctly reflect all selected stack features
-  - Smart dependency deduplication and version management
+- **(Breaking Change) `fastkit init --interactive`**: a guided, feature-by-feature project builder on top of the `fastapi-empty` template, with compatibility warnings and a summary before creation.
+- Generates `main.py`, database, authentication, test and Docker files for the selected features.
+- Writes the package manager's dependency file and a `requirements.txt` with the dependencies of every selected feature.
 
 ### Improvements
 
-- **Interactive CLI Experience**:
-  - Step-by-step feature selection with descriptions. Each selection step proceeds in the following order below:
-    - Database selection (PostgreSQL, MySQL, MongoDB, Redis, SQLite)
-    - Authentication options (JWT, OAuth2, FastAPI-Users, Session-based)
-    - Background tasks (Celery, Dramatiq)
-    - Caching layer (Redis, fastapi-cache2)
-    - Monitoring integration (Loguru, OpenTelemetry, Prometheus)
-    - Testing framework (Basic, Coverage, Advanced)
-    - Utilities (CORS, Rate-Limiting, Pagination, WebSocket)
-    - Deployment configuration (Docker, docker-compose)
-    - Package manager selection (pip, uv, pdm, poetry)
-    - Custom package addition support
+- Interactive steps: database, authentication, background tasks, caching, monitoring, testing, utilities, deployment, package manager and custom packages.
 
 ### Technical
 
-- **Interactive Backend Architecture**:
-  - `InteractiveConfigBuilder`: Orchestrates full interactive flow
-  - `DynamicConfigGenerator`: Generates feature-specific code
-  - `DependencyCollector`: Intelligently collects stack dependencies
-  - Input validators with comprehensive error handling
-  - Multi-select prompts for utilities and deployment options
-  - Feature compatibility validation system
+- The interactive backend is split into a config builder, a code generator and a dependency collector, with input validation and compatibility checks.
 
 ### Documentation
 
-- Add AI translation support of user guides(docs/ folder sources that mkdocs renders)
+- AI translation support for the user guides.
 
 ## v1.1.5 (2025-09-14)
 
 ### Improvements
 
-- **Adaptive Console Sizing**: Enhanced terminal output display
-  - Console width is 80% of terminal width, capped at 120 characters
-  - Console height is terminal height minus buffer (5 lines)
-  - Automatic terminal size detection with fallback to default sizes (80x24)
-  - Dynamic sizing based on actual terminal dimensions
+- Console output adapts to the terminal size (80% of its width, up to 120 characters).
 
 ### Fixes
 
-- **Text Truncation Prevention**: Completely eliminated text truncation in CLI output
-  - Template names and descriptions are now fully displayed without "..." truncation
-  - Table columns automatically adjust to content length to prevent text cutting
-  - Added `overflow="fold"` and `no_wrap=False` settings to Rich tables
-  - Template listing now shows complete template names (e.g., `fastapi-custom-response` instead of `fastapi-custom-respo...`)
-- **Fixing the object `console` not found error**
-  - this critical error was occurred every version before this version.
-  - this error was occurred because of the mismatched logic between distribute github actions workflow and the top `__init__.py` file of fastkit project package.
-  - This issue was discovered during the development of version 1.1.2, and I spent a lot of time troubleshooting it. I believe this was due to my lack of development experience. I sincerely apologize.
+- CLI tables no longer truncate template names and descriptions.
+- Fixed the `console` not found error that affected every earlier version.
 
 ## v1.1.4 (deprecated)
 
-this version was hotfix build, but it is deprecated.
-
-The issues that were being addressed during the development of this version remained unresolved and were fixed in version v1.1.5.
-
-For more details, please refer to the CHANGELOG.md file for v1.1.5.
+This hotfix build is deprecated; its issues were fixed in v1.1.5.
 
 ## v1.1.3 (2025-09-13)
 
 ### Templates
 
 - add `fastapi-single-module` template
-- update `fastapi-psql-orm` template : fix dockerfile & docker-compose.yml scripts errors
+- fix the Dockerfile and `docker-compose.yml` of `fastapi-psql-orm`
 
 ## v1.1.2 (2025-09-05)
 
 ### Improvements
 
-- add a feature of `fastkit init`, `fastkit startdemo` command to define to make a new project folder at current working directory
-- add `setuptools` package at `fastapi-empty` template's dependency list.
-- add a feature of `fastkit addroute`command to recognize current working project (with cmd option `.`).
+- `fastkit init` and `fastkit startdemo` can create the project in the current directory instead of a new folder.
+- `fastapi-empty` lists `setuptools` as a dependency.
+- `fastkit addroute` accepts `.` for the current project.
 
 ## v1.1.1 (2025-08-15)
 
 ### Improvements
 
-- fix template inspection workflow & script
-  - fixing uv supportation compatibility
-  - for now, template inspection is running with `uv` package manager
+- Template inspection workflow fixed; it now runs with `uv`.
 
 ## v1.1.0 (2025-08-08)
 
 ### Features
 
-- **Package Manager Support**: Add comprehensive support for multiple Python package managers
-  - Support for UV (default), PDM, Poetry, and PIP package managers
-  - Interactive package manager selection in `fastkit init` and `fastkit startdemo` commands
-  - `--package-manager` CLI option for non-interactive usage
-  - Automatic generation of appropriate dependency files (`pyproject.toml` for UV/PDM/Poetry, `requirements.txt` for PIP)
-  - PEP 621 compliant project metadata for modern package managers
-
-- **Automated Template Testing System**: Revolutionary zero-configuration template testing
-  - Dynamic template discovery - new templates are automatically tested
-  - Comprehensive end-to-end testing with actual project creation
-  - Multi-package manager compatibility testing
-  - Virtual environment creation and dependency installation validation
-  - Project structure and FastAPI integration verification
-  - Parameterized testing with pytest for scalable test execution
+- Support for the uv (default), PDM, Poetry and pip package managers: a selection step in `fastkit init` and `fastkit startdemo`, the `--package-manager` option, and the matching dependency files.
+- Templates are tested automatically end to end with every package manager; new templates need no test configuration.
 
 ### Improvements
 
-- **Enhanced CLI Experience**: Package manager selection with interactive prompts and helpful descriptions
-- **Better Template Quality Assurance**: Multi-layer quality assurance with static inspection and dynamic testing
-- **Improved Developer Experience**: Zero boilerplate test configuration for template contributors
-- **Cross-Platform Compatibility**: Enhanced support for different package manager workflows
+- Package manager prompts with descriptions, and template quality checks that combine static inspection with these tests.
 
 ### Documentation
 
-- Updated all user guides with package manager selection examples
-- Enhanced CLI reference with comprehensive package manager documentation
-- Updated contributing guidelines with new automated testing system
-- Improved template creation guide with zero-configuration testing instructions
-- Enhanced template quality assurance documentation
+- User guides, CLI reference, contributing guide and template guides updated for package managers and automated template testing.
 
 ### Technical
 
-- Implemented BasePackageManager abstract class with concrete implementations
-- Added PackageManagerFactory for dynamic package manager instantiation
-- Enhanced project metadata injection for all package managers
-- Improved test infrastructure with dynamic template discovery
-- Updated CI/CD pipelines for multi-package manager testing
+- Package managers share a common base class and factory; CI tests every package manager.
 
 ### Breaking Changes
 
-- **Default Package Manager**: Changed from PIP to UV for better performance
-- **CLI Prompts**: Added package manager selection step in interactive commands
+- **Default Package Manager**: changed from pip to uv.
+- **CLI Prompts**: interactive commands ask for a package manager.
 
 ## v1.0.2 (2025-07-02)
 
 ### Features
 
-- add logging feature at `--debug` mode option : debugging log will be stored at package directory
+- `--debug` mode writes a debug log to the package directory.
 
 ### Maintenances
 
@@ -363,7 +339,7 @@ For more details, please refer to the CHANGELOG.md file for v1.1.5.
 
 ### Maintenances
 
-- add a test case : test_cli_extended.py
+- add CLI test cases
 
 ## v1.0.0 (2025-03-01)
 
@@ -371,9 +347,7 @@ official release version
 
 ### Features
 
-- rename some `fastkit` commands:
-  - `fastkit startup` -> `fastkit startdemo`
-  - `fastkit startproject` -> `fastkit init`
+- rename `fastkit startup` to `fastkit startdemo` and `fastkit startproject` to `fastkit init`
 - add `fastkit addroute` command : for adding a route to project
 - add `fastkit runserver` command : for running FastAPI server
 
@@ -403,15 +377,7 @@ initial release : pre-release version
 
 ### Features
 
-- add `fastkit` command line base structure : `fastkit <command>`
-  - add `fastkit --help` command : for more information about fastkit command
-  - add `fastkit --version` command : for version information
-  - add `fastkit --debug` command : for debugging information
-  - add `fastkit echo` command : for echo test
-  - add `fastkit list-templates` command : for listing available templates
-  - add `fastkit startup` command : for starting project with template
-  - add `fastkit startproject`command : for starting empty FastAPI project
-  - add `fastkit deleteproject` command : for deleting project
+- add the `fastkit` CLI with `--help`, `--version`, `--debug`, `echo`, `list-templates`, `startup`, `startproject` and `deleteproject`
 
 ### Maintenances
 

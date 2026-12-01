@@ -4,10 +4,31 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 
+import itertools
+from typing import Any, Dict, List
+
+import pytest
+
+from fastapi_fastkit.backend.package_managers.poetry_manager import (
+    _parse_pip_requirement,
+)
+from fastapi_fastkit.backend.project_builder import (
+    DynamicConfigGenerator,
+    PresetLayoutStrategist,
+)
+from fastapi_fastkit.backend.project_builder.config_generator import SQL_DATABASES
+from fastapi_fastkit.backend.project_builder.config_schema import (
+    normalize_project_config,
+)
 from fastapi_fastkit.backend.project_builder.dependency_collector import (
     DependencyCollector,
+    merge_requirements,
 )
-from fastapi_fastkit.core.settings import FastkitConfig
+from fastapi_fastkit.core.settings import (
+    FastkitConfig,
+    FeatureAxis,
+    MigrationsChoice,
+)
 
 
 class TestDependencyCollectorInitialization:
@@ -87,7 +108,7 @@ class TestCollectFromConfig:
         dependencies = collector.collect_from_config(config)
 
         # then
-        assert "sqlalchemy" in dependencies
+        assert "sqlalchemy[asyncio]" in dependencies
         assert "asyncpg" in dependencies
         assert "fastapi" in dependencies
 
@@ -277,7 +298,7 @@ class TestCollectFromConfig:
         assert "fastapi" in dependencies
         assert "uvicorn" in dependencies
         # Database
-        assert "sqlalchemy" in dependencies
+        assert "sqlalchemy[asyncio]" in dependencies
         assert "asyncpg" in dependencies
         # Authentication
         assert "pyjwt[crypto]" in dependencies
@@ -397,7 +418,7 @@ class TestIndividualDependencyMethods:
         collector.add_database_dependencies("PostgreSQL")
 
         # then
-        assert "sqlalchemy" in collector.dependencies
+        assert "sqlalchemy[asyncio]" in collector.dependencies
         assert "asyncpg" in collector.dependencies
 
     def test_add_database_dependencies_mysql(self) -> None:
@@ -410,7 +431,7 @@ class TestIndividualDependencyMethods:
         collector.add_database_dependencies("MySQL")
 
         # then
-        assert "sqlalchemy" in collector.dependencies
+        assert "sqlalchemy[asyncio]" in collector.dependencies
         assert "aiomysql" in collector.dependencies
 
     def test_add_authentication_dependencies_oauth2(self) -> None:
@@ -621,3 +642,165 @@ class TestNewFeatureAxes:
         assert "alembic" in dependencies
         assert "ruff" in dependencies
         assert "fastapi-cache2" not in dependencies
+
+
+class TestMergeRequirements:
+    """Test cases for merge_requirements (extras-aware de-duplication)."""
+
+    def test_bare_name_folds_into_extras_form(self) -> None:
+        """``sqlalchemy`` and ``sqlalchemy[asyncio]`` collapse into one entry."""
+        assert merge_requirements(["sqlalchemy", "sqlalchemy[asyncio]"]) == [
+            "sqlalchemy[asyncio]"
+        ]
+
+    def test_extras_are_unioned_and_pin_is_kept(self) -> None:
+        """Extras merge across spellings; the pinned entry's spelling wins."""
+        merged = merge_requirements(
+            ["SQLAlchemy==2.0.52", "sqlalchemy[asyncio]", "sqlalchemy[mypy]"]
+        )
+        assert merged == ["SQLAlchemy[asyncio,mypy]==2.0.52"]
+
+    def test_names_are_compared_canonically(self) -> None:
+        """``fastapi_users`` and ``fastapi-users[sqlalchemy]`` are one package."""
+        merged = merge_requirements(["fastapi_users", "fastapi-users[sqlalchemy]"])
+        assert len(merged) == 1
+        assert merged[0].endswith("[sqlalchemy]")
+
+    def test_conflicting_specifiers_are_left_alone(self) -> None:
+        """Different version specifiers are kept so the resolver reports them."""
+        assert merge_requirements(["httpx>=0.27", "httpx<0.28"]) == [
+            "httpx<0.28",
+            "httpx>=0.27",
+        ]
+
+    def test_markers_and_direct_urls_pass_through(self) -> None:
+        """Entries under different markers, and URL requirements, are untouched."""
+        merged = merge_requirements(
+            [
+                "uvloop; sys_platform != 'win32'",
+                "uvloop",
+                "pkg @ https://example.com/pkg.whl",
+                "fastapi",
+                "fastapi",
+            ]
+        )
+        assert merged == [
+            "fastapi",
+            "pkg @ https://example.com/pkg.whl",
+            "uvloop",
+            "uvloop; sys_platform != 'win32'",
+        ]
+
+    def test_collector_does_not_duplicate_sqlalchemy(self) -> None:
+        """A custom ``sqlalchemy`` package does not sit next to the extras form."""
+        # given
+        collector = DependencyCollector(FastkitConfig())
+
+        # when
+        dependencies = collector.collect_from_config(
+            {"database": {"type": "SQLite"}, "custom_packages": ["sqlalchemy"]}
+        )
+
+        # then
+        names = [_parse_pip_requirement(dep)[0].lower() for dep in dependencies]
+        assert names.count("sqlalchemy") == 1
+        assert "sqlalchemy[asyncio]" in dependencies
+
+
+def _ships_greenlet(dependencies: List[str]) -> bool:
+    """Whether a dependency set installs greenlet on a fresh resolve."""
+    for dependency in dependencies:
+        name, extras, _, _ = _parse_pip_requirement(dependency)
+        name = name.lower()
+        if name == "greenlet":
+            return True
+        if name == "sqlalchemy" and "asyncio" in extras:
+            return True
+    return False
+
+
+def _sql_asyncio_cases() -> List[Any]:
+    """Every database x auth x migrations x preset combination, from the catalog.
+
+    Alembic is only offered for relational databases, so it is paired with
+    the databases that have a SQLAlchemy URL.
+    """
+    catalog = FastkitConfig.PACKAGE_CATALOG
+    return [
+        pytest.param(
+            preset,
+            database,
+            auth,
+            migrations,
+            id=f"{preset}-{database}-{auth}-{migrations}",
+        )
+        for preset, database, auth, migrations in itertools.product(
+            PresetLayoutStrategist.supported_presets(),
+            catalog[FeatureAxis.DATABASE],
+            catalog[FeatureAxis.AUTHENTICATION],
+            catalog[FeatureAxis.MIGRATIONS],
+        )
+        if migrations != MigrationsChoice.ALEMBIC or database in SQL_DATABASES
+    ]
+
+
+class TestAsyncSqlalchemyDependencies:
+    """Generated code that imports sqlalchemy.ext.asyncio must ship greenlet.
+
+    SQLAlchemy 2.1 only installs greenlet through the ``asyncio`` extra, so a
+    plain ``sqlalchemy`` requirement produces a project that fails at import
+    with "the greenlet library is required".
+    """
+
+    @pytest.mark.parametrize("preset,database,auth,migrations", _sql_asyncio_cases())
+    def test_asyncio_imports_resolve_greenlet(
+        self, preset: str, database: str, auth: str, migrations: str
+    ) -> None:
+        # given
+        config: Dict[str, Any] = normalize_project_config(
+            {
+                "project_name": "asyncio-check",
+                "architecture_preset": preset,
+                "database": {"type": database},
+                "authentication": auth,
+                "migrations": migrations,
+            }
+        )
+        strategist = PresetLayoutStrategist(preset)
+        generator = DynamicConfigGenerator(
+            config,
+            "/tmp/asyncio-check",
+            app_module=strategist.app_module,
+            main_py_relpath=strategist.profile.main_py_relpath,
+            db_config_relpath=strategist.profile.db_config_relpath,
+            auth_config_relpath=strategist.profile.auth_config_relpath,
+        )
+
+        # when
+        artifacts = generator.build_artifacts(
+            include_main=strategist.should_regenerate_main
+        )
+        uses_asyncio = any(
+            "sqlalchemy.ext.asyncio" in content for content in artifacts.values()
+        )
+        dependencies = DependencyCollector(FastkitConfig()).collect_from_config(config)
+
+        # then
+        if uses_asyncio:
+            assert _ships_greenlet(dependencies), (
+                f"{sorted(artifacts)} import sqlalchemy.ext.asyncio but "
+                f"{dependencies} would not install greenlet"
+            )
+
+    def test_every_sql_database_uses_asyncio(self) -> None:
+        """Guard the parametrised test above against silently checking nothing."""
+        catalog = FastkitConfig.PACKAGE_CATALOG[FeatureAxis.DATABASE]
+        checked = []
+        for database in catalog:
+            config = normalize_project_config(
+                {"project_name": "p", "database": {"type": database}}
+            )
+            artifacts = DynamicConfigGenerator(config, "/tmp/p").build_artifacts()
+            if any("sqlalchemy.ext.asyncio" in c for c in artifacts.values()):
+                checked.append(database)
+        assert set(checked) >= {"PostgreSQL", "MySQL", "SQLite"}

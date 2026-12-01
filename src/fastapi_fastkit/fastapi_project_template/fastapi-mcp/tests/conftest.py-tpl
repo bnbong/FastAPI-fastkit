@@ -4,6 +4,7 @@ Test configuration and fixtures.
 import pytest
 from fastapi.testclient import TestClient
 from src.api.routes.auth import create_access_token
+from src.core.config import settings
 from src.main import app
 
 
@@ -11,6 +12,26 @@ from src.main import app
 def client():
     """Create test client."""
     return TestClient(app)
+
+
+@pytest.fixture
+def demo_users(monkeypatch):
+    """Enable the built-in demo accounts (off by default) for one test."""
+    monkeypatch.setattr(settings, "ENABLE_DEMO_USERS", True)
+
+
+@pytest.fixture
+def mcp_api_key(monkeypatch):
+    """Protect the MCP endpoint with a static API key for one test."""
+    key = "test-mcp-api-key"
+    monkeypatch.setattr(settings, "MCP_API_KEY", key)
+    return key
+
+
+@pytest.fixture
+def no_mcp_api_key(monkeypatch):
+    """Make sure MCP_API_KEY is unset, whatever .env says."""
+    monkeypatch.setattr(settings, "MCP_API_KEY", None)
 
 
 @pytest.fixture

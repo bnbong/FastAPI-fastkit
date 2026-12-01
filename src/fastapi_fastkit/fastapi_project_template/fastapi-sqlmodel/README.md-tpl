@@ -43,7 +43,8 @@ want a Docker Compose PostgreSQL stack with synchronous SQLModel, use
 ├── requirements.txt
 ├── alembic.ini
 ├── Dockerfile
-├── .env
+├── .env                # local settings, git-ignored (generated)
+├── .env.example        # shareable example, committed
 ├── .gitignore
 ├── scripts/
 │   ├── format.sh
@@ -96,6 +97,10 @@ $ bash scripts/run-server.sh
 # or directly:
 $ uvicorn src.app.main:app --reload
 ```
+
+> **Windows:** activate the virtualenv with `.venv\Scripts\activate` instead of
+> `source .venv/bin/activate`. `fastkit runserver` starts the dev server on every
+> OS, while the `scripts/*.sh` helpers need Git Bash or WSL.
 
 API docs are then served at:
 

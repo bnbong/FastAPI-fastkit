@@ -341,7 +341,7 @@ class TestCLI:
         # Metadata is injected into pyproject.toml (pyproject-first templates).
         pyproject = project_path / "pyproject.toml"
         assert pyproject.exists()
-        pyproject_content = pyproject.read_text()
+        pyproject_content = pyproject.read_text(encoding="utf-8")
         assert project_name in pyproject_content
         assert author in pyproject_content
         assert author_email in pyproject_content
@@ -428,7 +428,7 @@ class TestCLI:
         # Metadata is injected into pyproject.toml (pyproject-first templates).
         pyproject = project_path / "pyproject.toml"
         assert pyproject.exists()
-        pyproject_content = pyproject.read_text()
+        pyproject_content = pyproject.read_text(encoding="utf-8")
         assert project_name in pyproject_content
         assert author in pyproject_content
         assert author_email in pyproject_content
@@ -510,8 +510,8 @@ class TestCLI:
         )
 
         # then
-        # CLI should handle existing project gracefully
-        assert result.exit_code == 0
+        # CLI refuses to overwrite and reports the failure in its exit status
+        assert result.exit_code == 1
         assert "already exists" in result.output
 
     def test_init_existing_project(self, temp_dir: str) -> None:
@@ -539,8 +539,8 @@ class TestCLI:
         )
 
         # then
-        # CLI returns 0 even when project already exists (just prints error and returns)
-        assert result.exit_code == 0
+        # CLI prints the error and exits non-zero without touching the directory
+        assert result.exit_code == 1
         assert "already exists" in result.output
 
     def test_is_fastkit_project_function(self, temp_dir: str) -> None:
@@ -807,9 +807,13 @@ class TestCLI:
         assert result.exit_code == 0
         assert "Current directory is not a FastAPI-fastkit project." in result.output
 
-    def test_startdemo_no_project_folder(self, temp_dir: str) -> None:
+    def test_startdemo_no_project_folder(self, tmp_path: Path) -> None:
         """Test startdemo with no project folder creation (deploy to current directory)."""
         # given
+        # A directory of its own: the session-wide temp_dir already holds
+        # files from other in-place deployments, which a non-interactive
+        # run without --yes now refuses to overwrite.
+        temp_dir = str(tmp_path)
         os.chdir(temp_dir)
 
         # when
@@ -845,9 +849,13 @@ class TestCLI:
             not project_folder.exists()
         ), "Project folder should not be created when user selects 'N'"
 
-    def test_init_no_project_folder(self, temp_dir: str) -> None:
+    def test_init_no_project_folder(self, tmp_path: Path) -> None:
         """Test init with no project folder creation (deploy to current directory)."""
         # given
+        # A directory of its own: the session-wide temp_dir already holds
+        # files from other in-place deployments, which a non-interactive
+        # run without --yes now refuses to overwrite.
+        temp_dir = str(tmp_path)
         os.chdir(temp_dir)
 
         # Mock subprocess for venv creation

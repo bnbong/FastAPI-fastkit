@@ -3,6 +3,7 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+import os
 import shutil
 import subprocess
 import tempfile
@@ -63,9 +64,9 @@ class TestBasePackageManager:
 
         manager = TestManager("/test")
 
-        with patch("os.name", "nt"):
+        with patch("fastapi_fastkit.utils.platform.is_windows", return_value=True):
             path = manager.get_executable_path("pip", "/test/venv")
-            assert path == "/test/venv/Scripts/pip.exe"
+            assert path == os.path.join("/test/venv", "Scripts", "pip.exe")
 
     def test_get_executable_path_unix(self) -> None:
         """Test executable path generation for Unix systems."""
@@ -98,9 +99,9 @@ class TestBasePackageManager:
 
         manager = TestManager("/test")
 
-        with patch("os.name", "posix"):
+        with patch("fastapi_fastkit.utils.platform.is_windows", return_value=False):
             path = manager.get_executable_path("pip", "/test/venv")
-            assert path == "/test/venv/bin/pip"
+            assert path == os.path.join("/test/venv", "bin", "pip")
 
     def test_get_dependency_file_path(self) -> None:
         """Test dependency file path generation."""
@@ -133,7 +134,7 @@ class TestBasePackageManager:
 
         manager = TestManager("/test/project")
         file_path = manager.get_dependency_file_path()
-        assert str(file_path) == "/test/project/requirements.txt"
+        assert str(file_path) == str(Path("/test/project") / "requirements.txt")
 
 
 class TestPackageManagerFactory:
@@ -1500,3 +1501,24 @@ class TestSubprocessTimeoutSettings:
         """Test a non-numeric override falls back to the built-in value."""
         monkeypatch.setenv("FASTKIT_SUBPROCESS_TIMEOUT", "not-a-number")
         assert settings.get_subprocess_timeout("venv") == 120
+
+
+class TestPipRequirementsLineEndings:
+    """Generated files are LF; in-place edits keep the file's own endings."""
+
+    def test_generated_requirements_use_lf(self, tmp_path: Path) -> None:
+        manager = PipManager(str(tmp_path))
+        manager.generate_dependency_file(["fastapi", "uvicorn"])
+        assert (tmp_path / "requirements.txt").read_bytes() == b"fastapi\nuvicorn\n"
+
+    def test_add_dependency_preserves_crlf(self, tmp_path: Path) -> None:
+        requirements = tmp_path / "requirements.txt"
+        requirements.write_bytes(b"fastapi\r\nuvicorn\r\n")
+        PipManager(str(tmp_path)).add_dependency("httpx")
+        assert requirements.read_bytes() == b"fastapi\r\nuvicorn\r\nhttpx\r\n"
+
+    def test_add_dependency_keeps_lf(self, tmp_path: Path) -> None:
+        requirements = tmp_path / "requirements.txt"
+        requirements.write_bytes(b"fastapi\n")
+        PipManager(str(tmp_path)).add_dependency("httpx")
+        assert requirements.read_bytes() == b"fastapi\nhttpx\n"

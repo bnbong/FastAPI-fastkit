@@ -55,6 +55,10 @@ $ bash scripts/run-server.sh
 $ uvicorn src.main:app --reload
 ```
 
+> **Windows:** activate the virtualenv with `.venv\Scripts\activate` instead of
+> `source .venv/bin/activate`. `fastkit runserver` starts the dev server on every
+> OS, while the `scripts/*.sh` helpers need Git Bash or WSL.
+
 Access API documentation after server starts:
 
 ```bash

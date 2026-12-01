@@ -7,7 +7,8 @@
 [Ll]ib
 [Ll]ib64
 [Ll]ocal
-[Ss]cripts
+# No bare [Ss]cripts rule: it would hide the project's own scripts/*.sh.
+# A Windows venv's Scripts/ is already covered by the .venv / venv/ rules.
 pyvenv.cfg
 .venv
 pip-selfcheck.json
@@ -189,3 +190,9 @@ cython_debug/
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 .idea/
+
+# Local environment files hold real secrets (fastkit generates .env with a
+# unique SECRET_KEY). Never commit them; .env.example is the shareable copy.
+.env
+.env.*
+!.env.example

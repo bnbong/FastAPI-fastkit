@@ -8,6 +8,31 @@ src = [{{ package_dir | tojson }}, "tests"]
 select = ["E", "F", "I", "B", "UP", "W"]
 ignore = ["E501"]
 
+# FastAPI declares dependencies and parameters by calling Depends(), Query()
+# and friends in argument defaults. Mark them immutable so flake8-bugbear's
+# B008 keeps flagging real mutable defaults but not every endpoint signature.
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [
+    "fastapi.Body",
+    "fastapi.Cookie",
+    "fastapi.Depends",
+    "fastapi.File",
+    "fastapi.Form",
+    "fastapi.Header",
+    "fastapi.Path",
+    "fastapi.Query",
+    "fastapi.Security",
+    "fastapi.params.Body",
+    "fastapi.params.Cookie",
+    "fastapi.params.Depends",
+    "fastapi.params.File",
+    "fastapi.params.Form",
+    "fastapi.params.Header",
+    "fastapi.params.Path",
+    "fastapi.params.Query",
+    "fastapi.params.Security",
+]
+
 [tool.ruff.lint.isort]
 known-first-party = [{{ pkg.split(".")[0] | tojson }}]
 

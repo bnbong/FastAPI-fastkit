@@ -55,7 +55,8 @@ catalog-api/
 ├── requirements.txt
 ├── alembic.ini
 ├── Dockerfile
-├── .env
+├── .env                        # local settings, git-ignored
+├── .env.example                # shareable copy with placeholder values
 ├── scripts/
 │   ├── format.sh  lint.sh  migrate.sh  run-server.sh  test.sh
 ├── src/

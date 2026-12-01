@@ -296,8 +296,9 @@ setup(
         main_py = self.project_path / "main.py"
         main_py.write_text('app = FastAPI(title="<project_name>")')
 
+        # main.py reads and rewrites through the newline-preserving helpers
         with patch(
-            "fastapi_fastkit.backend.main.open",
+            "fastapi_fastkit.utils.textio.open",
             side_effect=OSError("disk read failure"),
         ):
             # when & then
@@ -1187,7 +1188,7 @@ class TestProjectFolderFunctions:
         )
 
         # then
-        expected_project_dir = "/tmp/test-project"
+        expected_project_dir = os.path.join(user_local, project_name)
         assert project_dir == expected_project_dir
         assert "test-project" in deployment_message
         assert "folder" in deployment_message

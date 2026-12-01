@@ -29,3 +29,9 @@ archive.zip
 
 # macOS
 .DS_Store
+
+# Local environment files hold real secrets (fastkit generates .env with a
+# unique SECRET_KEY). Never commit them; .env.example is the shareable copy.
+.env
+.env.*
+!.env.example

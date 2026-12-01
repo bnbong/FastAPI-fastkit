@@ -614,6 +614,7 @@ class TestLineEndingNormalization:
             "setup.cfg-tpl": b"[flake8]\r\nmax-line-length = 88\r\n",
             "alembic.ini-tpl": b"[alembic]\r\nscript_location = m\r\n",
             ".env-tpl": b"ENVIRONMENT=development\r\nSECRET_KEY=changethis\r\n",
+            ".env.example-tpl": b"ENVIRONMENT=development\r\nSECRET_KEY=x\r\n",
             "Dockerfile-tpl": b"FROM python:3.12\r\nWORKDIR /app\r\n",
             "Makefile-tpl": b"all:\r\n\techo hi\r\n",
             "script.py.mako-tpl": b"# ${message}\r\n",
@@ -621,6 +622,7 @@ class TestLineEndingNormalization:
             "requirements.txt-tpl": b"fastapi\r\nuvicorn\r\n",
             # Extension-less text files (alembic ships a bare ``README``).
             "README-tpl": b"Generic single-database configuration.\r\n",
+            ".gitattributes-tpl": b"* text=auto\r\n*.sh text eol=lf\r\n",
         }
         for name, payload in crlf_files.items():
             (self.source_path / name).write_bytes(payload)
@@ -648,6 +650,8 @@ class TestLineEndingNormalization:
         # then
         converted = self.dest_path / "pre-start.sh"
         assert converted.read_bytes() == b"#!/usr/bin/env bash\nexit 0\n"
+        if os.name == "nt":
+            pytest.skip("Windows has no POSIX executable bit to check")
         assert os.access(str(converted), os.X_OK)
         assert converted.stat().st_mode & 0o111 == 0o111
 

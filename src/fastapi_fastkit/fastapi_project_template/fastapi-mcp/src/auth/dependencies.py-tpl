@@ -2,6 +2,8 @@
 Authentication dependencies for API and MCP endpoints.
 """
 
+import secrets
+
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -53,10 +55,24 @@ def get_current_active_user(current_user: dict = Depends(get_current_user)):
 
 
 def verify_mcp_access(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
-    """Verify MCP access permissions."""
+    """Verify access to the MCP transport endpoints.
+
+    Wired into the MCP server through ``AuthConfig(dependencies=[...])`` in
+    ``src/mcp_server/router.py``, so it guards both the SSE connection
+    endpoint (``GET {MCP_MOUNT_PATH}``) and the message endpoint
+    (``POST {MCP_MOUNT_PATH}/messages/``).
+
+    - ``MCP_API_KEY`` set: require ``Authorization: Bearer <MCP_API_KEY>``.
+    - ``MCP_API_KEY`` unset: require a valid JWT access token instead.
+
+    The MCP endpoint is never open without credentials.
+    """
     if settings.MCP_API_KEY:
-        # Use API key authentication for MCP
-        if not credentials or credentials.credentials != settings.MCP_API_KEY:
+        # Use API key authentication for MCP (constant-time comparison)
+        if not credentials or not secrets.compare_digest(
+            credentials.credentials.encode("utf-8"),
+            settings.MCP_API_KEY.encode("utf-8"),
+        ):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid MCP API key",

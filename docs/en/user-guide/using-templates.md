@@ -415,7 +415,9 @@ settings = Settings()
 
 ### 3. Add Environment Variables
 
-Create a `.env` file in your project root:
+fastkit already created a git-ignored `.env` from the template's
+`.env.example` (see [Generated `.env` file](cli-reference.md#generated-env-file)). Add your
+own settings to `.env`:
 
 ```env
 # .env
@@ -524,7 +526,8 @@ $ docker-compose up -d
 ### 2. Environment Management
 
 - Always use `.env` files for configuration
-- Never commit sensitive data to version control
+- Never commit sensitive data to version control: commit `.env.example`,
+  not `.env`
 - Use different environments for development/production
 
 ### 3. Customization Strategy

@@ -37,15 +37,15 @@ also wires them up automatically.
 | Feature | `minimal` / `single-module` | `classic-layered` / `domain-starter` |
 |---|---|---|
 | **Database** (PostgreSQL, MySQL, SQLite, MongoDB) | Generates the config module **and** stubs `await init_db()` calls in the regenerated `main.py`. | Generates the config module at the preset's path. The shipped `main.py` is **preserved**, so wire `get_db()` into routers manually. |
-| **Authentication** (JWT, FastAPI-Users, OAuth2, Session-based) | Generates the auth config module; JWT imports `HTTPBearer`, OAuth2 and Session-based also add their `main.py` middleware setup. | Generates the auth config module at the preset's path. No imports added to `main.py` — wire dependencies manually. |
-| **Background tasks** (Celery, Dramatiq) | Generates `worker.py` and `features/tasks.py`, and mounts the task router in the regenerated `main.py`. | Generates `worker.py` and `features/tasks.py`, but the shipped `main.py` is **preserved** — mount the router manually. |
+| **Authentication** (JWT, FastAPI-Users, OAuth2, Session-based) | Generates the auth config module; JWT imports `HTTPBearer`, OAuth2 and Session-based also add their `main.py` middleware setup. JWT, OAuth2 and Session-based refuse to start with a missing or example `SECRET_KEY` when `ENVIRONMENT=production`. | Generates the auth config module at the preset's path. No imports added to `main.py` — wire dependencies manually. |
+| **Background tasks** (Celery, Dramatiq) | Generates `worker.py` and `features/tasks.py`, and mounts the task router in the regenerated `main.py`. | Generates `worker.py` and `features/tasks.py` and mounts the task router through the `# fastkit:imports` / `# fastkit:routes` anchors of the shipped `main.py`. |
 | **Caching** (Redis) | Generates `features/cache.py` and mounts/initializes it in the regenerated `main.py`. | Generates `features/cache.py`; mount it manually. |
-| **Utilities: Pagination / WebSocket** | Generates `features/pagination.py` / `features/websocket.py` and mounts the router in the regenerated `main.py`. | Generates the same module; mount it manually. |
+| **Utilities: Pagination / WebSocket** | Generates `features/pagination.py` (a paginated demo list on `GET /api/v1/items`) / `features/websocket.py` and mounts the router in the regenerated `main.py`. | WebSocket: generates `features/websocket.py` and mounts it below the `# fastkit:routes` anchor. Pagination: no demo router, because both templates already serve an items list (`GET /items`, `GET /api/v1/items`); `add_pagination(app)` is appended to `main.py` with a comment on paginating that endpoint. |
 | **Monitoring: OpenTelemetry** | No standalone file — tracing setup is added directly to the regenerated `main.py`. | No standalone file. The shipped `main.py` is preserved, so tracing is **not wired** — add the setup manually. |
 | **Migrations** (Alembic) | Generates `alembic.ini`, `alembic/env.py`, a baseline revision and `scripts/migrate.sh` for any SQL database selection — independent of the `main.py` overlay. | Same — Alembic generation does not depend on whether `main.py` is preserved. |
 | **Tooling** (ruff, pre-commit, github-actions, devcontainer, makefile) | Generates the matching config file(s), independent of the `main.py` overlay. | Same. |
 | **Logging** (structured) | Generates `logging_config.py` and wires the request-id middleware into the regenerated `main.py`. | Generates `logging_config.py`; the shipped `main.py` is preserved, so wire the middleware manually. |
-| **CORS** (utility) | `CORSMiddleware` added to the regenerated `main.py` with `allow_origins=['*']`. | **Already wired** in the shipped `main.py` (conditional on `settings.all_cors_origins`). Activate by setting `BACKEND_CORS_ORIGINS` in `.env` — no code edits required. |
+| **CORS** (utility) | `CORSMiddleware` is added only when `BACKEND_CORS_ORIGINS` lists origins (comma-separated); `*` turns credentials off. | **Already wired** in the shipped `main.py` (conditional on `settings.all_cors_origins`). Activate by setting `BACKEND_CORS_ORIGINS` in `.env` — no code edits required. |
 | **Testing** (Basic / Coverage / Advanced) | `pytest.ini` is generated at the project root; Advanced also adds `tests/factories.py` and `tests/test_factories.py`. | Same. |
 | **Deployment** (Docker, docker-compose) | `Dockerfile` and/or `docker-compose.yml` written at the project root. | Same. |
 | **`/health` / `/ready`** | Always present in the regenerated `main.py`. | Already present in the preserved, template-shipped `main.py`. |
@@ -61,11 +61,12 @@ which selections need manual wiring:
 |---|---|
 | `CORS` (utility) | ❌ — already wired in the shipped `main.py`. Just populate `BACKEND_CORS_ORIGINS` in `.env`. |
 | `Rate-Limiting` (utility) | ✅ — `slowapi` limiter setup is not added |
-| `Pagination` / `WebSocket` (utility) | ✅ — the generated router (`features/pagination.py` / `features/websocket.py`) is not mounted |
-| `Celery` / `Dramatiq` (async_tasks) | ✅ — the generated `worker.py` / `features/tasks.py` router is not mounted |
+| `Pagination` / `WebSocket` (utility) | ❌ — WebSocket is mounted through `# fastkit:routes`; Pagination wires only `add_pagination(app)` and prints an info line. |
+| `Celery` / `Dramatiq` (async_tasks) | ❌ — the `features/tasks.py` router is mounted through the `# fastkit:routes` anchor |
 | `Redis` (caching) | ✅ — the generated `features/cache.py` is not mounted or initialized |
-| `Prometheus` / `OpenTelemetry` (monitoring) | ✅ — instrumentation setup is not added to `main.py` |
+| `Prometheus` / `OpenTelemetry` (monitoring) | ✅ — instrumentation setup is not added to `main.py`. For Prometheus the warning shows the line to add after `app = FastAPI(...)`. |
 | `structured` (logging) | ✅ — `logging_config.py` is generated, but the request-id middleware is not added to `main.py` |
+| `OAuth2` / `Session-based` (authentication) | ✅ — the `SessionMiddleware` setup and the auth router are not added to `main.py` |
 | `Alembic` (migrations), `tooling` selections | ❌ — these files are generated and usable regardless of preset; nothing depends on `main.py` |
 | Any database / auth selection | ⚠️ — config files are generated, but you must `Depends()` them into your routers |
 
@@ -74,9 +75,11 @@ handles every axis above automatically; no warnings fire.
 
 ## Unsupported combinations (stay safe)
 
-The strategist deliberately **does not** attempt to splice generated code
-into a template-shipped `main.py`. Doing so would risk producing broken
-imports or duplicating routers. The contract is:
+The strategist changes a template-shipped `main.py` only for the
+background task and WebSocket routers (through the `# fastkit:imports` /
+`# fastkit:routes` anchors) and `add_pagination(app)`. Middleware, lifespan
+hooks and instrumentation are never spliced in, to avoid broken imports or
+duplicate setup. The contract is:
 
 - Selected packages are always installed (so `pip freeze` matches the
   user's intent).

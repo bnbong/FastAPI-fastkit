@@ -10,6 +10,12 @@ from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import settings
 from fastapi_fastkit.utils.logging import debug_log, get_logger
 from fastapi_fastkit.utils.main import print_success
+from fastapi_fastkit.utils.textio import (
+    UNTRANSLATED,
+    read_text_preserving_newlines,
+    write_generated_text,
+    write_text_preserving_newlines,
+)
 
 from .base import BasePackageManager
 
@@ -20,8 +26,21 @@ class PipManager(BasePackageManager):
     """Pip package manager implementation."""
 
     def is_available(self) -> bool:
-        """Check if pip is available on the system."""
-        return self._check_command_available([sys.executable, "-m", "pip", "--version"])
+        """Check if a pip-managed virtual environment can be set up.
+
+        The project's venv is created with ``python -m venv``, which installs
+        pip into it through ``ensurepip``, and dependencies are installed with
+        that venv's own pip. pip does not have to be installed next to fastkit
+        itself (a ``uv tool install`` / pipx environment usually has none),
+        so either a usable host pip or ``venv`` + ``ensurepip`` is enough.
+        Without this, an explicit ``--package-manager pip`` silently fell back
+        to uv whenever fastkit's interpreter lacked pip.
+        """
+        if self._check_command_available([sys.executable, "-m", "pip", "--version"]):
+            return True
+        return self._check_command_available(
+            [sys.executable, "-c", "import ensurepip, venv"]
+        )
 
     def get_dependency_file_name(self) -> str:
         """Get the dependency file name for pip."""
@@ -99,9 +118,9 @@ class PipManager(BasePackageManager):
         requirements_path = self.get_dependency_file_path()
 
         try:
-            with open(requirements_path, "w", encoding="utf-8") as f:
-                for dep in dependencies:
-                    f.write(f"{dep}\n")
+            write_generated_text(
+                requirements_path, "".join(f"{dep}\n" for dep in dependencies)
+            )
 
             debug_log(
                 f"Generated {requirements_path} with {len(dependencies)} dependencies",
@@ -125,21 +144,25 @@ class PipManager(BasePackageManager):
         requirements_path = self.get_dependency_file_path()
 
         try:
-            # Read existing dependencies
+            # Read existing dependencies, remembering the file's own line
+            # endings so the rewrite keeps them.
             existing_deps = []
+            newline = UNTRANSLATED
             if requirements_path.exists():
-                with open(requirements_path, "r", encoding="utf-8") as f:
-                    existing_deps = [
-                        line.strip() for line in f.readlines() if line.strip()
-                    ]
+                content, newline = read_text_preserving_newlines(requirements_path)
+                existing_deps = [
+                    line.strip() for line in content.splitlines() if line.strip()
+                ]
 
             # Add new dependency if not already present
             if dependency not in existing_deps:
                 existing_deps.append(dependency)
 
-                with open(requirements_path, "w", encoding="utf-8") as f:
-                    for dep in existing_deps:
-                        f.write(f"{dep}\n")
+                write_text_preserving_newlines(
+                    requirements_path,
+                    "".join(f"{dep}\n" for dep in existing_deps),
+                    newline,
+                )
 
                 debug_log(
                     f"Added dependency '{dependency}' to requirements.txt", "info"

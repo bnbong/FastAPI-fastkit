@@ -2,9 +2,10 @@
 MCP router configuration and setup.
 """
 
-from fastapi import APIRouter, FastAPI
-from fastapi_mcp import FastApiMCP
+from fastapi import APIRouter, Depends, FastAPI
+from fastapi_mcp import AuthConfig, FastApiMCP
 
+from src.auth.dependencies import verify_mcp_access
 from src.core.config import settings
 
 # Create MCP specific router
@@ -52,8 +53,14 @@ def create_mcp_router(app: FastAPI) -> FastApiMCP:
     # Include MCP specific routes in the main app
     app.include_router(mcp_router, prefix="/mcp-routes", tags=["mcp"])
 
-    # Create MCP instance with app
-    mcp = FastApiMCP(app)
+    # Create MCP instance with app. The auth dependencies are attached by
+    # fastapi-mcp to the transport routes it registers on mount(): the SSE
+    # connection endpoint and the messages endpoint. See verify_mcp_access
+    # for the API key / JWT semantics.
+    mcp = FastApiMCP(
+        app,
+        auth_config=AuthConfig(dependencies=[Depends(verify_mcp_access)]),
+    )
 
     return mcp
 
@@ -92,7 +99,7 @@ def setup_mcp_server(app: FastAPI) -> FastApiMCP | None:
     # Configure MCP tools
     configure_mcp_tools(mcp)
 
-    # Mount MCP server
-    mcp.mount()
+    # Mount MCP server at the configured path
+    mcp.mount(mount_path=settings.MCP_MOUNT_PATH)
 
     return mcp

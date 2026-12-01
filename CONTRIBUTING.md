@@ -244,24 +244,30 @@ template-name/
 │ └── utils/
 ├── tests/
 ├── scripts/
+├── pyproject.toml-tpl
 ├── requirements.txt-tpl
-├── setup.py-tpl
-└── README.md-tpl
+├── README.md-tpl
+├── .env.example-tpl
+├── .gitattributes-tpl
+└── .gitignore-tpl
 ```
 
 2. File Extensions:
    - All Python source files must use `.py-tpl` extension
-   - Template files must include proper configuration files (.env-tpl, etc.)
+   - Template files must include proper configuration files (`.env.example-tpl`, `.gitignore-tpl`, `.gitattributes-tpl`, etc.), never `.env-tpl` (fastkit generates `.env`)
+   - `.gitignore-tpl` must ignore `.env` and `.env.*` and keep `!.env.example`
 
 3. Dependencies:
-   - Include `fastapi-fastkit` in setup.py
+   - Declare dependencies in `pyproject.toml-tpl` (`requires-python = ">=3.12"`); no `setup.py-tpl`, no `FastAPI-fastkit` dependency
    - Specify version numbers in requirements.txt
    - Use latest stable versions of dependencies
+
+See [Template Creation Guide](docs/en/contributing/template-creation-guide.md) for the full rules.
 
 ### Security Requirements
 
 1. Implementation Requirements:
-   - Environment variables management (.env)
+   - Environment variables management (`.env.example` committed, `.env` git-ignored)
    - Basic authentication system
    - CORS configuration
    - Exception handling and logging

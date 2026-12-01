@@ -26,6 +26,7 @@ from fastapi_fastkit.backend.inspector import (
     TemplateInspector,
     inspect_fastapi_template,
 )
+from fastapi_fastkit.utils.platform import venv_python
 
 PYPROJECT_TPL = """
 [project]
@@ -488,9 +489,9 @@ class TestStrategyExecution:
     """The shared strategy base: environment setup and result grading."""
 
     def _context(self, tmp_path: Path, config: Optional[Dict[str, Any]] = None) -> Any:
-        venv = tmp_path / "venv" / "bin"
-        venv.mkdir(parents=True)
-        (venv / "python").write_text("")
+        interpreter = Path(venv_python(tmp_path / "venv"))
+        interpreter.parent.mkdir(parents=True)
+        interpreter.write_text("")
         return InspectionContext(
             template_path=tmp_path,
             temp_dir=str(tmp_path),
@@ -533,8 +534,12 @@ class TestStrategyExecution:
         ctx = self._context(tmp_path)
         completed = subprocess.CompletedProcess(["test.sh"], 0, "", "")
 
-        # when
-        with patch("subprocess.run", return_value=completed) as mock_run:
+        # when: POSIX executes the script directly (Windows is covered in
+        # test_inspection_portability.py)
+        with (
+            patch.object(strategies_module, "is_windows", return_value=False),
+            patch("subprocess.run", return_value=completed) as mock_run,
+        ):
             result = strategies_module.StandardStrategy(ctx).run()
 
         # then
@@ -742,9 +747,9 @@ class TestStrategyErrorPaths:
     """Failure branches not covered by the happy-path strategy tests."""
 
     def _context(self, tmp_path: Path, config: Optional[Dict[str, Any]] = None) -> Any:
-        venv = tmp_path / "venv" / "bin"
-        venv.mkdir(parents=True)
-        (venv / "python").write_text("")
+        interpreter = Path(venv_python(tmp_path / "venv"))
+        interpreter.parent.mkdir(parents=True)
+        interpreter.write_text("")
         return InspectionContext(
             template_path=tmp_path,
             temp_dir=str(tmp_path),

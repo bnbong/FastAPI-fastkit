@@ -9,6 +9,20 @@ To use FastAPI-fastkit, you need to meet the following requirements:
 - **Python**: 3.12 or higher
 - **Operating System**: Windows, macOS, Linux supported
 
+### Notes for Windows
+
+- fastkit writes files as UTF-8 with LF line endings whatever the system
+  locale; characters the console cannot show are replaced with `?`.
+- Generated projects include a `.gitattributes` that keeps scripts, Docker
+  and env files on LF with `core.autocrlf=true`.
+- The generated `scripts/*.sh` need Git Bash or WSL; otherwise run
+  `uvicorn` or `pytest` directly.
+- `uvloop` is not installed on Windows.
+- If the package directory is not writable, the debug log goes to
+  `~/.fastapi-fastkit/logs`.
+
+The test suite runs on `windows-latest` in CI with Python 3.12 and 3.14.
+
 ## Installation Methods
 
 ### Install with pip (Recommended)

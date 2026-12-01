@@ -284,7 +284,8 @@ Contains all your application source code following the **src layout** pattern, 
 
 - **config.py**: Application settings, environment variables, and configuration
 - Centralizes all configuration management
-- Supports `.env` file for environment-specific settings
+- Supports `.env` file for environment-specific settings (generated from
+  `.env.example`, git-ignored)
 
 #### `api/` Module
 
@@ -420,9 +421,11 @@ INFO:     Uvicorn running on http://127.0.0.1:8000
 
 ### Environment Variables
 
-Your project supports environment-based configuration through `.env` files:
+Your project supports environment-based configuration through `.env` files.
 
-Create a `.env` file in your project root:
+fastkit generates `.env` from the template's `.env.example` with a unique
+`SECRET_KEY`. `.env` is git-ignored: commit `.env.example` with placeholders
+only (see [Generated `.env` file](cli-reference.md#generated-env-file)). A `.env` looks like this:
 
 ```env
 # .env
@@ -510,7 +513,8 @@ $ git commit -m "Initial commit - FastAPI project setup"
 
 - Use `.env` files for local development
 - Use environment variables for production
-- Never commit sensitive data to version control
+- Never commit sensitive data to version control: commit `.env.example`,
+  not `.env`
 
 ### 4. Testing
 

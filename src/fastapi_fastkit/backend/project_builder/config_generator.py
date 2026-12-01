@@ -18,14 +18,20 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import hashlib
+import re
 import sys
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from jinja2 import Environment, PackageLoader
 
+from fastapi_fastkit.backend.package_managers.pyproject import (
+    PyprojectMergeError,
+    parse_toml,
+    split_toml_tables,
+)
 from fastapi_fastkit.core.settings import (
     NONE_CHOICE,
     AsyncTaskChoice,
@@ -39,6 +45,11 @@ from fastapi_fastkit.core.settings import (
     TestingChoice,
     ToolingChoice,
     UtilityChoice,
+)
+from fastapi_fastkit.utils.textio import (
+    read_text_preserving_newlines,
+    write_generated_text,
+    write_text_preserving_newlines,
 )
 
 #: Dotted SQLAlchemy URLs per relational database choice.
@@ -73,6 +84,21 @@ DEFAULT_AUTH_CONFIG_RELPATH = "src/config/auth.py"
 
 #: Files written with the executable bit set.
 _EXECUTABLE_ARTIFACTS = frozenset({"scripts/migrate.sh"})
+
+#: The shareable environment file the generated project documents its
+#: variables in. The local ``.env`` is derived from it afterwards.
+ENV_EXAMPLE_RELPATH = ".env.example"
+
+#: Auth choices whose module signs tokens or cookies with ``SECRET_KEY``.
+_SIGNING_AUTH_CHOICES = frozenset(
+    {AuthChoice.JWT, AuthChoice.OAUTH2, AuthChoice.SESSION}
+)
+
+
+def _env_example_declares(content: str, variable: str) -> bool:
+    """Whether ``.env.example`` already mentions ``variable``, even commented out."""
+    pattern = rf"^[ \t]*#?[ \t]*(?:export[ \t]+)?{re.escape(variable)}[ \t]*="
+    return re.search(pattern, content, re.M) is not None
 
 
 @lru_cache(maxsize=1)
@@ -144,6 +170,23 @@ class MainSections:
     needs_os: bool = False
 
 
+def _declares_tool_table(pyproject_text: str, tool: str) -> bool:
+    """Whether pyproject text already configures ``[tool.<tool>]``.
+
+    Parsed as TOML so a mention in a comment or string does not count and a
+    second table of the same name (invalid TOML) is never appended. Text that
+    does not parse falls back to a header-line search.
+    """
+    try:
+        tools = parse_toml(pyproject_text).get("tool", {})
+        return isinstance(tools, dict) and tool in tools
+    except PyprojectMergeError:
+        return any(
+            name == f"tool.{tool}" or (name or "").startswith(f"tool.{tool}.")
+            for name, _ in split_toml_tables(pyproject_text)
+        )
+
+
 class DynamicConfigGenerator:
     """
     Generates configuration files based on project config.
@@ -163,6 +206,7 @@ class DynamicConfigGenerator:
         main_py_relpath: str = DEFAULT_MAIN_RELPATH,
         db_config_relpath: str = DEFAULT_DB_CONFIG_RELPATH,
         auth_config_relpath: str = DEFAULT_AUTH_CONFIG_RELPATH,
+        omit_example_routers: Sequence[str] = (),
     ) -> None:
         """
         Initialize config generator.
@@ -174,6 +218,12 @@ class DynamicConfigGenerator:
             main_py_relpath: Project-relative path of the application entrypoint
             db_config_relpath: Project-relative path of the database module
             auth_config_relpath: Project-relative path of the auth module
+            omit_example_routers: Labels of features (``"Pagination"``) whose
+                demo router is not generated because the base template
+                already serves that collection. Decided by
+                ``PresetLayoutStrategist.skipped_example_labels``, which only
+                names features for presets that keep the template's
+                ``main.py`` (the preserved file is wired separately).
         """
         self.config = config
         self.project_dir = Path(project_dir)
@@ -181,6 +231,7 @@ class DynamicConfigGenerator:
         self.main_py_relpath = main_py_relpath
         self.db_config_relpath = db_config_relpath
         self.auth_config_relpath = auth_config_relpath
+        self.omit_example_routers = frozenset(omit_example_routers)
 
     # ----------------------------------------------------------------- #
     # Layout helpers
@@ -317,6 +368,19 @@ class DynamicConfigGenerator:
         return ToolingChoice.RUFF in self._choices(FeatureAxis.TOOLING)
 
     @property
+    def _needs_black_config(self) -> bool:
+        """Whether black runs from pre-commit and needs a pyproject target.
+
+        The pre-commit hook no longer passes ``--target-version``; black reads
+        it from ``pyproject.toml`` instead. Template pyprojects ship their own
+        ``[tool.black]`` (kept when a package manager updates the file), and
+        :meth:`apply_black_configuration` only adds one when it is missing.
+        """
+        return not self._uses_ruff and ToolingChoice.PRE_COMMIT in self._choices(
+            FeatureAxis.TOOLING
+        )
+
+    @property
     def _needs_redis_service(self) -> bool:
         """Whether docker-compose must ship a Redis service."""
         return (
@@ -401,8 +465,10 @@ class DynamicConfigGenerator:
         if monitoring_type == MonitoringChoice.LOGURU:
             imports.append("main/imports/loguru.j2")
         elif monitoring_type == MonitoringChoice.PROMETHEUS:
+            # Module level, never in the lifespan: instrumenting adds
+            # middleware, which Starlette refuses once the app has started.
             imports.append("main/imports/prometheus.j2")
-            lifespan.append("main/lifespan/prometheus.j2")
+            setup.append("main/setup/prometheus.j2")
         elif monitoring_type == MonitoringChoice.OPENTELEMETRY:
             imports.append("main/imports/opentelemetry.j2")
             setup.append("main/setup/opentelemetry.j2")
@@ -412,6 +478,7 @@ class DynamicConfigGenerator:
         needs_os = bool(
             {"main/lifespan/caching.j2"} & set(lifespan)
             or {
+                "main/setup/cors.j2",
                 "main/setup/opentelemetry.j2",
                 "main/setup/structured_logging.j2",
             }
@@ -535,6 +602,10 @@ class DynamicConfigGenerator:
 
         if self._uses_ruff:
             planned.add("pyproject.toml")
+        if self._needs_black_config and (self.project_dir / "pyproject.toml").exists():
+            planned.add("pyproject.toml")
+        if self.env_example_blocks(include_main=include_main):
+            planned.add(ENV_EXAMPLE_RELPATH)
 
         return sorted(planned)
 
@@ -557,7 +628,7 @@ class DynamicConfigGenerator:
         for relpath, content in self.build_artifacts(include_main=include_main).items():
             target = self.project_dir / relpath
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content, encoding="utf-8")
+            write_generated_text(target, content)
             if relpath in _EXECUTABLE_ARTIFACTS:
                 target.chmod(0o755)
             written.append(relpath)
@@ -566,8 +637,127 @@ class DynamicConfigGenerator:
 
         if self._uses_ruff:
             written.append(self.apply_ruff_configuration())
+        elif self._needs_black_config:
+            black_target = self.apply_black_configuration()
+            if black_target:
+                written.append(black_target)
+
+        env_example = self.apply_env_example(include_main=include_main)
+        if env_example:
+            written.append(env_example)
 
         return sorted(set(written))
+
+    def env_example_blocks(
+        self, include_main: bool = True
+    ) -> List[Tuple[str, List[str]]]:
+        """
+        ``.env.example`` lines documenting the variables the selection reads.
+
+        Each block documents one variable (the first element) in a few
+        comment lines plus an assignment or a commented example. Values
+        are placeholders only: ``SECRET_KEY`` is replaced with a unique key
+        when the local ``.env`` is generated from this file.
+
+        Args:
+            include_main: Whether the dynamic ``main.py`` overlay is generated
+                (its CORS setup reads ``BACKEND_CORS_ORIGINS``; template
+                entrypoints document their own settings)
+
+        Returns:
+            ``(variable, lines)`` blocks, in the order they are appended
+        """
+        blocks: List[Tuple[str, List[str]]] = []
+
+        auth_type = self._auth_type
+        if auth_type in _SIGNING_AUTH_CHOICES:
+            blocks.append(
+                (
+                    "SECRET_KEY",
+                    [
+                        "# Signs tokens and session cookies. fastkit writes a unique",
+                        "# value to .env; never deploy this example value.",
+                        "SECRET_KEY=changethis",
+                    ],
+                )
+            )
+            blocks.append(
+                (
+                    "ENVIRONMENT",
+                    [
+                        '# "production" refuses to start without a real SECRET_KEY.',
+                        "ENVIRONMENT=development",
+                    ],
+                )
+            )
+        if auth_type == AuthChoice.OAUTH2:
+            blocks.append(
+                (
+                    "GOOGLE_CLIENT_ID",
+                    [
+                        "# OAuth2 provider credentials.",
+                        "GOOGLE_CLIENT_ID=",
+                        "GOOGLE_CLIENT_SECRET=",
+                        "GITHUB_CLIENT_ID=",
+                        "GITHUB_CLIENT_SECRET=",
+                    ],
+                )
+            )
+
+        if include_main and UtilityChoice.CORS in self._choices(FeatureAxis.UTILITIES):
+            blocks.append(
+                (
+                    "BACKEND_CORS_ORIGINS",
+                    [
+                        "# Comma-separated browser origins allowed to call the API.",
+                        '# Unset: no cross-origin access. "*": any origin, no cookies.',
+                        "# main.py reads it from the process environment: export it",
+                        "# or start uvicorn with --env-file .env.",
+                        "# BACKEND_CORS_ORIGINS=http://localhost:3000",
+                    ],
+                )
+            )
+
+        return blocks
+
+    def apply_env_example(self, include_main: bool = True) -> Optional[str]:
+        """
+        Append :meth:`env_example_blocks` to the project's ``.env.example``.
+
+        A block is skipped when its variable is already mentioned (also as a
+        comment), so the template's own entries win and re-running is a
+        no-op. The file is created when the template ships none.
+
+        Args:
+            include_main: See :meth:`env_example_blocks`
+
+        Returns:
+            ``".env.example"`` when the file holds the entries, None when the
+            selection documents no variable
+        """
+        blocks = self.env_example_blocks(include_main=include_main)
+        if not blocks:
+            return None
+
+        path = self.project_dir / ENV_EXAMPLE_RELPATH
+        if path.exists():
+            existing, newline = read_text_preserving_newlines(path)
+        else:
+            existing, newline = "", "\n"
+
+        content = existing
+        for variable, block in blocks:
+            if _env_example_declares(content, variable):
+                continue
+            if content and not content.endswith("\n"):
+                content += "\n"
+            if content:
+                content += "\n"
+            content += "\n".join(block) + "\n"
+
+        if content != existing:
+            write_text_preserving_newlines(path, content, newline)
+        return ENV_EXAMPLE_RELPATH
 
     def generate_main_py(self) -> str:
         """
@@ -703,7 +893,10 @@ class DynamicConfigGenerator:
             modules[f"{feature_dir}/websocket.py"] = self._render_module(
                 "features/websocket.py.j2", title="WebSocket Routes"
             )
-        if UtilityChoice.PAGINATION in utilities:
+        if (
+            UtilityChoice.PAGINATION in utilities
+            and UtilityChoice.PAGINATION not in self.omit_example_routers
+        ):
             modules[f"{feature_dir}/pagination.py"] = self._render_module(
                 "features/pagination.py.j2", title="Paginated Routes"
             )
@@ -821,18 +1014,45 @@ class DynamicConfigGenerator:
         pyproject = self.project_dir / "pyproject.toml"
 
         if pyproject.exists():
-            existing = pyproject.read_text(encoding="utf-8")
-            if "[tool.ruff]" not in existing:
+            existing, newline = read_text_preserving_newlines(pyproject)
+            if not _declares_tool_table(existing, "ruff"):
                 if not existing.endswith("\n"):
                     existing += "\n"
-                pyproject.write_text(existing + snippet, encoding="utf-8")
+                write_text_preserving_newlines(pyproject, existing + snippet, newline)
             return "pyproject.toml"
 
         # ``ruff.toml`` uses bare top-level keys, not ``[tool.ruff]`` tables.
         standalone = snippet.replace("[tool.ruff.", "[").replace("[tool.ruff]\n", "")
         ruff_toml = self.project_dir / "ruff.toml"
-        ruff_toml.write_text(standalone.lstrip("\n"), encoding="utf-8")
+        write_generated_text(ruff_toml, standalone.lstrip("\n"))
         return "ruff.toml"
+
+    def apply_black_configuration(self) -> Optional[str]:
+        """
+        Merge a ``[tool.black]`` table into the project's ``pyproject.toml``.
+
+        black reads its target version from ``pyproject.toml``, so the
+        pre-commit hook needs no ``--target-version`` argument and stays
+        independent of the interpreter the hook shell happens to find. An
+        existing ``[tool.black]`` table is left untouched. Without a
+        ``pyproject.toml`` nothing is written: black then infers the target
+        from the source, and only ``pyproject.toml`` is read for its config.
+
+        Returns:
+            ``"pyproject.toml"`` when the file holds black's configuration,
+            None when the project has no ``pyproject.toml``
+        """
+        pyproject = self.project_dir / "pyproject.toml"
+        if not pyproject.exists():
+            return None
+
+        existing, newline = read_text_preserving_newlines(pyproject)
+        if not _declares_tool_table(existing, "black"):
+            if not existing.endswith("\n"):
+                existing += "\n"
+            snippet = self._render_module("tooling/black_toml.j2")
+            write_text_preserving_newlines(pyproject, existing + snippet, newline)
+        return "pyproject.toml"
 
     def generate_testing_files(self) -> Dict[str, str]:
         """
@@ -870,14 +1090,14 @@ class DynamicConfigGenerator:
 
         if "Docker" in deployment:
             dockerfile_path = self.project_dir / "Dockerfile"
-            dockerfile_path.write_text(
-                self._generate_dockerfile(app_module=app_module), encoding="utf-8"
+            write_generated_text(
+                dockerfile_path, self._generate_dockerfile(app_module=app_module)
             )
             written.append("Dockerfile")
 
         if "docker-compose" in deployment:
             compose_path = self.project_dir / "docker-compose.yml"
-            compose_path.write_text(self._generate_docker_compose(), encoding="utf-8")
+            write_generated_text(compose_path, self._generate_docker_compose())
             written.append("docker-compose.yml")
 
         return written

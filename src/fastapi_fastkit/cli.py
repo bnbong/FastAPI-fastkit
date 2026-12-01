@@ -9,7 +9,6 @@
 import atexit
 import keyword
 import os
-import shutil
 import subprocess
 import sys
 from typing import Any, Dict, List, Optional, Union, cast
@@ -40,6 +39,7 @@ from fastapi_fastkit.backend.project_builder.config_schema import (
 from fastapi_fastkit.backend.route_generators import resolve_route_layout
 from fastapi_fastkit.backend.scaffolder import (
     ProjectScaffolder,
+    ScaffoldCancelled,
     ScaffoldOptions,
     cleanup_failed_project,
 )
@@ -63,6 +63,12 @@ from fastapi_fastkit.utils.main import (
     read_fastkit_metadata,
     validate_email,
 )
+from fastapi_fastkit.utils.platform import (
+    configure_stdio,
+    rmtree_force,
+    stdin_is_interactive,
+    venv_python,
+)
 
 from . import __version__
 
@@ -74,7 +80,20 @@ console = utils_console
 _cleanup_failed_project = cleanup_failed_project
 
 
-@click.group()
+class _FastkitGroup(click.Group):
+    """Root command group that makes the console safe before any output.
+
+    ``main`` runs for every entry point (``fastkit``, ``python -m
+    fastapi_fastkit``) before Click prints help, version or usage errors,
+    which the group callback would be too late for.
+    """
+
+    def main(self, *args: Any, **kwargs: Any) -> Any:
+        configure_stdio()
+        return super().main(*args, **kwargs)
+
+
+@click.group(cls=_FastkitGroup)
 @click.option("--debug/--no-debug", default=False)
 @click.version_option(__version__, prog_name="fastapi-fastkit")
 @click.pass_context
@@ -82,6 +101,9 @@ def fastkit_cli(ctx: Context, debug: bool) -> Union["Command", None]:
     """
     main FastAPI-fastkit CLI operation group
     """
+    # Already done by ``_FastkitGroup.main``; repeated for callers that
+    # invoke the callback some other way. Idempotent.
+    configure_stdio()
     settings = FastkitConfig()
     ctx.ensure_object(dict)
 
@@ -173,7 +195,7 @@ def list_templates(ctx: Context) -> None:
 
         description = "No description"
         if os.path.exists(readme_path):
-            with open(readme_path, "r") as f:
+            with open(readme_path, "r", encoding="utf-8", errors="replace") as f:
                 first_line = f.readline().strip()
                 if first_line.startswith("# "):
                     description = first_line[2:]
@@ -224,7 +246,10 @@ def _select_package_manager(settings: Any) -> str:
 
 
 def _scaffold(
-    ctx: Context, options: ScaffoldOptions, error_context: str
+    ctx: Context,
+    options: ScaffoldOptions,
+    error_context: str,
+    exit_on_failure: bool = False,
 ) -> Optional[str]:
     """
     Run the scaffolder and report the outcome.
@@ -232,19 +257,28 @@ def _scaffold(
     :param ctx: Click context (for settings / debug mode)
     :param options: Scaffold options to execute
     :param error_context: Command name used in the debug log message
-    :return: The generated project directory, or None when generation failed
-        or was only previewed.
+    :param exit_on_failure: Exit with status 1 when generation fails, so
+        scripted callers can tell a failed run from a successful one. A user
+        declining the in-place overwrite prompt is a cancel, not a failure,
+        and keeps exit status 0.
+    :return: The generated project directory, or None when generation failed,
+        was cancelled or was only previewed.
     """
     settings = ctx.obj["settings"]
     scaffolder = ProjectScaffolder(settings, options)
 
     try:
         result = scaffolder.run()
+    except ScaffoldCancelled as e:
+        print_error(str(e))
+        return None
     except Exception as e:
         if settings.DEBUG_MODE:
             logger = get_logger()
             logger.exception(f"Error during project creation in {error_context}: {e}")
         print_error(f"Error during project creation: {str(e)}")
+        if exit_on_failure:
+            ctx.exit(1)
         return None
 
     if result.dry_run:
@@ -465,7 +499,7 @@ def _offer_config_save(config: Dict[str, Any], save_config: Optional[str]) -> No
     if not path:
         # Only ask when there is a human at the other end: scripted runs
         # (CI, piped input) opt in with --save-config instead.
-        if not sys.stdin.isatty():
+        if not stdin_is_interactive():
             return
         if not click.confirm(
             "\nSave these selections to a config file for later reuse?", default=False
@@ -562,7 +596,8 @@ def _offer_config_save(config: Dict[str, Any], save_config: Optional[str]) -> No
     default=False,
     help=(
         "Do not ask for confirmation before overwriting existing files when "
-        "deploying the project in place."
+        "deploying the project in place. Has no effect with --config, which "
+        "always creates a new project folder and never prompts."
     ),
 )
 @click.pass_context
@@ -590,7 +625,10 @@ def init(
     through feature selection (database, auth, testing, deployment, ...).
 
     Use --config <path> to replay a saved configuration without any prompts,
-    and --save-config <path> to record an interactive session as one.
+    and --save-config <path> to record an interactive session as one. With
+    --config the project is always created in a new folder named after the
+    project, and any failure (unusable config, existing project directory,
+    generation error) exits with a non-zero status.
 
     Without either, creates an empty project with predefined stacks.
 
@@ -605,7 +643,7 @@ def init(
     if config_path:
         config = _load_config_file(config_path)
         if config is None:
-            return
+            ctx.exit(1)
     elif interactive:
         print_info("Starting interactive project setup...")
 
@@ -628,6 +666,10 @@ def init(
             no_venv=no_venv,
             no_install=no_install,
             assume_yes=assume_yes,
+            # A config file is meant to be replayed unattended (CI, scripts),
+            # so it must never stop at a question; only the guided session
+            # asks where to put the project.
+            ask_project_folder=not config_path,
         )
         return
 
@@ -650,13 +692,13 @@ def init(
     name_valid, name_error = validate_project_name(project_name)
     if not name_valid:
         print_error(f"Invalid project name: {name_error}")
-        return
+        ctx.exit(1)
 
     project_dir = os.path.join(settings.USER_WORKSPACE, project_name)
 
     if os.path.exists(project_dir):
         print_error(f"Error: Project '{project_name}' already exists.")
-        return
+        ctx.exit(1)
 
     # Display project information
     project_info_table = create_info_table(
@@ -737,6 +779,9 @@ def init(
             assume_yes=assume_yes,
         ),
         error_context="init",
+        # Declining the in-place overwrite prompt raises ScaffoldCancelled,
+        # which ``_scaffold`` reports with exit status 0.
+        exit_on_failure=True,
     )
 
     if created_dir:
@@ -753,9 +798,13 @@ def _init_from_config(
     no_venv: bool,
     no_install: bool,
     assume_yes: bool = False,
+    ask_project_folder: bool = True,
 ) -> None:
     """
     Create a project from an interactive / file-provided configuration.
+
+    Failures (unusable configuration, existing project directory, generation
+    error) exit with status 1.
 
     :param ctx: Click context
     :param config: Configuration dict (interactive builder shape)
@@ -764,10 +813,16 @@ def _init_from_config(
     :param no_venv: Skip virtualenv creation
     :param no_install: Skip dependency installation
     :param assume_yes: Skip the in-place overwrite confirmation
+    :param ask_project_folder: Ask whether to create a project folder or
+        deploy in place. When False (``--config``) nothing is asked and the
+        project always goes into a new folder named after it.
     """
     settings = ctx.obj["settings"]
 
     project_name = cast(str, config.get("project_name", ""))
+    if not project_name:
+        print_error("Project configuration is missing 'project_name'.")
+        ctx.exit(1)
     author = cast(str, config.get("author", ""))
     author_email = cast(str, config.get("author_email", ""))
     description = cast(str, config.get("description", ""))
@@ -783,13 +838,17 @@ def _init_from_config(
         # let the interactive builder derive the package set from them so
         # both entry points resolve dependencies identically.
         builder = InteractiveConfigBuilder(settings)
-        config = builder.build_config_from_mapping(config)
+        try:
+            config = builder.build_config_from_mapping(config)
+        except ConfigSchemaError as e:
+            print_error(f"Invalid project config: {e}")
+            ctx.exit(1)
         dependencies = config.get("all_dependencies", [])
 
     project_dir = os.path.join(settings.USER_WORKSPACE, project_name)
     if not dry_run and os.path.exists(project_dir):
         print_error(f"Error: Project '{project_name}' already exists.")
-        return
+        ctx.exit(1)
 
     # Pick the base template from the architecture preset. Configs without a
     # preset fall back to ``minimal`` (= fastapi-empty), preserving pre-#45
@@ -798,7 +857,10 @@ def _init_from_config(
     strategist = PresetLayoutStrategist(preset_id)
     template = strategist.base_template
 
-    create_project_folder = True if dry_run else ask_create_project_folder(project_name)
+    if dry_run or not ask_project_folder:
+        create_project_folder = True
+    else:
+        create_project_folder = ask_create_project_folder(project_name)
 
     created_dir = _scaffold(
         ctx,
@@ -819,6 +881,9 @@ def _init_from_config(
             assume_yes=assume_yes,
         ),
         error_context="init",
+        # Declining the in-place overwrite prompt (interactive only) raises
+        # ScaffoldCancelled, which ``_scaffold`` reports with exit status 0.
+        exit_on_failure=True,
     )
 
     if created_dir:
@@ -959,7 +1024,9 @@ def deleteproject(ctx: Context, project_name: str) -> None:
         return
 
     try:
-        shutil.rmtree(project_dir)
+        # Read-only entries (git marks .git/objects that way) stop a plain
+        # rmtree on Windows.
+        rmtree_force(project_dir)
         print_success(f"Project '{project_name}' has been deleted successfully!")
 
     except Exception as e:
@@ -1044,6 +1111,7 @@ def runserver(
     project_dir = settings.USER_WORKSPACE
 
     # Check for virtual environment
+    interpreter: Optional[str]
     venv_path = os.path.join(project_dir, ".venv")
     if not os.path.exists(venv_path) or not os.path.isdir(venv_path):
         print_error(
@@ -1054,33 +1122,30 @@ def runserver(
         )
         if not confirm:
             return
-        venv_python = None
+        interpreter = None
     else:
-        if os.name == "nt":  # Windows
-            venv_python = os.path.join(venv_path, "Scripts", "python.exe")
-        else:  # Unix/Linux/Mac
-            venv_python = os.path.join(venv_path, "bin", "python")
+        interpreter = venv_python(venv_path)
 
-        if not os.path.exists(venv_python):
+        if not os.path.exists(interpreter):
             print_error(
-                f"Python interpreter not found in virtual environment: {venv_python}"
+                f"Python interpreter not found in virtual environment: {interpreter}"
             )
             confirm = click.confirm(
                 "Do you want to continue with system Python?", default=False
             )
             if not confirm:
                 return
-            venv_python = None
+            interpreter = None
 
     app_module = _resolve_runserver_app_module(project_dir)
     if not app_module:
         print_error(f"Could not find 'main.py' in '{project_dir}'.")
         return
 
-    if venv_python:
-        print_info(f"Using Python from virtual environment: {venv_python}")
+    if interpreter:
+        print_info(f"Using Python from virtual environment: {interpreter}")
         command = [
-            venv_python,
+            interpreter,
             "-m",
             "uvicorn",
             app_module,
@@ -1111,12 +1176,13 @@ def runserver(
 
         # Set up environment variables for the subprocess
         env = os.environ.copy()
-        if venv_python:
-            python_path = os.path.dirname(os.path.dirname(venv_python))
-            if "PYTHONPATH" in env:
-                env["PYTHONPATH"] = f"{python_path}:{env['PYTHONPATH']}"
-            else:
-                env["PYTHONPATH"] = python_path
+        if interpreter:
+            # Put the project root on the import path (as the generated
+            # Dockerfiles do with /app), ahead of anything already set.
+            existing = env.get("PYTHONPATH")
+            env["PYTHONPATH"] = (
+                os.pathsep.join([project_dir, existing]) if existing else project_dir
+            )
 
         # Run the server with the configured environment
         subprocess.run(command, check=True, env=env)
@@ -1127,7 +1193,7 @@ def runserver(
     except FileNotFoundError as e:
         logger = get_logger()
         logger.exception(f"FileNotFoundError when starting server: {e}")
-        if venv_python:
+        if interpreter:
             print_error(
                 "Failed to run Python from the virtual environment. Make sure uvicorn is installed in the project's virtual environment."
             )

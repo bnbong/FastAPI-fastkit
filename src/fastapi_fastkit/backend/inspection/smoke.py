@@ -198,7 +198,10 @@ def _terminate(process: "subprocess.Popen[bytes]") -> None:
     except subprocess.TimeoutExpired:
         pass
 
-    if not _signal_group(process, signal.SIGKILL):
+    # Windows has no SIGKILL (nor process groups to signal); kill() is
+    # TerminateProcess there.
+    sigkill = getattr(signal, "SIGKILL", None)
+    if sigkill is None or not _signal_group(process, sigkill):
         process.kill()
     try:
         process.wait(timeout=SHUTDOWN_TIMEOUT)

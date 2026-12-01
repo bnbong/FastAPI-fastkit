@@ -1,7 +1,18 @@
 """
 Tests for MCP (Model Context Protocol) functionality.
 """
+import json
+import uuid
+
+import anyio
 from fastapi.testclient import TestClient
+
+from src.core.config import settings
+from src.main import app
+
+MCP_PATH = settings.MCP_MOUNT_PATH
+MCP_MESSAGES_PATH = f"{MCP_PATH}/messages/"
+UNKNOWN_SESSION = "?session_id=" + uuid.uuid4().hex
 
 
 def test_mcp_hello_endpoint(client: TestClient):
@@ -28,32 +39,145 @@ def test_mcp_status_endpoint(client: TestClient):
     assert "mcp_description" in data
 
 
-# def test_mcp_endpoint_exists(client: TestClient):
-#     """Test that MCP endpoint is available."""
-#     response = client.get("/mcp")
-#     # MCP endpoint should be available (mounted by fastapi-mcp)
-#     # The exact response depends on fastapi-mcp implementation
-#     # This test verifies the endpoint exists and doesn't return 404
-#     assert response.status_code != 404
+def _bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
 
 
-def test_mcp_with_auth_token(client: TestClient):
-    """Test MCP access with authentication token."""
-    # First, get an auth token
+async def _open_sse_stream_async(headers: dict[str, str]) -> tuple[int, str]:
+    """Drive the real ASGI app until the first SSE event arrives, then disconnect.
+
+    TestClient cannot stop an endless SSE response, so this talks ASGI directly:
+    it sends the GET to the MCP mount path, waits for the first body chunk and
+    then cancels the request.
+    """
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": MCP_PATH,
+        "raw_path": MCP_PATH.encode(),
+        "root_path": "",
+        "query_string": b"",
+        "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()]
+        + [(b"host", b"testserver")],
+        "client": ("testclient", 50000),
+        "server": ("testserver", 80),
+    }
+    status_code = 0
+    body = b""
+    first_chunk = anyio.Event()
+    request_sent = False
+
+    async def receive() -> dict:
+        nonlocal request_sent
+        if not request_sent:
+            request_sent = True
+            return {"type": "http.request", "body": b"", "more_body": False}
+        await first_chunk.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message: dict) -> None:
+        nonlocal status_code, body
+        if message["type"] == "http.response.start":
+            status_code = message["status"]
+        elif message["type"] == "http.response.body":
+            body += message.get("body", b"")
+            if body.strip() or not message.get("more_body", False):
+                first_chunk.set()
+
+    with anyio.fail_after(10):
+        async with anyio.create_task_group() as tg:
+            tg.start_soon(app, scope, receive, send)
+            await first_chunk.wait()
+            tg.cancel_scope.cancel()
+    return status_code, body.decode()
+
+
+def _open_sse_stream(client: TestClient, headers: dict[str, str]) -> tuple[int, str]:
+    """Open the MCP SSE connection and return (status, first chunk of body)."""
+    return anyio.run(_open_sse_stream_async, headers)
+
+
+# --- MCP_API_KEY mode --------------------------------------------------------
+
+
+def test_mcp_api_key_missing_is_rejected(client: TestClient, mcp_api_key: str):
+    """The MCP connection endpoint rejects requests without a key."""
+    status_code, body = _open_sse_stream(client, {})
+    assert status_code == 401
+    assert "event: endpoint" not in body
+
+
+def test_mcp_api_key_wrong_is_rejected(client: TestClient, mcp_api_key: str):
+    """The MCP connection endpoint rejects a wrong key."""
+    status_code, body = _open_sse_stream(client, _bearer("wrong-key"))
+    assert status_code == 401
+    assert json.loads(body)["detail"] == "Invalid MCP API key"
+
+
+def test_mcp_api_key_rejects_jwt(client: TestClient, mcp_api_key: str, auth_token):
+    """Once MCP_API_KEY is set, a JWT no longer opens the MCP endpoint."""
+    status_code, _ = _open_sse_stream(client, _bearer(auth_token))
+    assert status_code == 401
+
+
+def test_mcp_api_key_correct_is_accepted(client: TestClient, mcp_api_key: str):
+    """The correct key opens the SSE stream, which announces the messages URL."""
+    status_code, first_chunk = _open_sse_stream(client, _bearer(mcp_api_key))
+    assert status_code == 200
+    assert "event: endpoint" in first_chunk
+    assert MCP_MESSAGES_PATH in first_chunk
+
+
+def test_mcp_messages_endpoint_requires_api_key(client: TestClient, mcp_api_key: str):
+    """The POST messages endpoint is guarded by the same dependency."""
+    url = MCP_MESSAGES_PATH + UNKNOWN_SESSION
+    assert client.post(url, json={}).status_code == 401
+    assert client.post(url, json={}, headers=_bearer("wrong-key")).status_code == 401
+    # With the right key the request reaches the transport, which then
+    # complains about the unknown session instead of the credentials.
+    response = client.post(url, json={}, headers=_bearer(mcp_api_key))
+    assert response.status_code == 404
+
+
+# --- default mode (no MCP_API_KEY): JWT required ----------------------------
+
+
+def test_mcp_without_api_key_requires_credentials(client: TestClient, no_mcp_api_key):
+    """With no MCP_API_KEY the MCP endpoint is still protected, not open."""
+    status_code, body = _open_sse_stream(client, {})
+    assert status_code == 401
+    assert json.loads(body)["detail"] == "MCP authentication required"
+
+
+def test_mcp_without_api_key_rejects_invalid_jwt(client: TestClient, no_mcp_api_key):
+    status_code, _ = _open_sse_stream(client, _bearer("not-a-jwt"))
+    assert status_code == 401
+
+
+def test_mcp_without_api_key_accepts_jwt(
+    client: TestClient, no_mcp_api_key, auth_token
+):
+    status_code, first_chunk = _open_sse_stream(client, _bearer(auth_token))
+    assert status_code == 200
+    assert "event: endpoint" in first_chunk
+
+
+def test_mcp_with_demo_user_login(client: TestClient, no_mcp_api_key, demo_users):
+    """A token from the demo login opens the MCP endpoint."""
     login_data = {"username": "user1", "password": "password123"}
     login_response = client.post("/api/v1/auth/login", json=login_data)
+    assert login_response.status_code == 200
+    token = login_response.json()["access_token"]
 
-    if login_response.status_code == 200:
-        token = login_response.json()["access_token"]
-        headers = {"Authorization": f"Bearer {token}"}
+    status_code, _ = _open_sse_stream(client, _bearer(token))
+    assert status_code == 200
 
-        # Test MCP hello endpoint with token
-        response = client.get("/mcp-routes/hello", headers=headers)
-        assert response.status_code == 200
-
-        # Test MCP status endpoint with token
-        response = client.get("/mcp-routes/status", headers=headers)
-        assert response.status_code == 200
+    # Plain MCP helper routes stay public
+    assert client.get("/mcp-routes/hello", headers=_bearer(token)).status_code == 200
+    assert client.get("/mcp-routes/status", headers=_bearer(token)).status_code == 200
 
 
 def test_root_endpoint_shows_mcp_info(client: TestClient):

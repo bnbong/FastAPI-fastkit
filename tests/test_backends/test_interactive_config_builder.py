@@ -85,7 +85,7 @@ class TestCollectAllDependencies:
         dependencies = builder._collect_all_dependencies()
 
         # then
-        assert "sqlalchemy" in dependencies
+        assert "sqlalchemy[asyncio]" in dependencies
         assert "asyncpg" in dependencies
 
     def test_collect_dependencies_with_authentication(self) -> None:

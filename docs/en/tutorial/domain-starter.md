@@ -53,7 +53,9 @@ orders-api/
 ├── README.md
 ├── pyproject.toml              # PEP 621 metadata + [tool.fastapi-fastkit]
 ├── requirements.txt            # pinned deps (template ships both files; you maintain them as you add packages)
-├── .env                        # SECRET_KEY, ENVIRONMENT
+├── .env                        # local settings, git-ignored (generated with a unique SECRET_KEY)
+├── .env.example                # shareable copy with placeholder values; commit this one
+├── .gitattributes              # LF for scripts and env files
 ├── .gitignore
 ├── scripts/
 │   ├── format.sh               # black + isort
@@ -122,6 +124,10 @@ settings = Settings()
 
 `main.py` reads `settings.PROJECT_NAME`, `settings.API_V1_PREFIX`, and
 `settings.all_cors_origins` to wire the FastAPI app.
+
+The shipped code does not read `SECRET_KEY`; it is there for signing
+features you add. With `ENVIRONMENT=production` the app refuses to start
+while it is an example value such as `changethis`.
 
 **When to add to `core/`:** anything not specific to one domain — global
 settings, structured logging, custom middleware, security helpers, etc.

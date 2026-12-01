@@ -13,6 +13,7 @@ from fastapi_fastkit.backend.transducer import copy_and_convert_template_file
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import settings
 from fastapi_fastkit.utils.main import print_warning, read_fastkit_metadata
+from fastapi_fastkit.utils.textio import write_generated_text
 
 ROUTE_LAYOUTS = ("classic-layer", "domain")
 
@@ -124,7 +125,7 @@ def _create_domain_files(
     domain_dir.mkdir(parents=True, exist_ok=True)
     domains_init = domain_dir.parent / "__init__.py"
     if not domains_init.exists():
-        domains_init.write_text("", encoding="utf-8")
+        write_generated_text(domains_init, "")
     prefix = project_layout["package_module"]
     domain_module = (
         f"{prefix}.domains.{route_name}" if prefix else f"domains.{route_name}"

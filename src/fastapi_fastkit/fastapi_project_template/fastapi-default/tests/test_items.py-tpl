@@ -3,7 +3,6 @@
 # --------------------------------------------------------------------------
 
 
-
 def test_read_all_items(client):
     response = client.get("/items")
     assert response.status_code == 200

@@ -31,6 +31,8 @@ TEXT_FILE_EXTENSIONS = frozenset(
         ".cfg",
         ".css",
         ".env",
+        # ``.env.example``: os.path.splitext sees ".example" as the extension.
+        ".example",
         ".html",
         ".ini",
         ".js",
@@ -54,6 +56,7 @@ TEXT_FILE_NAMES = frozenset(
     {
         ".dockerignore",
         ".env",
+        ".gitattributes",
         ".gitignore",
         "CHANGELOG",
         "Dockerfile",

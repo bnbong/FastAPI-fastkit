@@ -156,7 +156,9 @@ def prompt_template_selection(settings: Any) -> Optional[str]:
         readme_path = os.path.join(template_dir, template, "README.md-tpl")
         description = "No description"
         if os.path.exists(readme_path):
-            with open(readme_path, "r") as f:
+            # Template READMEs are UTF-8; the locale codec (cp949, cp1252,
+            # ASCII) must never be able to crash template selection.
+            with open(readme_path, "r", encoding="utf-8", errors="replace") as f:
                 first_line = f.readline().strip()
                 if first_line.startswith("# "):
                     description = first_line[2:]
