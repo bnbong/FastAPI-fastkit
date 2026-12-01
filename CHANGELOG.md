@@ -39,6 +39,7 @@
 
 - fastkit reads and writes every file as UTF-8, writes generated files with LF, and keeps the existing line endings when it edits a file in place.
 - Console output on non-UTF-8 consoles and pipes no longer crashes, and `list-templates` and interactive template selection work on non-UTF-8 locales.
+- `list-templates` and the other info tables no longer split template names across lines on an 80-column console (79 usable columns on a Windows console); long descriptions wrap instead.
 - `deleteproject`, rollback, `runserver`, package-manager calls, prompts and the template inspector now handle Windows paths, read-only files, `.cmd` / `.bat` shims and Git Bash.
 - The debug log falls back to `~/.fastapi-fastkit/logs` when the package directory is not writable.
 - Windows behaviour is covered by tests that simulate Windows and by the new `windows-latest` CI job; it has not been verified by hand on a Windows machine. Generated projects' `scripts/*.sh` still need Git Bash or WSL.

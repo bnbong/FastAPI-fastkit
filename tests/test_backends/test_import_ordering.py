@@ -239,3 +239,82 @@ def test_new_section_between_two_sections_below_the_anchor() -> None:
     assert (
         "import sys\n\nfrom src.api.b import z\n\nfrom .local import y\n"
     ) in updated
+
+
+def test_new_section_next_to_an_adjacent_one_gets_blank_lines() -> None:
+    # given: two sections below the anchor with no blank line between them
+    content = (
+        "import re\n# fastkit:imports\nimport os\nfrom src.api.a import x\n"
+        "\napp = 1\n"
+    )
+
+    # when: a third-party import falls between them
+    updated = insert_import_line(content, "import httpx")
+
+    # then: it opens its own section, separated from both neighbours
+    assert updated == (
+        "import re\n# fastkit:imports\nimport os\n\nimport httpx\n\n"
+        "from src.api.a import x\n\napp = 1\n"
+    )
+
+
+def test_import_joins_the_end_of_its_section_above_the_anchor() -> None:
+    # given: a first-party import above the anchor sorts after the new one
+    content = "import os\n\nfrom src.api.a import x\n\n# fastkit:imports\n\napp = 1\n"
+
+    # when
+    updated = insert_import_line(content, "import sys")
+
+    # then: it is appended to the stdlib section, not placed under the anchor
+    assert updated == (
+        "import os\nimport sys\n\nfrom src.api.a import x\n\n# fastkit:imports\n"
+        "\napp = 1\n"
+    )
+
+
+def test_import_block_running_to_the_end_of_the_module() -> None:
+    # given: a module that is nothing but imports
+    content = "import os\n# fastkit:imports\nimport sys\n"
+
+    # when
+    updated = insert_import_line(content, "import pathlib")
+
+    # then
+    assert updated == "import os\n# fastkit:imports\nimport pathlib\nimport sys\n"
+
+
+def test_module_without_imports_falls_back_to_the_anchor() -> None:
+    # given: only a docstring and the anchor, so there is no block to sort into
+    content = '"""Module docstring."""\n# fastkit:imports\n'
+
+    # when
+    updated = insert_import_line(content, "import os")
+
+    # then
+    assert updated == '"""Module docstring."""\n# fastkit:imports\nimport os\n'
+
+
+def test_compound_or_non_import_lines_fall_back_to_the_anchor() -> None:
+    # given
+    content = "import os\n\n# fastkit:imports\n\napp = 1\n"
+
+    # when: lines that are not a single import statement cannot be sorted
+    compound = insert_import_line(content, "import json; import sys")
+    statement = insert_import_line(content, "router = None")
+
+    # then: they still land right below the anchor
+    assert "# fastkit:imports\nimport json; import sys\n" in compound
+    assert "# fastkit:imports\nrouter = None\n" in statement
+    for updated in (compound, statement):
+        ast.parse(updated)
+
+
+def test_import_bound_in_an_except_handler_counts_as_present() -> None:
+    # given: ``json`` is bound at module level by the ImportError fallback
+    content = (
+        "try:\n    import ujson as json\nexcept ImportError:\n    import json\n"
+        "\n# fastkit:imports\n"
+    )
+
+    # when / then
+    assert insert_import_line(content, "import json") == content

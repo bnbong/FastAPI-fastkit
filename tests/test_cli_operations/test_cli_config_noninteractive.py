@@ -12,10 +12,12 @@ from pathlib import Path
 from typing import Any, Dict, List
 from unittest.mock import MagicMock, patch
 
+import click
 import pytest
 from click.testing import CliRunner
 
-from fastapi_fastkit.cli import fastkit_cli
+from fastapi_fastkit.cli import _init_from_config, fastkit_cli
+from fastapi_fastkit.core.settings import FastkitConfig
 
 CONFIG: Dict[str, Any] = {
     "project_name": "unattended-app",
@@ -292,6 +294,24 @@ class TestConfigInitExitStatus:
         assert "simulated generation failure" in result.output
         assert not (tmp_path / "unattended-app").exists()
 
+    def test_existing_project_directory_exits_non_zero(self, tmp_path: Path) -> None:
+        # given
+        config_path = _write_config(tmp_path, CONFIG)
+        existing = tmp_path / "unattended-app"
+        existing.mkdir()
+        (existing / "keep.txt").write_text("mine", encoding="utf-8")
+        os.chdir(tmp_path)
+
+        # when
+        result = self.runner.invoke(
+            fastkit_cli, ["init", "--config", str(config_path), "--no-venv"]
+        )
+
+        # then: nothing was written into the existing directory
+        assert result.exit_code == 1
+        assert "already exists" in result.output
+        assert os.listdir(existing) == ["keep.txt"]
+
     def test_dry_run_against_existing_directory_is_allowed(
         self, tmp_path: Path
     ) -> None:
@@ -373,3 +393,61 @@ class TestPlainInitExitStatus:
         assert result.exit_code == 0, result.output
         assert "Project creation aborted!" in result.output
         assert not (tmp_path / "declined-app").exists()
+
+
+class TestInitFromConfigGuards:
+    """``_init_from_config`` refuses configurations it cannot generate from.
+
+    The CLI validates a config file before it gets here, so these guards only
+    fire for a caller that hands over an unvalidated mapping.
+    """
+
+    @staticmethod
+    def _context(tmp_path: Path) -> click.Context:
+        settings = FastkitConfig()
+        settings.USER_WORKSPACE = str(tmp_path)
+        return click.Context(fastkit_cli, obj={"settings": settings})
+
+    def _run(self, tmp_path: Path, config: Dict[str, Any]) -> int:
+        ctx = self._context(tmp_path)
+        with ctx, pytest.raises(click.exceptions.Exit) as raised:
+            _init_from_config(
+                ctx,
+                config,
+                package_manager=None,
+                dry_run=False,
+                no_venv=True,
+                no_install=True,
+            )
+        return raised.value.exit_code
+
+    def test_missing_project_name_exits_non_zero(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        # given
+        config = {key: value for key, value in CONFIG.items() if key != "project_name"}
+
+        # when
+        exit_code = self._run(tmp_path, config)
+
+        # then
+        assert exit_code == 1
+        assert "missing 'project_name'" in capsys.readouterr().out
+        assert os.listdir(tmp_path) == []
+
+    def test_invalid_feature_selection_exits_non_zero(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        # given: no package list, so it is derived from an invalid selection
+        config = {
+            key: value for key, value in CONFIG.items() if key != "all_dependencies"
+        }
+        config["caching"] = ["Redis"]
+
+        # when
+        exit_code = self._run(tmp_path, config)
+
+        # then
+        assert exit_code == 1
+        assert "Invalid project config" in capsys.readouterr().out
+        assert os.listdir(tmp_path) == []

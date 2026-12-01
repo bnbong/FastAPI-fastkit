@@ -213,8 +213,8 @@ def _header_parts(line: str) -> Optional[Tuple[KeyPath, bool]]:
         parts.append(key)
         if isinstance(node, list):
             return (tuple(parts), True) if node == [{}] else None
-    if node != {} or not parts:
-        return None
+    # A lone header line always parses to a chain of single-key tables
+    # ending in ``{}``, so ``parts`` names the table.
     return tuple(parts), False
 
 

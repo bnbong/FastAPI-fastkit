@@ -232,6 +232,35 @@ class TestCreateLocalEnvFile:
                 create_local_env_file(str(tmp_path))
         assert not (tmp_path / ".env").exists()
 
+    def test_undecodable_example_is_raised(self, tmp_path: Path) -> None:
+        # given: a .env.example saved in a legacy code page
+        (tmp_path / ".env.example").write_bytes(b"SECRET_KEY=caf\xe9\n")
+
+        # when / then
+        with pytest.raises(BackendExceptions, match=r"Failed to read \.env\.example"):
+            create_local_env_file(str(tmp_path))
+        assert not (tmp_path / ".env").exists()
+
+    def test_env_appearing_after_the_check_is_kept(self, tmp_path: Path) -> None:
+        # given: another process creates .env between the existence check and
+        # the exclusive create
+        _write_example(tmp_path, EXAMPLE)
+        env = tmp_path / ".env"
+        real_open = open
+
+        def create_first(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+            if mode == "x":
+                env.write_text("SECRET_KEY=theirs\n", encoding="utf-8")
+            return real_open(file, mode, *args, **kwargs)
+
+        # when
+        with patch("builtins.open", side_effect=create_first):
+            written = create_local_env_file(str(tmp_path))
+
+        # then: the other process's file wins and is not overwritten
+        assert written is None
+        assert env.read_text(encoding="utf-8") == "SECRET_KEY=theirs\n"
+
 
 # --------------------------------------------------------------------------
 # Scaffolder integration

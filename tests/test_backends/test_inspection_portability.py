@@ -162,6 +162,17 @@ class TestWindowsBash:
         ):
             assert strategies_module.windows_bash() == str(git_bash)
 
+    def test_bash_on_another_drive_is_accepted(self, tmp_path: Path) -> None:
+        # given: paths ``commonpath`` cannot compare (``D:\Git`` vs ``C:\Windows``
+        # on Windows; an absolute vs a relative path stands in for that here)
+        git_bash = tmp_path / "Git" / "bin" / "bash.exe"
+        with (
+            patch.object(strategies_module.shutil, "which", return_value=str(git_bash)),
+            patch.dict(os.environ, {"SystemRoot": "Windows"}),
+        ):
+            # when / then: it cannot be the System32 WSL launcher
+            assert strategies_module.windows_bash() == str(git_bash)
+
 
 class TestTerminateWithoutPosixSignals:
     """Windows has neither ``signal.SIGKILL`` nor ``os.killpg``."""

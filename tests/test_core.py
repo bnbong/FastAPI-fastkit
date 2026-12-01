@@ -4,6 +4,7 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import os
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -353,3 +354,46 @@ class TestCoreSettings:
                 except Exception:
                     # If exception occurs, it should be handled gracefully
                     pass
+
+
+class TestWritableLogFilePath:
+    """The debug log falls back to a writable directory instead of failing."""
+
+    def test_unwritable_default_falls_back_to_the_user_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # given: the default log directory cannot be created (a file is in
+        # the way, as with a read-only all-users install)
+        blocker = tmp_path / "site-packages"
+        blocker.write_text("", encoding="utf-8")
+        preferred = str(blocker / "fastkit.log")
+        home = tmp_path / "home"
+        real_expanduser = os.path.expanduser
+        monkeypatch.setattr(
+            os.path,
+            "expanduser",
+            lambda path: str(home) if path == "~" else real_expanduser(path),
+        )
+
+        # when
+        resolved = FastkitConfig._writable_log_file_path(preferred)
+
+        # then
+        expected_dir = home / ".fastapi-fastkit" / "logs"
+        assert resolved == str(expected_dir / "fastkit.log")
+        assert expected_dir.is_dir()
+
+    def test_nothing_writable_keeps_the_default(self, tmp_path: Path) -> None:
+        # given
+        preferred = str(tmp_path / "logs" / "fastkit.log")
+
+        # when
+        with patch(
+            "fastapi_fastkit.core.settings.os.makedirs",
+            side_effect=PermissionError(13, "denied"),
+        ) as makedirs:
+            resolved = FastkitConfig._writable_log_file_path(preferred)
+
+        # then: every candidate was tried, and the default is kept
+        assert resolved == preferred
+        assert makedirs.call_count == 3

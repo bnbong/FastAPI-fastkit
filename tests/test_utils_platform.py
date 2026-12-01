@@ -148,6 +148,58 @@ class TestStdinIsInteractive:
         assert platform._windows_console_attached(MagicMock()) is True
 
 
+def _fake_win32_console(console_mode: int) -> "dict[str, Any]":
+    """Stand-ins for the ``ctypes`` / ``msvcrt`` pieces the console check uses."""
+    kernel32 = MagicMock()
+    kernel32.GetConsoleMode.return_value = console_mode
+    ctypes = MagicMock()
+    ctypes.windll.kernel32 = kernel32
+    msvcrt = MagicMock()
+    msvcrt.get_osfhandle.return_value = 1234
+    return {"ctypes": ctypes, "msvcrt": msvcrt}
+
+
+class TestWindowsConsoleAttached:
+    """The Win32 branch, driven through fake ``ctypes`` / ``msvcrt`` modules."""
+
+    @pytest.mark.parametrize(("console_mode", "expected"), [(1, True), (0, False)])
+    def test_console_mode_decides(self, console_mode: int, expected: bool) -> None:
+        # given: GetConsoleMode succeeds on a console and fails on ``NUL``
+        modules = _fake_win32_console(console_mode)
+        stream = MagicMock()
+        stream.fileno.return_value = 0
+
+        # when
+        with (
+            patch.object(platform.sys, "platform", "win32"),
+            patch.dict(sys.modules, modules),
+        ):
+            attached = platform._windows_console_attached(stream)
+
+        # then: the OS handle of stdin's descriptor was asked
+        assert attached is expected
+        modules["msvcrt"].get_osfhandle.assert_called_once_with(0)
+        kernel32 = modules["ctypes"].windll.kernel32
+        assert kernel32.GetConsoleMode.call_args.args[0] == 1234
+
+    def test_failure_to_ask_keeps_the_isatty_verdict(self) -> None:
+        # given: a stream without a usable descriptor
+        modules = _fake_win32_console(0)
+        stream = MagicMock()
+        stream.fileno.side_effect = io.UnsupportedOperation("fileno")
+
+        # when
+        with (
+            patch.object(platform.sys, "platform", "win32"),
+            patch.dict(sys.modules, modules),
+        ):
+            attached = platform._windows_console_attached(stream)
+
+        # then
+        assert attached is True
+        modules["ctypes"].windll.kernel32.GetConsoleMode.assert_not_called()
+
+
 def _wrapper(encoding: str) -> "tuple[io.BytesIO, io.TextIOWrapper]":
     raw = io.BytesIO()
     return raw, io.TextIOWrapper(raw, encoding=encoding, errors="strict")
@@ -191,6 +243,29 @@ class TestConfigureStdio:
         assert odd.encoding == "cp949"
         odd.write.assert_not_called()
         assert odd.method_calls == []
+
+    @pytest.mark.parametrize("encoding", [None, "", "no-such-codec"])
+    def test_unknown_encoding_is_treated_as_not_utf8(
+        self, encoding: "str | None"
+    ) -> None:
+        # given: a stream whose encoding is missing or unknown to ``codecs``
+        stream = MagicMock()
+        stream.encoding = encoding
+
+        # when
+        with patch.object(platform.sys, "stdout", stream):
+            platform.configure_stdio()
+
+        # then: it is made safe like any other non-UTF-8 stream
+        stream.reconfigure.assert_called_once_with(errors="replace")
+
+    @pytest.mark.parametrize("encoding", ["utf-8", "UTF8", "utf_8"])
+    def test_utf8_aliases_are_recognised(self, encoding: str) -> None:
+        stream = MagicMock()
+        stream.encoding = encoding
+        with patch.object(platform.sys, "stdout", stream):
+            platform.configure_stdio()
+        stream.reconfigure.assert_not_called()
 
     def test_reconfigure_failure_is_swallowed(self) -> None:
         stream = MagicMock()
@@ -337,6 +412,11 @@ class TestRmtreeForce:
         assert secret.read_text() == "s"
         assert stat.S_IMODE(os.stat(secret).st_mode) == stat.S_IRUSR
 
+    @pytest.mark.skipif(
+        os.name == "nt",
+        reason="POSIX unlink semantics: Windows cannot delete a read-only file "
+        "by making only its parent writable",
+    )
     def test_posix_handler_only_touches_the_parent(
         self, tmp_path: Path, as_posix: None
     ) -> None:
@@ -400,6 +480,37 @@ class TestRmtreeForce:
         chmod.assert_not_called()
         assert not os.stat(secret).st_mode & stat.S_IWRITE
         os.chmod(secret, stat.S_IREAD | stat.S_IWRITE)  # let tmp_path clean up
+
+    def test_windows_handler_never_touches_entries_outside_the_root(
+        self, tmp_path: Path, as_windows: None
+    ) -> None:
+        # given: a read-only file that is not below the tree being removed
+        root = tmp_path / "tree"
+        root.mkdir()
+        outside = tmp_path / "outside"
+        outside.write_text("s")
+        os.chmod(outside, stat.S_IREAD)
+        handler = platform._rmtree_onexc(str(root), False)
+        error = PermissionError(13, "denied")
+
+        # when
+        with (
+            patch.object(platform.os, "chmod") as chmod,
+            patch.object(platform.os, "unlink", side_effect=error) as unlink,
+        ):
+            with pytest.raises(PermissionError) as raised:
+                handler(unlink, str(outside), error)
+
+        # then: no attribute changed, and the original error surfaces
+        assert raised.value is error
+        chmod.assert_not_called()
+        os.chmod(outside, stat.S_IREAD | stat.S_IWRITE)  # let tmp_path clean up
+
+    def test_paths_that_cannot_be_compared_are_not_within(self) -> None:
+        # ``commonpath`` raises ValueError for paths on different Windows
+        # drives; mixing absolute and relative paths does the same on POSIX.
+        assert platform._is_within(os.path.abspath("a"), "relative") is False
+        assert platform._is_within(os.path.abspath("a"), os.path.abspath("")) is True
 
     def test_symlink_root_is_still_refused(self, tmp_path: Path) -> None:
         real = tmp_path / "real"

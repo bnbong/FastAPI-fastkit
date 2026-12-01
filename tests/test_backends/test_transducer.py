@@ -412,12 +412,17 @@ class TestTransducer:
 
     def test_ensure_directory_exists_permission_error(self) -> None:
         """Test _ensure_directory_exists raises on failure."""
-        # given
-        new_dir = "/invalid/path/that/cannot/be/created"
+        # given: a directory below a regular file can never be created. (An
+        # absolute path such as "/invalid/..." is creatable on Windows, where
+        # it resolves to the current drive and CI runs as an administrator.)
+        blocker = self.dest_path / "not-a-directory"
+        blocker.write_text("file", encoding="utf-8")
+        new_dir = str(blocker / "child")
 
         # when & then
-        with pytest.raises(TemplateExceptions):
+        with pytest.raises(TemplateExceptions, match="Failed to create directory"):
             _ensure_directory_exists(new_dir)
+        assert blocker.is_file()
 
     def test_copy_template_file_success(self) -> None:
         """Test _copy_template_file with successful copy."""

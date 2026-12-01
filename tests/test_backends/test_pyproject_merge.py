@@ -117,6 +117,46 @@ class TestSplitTomlTables:
         assert names.count("tool.black") == 1
         assert "tool.pytest.ini_options" in names
 
+    def test_escaped_quotes_do_not_end_a_multiline_string(self) -> None:
+        # given: ``\"""`` inside a basic multi-line string is an escaped quote
+        # followed by two quotes, so the header-looking lines stay inside it
+        content = (
+            '[project]\nname = "x"\n'
+            'description = """a \\""" [not.a.table]\n[still.not]"""\n'
+            'dependencies = ["old"]\n'
+        )
+
+        # when
+        names = [name for name, _ in split_toml_tables(content)]
+        updated = replace_project_dependencies(content, ["new"])
+
+        # then
+        assert names == [None, "project"]
+        assert updated is not None
+        data = tomllib.loads(updated)
+        assert data["project"]["dependencies"] == ["new"]
+        assert (
+            data["project"]["description"]
+            == tomllib.loads(content)["project"]["description"]
+        )
+
+    def test_headers_tomllib_cannot_parse_alone_are_still_split(self) -> None:
+        # given: header lines that only the fallback pattern understands (the
+        # caller handles text that is not valid TOML)
+        content = "[tool.my key]\nx = 1\n[[ tool . other key ]]\ny = 2\n[tool.ok]\n"
+
+        # when
+        blocks = split_toml_tables(content)
+
+        # then: names are normalised and the text still round-trips
+        assert [name for name, _ in blocks] == [
+            None,
+            "tool.my key",
+            "tool.other key",
+            "tool.ok",
+        ]
+        assert "".join(text for _, text in blocks) == content
+
 
 class TestMergePyprojectTables:
     def test_replaces_owned_tables_and_keeps_the_rest(self) -> None:
@@ -168,6 +208,33 @@ class TestMergePyprojectTables:
             "a": {"b": 1},
         }
 
+    def test_crlf_existing_file_gets_crlf_tables(self) -> None:
+        merged = merge_pyproject_tables(
+            "[tool.black]\r\nline-length = 88\r\n", "[build-system]\nrequires = []\n"
+        )
+
+        assert merged == (
+            "[tool.black]\r\nline-length = 88\r\n\r\n[build-system]\r\nrequires = []\r\n"
+        )
+
+    def test_owned_prefix_replaces_arrays_of_tables(self) -> None:
+        existing = (
+            '[tool.poetry]\nname = "x"\n\n'
+            '[[tool.poetry.source]]\nname = "a"\nurl = "u"\n'
+        )
+        generated = (
+            '[tool.poetry]\nname = "y"\n\n'
+            '[[tool.poetry.source]]\nname = "b"\nurl = "v"\n'
+        )
+
+        merged = merge_pyproject_tables(
+            existing, generated, owned_prefixes=("tool.poetry.source",)
+        )
+
+        assert tomllib.loads(merged) == {
+            "tool": {"poetry": {"name": "y", "source": [{"name": "b", "url": "v"}]}}
+        }
+
     def test_invalid_existing_toml_raises(self) -> None:
         with pytest.raises(PyprojectMergeError):
             merge_pyproject_tables("[a]\nb = \n", "[c]\nd = 1\n")
@@ -189,6 +256,32 @@ class TestProjectTableHelpers:
         inserted = replace_project_dependencies(content, ["a"], insert_missing=True)
         assert inserted is not None
         assert tomllib.loads(inserted)["project"]["dependencies"] == ["a"]
+
+    def test_replace_dependencies_without_project_table(self) -> None:
+        content = "[tool.black]\nline-length = 88\n"
+
+        assert replace_project_dependencies(content, ["a"]) is None
+        assert replace_project_dependencies(content, ["a"], insert_missing=True) is None
+
+    def test_replace_dependencies_refuses_a_dependencies_table(self) -> None:
+        # given: valid TOML, but ``dependencies`` is a sub-table, not an array
+        content = '[project]\nname = "x"\n\n[project.dependencies]\na = "1"\n'
+
+        # when / then
+        with pytest.raises(PyprojectMergeError, match="cannot edit safely"):
+            replace_project_dependencies(content, ["b"])
+
+    def test_update_pep621_without_project_table_merges(self) -> None:
+        existing = "[tool.black]\nline-length = 88\n"
+        generated = '[project]\nname = "p"\ndependencies = ["a"]\n'
+
+        updated = update_pep621_pyproject(existing, generated, ["a"])
+
+        assert tomllib.loads(updated) == {
+            "tool": {"black": {"line-length": 88}},
+            "project": {"name": "p", "dependencies": ["a"]},
+        }
+        assert updated.startswith(existing)
 
     def test_ensure_requires_python_keeps_template_value(self) -> None:
         assert ensure_requires_python(TEMPLATE_PYPROJECT) == TEMPLATE_PYPROJECT

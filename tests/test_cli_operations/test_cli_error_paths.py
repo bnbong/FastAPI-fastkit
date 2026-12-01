@@ -447,6 +447,34 @@ class TestRunserverBranches(TestCLIBase):
         assert "Python interpreter not found" in result.output
         assert "Starting FastAPI server" not in result.output
 
+    def test_missing_interpreter_in_venv_accepted_uses_system_python(
+        self, tmp_path: Path
+    ) -> None:
+        # given: a .venv without an interpreter, and a resolvable app module
+        os.chdir(tmp_path)
+        Path(venv_python(tmp_path / ".venv")).parent.mkdir(parents=True)
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "main.py").write_text("app = None\n")
+
+        # when
+        with (
+            patch(
+                "fastapi_fastkit.core.settings.FastkitConfig.USER_WORKSPACE",
+                str(tmp_path),
+            ),
+            patch("fastapi_fastkit.cli.subprocess.run") as mock_run,
+        ):
+            result = self.runner.invoke(fastkit_cli, ["runserver"], input="Y\n")
+
+        # then: the server starts with the system ``uvicorn``, and the venv's
+        # missing interpreter is not put on the command line
+        assert "Python interpreter not found" in result.output
+        assert "Starting FastAPI server" in result.output
+        command = mock_run.call_args[0][0]
+        assert command[:2] == ["uvicorn", "src.main:app"]
+        env = mock_run.call_args.kwargs["env"]
+        assert env.get("PYTHONPATH") == os.environ.get("PYTHONPATH")
+
     def test_app_module_unresolvable_is_reported(self, tmp_path: Path) -> None:
         # given: a valid venv but no main.py anywhere
         os.chdir(tmp_path)

@@ -86,23 +86,30 @@ def test_generated_project_does_not_ignore_shipped_files(
             input=stdin,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             check=False,
         )
+
+    def paths(output: str) -> "set[str]":
+        # ``-z`` output is NUL-terminated and never quoted.
+        return {path for path in output.split("\0") if path}
 
     assert git("init", "-q").returncode == 0
 
     shipped = [rel for rel in _shipped_files(template) if (project / rel).is_file()]
     assert shipped, f"{template}: no shipped files found in the generated project"
 
-    # when
-    checked = git("check-ignore", "--no-index", "--stdin", stdin="\n".join(shipped))
+    # when: paths go through stdin NUL-separated (``-z``). A text-mode pipe
+    # turns "\n" into "\r\n" on Windows, which would make git check the
+    # literal path ".env.example\r" instead of ".env.example".
+    checked = git(
+        "check-ignore", "--no-index", "--stdin", "-z", stdin="\0".join(shipped)
+    )
     assert checked.returncode in (0, 1), checked.stderr  # 1 = nothing ignored
-    ignored_shipped = set(checked.stdout.split()) - EXPECTED_IGNORED
+    ignored_shipped = paths(checked.stdout) - EXPECTED_IGNORED
     ignored_anywhere = (
-        set(
-            git(
-                "ls-files", "--others", "--ignored", "--exclude-standard"
-            ).stdout.split()
+        paths(
+            git("ls-files", "-z", "--others", "--ignored", "--exclude-standard").stdout
         )
         - EXPECTED_IGNORED
     )

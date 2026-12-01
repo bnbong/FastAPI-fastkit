@@ -1094,6 +1094,64 @@ class TestMigrationsAndTooling:
         assert "[tool.ruff]" in content
         assert "[tool.black]" not in content
 
+    @pytest.mark.parametrize("with_pyproject", [True, False])
+    def test_planned_files_lists_the_black_table_only_with_a_pyproject(
+        self, with_pyproject: bool
+    ) -> None:
+        """``--dry-run`` reports the pyproject black edit exactly when it happens."""
+        # given
+        config = {
+            "project_name": "P",
+            "database": {"type": "None"},
+            "tooling": ["pre-commit"],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            if with_pyproject:
+                (Path(tmp) / "pyproject.toml").write_text(
+                    '[project]\nname = "p"\n', encoding="utf-8"
+                )
+            generator = DynamicConfigGenerator(config, tmp)
+
+            # when
+            planned = generator.planned_files()
+            written = generator.generate_all_files()
+
+        # then
+        assert planned == written
+        assert ("pyproject.toml" in planned) is with_pyproject
+
+    @pytest.mark.parametrize(
+        ("tail", "keeps_original"),
+        [
+            ("[tool.black]\nline-length = 100\n", True),
+            ("[tool.black.extra]\nflag = true\n", True),
+            ("[tool.other]\nflag = true\n", False),
+        ],
+        ids=["declared", "declared-subtable", "absent"],
+    )
+    def test_black_table_detection_survives_invalid_toml(
+        self, tail: str, keeps_original: bool
+    ) -> None:
+        """A pyproject that does not parse falls back to a header search."""
+        # given: a duplicate key makes the file invalid TOML
+        config = {"project_name": "P", "database": {"type": "None"}}
+        original = '[project]\nname = "p"\nname = "q"\n\n' + tail
+
+        # when
+        with tempfile.TemporaryDirectory() as tmp:
+            pyproject = Path(tmp) / "pyproject.toml"
+            pyproject.write_text(original, encoding="utf-8")
+            target = DynamicConfigGenerator(config, tmp).apply_black_configuration()
+            content = pyproject.read_text(encoding="utf-8")
+
+        # then: an existing [tool.black] is never declared a second time
+        assert target == "pyproject.toml"
+        if keeps_original:
+            assert content == original
+        else:
+            assert content.startswith(original)
+            assert content.count("[tool.black]") == 1
+
 
 class TestGenerateAllFiles:
     """``generate_all_files`` is the single write-everything entry point."""

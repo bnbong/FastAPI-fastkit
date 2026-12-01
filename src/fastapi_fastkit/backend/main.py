@@ -62,6 +62,18 @@ logger = get_logger(__name__)
 # ------------------------------------------------------------
 
 
+def _project_file(project_dir: str, *relative: str) -> str:
+    """
+    Join ``project_dir`` with ``/``-separated template-relative paths.
+
+    ``settings.TEMPLATE_PATHS`` spells paths POSIX-style (``src/main.py``);
+    splitting them keeps the result on the native separator, so Windows gets
+    ``...\\src\\main.py`` instead of a mixed ``...\\src/main.py``.
+    """
+    parts = [part for rel in relative for part in rel.split("/") if part]
+    return os.path.join(project_dir, *parts)
+
+
 def find_template_core_modules(project_dir: str) -> Dict[str, str]:
     """
     Find core module files in the template project structure.
@@ -75,21 +87,21 @@ def find_template_core_modules(project_dir: str) -> Dict[str, str]:
 
     # Find main.py
     for main_path in template_paths["main"]:
-        full_path = os.path.join(project_dir, main_path)
+        full_path = _project_file(project_dir, main_path)
         if os.path.exists(full_path):
             core_modules["main"] = full_path
             break
 
     # Find setup.py
     for setup_path in template_paths["setup"]:
-        full_path = os.path.join(project_dir, setup_path)
+        full_path = _project_file(project_dir, setup_path)
         if os.path.exists(full_path):
             core_modules["setup"] = full_path
             break
 
     # Find pyproject.toml
     for pyproject_path in template_paths["pyproject"]:
-        full_path = os.path.join(project_dir, pyproject_path)
+        full_path = _project_file(project_dir, pyproject_path)
         if os.path.exists(full_path):
             core_modules["pyproject"] = full_path
             break
@@ -99,7 +111,7 @@ def find_template_core_modules(project_dir: str) -> Dict[str, str]:
     if isinstance(config_info, dict):
         for config_path in config_info["paths"]:
             for config_file in config_info["files"]:
-                full_path = os.path.join(project_dir, config_path, config_file)
+                full_path = _project_file(project_dir, config_path, config_file)
                 if os.path.exists(full_path):
                     core_modules["config"] = full_path
                     break

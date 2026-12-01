@@ -691,6 +691,13 @@ class TestMergeRequirements:
             "uvloop; sys_platform != 'win32'",
         ]
 
+    def test_blank_entries_are_dropped_and_whitespace_trimmed(self) -> None:
+        """Blank strings never become requirements; padding is stripped."""
+        assert merge_requirements(["", "   ", "  fastapi  ", "\tuvicorn\n"]) == [
+            "fastapi",
+            "uvicorn",
+        ]
+
     def test_collector_does_not_duplicate_sqlalchemy(self) -> None:
         """A custom ``sqlalchemy`` package does not sit next to the extras form."""
         # given

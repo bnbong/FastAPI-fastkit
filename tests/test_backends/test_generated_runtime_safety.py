@@ -521,6 +521,23 @@ class TestLocalEnvForAuth:
         # The file's CRLF line endings are kept.
         assert text.count("\r\n") == text.count("\n")
 
+    def test_entries_start_on_a_new_line_after_an_unterminated_file(
+        self, tmp_path: Path
+    ) -> None:
+        # given: a template .env.example whose last line has no line break
+        (tmp_path / ".env.example").write_bytes(b"APP_NAME=demo")
+
+        # when
+        DynamicConfigGenerator(
+            _config(authentication="JWT"), str(tmp_path)
+        ).apply_env_example()
+
+        # then: the existing line is kept intact and a blank line separates it
+        text = (tmp_path / ".env.example").read_text(encoding="utf-8")
+        assert text.startswith("APP_NAME=demo\n\n# ")
+        assert re.search(r"^APP_NAME=demo$", text, re.M)
+        assert _secret_key(text) == "changethis"
+
     def test_missing_env_example_is_created(self, tmp_path: Path) -> None:
         DynamicConfigGenerator(
             _config(authentication="JWT"), str(tmp_path)

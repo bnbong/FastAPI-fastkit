@@ -136,6 +136,43 @@ class TestBasePackageManager:
         file_path = manager.get_dependency_file_path()
         assert str(file_path) == str(Path("/test/project") / "requirements.txt")
 
+    def test_get_executable_path_without_venv_is_the_bare_name(
+        self, tmp_path: Path
+    ) -> None:
+        """Without a venv the executable is looked up on PATH by name."""
+        manager = PipManager(str(tmp_path))
+        assert manager.get_executable_path("pip") == "pip"
+
+    def test_run_command_defaults(self, tmp_path: Path) -> None:
+        """Commands run in the project, checked, with UTF-8 decoded output."""
+        # given
+        manager = PipManager(str(tmp_path))
+
+        # when
+        with (
+            patch(
+                "fastapi_fastkit.backend.package_managers.base.resolve_command",
+                return_value=["C:/tools/pdm.cmd", "install"],
+            ) as resolve,
+            patch(
+                "fastapi_fastkit.backend.package_managers.base.subprocess.run"
+            ) as mock_run,
+        ):
+            result = manager.run_command(["pdm", "install"], check=False)
+
+        # then: the program goes through Windows shim resolution, the
+        # defaults apply, and a caller's keyword wins over a default
+        resolve.assert_called_once_with(["pdm", "install"])
+        assert result is mock_run.return_value
+        args, kwargs = mock_run.call_args
+        assert args == (["C:/tools/pdm.cmd", "install"],)
+        assert kwargs["check"] is False
+        assert kwargs["capture_output"] is True
+        assert kwargs["encoding"] == "utf-8"
+        assert kwargs["errors"] == "replace"
+        assert kwargs["cwd"] == str(tmp_path)
+        assert kwargs["timeout"] == settings.get_subprocess_timeout()
+
 
 class TestPackageManagerFactory:
     """Test PackageManagerFactory."""
@@ -1042,6 +1079,48 @@ class TestPoetryManagerExtended:
             "version": ">=4.0",
             "extras": ["hiredis"],
         }
+
+    def test_generate_dependency_file_skips_nameless_requirements(self) -> None:
+        """Blank or marker-only requirement strings produce no dependency line."""
+        import tomllib
+
+        self.manager.generate_dependency_file(
+            ["fastapi", "   ", "; python_version > '3'"]
+        )
+
+        content = (Path(self.temp_dir) / "pyproject.toml").read_text(encoding="utf-8")
+        deps_table = tomllib.loads(content)["tool"]["poetry"]["dependencies"]
+        assert set(deps_table) == {"python", "fastapi"}
+
+    @pytest.mark.parametrize(
+        ("dev_group", "expected"),
+        [
+            ('["pytest", {include-group = "lint"}]', {"pytest": "*"}),
+            ('"pytest"', {}),
+        ],
+        ids=["list", "not-a-list"],
+    )
+    def test_dev_group_comes_from_the_template_dependency_groups(
+        self, dev_group: str, expected: Any
+    ) -> None:
+        """Only the string entries of a list-valued ``dev`` group are carried over."""
+        import tomllib
+
+        # given
+        pyproject = Path(self.temp_dir) / "pyproject.toml"
+        pyproject.write_text(
+            '[project]\nname = "x"\nrequires-python = ">=3.12"\n\n'
+            f'[dependency-groups]\ndev = {dev_group}\nlint = ["ruff"]\n',
+            encoding="utf-8",
+        )
+
+        # when
+        self.manager.generate_dependency_file(["fastapi"])
+
+        # then
+        poetry = tomllib.loads(pyproject.read_text(encoding="utf-8"))["tool"]["poetry"]
+        assert poetry["group"]["dev"]["dependencies"] == expected
+        assert poetry["dependencies"] == {"python": ">=3.12", "fastapi": "*"}
 
     @patch("subprocess.run")
     def test_add_dependency_success(self, mock_run: Mock) -> None:

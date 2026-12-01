@@ -62,6 +62,15 @@ class TestLoadProjectConfig:
         with pytest.raises(ConfigFileError, match="Could not parse JSON"):
             load_project_config(str(path))
 
+    def test_unreadable_file_raises_config_error(self, tmp_path: Path) -> None:
+        # given: the path exists but cannot be read as a file
+        path = tmp_path / "config.json"
+        path.mkdir()
+
+        # when / then: reported as a config error, not an OSError traceback
+        with pytest.raises(ConfigFileError, match="Could not parse JSON config"):
+            load_project_config(str(path))
+
     def test_loads_toml_file(self, tmp_path: Path) -> None:
         # given
         path = tmp_path / "config.toml"
