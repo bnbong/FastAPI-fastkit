@@ -1,0 +1,669 @@
+# FastAPI-fastkit catalog: the single source for CLI prompts, config
+# validation, docs tables and the web generator.
+#
+# Array order is the display order everywhere. Unknown keys are a load error,
+# so the loader and this file are extended together. English text is the base
+# language; translations live in ``i18n/<lang>.toml`` overlays.
+
+schema_version = 1
+
+[defaults]
+level = "hello"
+preset = "domain-starter"
+package_manager = "uv"
+# Added by every feature-based project (``init --interactive`` / ``--config``).
+base_dependencies = ["fastapi", "uvicorn", "pydantic", "pydantic-settings"]
+
+# ---------------------------------------------------------------- concepts
+# Concept id -> official FastAPI documentation page. Stage 4 writes at most one
+# concept comment per concept per project, ending with this URL.
+[[concepts]]
+id = "path-parameters"
+title = "Path parameters"
+url = "https://fastapi.tiangolo.com/tutorial/path-params/"
+
+[[concepts]]
+id = "query-parameters"
+title = "Query parameters"
+url = "https://fastapi.tiangolo.com/tutorial/query-params/"
+
+[[concepts]]
+id = "request-body"
+title = "Request body"
+url = "https://fastapi.tiangolo.com/tutorial/body/"
+
+[[concepts]]
+id = "response-model"
+title = "Response model"
+url = "https://fastapi.tiangolo.com/tutorial/response-model/"
+
+[[concepts]]
+id = "status-codes"
+title = "Response status codes"
+url = "https://fastapi.tiangolo.com/tutorial/response-status-code/"
+
+[[concepts]]
+id = "handling-errors"
+title = "Handling errors"
+url = "https://fastapi.tiangolo.com/tutorial/handling-errors/"
+
+[[concepts]]
+id = "dependencies"
+title = "Dependencies"
+url = "https://fastapi.tiangolo.com/tutorial/dependencies/"
+
+[[concepts]]
+id = "bigger-applications"
+title = "Bigger applications with multiple files"
+url = "https://fastapi.tiangolo.com/tutorial/bigger-applications/"
+
+[[concepts]]
+id = "settings"
+title = "Settings and environment variables"
+url = "https://fastapi.tiangolo.com/advanced/settings/"
+
+[[concepts]]
+id = "lifespan"
+title = "Lifespan events"
+url = "https://fastapi.tiangolo.com/advanced/events/"
+
+[[concepts]]
+id = "sql-databases"
+title = "SQL databases"
+url = "https://fastapi.tiangolo.com/tutorial/sql-databases/"
+
+[[concepts]]
+id = "security-jwt"
+title = "OAuth2 with password and JWT tokens"
+url = "https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/"
+
+[[concepts]]
+id = "cors"
+title = "CORS"
+url = "https://fastapi.tiangolo.com/tutorial/cors/"
+
+[[concepts]]
+id = "middleware"
+title = "Middleware"
+url = "https://fastapi.tiangolo.com/tutorial/middleware/"
+
+[[concepts]]
+id = "testing"
+title = "Testing"
+url = "https://fastapi.tiangolo.com/tutorial/testing/"
+
+[[concepts]]
+id = "background-tasks"
+title = "Background tasks"
+url = "https://fastapi.tiangolo.com/tutorial/background-tasks/"
+
+[[concepts]]
+id = "websockets"
+title = "WebSockets"
+url = "https://fastapi.tiangolo.com/advanced/websockets/"
+
+[[concepts]]
+id = "deployment-docker"
+title = "FastAPI in containers (Docker)"
+url = "https://fastapi.tiangolo.com/deployment/docker/"
+
+[[concepts]]
+id = "async"
+title = "Concurrency and async / await"
+url = "https://fastapi.tiangolo.com/async/"
+
+# ------------------------------------------------------------------ levels
+# A level uses either ``template`` (no preset, no feature overlay) or
+# ``preset`` (template comes from the preset). ``bundle`` holds feature
+# selections applied on top, validated against ``rules`` at load time.
+[[levels]]
+id = "hello"
+label = "Hello"
+description = "One main.py with three async endpoints, an in-memory store and tests."
+template = "fastapi-hello"
+asks_database = false
+concepts = ["path-parameters", "query-parameters", "request-body", "status-codes", "testing"]
+
+[[levels]]
+id = "single-file"
+label = "Single file"
+description = "The whole application in one module, with settings and tests next to it."
+preset = "single-module"
+asks_database = true
+concepts = ["response-model", "handling-errors", "settings", "testing"]
+
+[[levels]]
+id = "layered"
+label = "Layered"
+description = "A layered split into routes, CRUD, schemas and core configuration."
+preset = "classic-layered"
+asks_database = true
+concepts = ["bigger-applications", "dependencies", "response-model", "settings"]
+
+[[levels]]
+id = "domain"
+label = "Domain"
+description = "One package per domain concept with router, service and repository."
+preset = "domain-starter"
+asks_database = true
+concepts = ["bigger-applications", "dependencies", "lifespan", "settings"]
+
+[[levels]]
+id = "production"
+label = "Production"
+description = "The domain layout with PostgreSQL, Alembic, JWT login, coverage, structured logs, ruff, CI and Docker."
+preset = "domain-starter"
+asks_database = true
+concepts = ["bigger-applications", "dependencies", "sql-databases", "security-jwt", "deployment-docker"]
+
+[levels.bundle]
+database = "PostgreSQL"
+migrations = "Alembic"
+authentication = "JWT"
+testing = "Coverage"
+logging = "structured"
+tooling = ["ruff", "github-actions"]
+deployment = ["Docker", "docker-compose"]
+
+# ----------------------------------------------------------------- presets
+[[presets]]
+id = "minimal"
+template = "fastapi-empty"
+summary = "Smallest viable FastAPI app — a single app + a couple of files."
+
+[[presets]]
+id = "single-module"
+template = "fastapi-single-module"
+summary = "Everything in one module; ideal for tiny scripts and prototypes."
+
+[[presets]]
+id = "classic-layered"
+template = "fastapi-default"
+summary = "Layered split: api/routes, crud, schemas, core (a la fastapi-default)."
+
+[[presets]]
+id = "domain-starter"
+template = "fastapi-domain-starter"
+summary = "Domain-oriented: src/app/domains/<concept>/ with router/service/repository (recommended)."
+
+# --------------------------------------------------------------- templates
+# kind: "level" (reachable through a level), "example" (``--template`` only),
+# "internal" (still listed in stage 2; ``fastapi-empty`` is removed in stage 3).
+# ``description`` equals the template README's first heading (tested).
+[[templates]]
+id = "fastapi-hello"
+kind = "level"
+description = "Smallest FastAPI app: three endpoints, one model, their tests"
+concepts = ["path-parameters", "query-parameters", "request-body", "status-codes", "testing"]
+
+[[templates]]
+id = "fastapi-empty"
+kind = "internal"
+description = "Minimal FastAPI Template"
+concepts = []
+
+[[templates]]
+id = "fastapi-single-module"
+kind = "level"
+description = "FastAPI Single Module Template"
+concepts = ["response-model", "settings", "testing"]
+
+[[templates]]
+id = "fastapi-default"
+kind = "level"
+description = "Simple FastAPI Project"
+concepts = ["bigger-applications", "dependencies", "response-model", "settings"]
+
+[[templates]]
+id = "fastapi-domain-starter"
+kind = "level"
+description = "FastAPI Domain Starter"
+concepts = ["bigger-applications", "dependencies", "lifespan", "settings"]
+
+[[templates]]
+id = "fastapi-custom-response"
+kind = "example"
+description = "Async Item Management API with Custom Response System"
+concepts = ["response-model", "handling-errors", "async"]
+
+[[templates]]
+id = "fastapi-auth-jwt"
+kind = "example"
+description = "FastAPI JWT Authentication"
+concepts = ["security-jwt", "dependencies"]
+
+[[templates]]
+id = "fastapi-sqlmodel"
+kind = "example"
+description = "FastAPI SQLModel"
+concepts = ["sql-databases", "dependencies"]
+
+[[templates]]
+id = "fastapi-mcp"
+kind = "example"
+description = "FastAPI MCP Project"
+concepts = ["security-jwt", "bigger-applications"]
+
+[[templates]]
+id = "fastapi-llm-agent"
+kind = "example"
+description = "FastAPI LLM Agent"
+concepts = ["async", "settings"]
+
+# -------------------------------------------------------- package managers
+[[package_managers]]
+id = "pip"
+dependency_file = "requirements.txt"
+executable = "pip"
+description = "Standard Python package manager"
+
+[[package_managers]]
+id = "uv"
+dependency_file = "pyproject.toml"
+executable = "uv"
+description = "Fast Python package manager"
+
+[[package_managers]]
+id = "pdm"
+dependency_file = "pyproject.toml"
+executable = "pdm"
+description = "Modern Python dependency management"
+
+[[package_managers]]
+id = "poetry"
+dependency_file = "pyproject.toml"
+executable = "poetry"
+description = "Python dependency management and packaging"
+
+# -------------------------------------------------------------------- axes
+# section = "features" -> part of FeatureAxis / PACKAGE_CATALOG / list-features
+# section = "deployment" -> the ``deployment`` config key (not a FeatureAxis)
+#
+# Options keep the order prompts show them in, with ``None`` last (prompt
+# defaults depend on it). ``label`` defaults to the id. ``summary`` is the
+# text a prompt shows; options without one are shown with their packages.
+# ``runtime`` packages go to [project].dependencies / requirements.txt,
+# ``dev`` packages to the dev group / requirements-dev.txt.
+# Package choices are based on recommendations from
+# https://github.com/mjhea0/awesome-fastapi
+[[axes]]
+id = "database"
+label = "Database"
+description = "Database and ORM selection"
+section = "features"
+multi = false
+default = "None"
+
+  [[axes.options]]
+  id = "PostgreSQL"
+  # The generated database module is async (``sqlalchemy.ext.asyncio``),
+  # which needs greenlet. SQLAlchemy 2.1 only installs it through the
+  # ``asyncio`` extra, and 2.0 skipped it on some platforms (macOS arm64).
+  runtime = ["asyncpg", "sqlalchemy[asyncio]"]
+  tags = ["sql"]
+  concepts = ["sql-databases"]
+
+  [[axes.options]]
+  id = "MySQL"
+  runtime = ["aiomysql", "sqlalchemy[asyncio]"]
+  tags = ["sql"]
+  concepts = ["sql-databases"]
+
+  [[axes.options]]
+  id = "MongoDB"
+  # PyMongo's native asyncio client (AsyncMongoClient, PyMongo 4.13+)
+  # replaces Motor, which MongoDB deprecated on 2026-05-14. The floor keeps
+  # an older environment or constraint file from resolving to a release
+  # without it (or with the beta API).
+  runtime = ["pymongo>=4.13"]
+
+  [[axes.options]]
+  id = "Redis"
+  # ``aioredis`` is abandoned (merged into redis-py) and does not install on
+  # Python 3.12; redis[hiredis] ships the asyncio client.
+  runtime = ["redis[hiredis]"]
+
+  [[axes.options]]
+  id = "SQLite"
+  runtime = ["sqlalchemy[asyncio]", "aiosqlite"]
+  tags = ["sql"]
+  concepts = ["sql-databases"]
+
+  [[axes.options]]
+  id = "None"
+  none = true
+
+[[axes]]
+id = "authentication"
+label = "Authentication"
+description = "User authentication and authorization"
+section = "features"
+multi = false
+default = "None"
+
+  [[axes.options]]
+  id = "JWT"
+  summary = "OAuth2 password flow with JWT (recommended for APIs)"
+  # OAuth2PasswordRequestForm needs python-multipart; EmailStr needs
+  # email-validator. PyJWT signs the tokens, pwdlib hashes (argon2).
+  runtime = ["pyjwt[crypto]", "pwdlib[argon2]", "email-validator", "python-multipart"]
+  concepts = ["security-jwt"]
+
+  [[axes.options]]
+  id = "OAuth2"
+  summary = "OAuth2 with authlib"
+  # SessionMiddleware (used by the OAuth2 login flow) needs itsdangerous.
+  # Authlib talks to the providers through httpx2 (it falls back to httpx
+  # with an AuthlibDeprecationWarning), and the generated router catches
+  # httpx2's errors, so httpx2 is what gets installed.
+  runtime = ["authlib", "itsdangerous", "httpx2"]
+  concepts = ["middleware"]
+
+  [[axes.options]]
+  id = "FastAPI-Users"
+  summary = "Complete user management (JWT; SQL databases only)"
+  # The generated module targets the FastAPI-Users 15 API (it pins pwdlib,
+  # PyJWT and python-multipart itself). SQL databases only.
+  runtime = ["fastapi-users[sqlalchemy]>=15.0.5,<16"]
+  concepts = ["security-jwt"]
+
+  [[axes.options]]
+  id = "Session-based"
+  summary = "Traditional session-based authentication"
+  runtime = ["itsdangerous", "pwdlib[argon2]", "email-validator"]
+  concepts = ["middleware"]
+
+  [[axes.options]]
+  id = "None"
+  none = true
+  summary = "No authentication"
+
+[[axes]]
+id = "async_tasks"
+label = "Background tasks"
+description = "Background task processing"
+section = "features"
+multi = false
+default = "None"
+
+  [[axes.options]]
+  id = "Celery"
+  runtime = ["celery[redis]", "redis[hiredis]"]
+  concepts = ["background-tasks"]
+
+  [[axes.options]]
+  id = "Dramatiq"
+  runtime = ["dramatiq[redis]", "redis[hiredis]"]
+  concepts = ["background-tasks"]
+
+  [[axes.options]]
+  id = "None"
+  none = true
+
+[[axes]]
+id = "testing"
+label = "Testing"
+description = "Testing framework and tools"
+section = "features"
+multi = false
+# The prompt has always pre-selected the second entry (Coverage).
+default = "Coverage"
+
+  [[axes.options]]
+  id = "Basic"
+  summary = "pytest + httpx for API testing"
+  # Starlette's TestClient is built on httpx2 and warns when it has to fall
+  # back to httpx; httpx stays for tests that use its AsyncClient /
+  # ASGITransport directly.
+  dev = ["pytest", "pytest-asyncio", "httpx", "httpx2"]
+  concepts = ["testing"]
+
+  [[axes.options]]
+  id = "Coverage"
+  summary = "Basic + code coverage"
+  dev = ["pytest", "pytest-asyncio", "pytest-cov", "httpx", "httpx2"]
+  concepts = ["testing"]
+
+  [[axes.options]]
+  id = "Advanced"
+  summary = "Coverage + faker + factory-boy for fixtures"
+  dev = ["pytest", "pytest-asyncio", "pytest-cov", "httpx", "httpx2", "faker", "factory-boy"]
+  concepts = ["testing"]
+
+  [[axes.options]]
+  id = "None"
+  none = true
+  summary = "No testing framework"
+
+[[axes]]
+id = "caching"
+label = "Caching"
+description = "Response and data caching"
+section = "features"
+multi = false
+default = "None"
+
+  [[axes.options]]
+  id = "Redis"
+  # fastapi-cache2 imports starlette.templating at module scope, which
+  # hard-requires jinja2; without it the app fails to import.
+  runtime = ["redis[hiredis]", "fastapi-cache2", "jinja2"]
+
+  [[axes.options]]
+  id = "None"
+  none = true
+
+[[axes]]
+id = "monitoring"
+label = "Monitoring"
+description = "Application monitoring and logging"
+section = "features"
+multi = false
+default = "None"
+
+  [[axes.options]]
+  id = "Loguru"
+  summary = "Enhanced logging with Loguru"
+  runtime = ["loguru"]
+
+  [[axes.options]]
+  id = "OpenTelemetry"
+  summary = "Distributed tracing and metrics"
+  runtime = [
+    "opentelemetry-api",
+    "opentelemetry-sdk",
+    "opentelemetry-instrumentation-fastapi",
+    "opentelemetry-exporter-otlp-proto-http",
+  ]
+  concepts = ["middleware"]
+
+  [[axes.options]]
+  id = "Prometheus"
+  summary = "Prometheus metrics instrumentation"
+  runtime = ["prometheus-client", "prometheus-fastapi-instrumentator"]
+  concepts = ["middleware"]
+
+  [[axes.options]]
+  id = "None"
+  none = true
+  summary = "No additional monitoring"
+
+[[axes]]
+id = "utilities"
+label = "Utilities"
+description = "Additional utilities and middleware"
+section = "features"
+multi = true
+default = "None"
+
+  [[axes.options]]
+  id = "CORS"
+  # Built in to FastAPI; every project has it. Accepted in saved configs,
+  # never offered.
+  built_in = true
+  concepts = ["cors"]
+
+  [[axes.options]]
+  id = "Rate-Limiting"
+  summary = "Per-client API rate limits (limits)"
+  # The generated middleware uses ``limits`` directly: slowapi's
+  # SlowAPIMiddleware skips routes added with include_router. It needs
+  # ``limits.aio`` and ``WindowStats.reset_time``; 3.4 is the first release
+  # where that works on Python 3.12 (older ones import ``pkg_resources``).
+  runtime = ["limits>=3.4"]
+  concepts = ["middleware"]
+
+  [[axes.options]]
+  id = "Pagination"
+  # Built into the generated list endpoints (core/pagination.py); kept
+  # selectable for saved configs.
+  built_in = true
+  concepts = ["query-parameters"]
+
+  [[axes.options]]
+  id = "WebSocket"
+  summary = "Example WebSocket endpoint (websockets)"
+  runtime = ["websockets"]
+  concepts = ["websockets"]
+
+  [[axes.options]]
+  id = "None"
+  none = true
+
+[[axes]]
+id = "migrations"
+label = "Migrations"
+description = "Database schema migrations"
+section = "features"
+multi = false
+default = "None"
+
+  [[axes.options]]
+  id = "Alembic"
+  # The prompt appends a recommendation for SQL databases (code).
+  summary = "alembic.ini + async alembic/env.py + scripts/migrate.sh"
+  # Runtime: the container's migrate script runs it.
+  runtime = ["alembic"]
+  concepts = ["sql-databases"]
+
+  [[axes.options]]
+  id = "None"
+  none = true
+  summary = "No migration tooling"
+
+[[axes]]
+id = "tooling"
+label = "Developer tooling"
+description = "Developer tooling and CI configuration"
+section = "features"
+multi = true
+default = "None"
+
+  [[axes.options]]
+  id = "ruff"
+  summary = "ruff + ruff-format config in pyproject.toml (replaces black/isort)"
+  dev = ["ruff"]
+
+  [[axes.options]]
+  id = "pre-commit"
+  summary = ".pre-commit-config.yaml"
+  dev = ["pre-commit"]
+
+  [[axes.options]]
+  id = "github-actions"
+  # Workflow file only.
+  summary = ".github/workflows/test.yml (Python 3.12)"
+
+  [[axes.options]]
+  id = "devcontainer"
+  # devcontainer.json only.
+  summary = ".devcontainer/devcontainer.json"
+
+  [[axes.options]]
+  id = "makefile"
+  # Makefile only.
+  summary = "Makefile with install/test/lint/format/run"
+
+  [[axes.options]]
+  id = "None"
+  none = true
+
+[[axes]]
+id = "logging"
+label = "Logging"
+description = "Application logging format"
+section = "features"
+multi = false
+default = "None"
+
+  [[axes.options]]
+  id = "structured"
+  summary = "JSON logs + X-Request-ID correlation middleware (stdlib only)"
+  # Stdlib ``logging`` + ``json`` only; no third-party dependency.
+  concepts = ["middleware"]
+
+  [[axes.options]]
+  id = "None"
+  none = true
+  summary = "Uvicorn's default plain-text logging"
+
+[[axes]]
+id = "deployment"
+label = "Deployment"
+description = "Container deployment files"
+section = "deployment"
+multi = true
+default = "None"
+
+  [[axes.options]]
+  id = "Docker"
+  summary = "Generate Dockerfile"
+  concepts = ["deployment-docker"]
+
+  [[axes.options]]
+  id = "docker-compose"
+  summary = "Generate docker-compose.yml (includes Docker)"
+  concepts = ["deployment-docker"]
+
+  [[axes.options]]
+  id = "None"
+  none = true
+  summary = "No deployment configuration"
+
+# ------------------------------------------------------------------- rules
+# kind = "requires": when matches and the required axis value is outside
+#   ``require``, the selection is invalid; ``message`` placeholders:
+#   {allowed} = comma-joined allowed values, {selected} = "no <axis>" or
+#   "<axis> '<value>'" (axis id with "_" -> " ").
+# kind = "implies": when matches, values in ``add`` are added.
+# kind = "adds": when matches, ``runtime`` / ``dev`` packages are added.
+# kind = "note": when matches, ``message`` is an informational note.
+# ``when`` values: a string, a list (any of), or "*" (anything but None /
+# a non-empty multi selection). All keys must match.
+[[rules]]
+id = "fastapi-users-needs-sql"
+kind = "requires"
+when = { authentication = "FastAPI-Users" }
+require = { database = ["PostgreSQL", "MySQL", "SQLite"] }
+message = "Authentication 'FastAPI-Users' needs a SQL database ({allowed}), but {selected} is selected. Choose one of those databases, or the 'JWT' option, which works with every database."
+
+[[rules]]
+id = "compose-implies-docker"
+kind = "implies"
+# docker-compose.yml builds the image the Dockerfile describes.
+when = { deployment = "docker-compose" }
+add = { deployment = ["Docker"] }
+
+[[rules]]
+id = "sqlite-for-tests"
+kind = "adds"
+# Generated tests run on in-memory SQLite (sqlite+aiosqlite://, set by the
+# root conftest.py), so PostgreSQL / MySQL projects with tests need aiosqlite.
+when = { testing = "*", database = ["PostgreSQL", "MySQL"] }
+dev = ["aiosqlite"]
+
+[[rules]]
+id = "shared-redis"
+kind = "note"
+when = { caching = "Redis", async_tasks = ["Celery", "Dramatiq"] }
+message = "Info: Redis will be used for both caching and task queue (shared dependency)."

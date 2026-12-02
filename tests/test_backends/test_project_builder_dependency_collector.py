@@ -22,6 +22,7 @@ from fastapi_fastkit.backend.project_builder.config_schema import (
 )
 from fastapi_fastkit.backend.project_builder.dependency_collector import (
     DependencyCollector,
+    DependencySet,
     merge_requirements,
 )
 from fastapi_fastkit.core.settings import (
@@ -855,3 +856,165 @@ class TestCombinationDependencies:
         )
 
         assert "fastapi-users[sqlalchemy]>=15.0.5,<16" in dependencies
+
+
+class TestDependencySet:
+    """Runtime / dev split of a dependency set."""
+
+    def test_from_lists_sorts_merges_and_drops_dev_names_in_runtime(self) -> None:
+        deps = DependencySet.from_lists(
+            ["uvicorn", "sqlalchemy", "sqlalchemy[asyncio]", "aiosqlite"],
+            ["pytest", "aiosqlite", "Pytest", "ruff"],
+        )
+
+        assert deps.runtime == ("aiosqlite", "sqlalchemy[asyncio]", "uvicorn")
+        assert deps.dev == ("pytest", "ruff")
+
+    def test_conditional_runtime_entry_keeps_the_dev_entry(self) -> None:
+        # given: httpx at runtime on Windows only, the test client everywhere
+        marked = 'httpx>=0.27; sys_platform == "win32"'
+
+        deps = DependencySet.from_lists(["fastapi", marked], ["httpx", "pytest"])
+
+        assert deps.runtime == ("fastapi", marked)
+        assert deps.dev == ("httpx", "pytest")
+
+    def test_unconditional_runtime_entry_removes_conditional_dev_entries(
+        self,
+    ) -> None:
+        deps = DependencySet.from_lists(
+            ["httpx"], ['httpx; sys_platform == "win32"', "pytest"]
+        )
+
+        assert deps.dev == ("pytest",)
+
+    def test_classify_keeps_a_dev_tool_next_to_a_conditional_runtime_pin(
+        self,
+    ) -> None:
+        marked = 'pytest>=8; sys_platform == "win32"'
+
+        deps = DependencySet.from_lists([marked], ["pytest"])
+
+        assert deps.dev == ("pytest",)
+
+    def test_all_merges_both_parts(self) -> None:
+        deps = DependencySet(runtime=("fastapi",), dev=("pytest", "fastapi"))
+
+        assert deps.all() == ["fastapi", "pytest"]
+
+    def test_defaults_are_empty(self) -> None:
+        assert DependencySet().all() == []
+
+
+class TestCollect:
+    """``collect`` separates runtime from development dependencies."""
+
+    def test_testing_and_lint_tools_are_dev(self) -> None:
+        deps = DependencyCollector(FastkitConfig()).collect(
+            {
+                "database": {"type": "PostgreSQL"},
+                "authentication": "JWT",
+                "testing": "Advanced",
+                "migrations": "Alembic",
+                "tooling": ["ruff", "pre-commit", "makefile"],
+            }
+        )
+
+        assert "pytest" in deps.dev
+        assert "factory-boy" in deps.dev
+        assert "ruff" in deps.dev
+        assert "pre-commit" in deps.dev
+        # aiosqlite only serves the in-memory test database here.
+        assert "aiosqlite" in deps.dev
+        assert "pytest" not in deps.runtime
+        assert "ruff" not in deps.runtime
+        for runtime in ("fastapi", "asyncpg", "alembic", "pyjwt[crypto]"):
+            assert runtime in deps.runtime
+
+    def test_package_listed_as_runtime_elsewhere_stays_runtime(self) -> None:
+        deps = DependencyCollector(FastkitConfig()).collect(
+            {"authentication": "OAuth2", "testing": "Basic"}
+        )
+
+        assert "httpx2" in deps.runtime
+        assert "httpx2" not in deps.dev
+        assert "httpx" in deps.dev
+
+    def test_sqlite_keeps_aiosqlite_runtime(self) -> None:
+        deps = DependencyCollector(FastkitConfig()).collect(
+            {"database": {"type": "SQLite"}, "testing": "Basic"}
+        )
+
+        assert "aiosqlite" in deps.runtime
+        assert "aiosqlite" not in deps.dev
+
+    def test_custom_packages_are_sanitised_runtime_entries(self) -> None:
+        deps = DependencyCollector(FastkitConfig()).collect(
+            {"custom_packages": [" requests ", "requests", "", "not a package"]}
+        )
+
+        assert "requests" in deps.runtime
+        assert "not a package" not in deps.all()
+
+    def test_unknown_choice_installs_nothing(self) -> None:
+        deps = DependencyCollector(FastkitConfig()).collect(
+            {"caching": "Memcached", "utilities": ["Unknown"]}
+        )
+
+        assert deps.runtime == ("fastapi", "pydantic", "pydantic-settings", "uvicorn")
+        assert deps.dev == ()
+
+    def test_all_dependencies_are_not_read(self) -> None:
+        deps = DependencyCollector(FastkitConfig()).collect(
+            {"all_dependencies": ["motor"]}
+        )
+
+        assert "motor" not in deps.all()
+
+    def test_collect_from_config_is_the_merged_set(self) -> None:
+        config = {
+            "database": {"type": "MySQL"},
+            "testing": "Coverage",
+            "tooling": ["ruff"],
+        }
+        collector = DependencyCollector(FastkitConfig())
+
+        assert collector.collect_from_config(config) == collector.collect(config).all()
+        assert collector.get_dependency_count() == len(collector.collect(config).all())
+
+
+class TestClassify:
+    """``classify`` routes free-form requirements by the catalog's dev names."""
+
+    def test_stack_list_moves_pytest_to_dev(self) -> None:
+        deps = DependencyCollector(FastkitConfig()).classify(
+            FastkitConfig.PROJECT_STACKS["standard"]
+        )
+
+        assert deps.dev == ("pytest",)
+        assert "sqlalchemy" in deps.runtime
+        assert "alembic" in deps.runtime
+
+    def test_names_are_compared_canonically_with_specifiers(self) -> None:
+        deps = DependencyCollector(FastkitConfig()).classify(
+            ["PyTest>=8", "pytest_cov", "Ruff==0.5", "motor", "  "]
+        )
+
+        assert deps.dev == ("PyTest>=8", "Ruff==0.5", "pytest_cov")
+        assert deps.runtime == ("motor",)
+
+    def test_names_used_both_ways_are_runtime(self) -> None:
+        deps = DependencyCollector(FastkitConfig()).classify(["httpx2", "aiosqlite"])
+
+        assert deps.runtime == ("aiosqlite", "httpx2")
+        assert deps.dev == ()
+
+    def test_add_combination_dependencies_uses_the_catalog_rules(self) -> None:
+        collector = DependencyCollector(FastkitConfig())
+
+        collector.add_combination_dependencies(
+            {"database": {"type": "PostgreSQL"}, "testing": "Basic"}
+        )
+        collector.add_combination_dependencies({"database": {"type": "SQLite"}})
+
+        assert collector.get_final_dependencies() == ["aiosqlite"]

@@ -16,6 +16,11 @@ from typing import Dict, List, Optional, Sequence, Set, Union
 
 from fastapi_fastkit.backend import main as backend
 from fastapi_fastkit.backend.project_builder.preset_layout import PresetLayoutStrategist
+from fastapi_fastkit.backend.route_format import (
+    natural_key,
+    sort_imports,
+    wrap_imports,
+)
 from fastapi_fastkit.backend.route_plan import RoutePlan
 from fastapi_fastkit.backend.route_wiring import (
     plan_router_registration,
@@ -371,6 +376,17 @@ def _render(template: Path, replacements: Dict[str, str]) -> str:
     return content
 
 
+def _render_route_module(template: Path, replacements: Dict[str, str]) -> str:
+    """Render a route template with its imports in isort form.
+
+    Module names built from the route name (``src.schemas.<route>``) can
+    sort before or after the template's other imports, and make an import
+    too long for one line, so each import block is re-sorted and long
+    imports are wrapped once the names are substituted.
+    """
+    return sort_imports(wrap_imports(_render(template, replacements)))
+
+
 def _module(package: str, *parts: str) -> str:
     return ".".join(part for part in (package, *parts) if part)
 
@@ -485,9 +501,9 @@ def _plan_tests(
         app_import += " as app"
     imports = sorted(
         [app_import, f"from {store_module} import reset_store"],
-        key=lambda line: line.split()[1].lower(),
+        key=lambda line: natural_key(line.split()[1]),
     )
-    content = _render(
+    content = _render_route_module(
         _modules_dir() / "tests" / "test_new_route.py-tpl",
         _replacements(
             names,
@@ -574,7 +590,7 @@ class ClassicLayeredRouteGenerator(_RouteGenerator):
             "schemas": "new_route.py-tpl",
         }
         contents = {
-            relative: _render(modules / relative / template, replacements)
+            relative: _render_route_module(modules / relative / template, replacements)
             for relative, template in templates.items()
         }
 
@@ -646,7 +662,7 @@ class DomainRouteGenerator(_RouteGenerator):
             plan.write(domains_init, "")
         domain_dir = os.path.join(domains_dir, names.route)
         for filename in _DOMAIN_FILES:
-            content = _render(templates / f"{filename}-tpl", replacements)
+            content = _render_route_module(templates / f"{filename}-tpl", replacements)
             plan.create(os.path.join(domain_dir, filename), content)
 
         _plan_shared_core(plan, package)

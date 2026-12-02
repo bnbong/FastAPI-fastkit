@@ -1163,6 +1163,36 @@ class TestMigrationsAndTooling:
             assert target in makefile, target
         assert "src.main:app" in makefile
 
+    def test_tooling_installs_the_dev_requirements(self) -> None:
+        """CI, Makefile and devcontainer need the test tools: requirements-dev.txt."""
+        # given / when
+        artifacts = self._generate(
+            tooling=["github-actions", "makefile", "devcontainer"]
+        )
+
+        # then
+        for path in (
+            ".github/workflows/test.yml",
+            "Makefile",
+            ".devcontainer/devcontainer.json",
+        ):
+            assert "install -r requirements-dev.txt" in artifacts[path], path
+            assert "-r requirements.txt" not in artifacts[path], path
+
+    def test_dockerfile_installs_runtime_requirements_only(self) -> None:
+        """The image gets runtime packages; dev tools stay out of it."""
+        # given / when
+        with tempfile.TemporaryDirectory() as tmp:
+            generator = DynamicConfigGenerator(
+                {"project_name": "P", "deployment": ["Docker"]}, tmp
+            )
+            generator.generate_all_files()
+            dockerfile = (Path(tmp) / "Dockerfile").read_text(encoding="utf-8")
+
+        # then
+        assert "-r requirements.txt" in dockerfile
+        assert "requirements-dev.txt" not in dockerfile
+
     def test_devcontainer_is_valid_json(self) -> None:
         """A malformed devcontainer.json silently breaks the whole feature."""
         # given / when

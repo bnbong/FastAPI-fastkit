@@ -8,7 +8,7 @@ import shutil
 import subprocess
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import settings
@@ -119,15 +119,23 @@ class BasePackageManager(ABC):
         author: str = "",
         author_email: str = "",
         description: str = "",
+        *,
+        dev_dependencies: Optional[Sequence[str]] = None,
     ) -> None:
         """
         Generate a dependency file with the given dependencies and metadata.
 
-        :param dependencies: List of dependency specifications
+        :param dependencies: List of runtime dependency specifications
         :param project_name: Name of the project
         :param author: Author name
         :param author_email: Author email
         :param description: Project description
+        :param dev_dependencies: Development dependencies. ``None`` leaves the
+            development declarations as they are; a list (even an empty one)
+            is written as the project's development dependencies, exactly as
+            given (uv / PDM: ``[dependency-groups].dev``, Poetry:
+            ``[tool.poetry.group.dev.dependencies]``, pip:
+            ``requirements-dev.txt``)
         """
         pass
 

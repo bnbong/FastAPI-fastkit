@@ -53,12 +53,20 @@ jobs:
             fi
 
             req_file="$template_dir/requirements.txt-tpl"
+            dev_req_file="$template_dir/requirements-dev.txt-tpl"
             if [ -f "$req_file" ]; then
               echo "🔍 Scanning $template_name..."
 
-              # Create temp requirements file
+              # One temp requirements file with the runtime pins and, when the
+              # template splits them out, the dev pins. The dev file's
+              # "-r requirements.txt" line is dropped: the runtime pins are
+              # already in the file and the include would not resolve here.
               temp_req=$(mktemp)
               cp "$req_file" "$temp_req"
+              if [ -f "$dev_req_file" ]; then
+                printf '\n' >> "$temp_req"
+                grep -v -E '^[[:space:]]*-r[[:space:]]' "$dev_req_file" >> "$temp_req" || true
+              fi
 
               audit_file="$TEMP_DIR/${template_name}.json"
               err_file="$TEMP_DIR/${template_name}.err"

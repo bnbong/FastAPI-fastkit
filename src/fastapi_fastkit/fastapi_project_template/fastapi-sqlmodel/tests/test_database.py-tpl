@@ -11,8 +11,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.dialects import mysql, postgresql
-from sqlalchemy.engine import Dialect
+from sqlalchemy.engine import Dialect, make_url
 from sqlalchemy.schema import CreateTable
 
 from src.app.core.config import settings
@@ -285,12 +284,20 @@ def test_other_import_errors_are_not_disguised(
         create_engine(POSTGRES)
 
 
+def server_dialect(url: str) -> Dialect:
+    """The SQLAlchemy dialect of ``url``; its driver need not be installed."""
+    return make_url(url).get_dialect()()
+
+
 @pytest.mark.parametrize(
     ("dialect", "expected"),
     [
-        (mysql.dialect(), ["VARCHAR(128)", "VARCHAR(512)", "DOUBLE", "DATETIME(6)"]),
         (
-            postgresql.dialect(),
+            server_dialect(MYSQL),
+            ["VARCHAR(128)", "VARCHAR(512)", "DOUBLE", "DATETIME(6)"],
+        ),
+        (
+            server_dialect(POSTGRES),
             [
                 "VARCHAR(128)",
                 "VARCHAR(512)",

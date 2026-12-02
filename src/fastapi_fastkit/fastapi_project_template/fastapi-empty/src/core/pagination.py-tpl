@@ -6,12 +6,10 @@
 # {"items": [...], "total": 42, "limit": 20, "offset": 0}. Out-of-range
 # values are rejected with a 422 rather than clamped.
 # --------------------------------------------------------------------------
-from typing import Annotated, Generic, TypeVar
+from typing import Annotated
 
 from fastapi import Query
 from pydantic import BaseModel
-
-T = TypeVar("T")
 
 #: Page size used when the client sends no ``limit``.
 DEFAULT_LIMIT = 20
@@ -24,7 +22,7 @@ LimitParam = Annotated[
 OffsetParam = Annotated[int, Query(ge=0, description="Number of items to skip.")]
 
 
-class Page(BaseModel, Generic[T]):
+class Page[T](BaseModel):
     """One page of a collection, ordered by primary key.
 
     ``total`` counts the whole collection, so a client knows there is a next

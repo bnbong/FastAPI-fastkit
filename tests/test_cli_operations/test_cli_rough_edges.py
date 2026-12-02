@@ -358,3 +358,39 @@ class TestDeleteprojectExitStatus:
 
         assert result.exit_code == 1
         assert "Error during project deletion" in _flat(result.output)
+
+
+class TestListTemplatesDescriptions:
+    """Known templates show the catalog text; other directories their README."""
+
+    def test_catalog_text_then_readme_heading_then_fallback(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        known = tmp_path / "fastapi-hello"
+        known.mkdir()
+        (known / "README.md-tpl").write_text("# Local heading\n", encoding="utf-8")
+        custom = tmp_path / "fastapi-custom"
+        custom.mkdir()
+        (custom / "README.md-tpl").write_text("# Custom template\n", encoding="utf-8")
+        bare = tmp_path / "fastapi-bare"
+        bare.mkdir()
+        (bare / "README.md-tpl").write_text("no heading\n", encoding="utf-8")
+
+        with patch(
+            "fastapi_fastkit.core.settings.FastkitConfig._FastkitConfig__get_template_root",
+            return_value=tmp_path,
+        ):
+            result = runner.invoke(fastkit_cli, ["list-templates"])
+
+        assert result.exit_code == 0
+        output = result.output
+        assert "Smallest FastAPI app" in output
+        assert "Local heading" not in output
+        assert "Custom template" in output
+        assert "No description" in output
+        # Catalog templates first, then unknown ones by name.
+        assert (
+            output.index("fastapi-hello")
+            < output.index("fastapi-bare")
+            < output.index("fastapi-custom")
+        )

@@ -241,6 +241,16 @@ CI or a piped run), fastkit refuses to overwrite anything unless `--yes`
 is given: `init` and `startdemo` exit with status 1 before writing any file. An existing `.env` is never overwritten (see
 [Generated `.env` file](#generated-env-file)).
 
+fastkit never writes through a symbolic link in the target directory. If a
+file it would write is a symlink, or one of its parent directories is a
+symlink that leads outside the target, it lists those paths and exits with
+status 1 before writing any file. If generation or the environment setup
+fails after the overwrite (or you press Ctrl+C), the overwritten files get
+their original content back and the files and directories the run created
+are removed. If a file cannot be restored, its original copy stays in a
+backup directory whose path fastkit prints. An existing `.venv` is not
+restored.
+
 #### Generated `.env` file
 
 Templates ship a shareable `.env.example`. fastkit creates the project's
@@ -290,9 +300,10 @@ The `init` command will prompt you for:
 
 `fastkit init --interactive` walks a different, axis-based catalog instead
 of the minimal/standard/full stack above (source of truth:
-`FastkitConfig.PACKAGE_CATALOG` in `core/settings.py`, and
-`DynamicConfigGenerator.build_artifacts()` for what each choice generates).
-Every axis defaults to `None` (skip); `utilities` and `tooling` are
+`catalog/catalog.toml`, and `DynamicConfigGenerator.build_artifacts()` for
+what each choice generates).
+In the prompts every axis is pre-selected as `None` (skip) except `testing`,
+which is pre-selected as `Coverage`; `utilities` and `tooling` are
 multi-select.
 
 Every selection now generates real code, not just installed packages — see
@@ -314,6 +325,8 @@ warnings) differ.
 | `tooling` (multi-select) | ruff, pre-commit, github-actions, devcontainer, makefile, None | ruff: `ruff` · pre-commit: `pre-commit` · github-actions / devcontainer / makefile: none | ruff merges a `[tool.ruff]` block into `pyproject.toml` (or writes `ruff.toml` for `pip` projects) that allows FastAPI's `Depends`, `Query`, ... defaults (B008); pre-commit writes `.pre-commit-config.yaml` without pinning a Python interpreter (without ruff, it also adds a missing `[tool.black]` table); github-actions writes `.github/workflows/test.yml`; devcontainer writes `.devcontainer/devcontainer.json`; makefile writes `Makefile` |
 | `logging` | structured, None | None (stdlib `logging` + `json` only) | `<pkg>/logging_config.py` (structured JSON logging + request-id middleware), wired into `main.py` |
 | `deployment` (multi-select) | Docker, docker-compose | none | `Dockerfile` (non-root user, healthcheck on `/health`, `ENVIRONMENT=production`, no `.env` in the image), `.dockerignore`; docker-compose adds `docker-compose.yml` with the database / cache services, healthchecks and service URLs, reading `.env` at run time |
+
+Test and lint tools (`pytest` and its plugins, `faker`, `factory-boy`, `ruff`, `pre-commit`) are development dependencies: they go to the dev dependency group and to `requirements-dev.txt` (which includes `requirements.txt`), not to the runtime dependencies. The generated `Dockerfile` installs `requirements.txt` only; the generated `Makefile`, GitHub Actions workflow and devcontainer install `requirements-dev.txt`.
 
 CORS (off until `BACKEND_CORS_ORIGINS` is set) and pagination (`core/pagination.py`) are part of every project, so the menu does not offer them; saved configs that still list `CORS` or `Pagination` load and generate the same project.
 
@@ -376,6 +389,7 @@ my-api/
 ├── tests/
 ├── scripts/
 ├── requirements.txt
+├── requirements-dev.txt
 ├── setup.py
 └── README.md
 ```
@@ -521,8 +535,9 @@ api_router.include_router(health.router)
 
 Keep those comments in place when you edit the file. `addroute` registers
 the router below `# fastkit:routes` and adds the import in sorted position
-below `# fastkit:imports` (or in its isort section higher up), so ruff stays
-clean. An import is skipped only when the same names are already imported.
+below `# fastkit:imports` (or in its isort section higher up), in the order isort
+(black profile) would sort it, so ruff stays clean; an import that would be too
+long is wrapped. An import is skipped only when the same names are already imported.
 A project that
 lost them (or was generated before the anchors existed) still works: fastkit
 falls back to an AST-based insertion that finds the import block and the
@@ -623,6 +638,8 @@ $ fastkit startdemo [OPTIONS]
 | `--no-install` | Skip dependency installation | off |
 | `--yes` / `-y` | Create the project without asking and, when deploying in place, overwrite existing files | off |
 | `--help` | Show command help | - |
+
+The dependency table and the `--dry-run` list show the template's runtime dependencies (no comments, no test tools), and the `--dry-run` file list matches the files that are written. Shell scripts in the generated `scripts/` directory are executable.
 
 Like `init`, `startdemo` refuses to run when the target project directory
 already exists (`Error: Project '{name}' already exists.`). `--dry-run` is
@@ -1019,7 +1036,7 @@ If virtual environment creation fails:
    ```console
    $ python -m venv .venv
    $ source .venv/bin/activate
-   $ pip install -r requirements.txt
+   $ pip install -r requirements-dev.txt
    ```
    </div>
 
@@ -1174,7 +1191,9 @@ owns and keeps everything else, including the template's `requires-python`,
 dependency groups, other `[tool.*]` tables and comments. If fastkit cannot
 edit the file safely, it stops with an error; a `pyproject.toml` that is not
 valid TOML is kept as `pyproject.toml.bak` and replaced. These projects
-also get a `requirements.txt` with the same dependencies.
+also get a `requirements.txt` with the same runtime dependencies and a `requirements-dev.txt` that includes it and adds the test and lint tools.
+
+If the package manager you request is not installed and fastkit is creating an environment, `init` prints a warning and sets the project up for an available one; the `package_manager` in the project's `[tool.fastapi-fastkit]` block is the one actually used. With `--no-venv` the result does not depend on which package managers are installed.
 
 Generated Poetry projects require Poetry 2 or later.
 
@@ -1254,7 +1273,7 @@ $ fastkit init --package-manager poetry
 
 ```console
 $ fastkit init --package-manager pip
-# Creates requirements.txt
+# Creates requirements.txt and requirements-dev.txt
 ```
 
 </div>
@@ -1292,7 +1311,7 @@ poetry run pytest  # Run commands in environment
 cd my-project
 source .venv/bin/activate  # Linux/macOS
 .venv\Scripts\activate     # Windows
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 pip install requests
 pytest
 ```

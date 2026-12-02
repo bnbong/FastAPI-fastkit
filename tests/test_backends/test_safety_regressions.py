@@ -29,6 +29,7 @@ from fastapi_fastkit.backend.scaffolder import (
     cleanup_failed_project,
 )
 from fastapi_fastkit.core.settings import FastkitConfig
+from fastapi_fastkit.generation import GenerationError
 
 HOSTILE_NAME = 'my"proj'
 HOSTILE_AUTHOR = "A\\B"
@@ -114,10 +115,10 @@ class TestRollbackSafety:
 
         # when
         with patch(
-            "fastapi_fastkit.backend.scaffolder.inject_project_metadata",
+            "fastapi_fastkit.generation.pipeline.inject_project_metadata",
             side_effect=RuntimeError("simulated metadata failure"),
         ):
-            with pytest.raises(RuntimeError):
+            with pytest.raises(GenerationError):
                 scaffolder.run()
 
         # then

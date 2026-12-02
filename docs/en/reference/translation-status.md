@@ -75,6 +75,18 @@ behaviour, the `doctor` output, and the `fastapi-hello` answer in
 `user-guide/choosing-a-starter`. Translated pages that describe these still
 show the earlier behaviour; follow the English pages.
 
+**English pages changed for the development-dependency split (not yet
+translated).** `fastkit init` projects and the `fastapi-sqlmodel`,
+`fastapi-auth-jwt` and `fastapi-llm-agent` templates keep test and lint tools
+out of `requirements.txt` and ship `requirements-dev.txt`. This is described
+in the English pages only: `user-guide/cli-reference` (also the `testing`
+default, `startdemo`, package manager fallback and `addroute` import order),
+`user-guide/creating-projects`, `user-guide/quick-start`, `tutorial/sqlmodel`,
+`tutorial/auth-jwt`, `tutorial/llm-agent`, `contributing/template-creation-guide`
+(catalog entry for a new template) and `contributing/development-setup`
+(adding an option). Translated pages still show the earlier behaviour; follow
+the English pages.
+
 *Snapshot verified 2026-10-14, after the v1.5.0 release. All six translated
 locales were brought to parity with the English sources: the three tutorials
 added in v1.4.0 were translated and every page that had drifted since its

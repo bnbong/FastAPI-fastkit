@@ -17,11 +17,3 @@ greenlet==3.5.5
 # MySQL (mysql+asyncmy://...); cryptography for MySQL 8's default login
 # asyncmy==0.2.18
 # cryptography==50.0.2
-
-# Development / test tooling
-pytest==9.1.1
-pytest-asyncio==1.4.0
-httpx==0.28.1
-black==26.10.1
-isort==9.0.1
-mypy==2.3.1

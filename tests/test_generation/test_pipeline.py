@@ -1,0 +1,387 @@
+# --------------------------------------------------------------------------
+# Testcases of generate() and plan().
+#
+# @author bnbong bbbong9@gmail.com
+# --------------------------------------------------------------------------
+import os
+import tomllib
+from pathlib import Path
+from typing import Set
+from unittest.mock import patch
+
+import pytest
+
+from fastapi_fastkit.catalog import load_catalog
+from fastapi_fastkit.generation import (
+    GenerationError,
+    GenerationSpec,
+    ProjectInfo,
+    SpecError,
+    generate,
+    plan,
+    seeded_secret_factory,
+)
+from fastapi_fastkit.utils.messages import Message
+
+
+def _tree(root: Path) -> Set[str]:
+    return {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+
+
+def _features_spec(**overrides: object) -> GenerationSpec:
+    values = dict(
+        project=ProjectInfo("shop", "me", "me@example.com", "a shop"),
+        template="fastapi-domain-starter",
+        preset="domain-starter",
+        features={
+            "database": "SQLite",
+            "authentication": "JWT",
+            "testing": "Basic",
+            "tooling": ("ruff", "makefile"),
+            "deployment": ("Docker",),
+        },
+        dependency_files="generated",
+        package_manager="uv",
+    )
+    values.update(overrides)
+    return GenerationSpec(**values)  # type: ignore[arg-type]
+
+
+def test_files_match_the_tree_for_a_fresh_directory(tmp_path: Path) -> None:
+    # given
+    target = tmp_path / "shop"
+
+    # when
+    result = generate(_features_spec(), target)
+
+    # then
+    assert result.project_dir == str(target)
+    assert set(result.files) == _tree(target)
+    assert list(result.files) == sorted(result.files)
+    assert result.template == "fastapi-domain-starter"
+    assert result.preset == "domain-starter"
+    assert result.app_module == "src.app.main:app"
+    assert result.metadata["package_manager"] == "uv"
+    assert "database:SQLite" in result.metadata["features"]
+    assert "pytest" in result.dependencies.dev
+    assert "fastapi" in result.dependencies.runtime
+    assert {"requirements.txt", "requirements-dev.txt", ".env"} <= set(result.files)
+    pyproject = tomllib.loads((target / "pyproject.toml").read_text())
+    assert pyproject["tool"]["fastapi-fastkit"]["preset"] == "domain-starter"
+    assert all(isinstance(m, Message) for m in result.messages)
+
+
+def test_template_mode_keeps_the_template_dependency_files(tmp_path: Path) -> None:
+    # when
+    result = generate(
+        GenerationSpec(ProjectInfo("hello"), "fastapi-hello"), tmp_path / "hello"
+    )
+
+    # then
+    assert "requirements-dev.txt" not in result.files
+    assert result.metadata["features"] == []
+    assert "preset" not in result.metadata
+    assert result.app_module == "main:app"
+    assert set(result.files) == _tree(tmp_path / "hello")
+
+
+def test_stack_mode_writes_a_dev_requirements_file(tmp_path: Path) -> None:
+    # when
+    result = generate(
+        GenerationSpec(
+            ProjectInfo("stack"),
+            "fastapi-empty",
+            dependency_files="generated",
+            package_manager="pip",
+            extra_dependencies=("fastapi", "uvicorn", "pytest"),
+        ),
+        tmp_path / "stack",
+    )
+
+    # then
+    project = tmp_path / "stack"
+    assert (project / "requirements.txt").read_text().splitlines() == [
+        "fastapi",
+        "uvicorn",
+    ]
+    dev_lines = (project / "requirements-dev.txt").read_text().splitlines()
+    assert dev_lines[0] == "-r requirements.txt"
+    assert "pytest>=9.1.1" in dev_lines  # the template's pinned entry wins
+    assert result.dependencies.dev == ("pytest",)
+
+
+def test_generation_into_an_existing_directory_keeps_env_and_other_files(
+    tmp_path: Path,
+) -> None:
+    # given
+    target = tmp_path / "shop"
+    target.mkdir()
+    (target / ".env").write_text("SECRET_KEY=mine\n")
+    (target / "NOTES.txt").write_text("keep")
+
+    # when
+    result = generate(_features_spec(), target)
+
+    # then
+    assert (target / ".env").read_text() == "SECRET_KEY=mine\n"
+    assert (target / "NOTES.txt").read_text() == "keep"
+    assert ".env" not in result.files
+    assert "NOTES.txt" not in result.files
+    assert any("Keeping the existing .env" in m.text for m in result.messages)
+
+
+def test_generating_twice_into_the_same_directory_works(tmp_path: Path) -> None:
+    target = tmp_path / "again"
+    generate(_features_spec(), target)
+
+    result = generate(_features_spec(), target)
+
+    assert (target / "pyproject.toml").is_file()
+    assert tomllib.loads((target / "pyproject.toml").read_text())
+    assert ".env" not in result.files
+
+
+@pytest.mark.parametrize(
+    ("spec", "error"),
+    [
+        (GenerationSpec(ProjectInfo("p"), "no-such-template"), "does not exist"),
+        (
+            GenerationSpec(ProjectInfo("p"), "fastapi-default", package_manager="npm"),
+            "Unknown package manager",
+        ),
+        (
+            _features_spec(features={"authentication": "Kerberos"}),
+            "Unknown 'authentication' option",
+        ),
+        (
+            _features_spec(features={"authentication": "FastAPI-Users"}),
+            "FastAPI-Users",
+        ),
+    ],
+)
+def test_invalid_specs_fail_before_anything_is_written(
+    tmp_path: Path, spec: GenerationSpec, error: str
+) -> None:
+    # given
+    target = tmp_path / "never"
+
+    # when / then
+    with pytest.raises(SpecError, match=error):
+        generate(spec, target)
+    assert not target.exists()
+
+
+def test_step_failure_keeps_messages_and_the_directory(tmp_path: Path) -> None:
+    # given
+    target = tmp_path / "broken"
+
+    # when
+    with patch(
+        "fastapi_fastkit.generation.pipeline.write_fastkit_metadata",
+        side_effect=OSError("disk full"),
+    ):
+        with pytest.raises(GenerationError, match="disk full") as excinfo:
+            generate(_features_spec(), target)
+
+    # then: no rollback, and what was emitted before the failure is kept
+    assert target.is_dir()
+    assert (target / "pyproject.toml").is_file()
+    texts = [m.text for m in excinfo.value.messages]
+    assert "Project metadata injected successfully" in texts
+    assert isinstance(excinfo.value.__cause__, OSError)
+
+
+def test_seeded_secret_factory_is_used_for_env(tmp_path: Path) -> None:
+    # given
+    expected = seeded_secret_factory("x")()
+
+    # when
+    generate(
+        _features_spec(),
+        tmp_path / "seeded",
+        secret_factory=seeded_secret_factory("x"),
+    )
+
+    # then
+    env = (tmp_path / "seeded" / ".env").read_text()
+    assert f"SECRET_KEY={expected}" in env.splitlines()
+
+
+def test_target_dir_accepts_a_path_and_is_made_absolute(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    result = generate(GenerationSpec(ProjectInfo("rel"), "fastapi-hello"), "rel")
+
+    assert result.project_dir == os.path.join(str(tmp_path), "rel")
+
+
+# ----------------------------------------------------------------------- plan
+
+
+def test_plan_writes_nothing_and_lists_requirements_dev(tmp_path: Path) -> None:
+    # given
+    target = tmp_path / "planned"
+
+    # when
+    planned = plan(_features_spec(), target)
+
+    # then
+    assert not target.exists()
+    assert os.listdir(tmp_path) == []
+    assert "requirements-dev.txt" in planned.files
+    assert "pyproject.toml" in planned.files
+    assert ".env" in planned.files
+    assert "Dockerfile" in planned.files and ".dockerignore" in planned.files
+    assert planned.app_module == "src.app.main:app"
+    assert planned.metadata["preset"] == "domain-starter"
+    assert "pytest" in planned.dependencies.dev
+
+
+def test_plan_matches_what_generate_writes(tmp_path: Path) -> None:
+    # given
+    spec = _features_spec()
+
+    # when
+    planned = plan(spec, tmp_path / "p")
+    result = generate(spec, tmp_path / "p")
+
+    # then
+    assert set(planned.files) <= _tree(tmp_path / "p")
+    assert planned.dependencies == result.dependencies
+    assert dict(planned.metadata) == dict(result.metadata)
+
+
+_TEMPLATE_IDS = [template.id for template in load_catalog().templates]
+
+_RICH_FEATURES = {
+    "database": "PostgreSQL",
+    "authentication": "JWT",
+    "async_tasks": "Celery",
+    "testing": "Coverage",
+    "caching": "Redis",
+    "monitoring": "Prometheus",
+    "migrations": "Alembic",
+    "logging": "structured",
+    "tooling": ("ruff", "pre-commit", "github-actions", "makefile", "devcontainer"),
+    "deployment": ("Docker", "docker-compose"),
+}
+
+
+def _assert_plan_lists_exactly_what_generate_writes(
+    spec: GenerationSpec, target: Path
+) -> None:
+    planned = plan(spec, target)
+    result = generate(spec, target)
+
+    assert planned.files == result.files
+    assert set(result.files) == _tree(target)
+
+
+@pytest.mark.parametrize("template", _TEMPLATE_IDS)
+def test_plan_files_equal_generate_files_for_every_template(
+    tmp_path: Path, template: str
+) -> None:
+    """The dry-run tree of ``startdemo`` is the tree a real run writes."""
+    spec = GenerationSpec(ProjectInfo("demo"), template)
+
+    _assert_plan_lists_exactly_what_generate_writes(spec, tmp_path / "demo")
+
+
+@pytest.mark.parametrize(
+    "preset, template",
+    [
+        ("minimal", "fastapi-empty"),
+        ("single-module", "fastapi-single-module"),
+        ("classic-layered", "fastapi-default"),
+        ("domain-starter", "fastapi-domain-starter"),
+    ],
+)
+@pytest.mark.parametrize("package_manager", ["pip", "uv", "pdm", "poetry"])
+def test_plan_files_equal_generate_files_in_features_mode(
+    tmp_path: Path, preset: str, template: str, package_manager: str
+) -> None:
+    spec = GenerationSpec(
+        ProjectInfo("demo"),
+        template,
+        preset=preset,
+        features=_RICH_FEATURES,
+        dependency_files="generated",
+        package_manager=package_manager,
+    )
+
+    _assert_plan_lists_exactly_what_generate_writes(spec, tmp_path / "demo")
+
+
+def test_plan_files_equal_generate_files_in_stack_mode(tmp_path: Path) -> None:
+    spec = GenerationSpec(
+        ProjectInfo("demo"),
+        "fastapi-default",
+        dependency_files="generated",
+        package_manager="pip",
+        extra_dependencies=("fastapi", "uvicorn", "pytest"),
+    )
+
+    _assert_plan_lists_exactly_what_generate_writes(spec, tmp_path / "demo")
+
+
+def test_plan_leaves_out_template_only_files(tmp_path: Path) -> None:
+    """``template-config.yml`` drives inspection and is never written."""
+    planned = plan(GenerationSpec(ProjectInfo("p"), "fastapi-sqlmodel"), tmp_path)
+
+    assert "template-config.yml" not in planned.files
+    assert not any(path.endswith("/template-config.yml") for path in planned.files)
+
+
+@pytest.mark.parametrize("package_manager", ["pip", "uv", "pdm", "poetry"])
+def test_ci_lint_step_relies_on_ruff_from_the_dev_requirements(
+    tmp_path: Path, package_manager: str
+) -> None:
+    """The workflow installs requirements-dev.txt, which carries ruff."""
+    # given
+    spec = _features_spec(
+        features={"tooling": ("ruff", "github-actions")},
+        package_manager=package_manager,
+    )
+
+    # when
+    generate(spec, tmp_path / "p")
+
+    # then
+    workflow = (tmp_path / "p" / ".github" / "workflows" / "test.yml").read_text()
+    dev_requirements = (tmp_path / "p" / "requirements-dev.txt").read_text()
+    assert "ruff" in dev_requirements.splitlines()
+    assert "pip install -r requirements-dev.txt" in workflow
+    assert "pip install ruff" not in workflow
+    assert workflow.index("requirements-dev.txt") < workflow.index("ruff check .")
+
+
+def test_plan_template_mode_has_no_requirements_dev(tmp_path: Path) -> None:
+    planned = plan(GenerationSpec(ProjectInfo("p"), "fastapi-default"), tmp_path / "p")
+
+    assert "requirements-dev.txt" not in planned.files
+    assert "requirements.txt" in planned.files
+
+
+def test_plan_does_not_list_env_when_the_target_has_one(tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text("X=1\n")
+
+    planned = plan(GenerationSpec(ProjectInfo("p"), "fastapi-default"), tmp_path)
+
+    assert ".env" not in planned.files
+    assert ".env.example" in planned.files
+
+
+def test_plan_rejects_an_invalid_spec(tmp_path: Path) -> None:
+    with pytest.raises(SpecError):
+        plan(GenerationSpec(ProjectInfo("p"), "nope"), tmp_path)
+
+
+def test_plan_wraps_unexpected_errors(tmp_path: Path) -> None:
+    with patch(
+        "fastapi_fastkit.generation.pipeline.resolve_dependencies",
+        side_effect=RuntimeError("catalog broke"),
+    ):
+        with pytest.raises(GenerationError, match="catalog broke"):
+            plan(GenerationSpec(ProjectInfo("p"), "fastapi-default"), tmp_path)

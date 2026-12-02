@@ -191,6 +191,35 @@ copy.
 project. The CLI is a development tool; a template's dependency list should
 contain only what the generated application itself imports.
 
+### Register the Template in the Catalog
+
+A template directory is not enough. Add a `[[templates]]` entry to
+`src/fastapi_fastkit/catalog/catalog.toml`, in the position where the
+template should appear in `fastkit list-templates` (the file's order is the
+display order):
+
+```toml
+[[templates]]
+id = "fastapi-your-template"
+kind = "example"
+description = "Your Template Title"
+concepts = ["dependencies", "settings"]
+```
+
+- `id` is the template directory name. The entries and the directories under
+  `fastapi_project_template/` must be the same set.
+- `description` must equal the first heading of `README.md-tpl` without the
+  `# `: with `# Your Template Title` on its first line, the description is
+  `Your Template Title`.
+- `kind` is `level`, `example` or `internal`; new example projects use
+  `example`.
+- `concepts` lists ids of the `[[concepts]]` entries in the same file; use
+  `[]` if none apply.
+
+`tests/test_catalog/test_agreement.py` fails when an entry and its directory
+or README heading disagree, and the catalog loader rejects unknown keys or
+concepts.
+
 ### File Writing Guide
 
 #### 1. Writing main.py-tpl
@@ -283,7 +312,10 @@ build-backend = "hatchling.build"
 #### 3. Writing requirements.txt-tpl (optional)
 
 Optional when `pyproject.toml-tpl` declares `[project].dependencies`. Still
-useful for templates that prefer `pip`-only workflows.
+useful for templates that prefer `pip`-only workflows. It lists runtime
+dependencies only, because the Dockerfile installs it. Test and lint tools go
+in `requirements-dev.txt-tpl`, which starts with `-r requirements.txt`, and
+in the dev dependency group of `pyproject.toml-tpl`.
 
 Packages that do not install on every platform need an environment marker.
 `uvloop` does not support Windows, so templates pin it as
@@ -304,6 +336,12 @@ python-dotenv==1.0.0
 # Database (if needed)
 sqlalchemy==2.0.23
 alembic==1.13.0
+
+```
+
+```txt
+# requirements-dev.txt-tpl
+-r requirements.txt
 
 # Development tools
 pytest==7.4.3

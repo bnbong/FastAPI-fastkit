@@ -53,8 +53,10 @@ from fastapi_fastkit.backend.scaffolder import (
     ScaffoldOptions,
     cleanup_failed_project,
 )
+from fastapi_fastkit.catalog import load_catalog
 from fastapi_fastkit.core.exceptions import BackendExceptions, CLIExceptions
 from fastapi_fastkit.core.settings import FastkitConfig
+from fastapi_fastkit.generation.spec import is_template_name
 from fastapi_fastkit.utils.config_file import (
     ConfigFileError,
     load_project_config,
@@ -205,23 +207,12 @@ def echo(ctx: Context) -> None:
 
 
 #: ``list-templates`` order: from the simplest project to the most involved,
-#: then the example projects. Templates missing from this list follow it,
-#: sorted by name, so the order never depends on the filesystem.
-TEMPLATE_DISPLAY_ORDER: Tuple[str, ...] = (
-    "fastapi-hello",
-    "fastapi-empty",
-    "fastapi-single-module",
-    "fastapi-default",
-    "fastapi-domain-starter",
-    "fastapi-custom-response",
-    "fastapi-auth-jwt",
-    "fastapi-sqlmodel",
-    "fastapi-mcp",
-    "fastapi-llm-agent",
+#: then the example projects (the catalog's template order). Templates
+#: missing from this list follow it, sorted by name, so the order never
+#: depends on the filesystem.
+TEMPLATE_DISPLAY_ORDER: Tuple[str, ...] = tuple(
+    template.id for template in load_catalog().templates
 )
-
-#: Directories of the template root that are not templates.
-_NON_TEMPLATE_DIRS = frozenset({"__pycache__", "modules"})
 
 
 def available_templates(template_root: str) -> List[str]:
@@ -238,9 +229,7 @@ def available_templates(template_root: str) -> List[str]:
     names = [
         name
         for name in os.listdir(template_root)
-        if os.path.isdir(os.path.join(template_root, name))
-        and name not in _NON_TEMPLATE_DIRS
-        and not name.startswith(".")
+        if is_template_name(template_root, name)
     ]
     rank = {name: index for index, name in enumerate(TEMPLATE_DISPLAY_ORDER)}
     return sorted(names, key=lambda name: (rank.get(name, len(rank)), name))
@@ -296,8 +285,16 @@ def list_templates(ctx: Context) -> None:
         print_warning("No available templates.")
         return
 
+    catalog_descriptions = {
+        template.id: template.description for template in load_catalog().templates
+    }
     template_data = {}
     for template in templates:
+        if template in catalog_descriptions:
+            template_data[template] = catalog_descriptions[template]
+            continue
+
+        # A directory the catalog does not know: its README heading.
         template_path = os.path.join(template_dir, template)
         readme_path = os.path.join(template_path, "README.md-tpl")
 
@@ -433,7 +430,7 @@ def _scaffold(
 @click.option(
     "--package-manager",
     help="Package manager to use for the project.",
-    type=click.Choice(["pip", "uv", "pdm", "poetry"]),
+    type=click.Choice(FastkitConfig.SUPPORTED_PACKAGE_MANAGERS),
     default=None,
 )
 @click.option(
@@ -703,7 +700,7 @@ def _offer_config_save(config: Dict[str, Any], save_config: Optional[str]) -> No
 @click.option(
     "--package-manager",
     help="Package manager to use for the project.",
-    type=click.Choice(["pip", "uv", "pdm", "poetry"]),
+    type=click.Choice(FastkitConfig.SUPPORTED_PACKAGE_MANAGERS),
     default=None,
 )
 @click.option(

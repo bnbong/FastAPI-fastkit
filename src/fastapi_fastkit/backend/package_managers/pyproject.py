@@ -794,6 +794,327 @@ def update_pep621_pyproject(
     return ensure_requires_python(updated)
 
 
+# ------------------------------------------------------------------
+# [dependency-groups] editing (PEP 735; uv, PDM, Poetry 2.2+)
+# ------------------------------------------------------------------
+
+
+def declared_dependency_group(content: str, group: str) -> List[str]:
+    """
+    Return the string entries of ``[dependency-groups].<group>``.
+
+    Entries that are not strings (``{include-group = "..."}`` tables) are
+    left out; a missing table or group gives an empty list.
+
+    :param content: pyproject text
+    :param group: Group name (``dev``)
+    :return: The group's requirement strings, in file order
+    :raises PyprojectMergeError: if ``content`` is invalid TOML
+    """
+    groups = parse_toml(content).get("dependency-groups")
+    if not isinstance(groups, dict):
+        return []
+    entries = groups.get(group)
+    if not isinstance(entries, list):
+        return []
+    return [entry for entry in entries if isinstance(entry, str)]
+
+
+def _with_group_tables(current: Any, entries: List[str]) -> List[Any]:
+    """
+    ``entries`` with the non-string items of ``current`` kept in place.
+
+    The strings of ``entries`` fill the string positions of ``current`` in
+    order; an ``{include-group = ...}`` table stays after the same number of
+    strings it followed (fewer when the list got shorter), and strings
+    beyond the old ones are appended.
+    """
+    if not isinstance(current, list):
+        return list(entries)
+    merged: List[Any] = []
+    remaining = iter(entries)
+    for item in current:
+        if isinstance(item, str):
+            replacement = next(remaining, None)
+            if replacement is not None:
+                merged.append(replacement)
+        else:
+            merged.append(item)
+    merged.extend(remaining)
+    return merged
+
+
+def _render_group_item(item: Any) -> str:
+    if isinstance(item, str):
+        return toml_string(item)
+    if isinstance(item, dict) and all(
+        isinstance(key, str) and isinstance(value, str) for key, value in item.items()
+    ):
+        pairs = ", ".join(
+            f"{_key_repr(key)} = {toml_string(value)}" for key, value in item.items()
+        )
+        return f"{{{pairs}}}"
+    raise PyprojectMergeError(
+        f"dependency group entry {item!r} cannot be rewritten by fastkit"
+    )
+
+
+def _render_group_array(items: List[Any], newline: str) -> str:
+    if not items:
+        return "[]"
+    body = newline.join(f"    {_render_group_item(item)}," for item in items)
+    return f"[{newline}{body}{newline}]"
+
+
+def replace_dependency_group(content: str, group: str, entries: List[str]) -> str:
+    """
+    Set ``[dependency-groups].<group>`` in pyproject text to ``entries``.
+
+    The group's array is located among the statements of the standard
+    ``[dependency-groups]`` table (masked scan, as for
+    :func:`replace_project_dependencies`) and replaced; a missing group is
+    added to that table, and a missing table is appended at the end of the
+    file. Everything else is kept byte for byte, which the semantic
+    post-condition checks before the text is returned.
+
+    Non-string entries of an existing group (``{include-group = "lint"}``)
+    are kept in place and the string entries are replaced around them
+    (:func:`_with_group_tables`). The text is returned unchanged when the
+    parsed group already equals that result, and when the group is missing
+    and ``entries`` is empty (an empty group declares nothing).
+
+    :param content: pyproject text
+    :param group: Group name (``dev``)
+    :param entries: Requirement strings to write, in order
+    :return: Updated text
+    :raises PyprojectMergeError: if ``content`` is invalid TOML, or the group
+        is declared in a form that cannot be edited safely (dotted keys or an
+        inline ``dependency-groups`` table)
+    """
+    data = parse_toml(content)
+    groups = data.get("dependency-groups")
+    current = groups.get(group) if isinstance(groups, dict) else None
+    items = _with_group_tables(current, list(entries))
+    if current == items or (current is None and not items):
+        return content
+
+    newline = _newline_of(content)
+    rendered = f"{_key_repr(group)} = {_render_group_array(items, newline)}"
+    blocks = _split_blocks(content)
+    table = next(
+        (
+            block
+            for block in blocks
+            if block.parts == ("dependency-groups",) and not block.is_array
+        ),
+        None,
+    )
+
+    if groups is None:
+        body = _ensure_trailing_newline(content, newline)
+        if body.strip():
+            body = body.rstrip("\r\n") + newline + newline
+        else:
+            body = ""
+        updated = body + "[dependency-groups]" + newline + rendered + newline
+    elif table is None or not isinstance(groups, dict):
+        raise PyprojectMergeError(
+            "[dependency-groups] is defined with dotted keys or as an inline "
+            "table; fastkit only edits a standard [dependency-groups] table"
+        )
+    else:
+        statement = next(
+            (item for item in _statements(table.text, True) if item.key == group),
+            None,
+        )
+        if statement is None:
+            if group in groups:
+                raise PyprojectMergeError(
+                    f"[dependency-groups].{group} is declared in a form fastkit "
+                    "cannot edit safely"
+                )
+            table.text = _insert_statement(table.text, rendered, newline)
+        else:
+            table.text = (
+                table.text[: statement.key_start]
+                + rendered
+                + table.text[statement.value_end :]
+            )
+        updated = "".join(block.text for block in blocks)
+
+    parsed = _check_preserved(
+        content,
+        updated,
+        owned_keys=[("dependency-groups", group)],
+        owned_tables=[("dependency-groups",)],
+    )
+    if parsed.get("dependency-groups", {}).get(group) != items:
+        raise PyprojectMergeError(
+            f"[dependency-groups].{group} could not be replaced in pyproject.toml"
+        )
+    return updated
+
+
+def replace_declared_optional_dependencies(
+    content: str, extra: str, entries: List[str]
+) -> str:
+    """
+    Set ``[project.optional-dependencies].<extra>`` to ``entries`` when the
+    file already declares that extra.
+
+    Templates declare their development tools twice: as the PEP 735 ``dev``
+    group (uv, PDM) and as a ``dev`` extra (``pip install -e ".[dev]"``).
+    PDM installs the extra instead of the group when both exist, so the two
+    lists have to stay equal. A missing extra is never added; the text is
+    returned unchanged then, and when the extra already equals ``entries``.
+    Everything else is kept byte for byte (semantic post-condition).
+
+    :param content: pyproject text
+    :param extra: Extra name (``dev``)
+    :param entries: Requirement strings to write, in order
+    :return: Updated text
+    :raises PyprojectMergeError: if ``content`` is invalid TOML, or the extra
+        is declared in a form that cannot be edited safely (an inline
+        ``optional-dependencies`` table or dotted keys)
+    """
+    entries = list(entries)
+    project = parse_toml(content).get("project")
+    extras = project.get("optional-dependencies") if isinstance(project, dict) else None
+    if not isinstance(extras, dict) or extra not in extras:
+        return content
+    if extras[extra] == entries:
+        return content
+
+    blocks = _split_blocks(content)
+    table = next(
+        (
+            block
+            for block in blocks
+            if block.parts == ("project", "optional-dependencies")
+            and not block.is_array
+        ),
+        None,
+    )
+    statement = None
+    if table is not None:
+        statement = next(
+            (item for item in _statements(table.text, True) if item.key == extra),
+            None,
+        )
+    if table is None or statement is None:
+        raise PyprojectMergeError(
+            f"[project.optional-dependencies].{extra} is declared in a form "
+            "fastkit cannot edit safely"
+        )
+
+    newline = _newline_of(content)
+    rendered = f"{_key_repr(extra)} = {render_dependency_array(entries, newline)}"
+    table.text = (
+        table.text[: statement.key_start] + rendered + table.text[statement.value_end :]
+    )
+    updated = "".join(block.text for block in blocks)
+
+    parsed = _check_preserved(
+        content, updated, owned_keys=[("project", "optional-dependencies", extra)]
+    )
+    if parsed.get("project", {}).get("optional-dependencies", {}).get(extra) != entries:
+        raise PyprojectMergeError(
+            f"[project.optional-dependencies].{extra} could not be replaced in "
+            "pyproject.toml"
+        )
+    return updated
+
+
+def replace_dev_declarations(
+    content: str, entries: Sequence[str], *, add_group: bool = True
+) -> str:
+    """
+    Make the development declarations of pyproject text list ``entries``.
+
+    Templates declare their development tools both as the ``dev``
+    dependency group and as the ``dev`` extra. PDM installs the extra and
+    ignores the group when both exist, pip installs the extra
+    (``pip install -e ".[dev]"``) and uv the group, so every manager that
+    writes a dev list keeps both equal through this helper.
+
+    The group is replaced (:func:`replace_dependency_group`, which keeps
+    ``{include-group = ...}`` entries); it is added when missing only with
+    ``add_group``. The extra is replaced only when the text already declares
+    it; when it cannot be edited safely a warning says so and the rest of
+    the update is kept.
+
+    :param content: pyproject text
+    :param entries: The final dev list
+    :param add_group: Create ``[dependency-groups].dev`` when it is missing
+    :return: Updated text
+    :raises PyprojectMergeError: if ``content`` is invalid TOML or the group
+        cannot be edited safely
+    """
+    # Imported here: the message helpers pull in the console setup.
+    from fastapi_fastkit.utils.main import print_warning
+
+    entries = list(entries)
+    updated = content
+    groups = parse_toml(content).get("dependency-groups")
+    if add_group or (isinstance(groups, dict) and "dev" in groups):
+        updated = replace_dependency_group(updated, "dev", entries)
+    try:
+        return replace_declared_optional_dependencies(updated, "dev", entries)
+    except PyprojectMergeError as e:
+        print_warning(
+            "Could not update [project.optional-dependencies].dev in "
+            f"pyproject.toml safely ({e}); it was left unchanged and may "
+            "list other development dependencies than the dev group."
+        )
+        return updated
+
+
+def sync_pyproject_dev_file(
+    project_dir: Union[str, "os.PathLike[str]"], dev: Sequence[str]
+) -> bool:
+    """
+    Apply :func:`replace_dev_declarations` (without adding a group) to the
+    project's pyproject.toml, for managers whose own file is not
+    pyproject.toml (pip).
+
+    The file is left as it is when it is missing, unreadable or cannot be
+    edited safely (a warning says so).
+
+    :param project_dir: Project directory
+    :param dev: The final dev list
+    :return: True when pyproject.toml was rewritten
+    """
+    from fastapi_fastkit.utils.main import print_warning
+
+    path = os.path.join(os.fspath(project_dir), "pyproject.toml")
+    if not os.path.isfile(path):
+        return False
+    try:
+        content, newline = read_text_preserving_newlines(path)
+    except (OSError, UnicodeDecodeError) as e:
+        debug_log(f"Could not read {path}: {e}", "warning")
+        return False
+
+    text = content.removeprefix("\ufeff")
+    try:
+        updated = replace_dev_declarations(text, dev, add_group=False)
+    except PyprojectMergeError as e:
+        print_warning(
+            f"Could not update the development dependencies in {path} safely "
+            f"({e}); the file was left unchanged."
+        )
+        return False
+    if updated == text:
+        return False
+
+    try:
+        write_text_preserving_newlines(path, updated, newline)
+    except OSError as e:
+        debug_log(f"Error writing {path}: {e}", "error")
+        return False
+    return True
+
+
 def append_tool_table(
     content: str,
     tool: str,
@@ -920,11 +1241,14 @@ __all__ = [
     "PyprojectMergeError",
     "append_tool_table",
     "append_tool_table_to_file",
+    "declared_dependency_group",
     "declared_requires_python",
     "ensure_requires_python",
     "merge_pyproject_tables",
     "parse_toml",
     "render_dependency_array",
+    "replace_declared_optional_dependencies",
+    "replace_dependency_group",
     "replace_project_dependencies",
     "split_toml_tables",
     "toml_string",

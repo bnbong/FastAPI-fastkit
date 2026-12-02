@@ -330,7 +330,7 @@ Each package manager creates its appropriate dependency files:
 
 - **UV/PDM**: `pyproject.toml` (PEP 621 format)
 - **Poetry**: `pyproject.toml` (Poetry format)
-- **PIP**: `requirements.txt`
+- **PIP**: `requirements.txt` and `requirements-dev.txt` (test and lint tools)
 
 ## 9. What's Next?
 

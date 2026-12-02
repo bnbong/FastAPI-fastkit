@@ -34,17 +34,19 @@
 # --------------------------------------------------------------------------
 from typing import Any, Dict, List, Optional, Tuple
 
+from fastapi_fastkit.catalog import evaluate, load_catalog, selection_from_config
 from fastapi_fastkit.core.settings import (
     MULTI_SELECT_AXES,
     NONE_CHOICE,
-    AuthChoice,
-    DatabaseChoice,
     FastkitConfig,
     FeatureAxis,
 )
 
+#: Rules, deployment targets and option lists come from the catalog.
+_CATALOG = load_catalog()
+
 #: Deployment targets ``prompt_deployment_options`` can produce.
-DEPLOYMENT_CHOICES: Tuple[str, ...] = ("Docker", "docker-compose", NONE_CHOICE)
+DEPLOYMENT_CHOICES: Tuple[str, ...] = _CATALOG.axis("deployment").choice_ids
 
 #: Non-axis keys the interactive builder writes. Anything outside this set
 #: (and outside :class:`FeatureAxis`) is a typo rather than a feature block.
@@ -71,11 +73,9 @@ _PRESET_ALIAS = "preset"
 
 
 #: Databases FastAPI-Users' SQLAlchemy backend (the generated one) supports.
-FASTAPI_USERS_DATABASES: Tuple[str, ...] = (
-    DatabaseChoice.POSTGRESQL,
-    DatabaseChoice.MYSQL,
-    DatabaseChoice.SQLITE,
-)
+FASTAPI_USERS_DATABASES: Tuple[str, ...] = _CATALOG.rule(
+    "fastapi-users-needs-sql"
+).require[str(FeatureAxis.DATABASE)]
 
 
 def combination_errors(config: Dict[str, Any]) -> List[str]:
@@ -83,25 +83,14 @@ def combination_errors(config: Dict[str, Any]) -> List[str]:
     Report feature selections that cannot be generated together.
 
     Expects the canonical shape (see :func:`normalize_project_config`), but
-    also accepts the interactive builder's.
+    also accepts the interactive builder's. The checks are the catalog's
+    ``requires`` rules.
 
     :param config: Configuration mapping
     :return: Human-readable error messages, empty when every pair works
     """
-    errors: List[str] = []
-    database = config.get(str(FeatureAxis.DATABASE)) or {}
-    db_type = database.get("type") if isinstance(database, dict) else database
-    db_type = str(db_type or NONE_CHOICE)
-    auth = config.get(str(FeatureAxis.AUTHENTICATION))
-    if auth == AuthChoice.FASTAPI_USERS and db_type not in FASTAPI_USERS_DATABASES:
-        selected = "no database" if db_type == NONE_CHOICE else f"database '{db_type}'"
-        errors.append(
-            "Authentication 'FastAPI-Users' needs a SQL database "
-            f"({', '.join(FASTAPI_USERS_DATABASES)}), but {selected} is selected. "
-            "Choose one of those databases, or the 'JWT' option, which works "
-            "with every database."
-        )
-    return errors
+    selection = selection_from_config(config, _CATALOG)
+    return list(evaluate(selection, _CATALOG).errors)
 
 
 class ConfigSchemaError(Exception):
@@ -395,9 +384,11 @@ def _normalize_deployment(
             selected.append(item)
 
     # ``docker-compose.yml`` builds the image the Dockerfile describes, so
-    # picking compose implies Docker — the interactive prompt does the same.
-    if "docker-compose" in selected and "Docker" not in selected:
-        selected.insert(0, "Docker")
+    # picking compose implies Docker (a catalog ``implies`` rule) — the
+    # interactive prompt does the same. Implied targets go first.
+    outcome = evaluate({"deployment": tuple(selected)}, _CATALOG)
+    for offset, target in enumerate(outcome.implied.get("deployment", ())):
+        selected.insert(offset, target)
 
     normalized["deployment"] = selected
     return errors

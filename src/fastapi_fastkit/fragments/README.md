@@ -92,12 +92,14 @@ class has no such validator. Both render the example keys from
 
 ## Adding a new feature
 
-1. **Catalog.** Add the choice to `FastkitConfig.PACKAGE_CATALOG` in
-   `core/settings.py`, together with a member on the matching `*Choice` enum
-   (a brand new axis also needs a `FeatureAxis` member, a `FEATURE_DESCRIPTIONS`
-   entry, and — if it is multi-select — an entry in `MULTI_SELECT_AXES`).
-   `DependencyCollector` walks `FeatureAxis` generically, so packages are
-   picked up with no further changes.
+1. **Catalog.** Add the choice as an `[[axes.options]]` entry of its axis in
+   `catalog/catalog.toml` (packages under `runtime` or `dev`, an optional
+   `summary`, before the axis' `None` option), and add the same id as a
+   member of the matching `*Choice` enum in `core/settings.py`. A new axis is
+   an `[[axes]]` entry (`multi = true` for multi-select) plus a `FeatureAxis`
+   member. Settings, prompts and `DependencyCollector` read the catalog, and
+   `tests/test_catalog/test_agreement.py` fails when the enums and the
+   catalog disagree.
 2. **Prompt.** Add a `prompt_*_selection()` to `backend/interactive/prompts.py`
    and call it from `prompt_additional_features()`. Export it from
    `backend/interactive/__init__.py` and add a summary row in

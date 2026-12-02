@@ -140,7 +140,8 @@ my-awesome-api/
 │   ├── test.sh               # Run tests
 │   ├── coverage.sh           # Test coverage
 │   └── lint.sh               # Code linting
-├── requirements.txt           # Python dependencies
+├── requirements.txt           # Runtime dependencies (what the Dockerfile installs)
+├── requirements-dev.txt       # Adds test and lint tools to requirements.txt
 ├── pyproject.toml            # Package and tool configuration
 ├── .env.example              # Settings to share; .env is generated and git-ignored
 └── README.md                 # Project documentation
@@ -249,14 +250,15 @@ poetry run pytest   # Run tests
 
 **Generated files:**
 
-- `requirements.txt`
+- `requirements.txt` (runtime dependencies)
+- `requirements-dev.txt` (includes `requirements.txt` and adds the test and lint tools)
 
 **Usage after creation:**
 ```console
 cd my-project
 source .venv/bin/activate    # Linux/macOS
 .venv\Scripts\activate       # Windows
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 pip install requests
 pytest
 ```

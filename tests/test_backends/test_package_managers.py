@@ -1601,3 +1601,478 @@ class TestPipRequirementsLineEndings:
         requirements.write_bytes(b"fastapi\n")
         PipManager(str(tmp_path)).add_dependency("httpx")
         assert requirements.read_bytes() == b"fastapi\nhttpx\n"
+
+
+TEMPLATE_PYPROJECT = """\
+[project]
+name = "demo"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.141.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
+
+[tool.fastapi-fastkit]
+managed = true
+"""
+
+_IS_AVAILABLE = {
+    "pip": "fastapi_fastkit.backend.package_managers.pip_manager.PipManager.is_available",
+    "uv": "fastapi_fastkit.backend.package_managers.uv_manager.UvManager.is_available",
+    "pdm": "fastapi_fastkit.backend.package_managers.pdm_manager.PdmManager.is_available",
+    "poetry": (
+        "fastapi_fastkit.backend.package_managers.poetry_manager."
+        "PoetryManager.is_available"
+    ),
+}
+
+
+def _patch_availability(
+    monkeypatch: pytest.MonkeyPatch, installed: "set[str]"
+) -> "list[str]":
+    """Make exactly ``installed`` available; return the probe log."""
+    probed: "list[str]" = []
+    for name, target in _IS_AVAILABLE.items():
+
+        def is_available(self: Any, _name: str = name) -> bool:
+            probed.append(_name)
+            return _name in installed
+
+        monkeypatch.setattr(target, is_available)
+    return probed
+
+
+def _forbid_probing(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(self: Any) -> bool:
+        raise AssertionError("is_available() must not be called")
+
+    for target in _IS_AVAILABLE.values():
+        monkeypatch.setattr(target, refuse)
+
+
+def _pyproject(tmp_path: Path) -> "dict[str, Any]":
+    import tomllib
+
+    return tomllib.loads((tmp_path / "pyproject.toml").read_text(encoding="utf-8"))
+
+
+class TestDevDependencyRendering:
+    """``generate_dependency_file(..., dev_dependencies=...)`` per manager."""
+
+    @pytest.mark.parametrize("manager_class", [UvManager, PdmManager])
+    def test_pep621_managers_write_the_dev_group_into_a_template(
+        self, tmp_path: Path, manager_class: Any
+    ) -> None:
+        (tmp_path / "pyproject.toml").write_text(TEMPLATE_PYPROJECT)
+
+        manager_class(str(tmp_path)).generate_dependency_file(
+            ["fastapi>=0.141.1", "httpx2"],
+            "demo",
+            dev_dependencies=["pytest>=9.1.1", "ruff"],
+        )
+
+        data = _pyproject(tmp_path)
+        assert data["project"]["dependencies"] == ["fastapi>=0.141.1", "httpx2"]
+        assert data["dependency-groups"]["dev"] == ["pytest>=9.1.1", "ruff"]
+        assert data["tool"]["fastapi-fastkit"] == {"managed": True}
+
+    @pytest.mark.parametrize("manager_class", [UvManager, PdmManager])
+    def test_pep621_managers_create_the_dev_group_without_a_file(
+        self, tmp_path: Path, manager_class: Any
+    ) -> None:
+        manager_class(str(tmp_path)).generate_dependency_file(
+            ["fastapi"], "demo", dev_dependencies=["pytest"]
+        )
+
+        data = _pyproject(tmp_path)
+        assert data["project"]["dependencies"] == ["fastapi"]
+        assert data["dependency-groups"]["dev"] == ["pytest"]
+
+    @pytest.mark.parametrize("manager_class", [UvManager, PdmManager])
+    def test_pep621_managers_keep_the_file_when_the_group_is_unchanged(
+        self, tmp_path: Path, manager_class: Any
+    ) -> None:
+        (tmp_path / "pyproject.toml").write_text(TEMPLATE_PYPROJECT)
+
+        manager_class(str(tmp_path)).generate_dependency_file(
+            ["fastapi>=0.141.1"], "demo", dev_dependencies=["pytest>=9.1.1"]
+        )
+
+        assert (tmp_path / "pyproject.toml").read_text() == TEMPLATE_PYPROJECT
+
+    @pytest.mark.parametrize("manager_class", [UvManager, PdmManager])
+    def test_pep621_managers_put_the_group_into_a_replaced_invalid_file(
+        self, tmp_path: Path, manager_class: Any
+    ) -> None:
+        (tmp_path / "pyproject.toml").write_text("[project\n")
+
+        manager_class(str(tmp_path)).generate_dependency_file(
+            ["fastapi"], "demo", dev_dependencies=["pytest"]
+        )
+
+        assert (tmp_path / "pyproject.toml.bak").exists()
+        assert _pyproject(tmp_path)["dependency-groups"]["dev"] == ["pytest"]
+
+    @pytest.mark.parametrize("manager_class", [UvManager, PdmManager])
+    def test_pep621_managers_refuse_a_group_they_cannot_edit(
+        self, tmp_path: Path, manager_class: Any
+    ) -> None:
+        content = TEMPLATE_PYPROJECT.replace(
+            '[dependency-groups]\ndev = [\n    "pytest>=9.1.1",\n]\n',
+            '[dependency-groups.dev]\nitems = ["pytest>=9.1.1"]\n',
+        )
+        (tmp_path / "pyproject.toml").write_text(content)
+
+        with pytest.raises(BackendExceptions, match="safely"):
+            manager_class(str(tmp_path)).generate_dependency_file(
+                ["fastapi"], "demo", dev_dependencies=["ruff"]
+            )
+        assert (tmp_path / "pyproject.toml").read_text() == content
+
+    @pytest.mark.parametrize(
+        "manager_class", [UvManager, PdmManager, PoetryManager, PipManager]
+    )
+    def test_none_matches_the_call_without_the_keyword(
+        self, tmp_path: Path, manager_class: Any
+    ) -> None:
+        outputs = []
+        for name in ("old", "new"):
+            project = tmp_path / name
+            project.mkdir()
+            (project / "pyproject.toml").write_text(TEMPLATE_PYPROJECT)
+            manager = manager_class(str(project))
+            args = (["fastapi>=0.141.1", "uvicorn"], "demo", "me", "me@x.io", "d")
+            if name == "old":
+                manager.generate_dependency_file(*args)
+            else:
+                manager.generate_dependency_file(*args, dev_dependencies=None)
+            outputs.append(
+                sorted(
+                    (path.name, path.read_bytes())
+                    for path in project.iterdir()
+                    if path.is_file()
+                )
+            )
+
+        assert outputs[0] == outputs[1]
+        assert "requirements-dev.txt" not in [name for name, _ in outputs[1]]
+
+    def test_poetry_writes_the_list_to_both_dev_tables(self, tmp_path: Path) -> None:
+        (tmp_path / "pyproject.toml").write_text(TEMPLATE_PYPROJECT)
+
+        PoetryManager(str(tmp_path)).generate_dependency_file(
+            ["fastapi>=0.141.1"],
+            "demo",
+            dev_dependencies=["pytest>=9.1.1", "ruff", "httpx[http2]>=0.28"],
+        )
+
+        data = _pyproject(tmp_path)
+        assert data["tool"]["poetry"]["group"]["dev"]["dependencies"] == {
+            "pytest": ">=9.1.1",
+            "ruff": "*",
+            "httpx": {"version": ">=0.28", "extras": ["http2"]},
+        }
+        # Poetry 2.2+ installs only what [dependency-groups].dev lists.
+        assert data["dependency-groups"]["dev"] == [
+            "pytest>=9.1.1",
+            "ruff",
+            "httpx[http2]>=0.28",
+        ]
+        assert data["project"]["dependencies"] == ["fastapi>=0.141.1"]
+        assert data["tool"]["poetry"]["package-mode"] is False
+
+    def test_poetry_without_a_list_keeps_the_template_group(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "pyproject.toml").write_text(TEMPLATE_PYPROJECT)
+
+        PoetryManager(str(tmp_path)).generate_dependency_file(["fastapi>=0.141.1"])
+
+        data = _pyproject(tmp_path)
+        assert data["tool"]["poetry"]["group"]["dev"]["dependencies"] == {
+            "pytest": ">=9.1.1"
+        }
+        assert data["dependency-groups"]["dev"] == ["pytest>=9.1.1"]
+
+    def test_poetry_standalone_file_gets_both_dev_tables(self, tmp_path: Path) -> None:
+        PoetryManager(str(tmp_path)).generate_dependency_file(
+            ["fastapi"], "demo", dev_dependencies=["pytest"]
+        )
+
+        data = _pyproject(tmp_path)
+        assert data["tool"]["poetry"]["group"]["dev"]["dependencies"] == {"pytest": "*"}
+        assert data["dependency-groups"]["dev"] == ["pytest"]
+        assert data["build-system"]["build-backend"] == "poetry.core.masonry.api"
+
+    def test_poetry_empty_list_empties_both_dev_tables(self, tmp_path: Path) -> None:
+        (tmp_path / "pyproject.toml").write_text(TEMPLATE_PYPROJECT)
+
+        PoetryManager(str(tmp_path)).generate_dependency_file(
+            ["fastapi"], dev_dependencies=[]
+        )
+
+        data = _pyproject(tmp_path)
+        assert data["tool"]["poetry"]["group"]["dev"]["dependencies"] == {}
+        assert data["dependency-groups"]["dev"] == []
+
+    def test_pip_writes_requirements_and_requirements_dev(self, tmp_path: Path) -> None:
+        PipManager(str(tmp_path)).generate_dependency_file(
+            ["fastapi", "uvicorn"], dev_dependencies=["pytest", "ruff"]
+        )
+
+        assert (tmp_path / "requirements.txt").read_bytes() == b"fastapi\nuvicorn\n"
+        assert (tmp_path / "requirements-dev.txt").read_bytes() == (
+            b"-r requirements.txt\npytest\nruff\n"
+        )
+
+    def test_pip_empty_dev_list_still_writes_requirements_dev(
+        self, tmp_path: Path
+    ) -> None:
+        PipManager(str(tmp_path)).generate_dependency_file(
+            ["fastapi"], dev_dependencies=[]
+        )
+
+        assert (tmp_path / "requirements-dev.txt").read_bytes() == (
+            b"-r requirements.txt\n"
+        )
+
+    @pytest.mark.parametrize(
+        "manager_class", [UvManager, PdmManager, PoetryManager, PipManager]
+    )
+    def test_rendering_never_probes_for_the_tool(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        manager_class: Any,
+    ) -> None:
+        _forbid_probing(monkeypatch)
+        (tmp_path / "pyproject.toml").write_text(TEMPLATE_PYPROJECT)
+
+        manager_class(str(tmp_path)).generate_dependency_file(
+            ["fastapi"], dev_dependencies=["pytest", "ruff"]
+        )
+
+
+class TestUnprobedManagerCreation:
+    """``create_manager(..., probe=False)`` returns the requested manager."""
+
+    @pytest.mark.parametrize(
+        "name, manager_class",
+        [
+            ("pip", PipManager),
+            ("uv", UvManager),
+            ("pdm", PdmManager),
+            ("POETRY", PoetryManager),
+        ],
+    )
+    @pytest.mark.parametrize("auto_detect", [False, True])
+    def test_probe_false_never_calls_is_available(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        name: str,
+        manager_class: Any,
+        auto_detect: bool,
+    ) -> None:
+        _forbid_probing(monkeypatch)
+
+        manager = PackageManagerFactory.create_manager(
+            name, str(tmp_path), auto_detect=auto_detect, probe=False
+        )
+
+        assert type(manager) is manager_class
+        assert manager.project_dir == tmp_path
+
+    def test_probe_false_still_rejects_an_unknown_manager(self, tmp_path: Path) -> None:
+        with pytest.raises(BackendExceptions, match="Unsupported package manager"):
+            PackageManagerFactory.create_manager("conda", str(tmp_path), probe=False)
+
+    def test_probe_defaults_to_true(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        probed = _patch_availability(monkeypatch, {"uv"})
+
+        with pytest.raises(BackendExceptions, match="not available"):
+            PackageManagerFactory.create_manager("pdm", str(tmp_path))
+        assert probed == ["pdm"]
+
+
+class TestDetectManager:
+    """``detect_manager`` picks the requested manager or the first installed one."""
+
+    def test_returns_the_preferred_manager_when_installed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        probed = _patch_availability(monkeypatch, {"pip", "uv", "pdm", "poetry"})
+
+        assert PackageManagerFactory.detect_manager(str(tmp_path), "poetry") == "poetry"
+        assert probed == ["poetry"]
+
+    def test_preference_is_case_insensitive(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _patch_availability(monkeypatch, {"pdm"})
+
+        assert PackageManagerFactory.detect_manager(str(tmp_path), "PDM") == "pdm"
+
+    @pytest.mark.parametrize(
+        "prefer, installed, expected, order",
+        [
+            ("pdm", {"uv", "poetry", "pip"}, "uv", ["pdm", "uv"]),
+            ("uv", {"pdm", "poetry", "pip"}, "pdm", ["uv", "pdm"]),
+            ("uv", {"poetry", "pip"}, "poetry", ["uv", "pdm", "poetry"]),
+            ("poetry", {"pip"}, "pip", ["poetry", "uv", "pdm", "pip"]),
+            ("pip", {"poetry"}, "poetry", ["pip", "uv", "pdm", "poetry"]),
+        ],
+    )
+    def test_falls_back_in_detection_order_without_the_preferred_one(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        prefer: str,
+        installed: "set[str]",
+        expected: str,
+        order: "list[str]",
+    ) -> None:
+        probed = _patch_availability(monkeypatch, installed)
+
+        assert PackageManagerFactory.detect_manager(str(tmp_path), prefer) == expected
+        assert probed == order
+
+    def test_no_manager_at_all_raises(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        probed = _patch_availability(monkeypatch, set())
+
+        with pytest.raises(
+            BackendExceptions, match="^No package manager is available on the system$"
+        ):
+            PackageManagerFactory.detect_manager(str(tmp_path), "uv")
+        assert probed == ["uv", "pdm", "poetry", "pip"]
+
+    def test_unknown_preference_raises(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _forbid_probing(monkeypatch)
+
+        with pytest.raises(BackendExceptions, match="Unsupported package manager"):
+            PackageManagerFactory.detect_manager(str(tmp_path), "conda")
+
+    def test_skips_detection_entries_that_are_not_registered(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _patch_availability(monkeypatch, {"pip"})
+        monkeypatch.setattr(
+            PackageManagerFactory,
+            "DETECTION_ORDER",
+            ["conda", "uv", "pip"],
+        )
+
+        assert PackageManagerFactory.detect_manager(str(tmp_path), "uv") == "pip"
+
+
+class TestPipInstallsRequirementsDev:
+    """pip installs requirements-dev.txt when the project has one."""
+
+    def _install(self, tmp_path: Path, mock_run: Mock) -> List[str]:
+        venv = tmp_path / ".venv"
+        venv.mkdir()
+        mock_run.return_value.returncode = 0
+        mock_run.return_value.stdout = ""
+        mock_run.return_value.stderr = ""
+        PipManager(str(tmp_path)).install_dependencies(str(venv))
+        command: List[str] = mock_run.call_args_list[-1].args[0]
+        return command
+
+    @patch("subprocess.run")
+    def test_installs_requirements_dev_when_present(
+        self, mock_run: Mock, tmp_path: Path
+    ) -> None:
+        (tmp_path / "requirements.txt").write_text("fastapi\n")
+        (tmp_path / "requirements-dev.txt").write_text("-r requirements.txt\npytest\n")
+
+        command = self._install(tmp_path, mock_run)
+
+        assert command[-2:] == ["-r", "requirements-dev.txt"]
+
+    @patch("subprocess.run")
+    def test_installs_requirements_without_requirements_dev(
+        self, mock_run: Mock, tmp_path: Path
+    ) -> None:
+        (tmp_path / "requirements.txt").write_text("fastapi\n")
+
+        command = self._install(tmp_path, mock_run)
+
+        assert command[-2:] == ["-r", "requirements.txt"]
+
+    @patch("subprocess.run")
+    def test_requirements_txt_is_still_required(
+        self, mock_run: Mock, tmp_path: Path
+    ) -> None:
+        (tmp_path / ".venv").mkdir()
+        (tmp_path / "requirements-dev.txt").write_text("-r requirements.txt\n")
+
+        with pytest.raises(BackendExceptions, match="Requirements file not found"):
+            PipManager(str(tmp_path)).install_dependencies(str(tmp_path / ".venv"))
+        mock_run.assert_not_called()
+
+
+class TestPoetryDirectReferences:
+    """PEP 508 direct references become Poetry source tables, not bare keys."""
+
+    @pytest.mark.parametrize(
+        ("requirement", "expected"),
+        [
+            (
+                "mypkg @ https://example.com/mypkg-1.0.tar.gz",
+                {"url": "https://example.com/mypkg-1.0.tar.gz"},
+            ),
+            (
+                "mypkg[cli] @ https://example.com/mypkg-1.0.tar.gz ; "
+                'sys_platform == "win32"',
+                {
+                    "url": "https://example.com/mypkg-1.0.tar.gz",
+                    "extras": ["cli"],
+                    "markers": 'sys_platform == "win32"',
+                },
+            ),
+            (
+                "mypkg @ git+https://github.com/org/mypkg.git@v1.2#subdirectory=pkg",
+                {
+                    "git": "https://github.com/org/mypkg.git",
+                    "rev": "v1.2",
+                    "subdirectory": "pkg",
+                },
+            ),
+            (
+                "mypkg @ git+ssh://git@github.com/org/mypkg.git",
+                {"git": "ssh://git@github.com/org/mypkg.git"},
+            ),
+            ("mypkg @ file:///opt/wheels/mypkg", {"path": "/opt/wheels/mypkg"}),
+            ("mypkg @ file:///C:/wheels/my%20pkg", {"path": "C:/wheels/my pkg"}),
+        ],
+    )
+    def test_dev_and_runtime_direct_references_render_valid_toml(
+        self, tmp_path: Path, requirement: str, expected: Any
+    ) -> None:
+        import tomllib
+
+        # when
+        PoetryManager(str(tmp_path)).generate_dependency_file(
+            ["fastapi", requirement.replace("mypkg", "rtpkg", 1)],
+            "demo",
+            dev_dependencies=["pytest", requirement],
+        )
+
+        # then
+        data = tomllib.loads((tmp_path / "pyproject.toml").read_text("utf-8"))
+        poetry = data["tool"]["poetry"]
+        assert poetry["group"]["dev"]["dependencies"]["mypkg"] == expected
+        assert poetry["dependencies"]["rtpkg"] == expected
+        # The PEP 735 group keeps the requirement string itself.
+        assert data["dependency-groups"]["dev"] == ["pytest", requirement]

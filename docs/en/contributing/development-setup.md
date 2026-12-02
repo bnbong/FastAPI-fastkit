@@ -254,6 +254,23 @@ anchors — `fastkit addroute` inserts at them.
 The authoritative procedure lives next to the fragments themselves, in
 [`src/fastapi_fastkit/fragments/README.md`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fragments/README.md).
 
+### Options live in one catalog
+
+The options `fastkit init` offers, their dependencies and the rules that
+limit combinations come from `src/fastapi_fastkit/catalog/catalog.toml`. To
+add an option:
+
+1. Add it to its axis in `catalog.toml` (`[[axes.options]]`, with its
+   packages and tags), and to the matching `*Choice` enum in
+   `src/fastapi_fastkit/core/settings.py`. The enum and the catalog list the
+   same options in the same order.
+2. Teach `DynamicConfigGenerator` to generate it (see the fragments above).
+3. Run `tests/test_catalog/test_agreement.py`; it fails when the enums,
+   the catalog and the generator disagree.
+
+Project generation is also available as a function without prompts or
+subprocesses: `fastapi_fastkit.generation.generate(spec, target_dir)`.
+
 ### Documentation Commands
 
 | Command | Description |

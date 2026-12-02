@@ -268,7 +268,7 @@ class TestInPlaceDeployExitStatus:
         assert "aborted by user" in result.output
         assert (tmp_path / "README.md").read_text(encoding="utf-8") == "mine"
 
-    @patch("fastapi_fastkit.backend.scaffolder.inject_project_metadata")
+    @patch("fastapi_fastkit.generation.pipeline.inject_project_metadata")
     def test_real_failure_exits_non_zero(
         self, mock_inject: MagicMock, tmp_path: Path
     ) -> None:

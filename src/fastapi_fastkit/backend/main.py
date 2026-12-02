@@ -12,7 +12,7 @@ import secrets
 import sys
 import tokenize
 import tomllib
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 
 import click
 
@@ -27,11 +27,22 @@ from fastapi_fastkit.backend.package_managers.pyproject import (
     PyprojectMergeError,
     replace_project_dependencies,
 )
+from fastapi_fastkit.backend.package_managers.requirements import (
+    write_requirements_files,
+)
 from fastapi_fastkit.backend.project_builder.preset_layout import (
     app_module_from_main_path,
 )
+from fastapi_fastkit.backend.route_format import NaturalKey, natural_key
 from fastapi_fastkit.backend.route_plan import RoutePlan
-from fastapi_fastkit.backend.route_wiring import router_alias
+from fastapi_fastkit.backend.route_wiring import (
+    TYPING_MODULES,
+    live_branches,
+    reachable_nodes,
+    router_alias,
+    static_truth,
+    typing_names,
+)
 from fastapi_fastkit.backend.transducer import copy_and_convert_template
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import settings
@@ -127,47 +138,21 @@ def find_template_core_modules(project_dir: str) -> Dict[str, str]:
 
 def read_template_stack(template_path: str) -> List[str]:
     """
-    Read dependencies from a template's metadata files.
+    Read a template's runtime dependencies.
 
-    Lookup order preserves legacy behaviour for templates that still ship
-    ``requirements.txt-tpl`` while allowing modern pyproject-first templates
-    to resolve their stack from ``pyproject.toml-tpl``:
-
-    1. ``requirements.txt-tpl`` (legacy, highest precedence)
-    2. ``pyproject.toml-tpl`` ``[project].dependencies``
-    3. ``setup.py-tpl`` ``install_requires``
+    ``pyproject.toml-tpl`` is read first (``[project].dependencies``), then
+    ``requirements.txt-tpl`` (comments, option lines and development tools
+    left out), then ``setup.py-tpl``. See
+    :func:`fastapi_fastkit.generation.dependencies.template_dependencies`,
+    which also returns the development dependencies.
 
     :param template_path: Path to the template directory
     :return: List of PEP 508 requirement strings
     """
-    req_file = os.path.join(template_path, "requirements.txt-tpl")
-    if os.path.exists(req_file):
-        try:
-            with open(req_file, "r", encoding="utf-8") as f:
-                deps = [dep.strip() for dep in f.readlines() if dep.strip()]
-                return deps
-        except (OSError, UnicodeDecodeError) as e:
-            debug_log(
-                f"Error reading template dependencies from {req_file}: {e}", "error"
-            )
-            return []
+    # Imported lazily: the generation package imports this module.
+    from fastapi_fastkit.generation.dependencies import template_dependencies
 
-    pyproject_file = os.path.join(template_path, "pyproject.toml-tpl")
-    if os.path.exists(pyproject_file):
-        deps = _parse_pyproject_dependencies(pyproject_file)
-        if deps:
-            return deps
-
-    setup_file = os.path.join(template_path, "setup.py-tpl")
-    if os.path.exists(setup_file):
-        try:
-            with open(setup_file, "r", encoding="utf-8") as f:
-                content = f.read()
-                return _parse_setup_dependencies(content)
-        except (OSError, UnicodeDecodeError) as e:
-            debug_log(f"Error reading setup.py template: {e}", "error")
-
-    return []
+    return list(template_dependencies(template_path).runtime)
 
 
 def _parse_setup_dependencies(content: str) -> List[str]:
@@ -543,11 +528,16 @@ def inject_project_metadata(
 ENV_EXAMPLE_FILE = ".env.example"
 ENV_FILE = ".env"
 
+#: Printed whenever generation leaves an existing ``.env`` as it is.
+ENV_KEPT_MESSAGE = f"Keeping the existing {ENV_FILE}; it was not regenerated."
+
 # A non-commented ``SECRET_KEY=`` assignment, optionally ``export``-prefixed.
 _SECRET_KEY_LINE = re.compile(r"^([ \t]*(?:export[ \t]+)?SECRET_KEY[ \t]*=).*$", re.M)
 
 
-def render_local_env(example_content: str) -> str:
+def render_local_env(
+    example_content: str, secret_factory: Optional[Callable[[], str]] = None
+) -> str:
     """
     Build the content of a local ``.env`` from a ``.env.example``.
 
@@ -557,15 +547,18 @@ def render_local_env(example_content: str) -> str:
     reaches a running app. Everything else is kept verbatim.
 
     :param example_content: Text of the project's ``.env.example``
+    :param secret_factory: Returns one key per call; defaults to
+        ``secrets.token_urlsafe(32)``. Tests inject a seeded factory.
     :return: Text for the project's ``.env``
     """
+    new_secret = secret_factory or (lambda: secrets.token_urlsafe(32))
     content = example_content.replace("\r\n", "\n").replace("\r", "\n")
-    return _SECRET_KEY_LINE.sub(
-        lambda match: match.group(1) + secrets.token_urlsafe(32), content
-    )
+    return _SECRET_KEY_LINE.sub(lambda match: match.group(1) + new_secret(), content)
 
 
-def create_local_env_file(project_dir: str) -> Optional[str]:
+def create_local_env_file(
+    project_dir: str, secret_factory: Optional[Callable[[], str]] = None
+) -> Optional[str]:
     """
     Create the project's local ``.env`` from its ``.env.example``.
 
@@ -577,6 +570,7 @@ def create_local_env_file(project_dir: str) -> Optional[str]:
     printed.
 
     :param project_dir: Path to the generated project
+    :param secret_factory: Passed to :func:`render_local_env`
     :return: Absolute path of the ``.env`` that was written, or None when the
         project has no ``.env.example`` or already has a ``.env``
     :raises BackendExceptions: If the file cannot be read or written
@@ -587,7 +581,7 @@ def create_local_env_file(project_dir: str) -> Optional[str]:
     if not os.path.isfile(example_path):
         return None
     if os.path.lexists(env_path):
-        print_info(f"Keeping the existing {ENV_FILE}; it was not regenerated.")
+        print_info(ENV_KEPT_MESSAGE)
         return None
 
     try:
@@ -596,14 +590,14 @@ def create_local_env_file(project_dir: str) -> Optional[str]:
     except (OSError, UnicodeDecodeError) as e:
         raise BackendExceptions(f"Failed to read {ENV_EXAMPLE_FILE}: {e}") from e
 
-    content = render_local_env(example_content)
+    content = render_local_env(example_content, secret_factory)
 
     try:
         # "x" refuses to clobber a .env that appeared since the check above.
         with open(env_path, "x", encoding="utf-8", newline="\n") as f:
             f.write(content)
     except FileExistsError:
-        print_info(f"Keeping the existing {ENV_FILE}; it was not regenerated.")
+        print_info(ENV_KEPT_MESSAGE)
         return None
     except OSError as e:
         raise BackendExceptions(f"Failed to create {ENV_FILE}: {e}") from e
@@ -1186,45 +1180,60 @@ def generate_dependency_file_with_manager(
     author: str = "",
     author_email: str = "",
     description: str = "",
+    *,
+    dev_dependencies: Optional[Sequence[str]] = None,
 ) -> None:
     """
-    Generate a dependency file using the specified package manager.
+    Generate a dependency file for the specified package manager.
+
+    The file is rendered for ``manager_type`` whether or not that tool is
+    installed: rendering never probes the system, so the output does not
+    depend on the machine it runs on.
 
     :param project_dir: Path to the project directory
-    :param dependencies: List of dependency specifications
+    :param dependencies: Runtime dependency specifications
     :param manager_type: Type of package manager to use
     :param project_name: Name of the project
     :param author: Author name
     :param author_email: Author email
     :param description: Project description
+    :param dev_dependencies: Development dependencies. ``None`` leaves the
+        development declarations as they are and writes a single
+        ``requirements.txt`` for pip compatibility; a list is written to the
+        manager's dev group and to ``requirements-dev.txt``.
     :return: None
     :raises: BackendExceptions if dependency file generation fails
     """
     try:
         package_manager = PackageManagerFactory.create_manager(
-            manager_type, project_dir, auto_detect=True
+            manager_type, project_dir, probe=False
         )
         package_manager.generate_dependency_file(
-            dependencies, project_name, author, author_email, description
+            dependencies,
+            project_name,
+            author,
+            author_email,
+            description,
+            dev_dependencies=dev_dependencies,
         )
 
-        # Also generate requirements.txt for pip compatibility. Decided by the
-        # manager actually in use: auto-detection may have replaced the
-        # requested one, and a stale template requirements.txt would then
-        # disagree with pyproject.toml.
-        if package_manager.get_dependency_file_name() != "requirements.txt":
-            from pathlib import Path
-
-            requirements_path = Path(project_dir) / "requirements.txt"
-            try:
+        # Also generate requirements.txt (and requirements-dev.txt) for pip
+        # compatibility.
+        if package_manager.get_dependency_file_name() == "requirements.txt":
+            return
+        try:
+            if dev_dependencies is None:
                 write_generated_text(
-                    requirements_path, "".join(f"{dep}\n" for dep in dependencies)
+                    os.path.join(project_dir, "requirements.txt"),
+                    "".join(f"{dep}\n" for dep in dependencies),
                 )
-                debug_log("Generated requirements.txt for pip compatibility", "info")
-            except (OSError, UnicodeEncodeError) as e:
-                debug_log(
-                    f"Warning: Could not generate requirements.txt: {e}", "warning"
+            else:
+                write_requirements_files(
+                    project_dir, dependencies, list(dev_dependencies)
                 )
+            debug_log("Generated requirements.txt for pip compatibility", "info")
+        except (OSError, UnicodeEncodeError) as e:
+            debug_log(f"Warning: Could not generate requirements.txt: {e}", "warning")
 
     except Exception as e:
         debug_log(f"Error generating dependency file with {manager_type}: {e}", "error")
@@ -1430,26 +1439,60 @@ def insert_import_line(content: str, import_line: str) -> str:
     if placed is not None:
         return placed
 
+    lines = content.split("\n")
+    future_end = _future_imports_end(content)
+    anchors = _anchor_line_numbers(content, IMPORT_ANCHOR)
+    if anchors and anchors[0] <= future_end:
+        # Nothing may precede a ``from __future__`` import: an anchor above
+        # one cannot be honoured, the import goes right below the last one.
+        lines.insert(future_end, import_line)
+        return "\n".join(lines)
+
     anchored = _insert_after_anchor(content, IMPORT_ANCHOR, import_line)
     if anchored is not None:
         return anchored
 
-    lines = content.split("\n")
     insert_at = _last_import_line(content)
     lines.insert(insert_at, import_line)
     return "\n".join(lines)
 
 
-def _module_level_imports(body: List[ast.stmt]) -> Iterable[ast.stmt]:
-    """Imports binding module-level names (also inside ``if`` / ``try``)."""
+def _future_imports_end(content: str) -> int:
+    """1-based last line of the module's ``from __future__`` imports, else 0."""
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return 0
+    end = 0
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module == "__future__":
+            end = node.end_lineno or node.lineno
+    return end
+
+
+def _module_level_imports(
+    body: List[ast.stmt], typing_aliases: frozenset[str] = TYPING_MODULES
+) -> Iterable[ast.stmt]:
+    """
+    Imports binding module-level names at runtime (also inside ``if`` /
+    ``try``). Branches that never run (``if TYPE_CHECKING:``, ``if False:``,
+    the ``else`` of ``if True:``) are left out; see
+    :func:`~fastapi_fastkit.backend.route_wiring.static_truth`.
+    """
     for node in body:
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             yield node
-        elif isinstance(node, (ast.If, ast.Try, ast.With)):
+        elif isinstance(node, ast.If):
+            yield from _module_level_imports(
+                live_branches(node, typing_aliases), typing_aliases
+            )
+        elif isinstance(node, (ast.Try, ast.With)):
             for field in ("body", "orelse", "finalbody"):
-                yield from _module_level_imports(getattr(node, field, []))
+                yield from _module_level_imports(
+                    getattr(node, field, []), typing_aliases
+                )
             for handler in getattr(node, "handlers", []):
-                yield from _module_level_imports(handler.body)
+                yield from _module_level_imports(handler.body, typing_aliases)
 
 
 def _import_bindings(nodes: Iterable[ast.stmt]) -> set[tuple[Any, ...]]:
@@ -1481,7 +1524,9 @@ def _import_already_present(content: str, import_line: str) -> bool:
         new_nodes, tree = [], None
     wanted = _import_bindings(new_nodes)
     if tree is not None and wanted:
-        return wanted <= _import_bindings(_module_level_imports(tree.body))
+        return wanted <= _import_bindings(
+            _module_level_imports(tree.body, typing_names(tree))
+        )
     target = import_line.strip()
     return any(line.strip() == target for line in content.splitlines())
 
@@ -1495,11 +1540,12 @@ _SECTION_FUTURE, _SECTION_STDLIB, _SECTION_THIRD_PARTY = 0, 1, 2
 _SECTION_FIRST_PARTY, _SECTION_LOCAL = 3, 4
 
 
-def _import_sort_key(node: ast.stmt) -> Optional[tuple[int, int, str]]:
+def _import_sort_key(node: ast.stmt) -> Optional[tuple[int, int, NaturalKey]]:
     """isort / ruff sort key of a top-level import: (section, kind, module).
 
     Within a section ruff's defaults put ``import x`` before ``from x import
-    y`` and compare module names case-insensitively.
+    y`` and compare module names case-insensitively, numbers by value
+    (``orders9`` before ``orders10``).
     """
     if isinstance(node, ast.Import):
         module, level, kind = node.names[0].name, 0, 0
@@ -1519,7 +1565,7 @@ def _import_sort_key(node: ast.stmt) -> Optional[tuple[int, int, str]]:
         section = _SECTION_STDLIB
     else:
         section = _SECTION_THIRD_PARTY
-    return section, kind, module.lower()
+    return section, kind, natural_key(module)
 
 
 def _insert_import_sorted(content: str, import_line: str) -> Optional[str]:
@@ -1712,14 +1758,31 @@ def statement_present(content: str, statement: str) -> bool:
         return statement.strip() in code_without_comments(content)
     if not wanted:
         return True
-    for node in ast.walk(tree):
-        body = getattr(node, "body", None)
-        if not isinstance(body, list):
-            continue
-        dumped = [ast.dump(child) for child in body if isinstance(child, ast.stmt)]
-        for start in range(len(dumped) - len(wanted) + 1):
-            if dumped[start : start + len(wanted)] == wanted:
-                return True
+    # A copy in a branch that never runs (``if TYPE_CHECKING:``) does not
+    # count; one inside a function does (an app factory), and so does one in
+    # any block of a ``try`` / ``for`` / ``while`` (``else``, ``finally``,
+    # ``except``).
+    aliases = typing_names(tree)
+    for node in reachable_nodes(tree, aliases):
+        if isinstance(node, ast.If):
+            truth = static_truth(node.test, aliases)
+            blocks = [node.body] if truth is not False else []
+            if truth is not True:
+                blocks.append(node.orelse)
+        else:
+            blocks = [
+                block
+                for block in (
+                    getattr(node, field, None)
+                    for field in ("body", "orelse", "finalbody")
+                )
+                if isinstance(block, list)
+            ]
+        for block in blocks:
+            dumped = [ast.dump(child) for child in block if isinstance(child, ast.stmt)]
+            for start in range(len(dumped) - len(wanted) + 1):
+                if dumped[start : start + len(wanted)] == wanted:
+                    return True
     return False
 
 
@@ -2009,6 +2072,37 @@ def _versioned_include(
     return main_content, "app.include_router(api_router)"
 
 
+def _includes_api_router(content: str) -> bool:
+    """Whether ``app.include_router(api_router, ...)`` runs in ``content``.
+
+    A call in a branch that never runs (``if TYPE_CHECKING:``) does not
+    count; see :func:`~fastapi_fastkit.backend.route_wiring.reachable_nodes`.
+    A module that does not parse falls back to a text search without
+    comments.
+    """
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return "app.include_router(api_router" in code_without_comments(content)
+    for node in reachable_nodes(tree):
+        if not (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "include_router"
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "app"
+        ):
+            continue
+        router = node.args[0] if node.args else None
+        if router is None:
+            router = next(
+                (item.value for item in node.keywords if item.arg == "router"), None
+            )
+        if isinstance(router, ast.Name) and router.id == "api_router":
+            return True
+    return False
+
+
 def _plan_main_app(
     plan: RoutePlan,
     src_dir: str,
@@ -2017,10 +2111,11 @@ def _plan_main_app(
     router_module: str,
 ) -> None:
     router_import = f"from {router_module} import api_router"
-    router_include = "app.include_router(api_router"
     code = code_without_comments(main_content)
 
-    if router_import in code and router_include in code:
+    if _import_already_present(main_content, router_import) and _includes_api_router(
+        main_content
+    ):
         # Router already fully configured, nothing to do
         return
 
@@ -2033,7 +2128,7 @@ def _plan_main_app(
 
     main_content = insert_import_line(main_content, router_import)
 
-    if router_include not in code_without_comments(main_content):
+    if not _includes_api_router(main_content):
         main_content, include = _versioned_include(
             plan, src_dir, main_py_path, main_content, router_module
         )
@@ -2117,6 +2212,23 @@ def ask_create_project_folder(project_name: str) -> bool:
     )
 
 
+def deployment_message(user_local: str, project_name: str, create_folder: bool) -> str:
+    """
+    The line printed before a template is deployed.
+
+    :param user_local: User's workspace directory
+    :param project_name: Name of the project
+    :param create_folder: Whether the project goes into a new folder
+    :return: Message text
+    """
+    if create_folder:
+        return (
+            f"FastAPI template project will deploy at '{user_local}' "
+            f"in folder '{project_name}'"
+        )
+    return f"FastAPI template project will deploy directly at '{user_local}'"
+
+
 def deploy_template_files(
     target_template: str, user_local: str, project_name: str, create_folder: bool
 ) -> tuple[str, str, List[str]]:
@@ -2131,19 +2243,16 @@ def deploy_template_files(
         file list lets callers keep later rewriting passes scoped to what this
         deployment actually wrote.
     """
+    message = deployment_message(user_local, project_name, create_folder)
     if create_folder:
         project_dir = os.path.join(user_local, project_name)
-        deployment_message = f"FastAPI template project will deploy at '{user_local}' in folder '{project_name}'"
         copied = copy_and_convert_template(target_template, user_local, project_name)
     else:
         project_dir = user_local
-        deployment_message = (
-            f"FastAPI template project will deploy directly at '{user_local}'"
-        )
         copied = copy_and_convert_template(target_template, user_local, "")
 
-    click.echo(deployment_message)
-    return project_dir, deployment_message, copied
+    click.echo(message)
+    return project_dir, message, copied
 
 
 def deploy_template_with_folder_option(

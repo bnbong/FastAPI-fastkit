@@ -7,7 +7,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from urllib.parse import unquote, urlsplit
 
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import DEFAULT_POETRY_PYTHON, settings
@@ -27,6 +28,7 @@ from .pyproject import (
     declared_requires_python,
     merge_pyproject_tables,
     parse_toml,
+    replace_dev_declarations,
     toml_string,
     toml_string_array,
 )
@@ -121,8 +123,57 @@ def _parse_pip_requirement(
     return req, extras, version_spec, marker
 
 
+#: A PEP 508 direct reference: ``name[extras] @ url ; marker``.
+_DIRECT_REFERENCE = re.compile(
+    r"^\s*(?P<name>[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*"
+    r"(?:\[(?P<extras>[^\]]*)\])?\s*@\s*(?P<url>\S+)\s*(?:;\s*(?P<marker>.*\S))?\s*$"
+)
+
+
+def _direct_reference_source(url: str) -> List[str]:
+    """Poetry's source keys for the URL of a direct reference."""
+    if url.startswith("git+"):
+        location, _, fragment = url[len("git+") :].partition("#")
+        parts: List[str] = []
+        head, at, rev = location.rpartition("@")
+        if at and "/" not in rev and "://" in head:
+            location = head
+        else:
+            rev = ""
+        parts.append(f"git = {toml_string(location)}")
+        if rev:
+            parts.append(f"rev = {toml_string(rev)}")
+        for item in fragment.split("&"):
+            key, _, value = item.partition("=")
+            if key == "subdirectory" and value:
+                parts.append(f"subdirectory = {toml_string(value)}")
+        return parts
+    if url.startswith("file:"):
+        path = unquote(urlsplit(url).path)
+        if re.match(r"^/[A-Za-z]:", path):
+            path = path[1:]  # file:///C:/x names C:/x
+        return [f"path = {toml_string(path)}"]
+    return [f"url = {toml_string(url)}"]
+
+
 def _poetry_dependency_line(requirement: str) -> str:
     """Render one pip requirement as a Poetry dependency line ("" to skip)."""
+    direct = _DIRECT_REFERENCE.match(requirement)
+    if direct:
+        parts = _direct_reference_source(direct.group("url"))
+        extras = [
+            extra.strip()
+            for extra in (direct.group("extras") or "").split(",")
+            if extra.strip()
+        ]
+        if extras:
+            parts.append(f"extras = {toml_string_array(extras)}")
+        if direct.group("marker"):
+            parts.append(f"markers = {toml_string(direct.group('marker'))}")
+        name = direct.group("name")
+        key = name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else toml_string(name)
+        return f"{key} = {{{', '.join(parts)}}}\n"
+
     name_part, extras, version_spec, marker = _parse_pip_requirement(requirement)
     if not name_part:
         return ""
@@ -429,6 +480,8 @@ build-backend = "poetry.core.masonry.api"
         author: str = "",
         author_email: str = "",
         description: str = "",
+        *,
+        dev_dependencies: Optional[Sequence[str]] = None,
     ) -> None:
         """
         Write the Poetry tables for the given dependencies into pyproject.toml.
@@ -447,23 +500,42 @@ build-backend = "poetry.core.masonry.api"
         ``poetry install`` does not try to install a package that does not
         exist.
 
+        With ``dev_dependencies`` the dev group is that list instead, written
+        both as ``[tool.poetry.group.dev.dependencies]`` and as
+        ``[dependency-groups].dev``: Poetry 2.0 and 2.1 read only the former,
+        and Poetry 2.2 and later install only what the latter lists once the
+        file has a ``[dependency-groups].dev`` (the Poetry table then merely
+        adds details to it), so both must hold the whole list. An existing
+        ``dev`` extra is set to the list too (:func:`replace_dev_declarations`).
+
         :param dependencies: List of dependency specifications
         :param project_name: Name of the project
         :param author: Author name
         :param author_email: Author email
         :param description: Project description
+        :param dev_dependencies: Development dependencies; ``None`` takes the
+            dev group from the template's ``[dependency-groups].dev``
         """
         pyproject_path = self.get_dependency_file_path()
 
         def render(existing: Optional[str]) -> str:
+            text = render_tables(existing)
+            if dev_dependencies is None:
+                return text
+            return replace_dev_declarations(text, dev_dependencies)
+
+        def render_tables(existing: Optional[str]) -> str:
             python = DEFAULT_POETRY_PYTHON
-            dev_dependencies: List[str] = []
+            dev_group: List[str] = (
+                [] if dev_dependencies is None else list(dev_dependencies)
+            )
             if existing is not None and existing.strip():
                 python = declared_requires_python(existing) or python
-                dev_dependencies = _dev_dependency_group(parse_toml(existing))
+                if dev_dependencies is None:
+                    dev_group = _dev_dependency_group(parse_toml(existing))
             tables = _poetry_tables(
                 dependencies,
-                dev_dependencies,
+                dev_group,
                 python,
                 project_name or "fastapi-project",
                 description or "A FastAPI project",

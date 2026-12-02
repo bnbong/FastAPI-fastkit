@@ -48,6 +48,12 @@ Every 401 carries `WWW-Authenticate`, and each project reads its configuration f
 - Projects created with Poetry now get a working virtual environment and install with `poetry install`; fastkit sets `package-mode = false` so Poetry installs the dependencies without packaging the application. Poetry 2 or later is required: with an older Poetry, fastkit stops before creating anything, reports the version it found and explains how to upgrade or choose another package manager.
 - Projects created with PDM now get their `.venv` inside the project even when PDM is configured with `venv.in_project = false`, and `fastapi-hello` installs with PDM without being built as a package.
 - `list-templates` lists templates from the simplest to the most involved, in the same order on every operating system. `fastkit --help` has a one-sentence description and a "Start here" section.
+- `startdemo` shows the template's runtime dependencies in its dependency table and `--dry-run` list, without comment lines or test tools, and the `--dry-run` file list matches the files that are written. Shell scripts in generated projects (`scripts/*.sh`) are executable.
+- With `--no-venv`, `init` output no longer depends on which package managers are installed. If the requested package manager is not installed and an environment is being created, fastkit prints a warning and sets the project up for an available one; the project's metadata records the one actually used.
+- `addroute` sorts generated and inserted imports the way isort (black profile) does, for any route name, including names that differ only by a number, and wraps an over-long inserted import.
+- `startdemo` and `init` refuse to write through a symbolic link in the target directory and list the links before writing anything.
+- When `startdemo` or `init` fails or is interrupted after overwriting files in an existing directory, those files get their original content back and the files the run created are removed; a file that cannot be restored keeps its original copy in a backup directory whose path is printed. An existing `.env` is kept even when a custom template ships one.
+- `addroute` no longer treats a router registration or import under `if TYPE_CHECKING:` or `if False:` as present, and inserts imports below `from __future__` imports when the import anchor sits above them.
 
 ### `fastkit init` options
 
@@ -60,6 +66,8 @@ Every 401 carries `WWW-Authenticate`, and each project reads its configuration f
 - `classic-layered` and `domain-starter` wire every selected feature into the template's `main.py`.
 - Generated tests run against in-memory SQLite and do not export telemetry.
 - **Docker:** the image runs as a non-root user and has a healthcheck, `.dockerignore` is generated, compose points the app at its services, and `.env` is supplied at run time instead of copied into the image. **Loguru** is now configured at startup.
+- **Dev tools:** test and lint tools (pytest and its plugins, ruff, pre-commit) stay out of runtime dependencies. They go to the dev dependency group and to a new `requirements-dev.txt` that includes `requirements.txt`. Generated Dockerfiles install runtime dependencies only; the Makefile, GitHub Actions workflow and devcontainer install `requirements-dev.txt`.
+- **ruff:** projects created with the ruff option pass their own `ruff check`; generic classes use the Python 3.12 type parameter syntax.
 
 ### Templates
 
@@ -71,6 +79,7 @@ Every 401 carries `WWW-Authenticate`, and each project reads its configuration f
 - `fastapi-llm-agent`: the SSE stream is declared in OpenAPI, the calculator tool and the conversation store are bounded (`MAX_CONVERSATIONS`, `MAX_MESSAGES_PER_CONVERSATION`), and there are hook points for authentication and rate limiting.
 - Templates that store items in a JSON file no longer reuse ids, write atomically, and their tests no longer overwrite the shipped data.
 - Unused dependencies and `setup.cfg` files are removed. Template Dockerfiles run as a non-root user and ship a `.dockerignore`.
+- `fastapi-sqlmodel`, `fastapi-auth-jwt` and `fastapi-llm-agent` ship a `requirements-dev.txt` for test and lint tools, and their Docker images no longer contain them.
 
 ### Documentation
 

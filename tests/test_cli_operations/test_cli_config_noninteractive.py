@@ -274,7 +274,7 @@ class TestConfigInitExitStatus:
         # then
         assert result.exit_code == 1
 
-    @patch("fastapi_fastkit.backend.scaffolder.inject_project_metadata")
+    @patch("fastapi_fastkit.generation.pipeline.inject_project_metadata")
     def test_scaffold_failure_exits_non_zero_and_rolls_back(
         self, mock_inject: MagicMock, tmp_path: Path
     ) -> None:

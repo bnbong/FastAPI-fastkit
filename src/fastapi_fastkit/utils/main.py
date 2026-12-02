@@ -18,6 +18,7 @@ from rich.text import Text
 
 from fastapi_fastkit.core.settings import settings
 from fastapi_fastkit.utils.logging import debug_log, get_logger
+from fastapi_fastkit.utils.messages import emit
 
 logger = get_logger(__name__)
 
@@ -107,6 +108,9 @@ def print_error(
     :param console: Rich console instance
     :param show_traceback: Whether to show stack trace in debug mode
     """
+    # Recorded instead of drawn while generation captures messages.
+    if emit("error", message, title):
+        return
     error_text = Text()
     error_text.append("❌ ", style="bold red")
     error_text.append(message)
@@ -148,6 +152,8 @@ def print_success(
     :param title: Title for the success panel
     :param console: Rich console instance
     """
+    if emit("success", message, title):
+        return
     success_text = Text()
     success_text.append("✨ ", style="bold yellow")
     success_text.append(message, style="bold green")
@@ -168,6 +174,8 @@ def print_warning(
     :param title: Title for the warning panel
     :param console: Rich console instance
     """
+    if emit("warning", message, title):
+        return
     warning_text = Text()
     warning_text.append("⚠️ ", style="bold yellow")
     warning_text.append(message)
@@ -186,6 +194,8 @@ def print_info(message: str, title: str = "Info", console: Console = console) ->
     :param title: Title for the info panel
     :param console: Rich console instance
     """
+    if emit("info", message, title):
+        return
     info_text = Text()
     info_text.append("ℹ ", style="bold blue")
     info_text.append(message)
