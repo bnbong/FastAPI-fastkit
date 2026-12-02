@@ -18,6 +18,8 @@ from click.testing import CliRunner
 from fastapi_fastkit.cli import fastkit_cli
 from fastapi_fastkit.utils.platform import venv_python
 
+from .init_helpers import flat
+
 MINIMAL_CONFIG: Dict[str, Any] = {
     "project_name": "config-driven",
     "author": "bnbong",
@@ -74,7 +76,7 @@ class TestConfigLoadErrorPaths(TestCLIBase):
 
         # then
         assert result.exit_code == 1
-        assert "takes a single choice, not a list" in result.output
+        assert "takes a single choice, not a list" in flat(result.output)
         assert not (tmp_path / "config-driven").exists()
 
 

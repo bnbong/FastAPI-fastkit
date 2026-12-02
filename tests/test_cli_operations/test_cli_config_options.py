@@ -29,6 +29,8 @@ from fastapi_fastkit.utils.config_file import (
 )
 from fastapi_fastkit.utils.main import read_fastkit_metadata
 
+from .init_helpers import flat
+
 MINIMAL_CONFIG: Dict[str, Any] = {
     "project_name": "config-driven",
     "author": "bnbong",
@@ -156,7 +158,7 @@ class TestCLIConfigOptions:
 
         # then
         assert result.exit_code == 1
-        assert "Invalid author email" in result.output
+        assert "Invalid author email" in flat(result.output)
         assert not (tmp_path / "config-driven").exists()
 
     @pytest.mark.parametrize("database", ["None", "MongoDB", "Redis"])
@@ -176,7 +178,7 @@ class TestCLIConfigOptions:
 
         # then
         assert result.exit_code == 1
-        assert "'FastAPI-Users' needs a SQL database" in result.output
+        assert "'FastAPI-Users' needs a SQL database" in flat(result.output)
         assert not (tmp_path / "config-driven").exists()
 
     def test_init_from_config_reports_missing_file(self, tmp_path: Path) -> None:

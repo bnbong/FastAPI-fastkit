@@ -28,10 +28,15 @@ def run_init(
         os.chdir(previous)
 
 
+#: Every Unicode box-drawing character. Rich draws rounded and heavy boxes
+#: on most terminals and square ones on a legacy Windows console (where the
+#: CI runs), so helpers must not depend on one box style.
+BOX_DRAWING = frozenset(chr(code) for code in range(0x2500, 0x2580))
+
+
 def flat(output: str) -> str:
     """Output with Rich panel and table borders and line breaks removed."""
-    for border in "│╭╮╰╯─┃┏┓┗┛━┡┩╇╈┳┻┼┬┴":
-        output = output.replace(border, " ")
+    output = "".join(" " if char in BOX_DRAWING else char for char in output)
     return " ".join(output.split())
 
 
@@ -47,14 +52,25 @@ def tree(root: Path) -> Dict[str, bytes]:
 
 
 def summary_rows(output: str) -> List[str]:
-    """The setting names of the "Project summary" table, in order."""
+    """The setting names of the "Project summary" table, in order.
+
+    Works for every box style: rows are the lines that start with a
+    vertical border, the header row (``Setting | Value``) is the one before
+    the first horizontal rule.
+    """
     section = output.split("Project summary", 1)[1]
-    rows = []
+    rows: List[str] = []
     for line in section.splitlines():
-        if line.startswith("└"):
+        first = line[:1]
+        if first not in BOX_DRAWING:
+            continue
+        if first in "└┗╰":
             break
-        if line.startswith("│"):
-            setting = line.strip("│").split("│")[0].strip()
+        if first in "├┡╞┣":
+            rows = []  # what came before was the header
+            continue
+        if first in "│┃":
+            setting = line[1:].replace("┃", "│").split("│")[0].strip()
             if setting:
                 rows.append(setting)
     return rows

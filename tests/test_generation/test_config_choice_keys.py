@@ -133,3 +133,26 @@ def test_validation_reports_wrong_values(config: Dict[str, Any], message: str) -
 )
 def test_validation_accepts_good_or_unset_values(config: Dict[str, Any]) -> None:
     assert validate_project_config(config) == []
+
+
+def test_validation_can_leave_combinations_to_the_level() -> None:
+    # given: production bundles the database FastAPI-Users needs
+    config = {
+        "project_name": "a",
+        "level": "production",
+        "authentication": "FastAPI-Users",
+    }
+
+    # then: the raw file alone breaks the rule; the level's selection does not
+    assert any("needs a SQL database" in e for e in validate_project_config(config))
+    assert validate_project_config(config, check_combinations=False) == []
+    assert choice_from_config(config).features == {"authentication": "FastAPI-Users"}
+
+
+def test_validation_without_combinations_still_checks_values() -> None:
+    config = {"project_name": "a", "level": "domain", "caching": "Memcached"}
+
+    errors = validate_project_config(config, check_combinations=False)
+
+    assert len(errors) == 1
+    assert "Memcached" in errors[0]

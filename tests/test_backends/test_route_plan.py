@@ -6,6 +6,7 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import ast
+import importlib.util
 import os
 import shutil
 from pathlib import Path
@@ -274,6 +275,8 @@ def test_canonical_core_modules_match_the_templates(filename: str) -> None:
 
 def test_canonical_responses_document_www_authenticate_on_401() -> None:
     """``error_responses(401)`` documents the header every 401 carries."""
+    if importlib.util.find_spec("pydantic") is None:
+        pytest.skip("Generated application runtime requires pydantic")
     namespace: Dict[str, object] = {}
     exec(compile(shared_core_source("responses.py"), "responses.py", "exec"), namespace)
     error_responses = namespace["error_responses"]

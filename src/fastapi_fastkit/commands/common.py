@@ -214,7 +214,13 @@ def load_config_file(
     # ``level: null`` / ``template: ""`` mean "not set".
     config = without_unset_choice_keys(config)
 
-    errors = validate_project_config(config)
+    # A 2.0 config's feature combinations are judged on the selection its
+    # level generates (``production`` bundles PostgreSQL), which
+    # ``choice_from_config`` builds later; the raw file would count an
+    # omitted bundled axis as unset.
+    errors = validate_project_config(
+        config, check_combinations=not is_choice_config(config)
+    )
     if errors:
         for error in errors:
             print_error(f"Invalid project config '{path}': {error}")

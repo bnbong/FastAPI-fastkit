@@ -172,7 +172,9 @@ def _load_yaml(path: str) -> Any:
         raise ConfigFileError(f"Could not parse YAML config '{path}': {e}")
 
 
-def validate_project_config(config: Dict[str, Any]) -> List[str]:
+def validate_project_config(
+    config: Dict[str, Any], *, check_combinations: bool = True
+) -> List[str]:
     """
     Validate a loaded configuration against the interactive-mode rules.
 
@@ -180,6 +182,9 @@ def validate_project_config(config: Dict[str, Any]) -> List[str]:
     the same standard as an answered prompt.
 
     :param config: Configuration dictionary
+    :param check_combinations: Also apply the feature combination rules;
+        False for a 2.0 config, whose combinations are checked on the
+        selection its level generates
     :return: List of human-readable error messages (empty when the config is valid)
     """
     errors: List[str] = []
@@ -207,7 +212,9 @@ def validate_project_config(config: Dict[str, Any]) -> List[str]:
     # Feature selections are held to the catalog: an axis spelled in a shape
     # the pipeline cannot read used to reach generation and produce a project
     # whose ``main.py`` imported modules nobody wrote.
-    errors.extend(validate_project_config_schema(config))
+    errors.extend(
+        validate_project_config_schema(config, check_combinations=check_combinations)
+    )
 
     return errors
 

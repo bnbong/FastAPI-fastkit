@@ -47,6 +47,7 @@ from fastapi_fastkit.generation.levels import (
     choice_from_config,
     choice_spec,
     choice_to_config,
+    database_choices,
     dropped_dependencies_warning,
     effective_selection,
     selection_notes,
@@ -93,8 +94,44 @@ def _needs_level_message(flags: Sequence[str]) -> str:
     )
 
 
+def _flag_error(
+    flag_choice: Callable[[str], ProjectChoice],
+    level_id: str,
+    template_root: str,
+    database_open: bool,
+) -> Optional[str]:
+    """
+    Why the level flags cannot be used at ``level_id``, or None.
+
+    :param flag_choice: Builds the flag choice for a level
+    :param level_id: The level to check against
+    :param template_root: Directory holding the templates
+    :param database_open: The database question is still to come; an error
+        that one of the level's databases avoids is then not an error yet
+        (the answer is checked when it is given)
+    """
+    choice = flag_choice(level_id)
+    try:
+        choice_spec(choice, template_root=template_root)
+        return None
+    except ChoiceError as e:
+        error = str(e)
+    if database_open:
+        for option in database_choices(level_id):
+            try:
+                choice_spec(
+                    replace(choice, database=option), template_root=template_root
+                )
+            except ChoiceError:
+                continue
+            return None
+    return error
+
+
 def _ask_level_for_flags(
-    flag_choice: Callable[[str], ProjectChoice], template_root: str
+    flag_choice: Callable[[str], ProjectChoice],
+    template_root: str,
+    database_open: bool,
 ) -> str:
     """
     Ask the level when --database / --feature / --extra-package were given
@@ -103,12 +140,34 @@ def _ask_level_for_flags(
     """
     for _ in range(MAX_ATTEMPTS):
         level_id = guided.ask_level()
+        error = _flag_error(flag_choice, level_id, template_root, database_open)
+        if error is None:
+            return level_id
+        print_error(error)
+    raise too_many_attempts()
+
+
+def _ask_database_for_flags(
+    settings: Any,
+    flag_choice: Callable[[str], ProjectChoice],
+    level_id: str,
+) -> str:
+    """
+    Ask the level's database; an answer the level flags cannot be generated
+    with (FastAPI-Users without a SQL database) is refused with the reason
+    and asked again (bounded like every re-ask).
+    """
+    for _ in range(MAX_ATTEMPTS):
+        database = guided.ask_database(settings, level_id)
         try:
-            choice_spec(flag_choice(level_id), template_root=template_root)
+            choice_spec(
+                replace(flag_choice(level_id), database=database),
+                template_root=settings.FASTKIT_TEMPLATE_ROOT,
+            )
         except ChoiceError as e:
             print_error(str(e))
             continue
-        return level_id
+        return database
     raise too_many_attempts()
 
 
@@ -661,15 +720,26 @@ def init(
         )
         if given
     ]
+    # The database is asked later in the dialogue unless --database gave it;
+    # until then a rule error that some database answer avoids is not one.
+    database_open = dialogue and database is None
+
+    def check_flags(level_id: str) -> None:
+        error = _flag_error(
+            flag_choice, level_id, settings.FASTKIT_TEMPLATE_ROOT, database_open
+        )
+        if error is not None:
+            _fail(ctx, error)
+
     # Refuse unusable level flags before anything is asked.
     if level is not None:
-        check(flag_choice(level))
+        check_flags(level)
     elif template is None and needs_level:
         if not dialogue:
             _fail(ctx, _needs_level_message(needs_level))
         # The level is asked below; check the flags against a later level
         # now (feature values, rule errors), the chosen level then.
-        check(flag_choice(_FIRST_PRESET_LEVEL))
+        check_flags(_FIRST_PRESET_LEVEL)
     new_folder = not in_place
 
     def existing(name: str) -> Optional[str]:
@@ -700,7 +770,9 @@ def init(
         if not dialogue:
             level = _DEFAULT_LEVEL
         elif needs_level:
-            level = _ask_level_for_flags(flag_choice, settings.FASTKIT_TEMPLATE_ROOT)
+            level = _ask_level_for_flags(
+                flag_choice, settings.FASTKIT_TEMPLATE_ROOT, database_open
+            )
         else:
             level = guided.ask_level()
     level_info = load_catalog().level(level) if level is not None else None
@@ -710,7 +782,7 @@ def init(
         and level_info.asks_database
         and database is None
     ):
-        database = guided.ask_database(settings, level_info.id)
+        database = _ask_database_for_flags(settings, flag_choice, level_info.id)
 
     identity = _identity(author, author_email, description)
     manager, manager_note = _package_manager(package_manager)
