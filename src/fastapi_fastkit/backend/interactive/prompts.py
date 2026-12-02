@@ -12,24 +12,40 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
-from typing import Any, Dict, List, Optional, cast
+from typing import Any, Callable, Dict, List, Optional
 
 import click
 
-from fastapi_fastkit.backend.project_builder.config_generator import SQL_DATABASES
 from fastapi_fastkit.backend.project_builder.config_schema import combination_errors
-from fastapi_fastkit.core.settings import (
-    NONE_CHOICE,
-    FeatureAxis,
-    LoggingChoice,
-    MigrationsChoice,
-    ToolingChoice,
-    UtilityChoice,
-)
+from fastapi_fastkit.catalog import Axis, Option, load_catalog
+from fastapi_fastkit.core.settings import NONE_CHOICE, FeatureAxis, MigrationsChoice
 from fastapi_fastkit.utils.main import console, print_error
 
-from .selectors import BUILT_IN_UTILITIES, render_selection_table
+from .selectors import render_selection_table
 from .validators import validate_email_format, validate_project_name
+
+
+def _axis(axis_id: str) -> Axis:
+    """The catalog axis whose options, texts and default a prompt shows."""
+    return load_catalog().axis(axis_id)
+
+
+def _packages_text(option: Option) -> str:
+    """``Packages: a, b`` (``Packages: None`` when the option adds nothing)."""
+    return f"Packages: {', '.join(option.packages) or 'None'}"
+
+
+def _option_texts(axis: Axis, fallback: Callable[[Option], str]) -> Dict[str, str]:
+    """Option id -> the catalog summary, or ``fallback(option)`` without one."""
+    return {
+        option.id: option.summary if option.summary is not None else fallback(option)
+        for option in axis.options
+    }
+
+
+def _default_index(axis: Axis) -> int:
+    """1-based position of the axis' default option."""
+    return axis.choice_ids.index(axis.default) + 1
 
 
 def prompt_basic_info() -> Dict[str, str]:
@@ -189,25 +205,22 @@ def prompt_database_selection(settings: Any) -> Dict[str, Any]:
     console.print("\n[bold cyan]🗄️  Database Selection[/bold cyan]")
     console.print("[dim]Choose your database backend[/dim]\n")
 
-    db_catalog = settings.PACKAGE_CATALOG["database"]
-    options = {
-        name: f"Packages: {', '.join(pkgs) if pkgs else 'None'}"
-        for name, pkgs in db_catalog.items()
-    }
+    axis = _axis(FeatureAxis.DATABASE)
+    options = _option_texts(axis, _packages_text)
 
     render_selection_table("Database Options", options)
 
     choice = click.prompt(
         "\nSelect database",
         type=click.IntRange(1, len(options)),
-        default=len(options),  # Default to "None"
+        default=_default_index(axis),
     )
 
-    selected_type = list(options.keys())[choice - 1]
+    selected = axis.options[choice - 1]
 
     return {
-        "type": selected_type,
-        "packages": db_catalog[selected_type],
+        "type": selected.id,
+        "packages": list(selected.packages),
     }
 
 
@@ -224,32 +237,19 @@ def prompt_authentication_selection(settings: Any) -> str:
     console.print("\n[bold cyan]🔐 Authentication Selection[/bold cyan]")
     console.print("[dim]Choose your authentication strategy[/dim]\n")
 
-    auth_catalog = settings.PACKAGE_CATALOG["authentication"]
-    options = {}
-
-    for name, pkgs in auth_catalog.items():
-        if name == "None":
-            options[name] = "No authentication"
-        elif name == "JWT":
-            options[name] = "OAuth2 password flow with JWT (recommended for APIs)"
-        elif name == "OAuth2":
-            options[name] = "OAuth2 with authlib"
-        elif name == "FastAPI-Users":
-            options[name] = "Complete user management (JWT; SQL databases only)"
-        elif name == "Session-based":
-            options[name] = "Traditional session-based authentication"
-        else:
-            options[name] = f"Packages: {', '.join(pkgs)}"
+    axis = _axis(FeatureAxis.AUTHENTICATION)
+    options = _option_texts(axis, _packages_text)
 
     render_selection_table("Authentication Options", options)
 
     choice = click.prompt(
         "\nSelect authentication method",
         type=click.IntRange(1, len(options)),
-        default=len(options),  # Default to "None"
+        default=_default_index(axis),
     )
 
-    return cast(str, list(options.keys())[choice - 1])
+    selected: str = list(options.keys())[choice - 1]
+    return selected
 
 
 def prompt_async_tasks_selection(settings: Any) -> str:
@@ -265,21 +265,19 @@ def prompt_async_tasks_selection(settings: Any) -> str:
     console.print("\n[bold cyan]⚡ Background Tasks Selection[/bold cyan]")
     console.print("[dim]Choose a task queue for background processing[/dim]\n")
 
-    task_catalog = settings.PACKAGE_CATALOG["async_tasks"]
-    options = {
-        name: f"Packages: {', '.join(pkgs) if pkgs else 'None'}"
-        for name, pkgs in task_catalog.items()
-    }
+    axis = _axis(FeatureAxis.ASYNC_TASKS)
+    options = _option_texts(axis, _packages_text)
 
     render_selection_table("Task Queue Options", options)
 
     choice = click.prompt(
         "\nSelect task queue",
         type=click.IntRange(1, len(options)),
-        default=len(options),  # Default to "None"
+        default=_default_index(axis),
     )
 
-    return cast(str, list(options.keys())[choice - 1])
+    selected: str = list(options.keys())[choice - 1]
+    return selected
 
 
 def prompt_caching_selection(settings: Any) -> str:
@@ -295,21 +293,19 @@ def prompt_caching_selection(settings: Any) -> str:
     console.print("\n[bold cyan]💾 Caching Selection[/bold cyan]")
     console.print("[dim]Add caching layer for better performance[/dim]\n")
 
-    cache_catalog = settings.PACKAGE_CATALOG["caching"]
-    options = {
-        name: f"Packages: {', '.join(pkgs) if pkgs else 'None'}"
-        for name, pkgs in cache_catalog.items()
-    }
+    axis = _axis(FeatureAxis.CACHING)
+    options = _option_texts(axis, _packages_text)
 
     render_selection_table("Caching Options", options)
 
     choice = click.prompt(
         "\nSelect caching",
         type=click.IntRange(1, len(options)),
-        default=len(options),  # Default to "None"
+        default=_default_index(axis),
     )
 
-    return cast(str, list(options.keys())[choice - 1])
+    selected: str = list(options.keys())[choice - 1]
+    return selected
 
 
 def prompt_monitoring_selection(settings: Any) -> str:
@@ -325,30 +321,19 @@ def prompt_monitoring_selection(settings: Any) -> str:
     console.print("\n[bold cyan]📊 Monitoring & Logging Selection[/bold cyan]")
     console.print("[dim]Add monitoring and logging capabilities[/dim]\n")
 
-    monitoring_catalog = settings.PACKAGE_CATALOG["monitoring"]
-    options = {}
-
-    for name, pkgs in monitoring_catalog.items():
-        if name == "None":
-            options[name] = "No additional monitoring"
-        elif name == "Loguru":
-            options[name] = "Enhanced logging with Loguru"
-        elif name == "OpenTelemetry":
-            options[name] = "Distributed tracing and metrics"
-        elif name == "Prometheus":
-            options[name] = "Prometheus metrics instrumentation"
-        else:
-            options[name] = f"Packages: {', '.join(pkgs)}"
+    axis = _axis(FeatureAxis.MONITORING)
+    options = _option_texts(axis, _packages_text)
 
     render_selection_table("Monitoring Options", options)
 
     choice = click.prompt(
         "\nSelect monitoring",
         type=click.IntRange(1, len(options)),
-        default=len(options),  # Default to "None"
+        default=_default_index(axis),
     )
 
-    return cast(str, list(options.keys())[choice - 1])
+    selected: str = list(options.keys())[choice - 1]
+    return selected
 
 
 def prompt_testing_selection(settings: Any) -> str:
@@ -364,30 +349,19 @@ def prompt_testing_selection(settings: Any) -> str:
     console.print("\n[bold cyan]🧪 Testing Framework Selection[/bold cyan]")
     console.print("[dim]Choose testing tools and coverage[/dim]\n")
 
-    testing_catalog = settings.PACKAGE_CATALOG["testing"]
-    options = {}
-
-    for name, pkgs in testing_catalog.items():
-        if name == "None":
-            options[name] = "No testing framework"
-        elif name == "Basic":
-            options[name] = "pytest + httpx for API testing"
-        elif name == "Coverage":
-            options[name] = "Basic + code coverage"
-        elif name == "Advanced":
-            options[name] = "Coverage + faker + factory-boy for fixtures"
-        else:
-            options[name] = f"Packages: {', '.join(pkgs)}"
+    axis = _axis(FeatureAxis.TESTING)
+    options = _option_texts(axis, _packages_text)
 
     render_selection_table("Testing Options", options)
 
     choice = click.prompt(
         "\nSelect testing framework",
         type=click.IntRange(1, len(options)),
-        default=2,  # Default to "Basic"
+        default=_default_index(axis),  # "Coverage"
     )
 
-    return cast(str, list(options.keys())[choice - 1])
+    selected: str = list(options.keys())[choice - 1]
+    return selected
 
 
 def prompt_utilities_selection(settings: Any) -> List[str]:
@@ -410,22 +384,18 @@ def prompt_utilities_selection(settings: Any) -> List[str]:
         "[dim]Select additional utilities (comma-separated numbers, e.g., 1,2)[/dim]\n"
     )
 
-    utilities_catalog = settings.PACKAGE_CATALOG["utilities"]
-    options = []
-    descriptions = {}
-
-    for name, pkgs in utilities_catalog.items():
-        # Built-in behaviour is described above rather than offered as a
-        # choice; the catalog keeps the values so saved configs still load.
-        if name in BUILT_IN_UTILITIES or name == NONE_CHOICE:
-            continue
-        options.append(name)
-        if name == UtilityChoice.RATE_LIMITING:
-            descriptions[name] = "Per-client API rate limits (limits)"
-        elif name == UtilityChoice.WEBSOCKET:
-            descriptions[name] = "Example WebSocket endpoint (websockets)"
-        else:
-            descriptions[name] = f"({', '.join(pkgs)})"
+    # Built-in behaviour is described above rather than offered as a
+    # choice; the catalog keeps the values so saved configs still load.
+    offered = _axis(FeatureAxis.UTILITIES).offered
+    options = [option.id for option in offered]
+    descriptions = {
+        option.id: (
+            option.summary
+            if option.summary is not None
+            else f"({', '.join(option.packages)})"
+        )
+        for option in offered
+    }
 
     for i, option in enumerate(options, 1):
         desc = descriptions.get(option, "")
@@ -460,27 +430,19 @@ def prompt_logging_selection(settings: Any) -> str:
     console.print("\n[bold cyan]🪵 Logging Format[/bold cyan]")
     console.print("[dim]Choose how the application emits its logs[/dim]\n")
 
-    logging_catalog = settings.PACKAGE_CATALOG[FeatureAxis.LOGGING]
-    descriptions = {
-        LoggingChoice.STRUCTURED: (
-            "JSON logs + X-Request-ID correlation middleware (stdlib only)"
-        ),
-        LoggingChoice.NONE: "Uvicorn's default plain-text logging",
-    }
-    options = {
-        name: descriptions.get(name, f"Packages: {', '.join(pkgs) or 'None'}")
-        for name, pkgs in logging_catalog.items()
-    }
+    axis = _axis(FeatureAxis.LOGGING)
+    options = _option_texts(axis, _packages_text)
 
     render_selection_table("Logging Options", options)
 
     choice = click.prompt(
         "\nSelect logging format",
         type=click.IntRange(1, len(options)),
-        default=len(options),  # Default to "None"
+        default=_default_index(axis),
     )
 
-    return cast(str, list(options.keys())[choice - 1])
+    selected: str = list(options.keys())[choice - 1]
+    return selected
 
 
 def prompt_migrations_selection(settings: Any, database_type: str = "None") -> str:
@@ -501,27 +463,28 @@ def prompt_migrations_selection(settings: Any, database_type: str = "None") -> s
     console.print("\n[bold cyan]🧬 Database Migrations[/bold cyan]")
     console.print("[dim]Version-control your database schema[/dim]\n")
 
-    migrations_catalog = settings.PACKAGE_CATALOG[FeatureAxis.MIGRATIONS]
-    is_sql = database_type in SQL_DATABASES
+    axis = _axis(FeatureAxis.MIGRATIONS)
+    try:
+        database = _axis(FeatureAxis.DATABASE).option(database_type)
+    except KeyError:
+        is_sql = False
+    else:
+        is_sql = "sql" in database.tags
 
-    descriptions = {
-        MigrationsChoice.ALEMBIC: (
-            "alembic.ini + async alembic/env.py + scripts/migrate.sh"
-            + (
-                " [bold green](recommended for SQL databases)[/bold green]"
-                if is_sql
-                else " [yellow](needs a relational database)[/yellow]"
-            )
-        ),
-        MigrationsChoice.NONE: "No migration tooling",
-    }
-    options = {name: descriptions.get(name, "") for name in migrations_catalog}
+    options = _option_texts(axis, lambda option: "")
+    options[MigrationsChoice.ALEMBIC] += (
+        " [bold green](recommended for SQL databases)[/bold green]"
+        if is_sql
+        else " [yellow](needs a relational database)[/yellow]"
+    )
 
     render_selection_table("Migration Options", options)
 
     option_names = list(options.keys())
     default_idx = (
-        option_names.index(MigrationsChoice.ALEMBIC) + 1 if is_sql else len(options)
+        option_names.index(MigrationsChoice.ALEMBIC) + 1
+        if is_sql
+        else _default_index(axis)
     )
 
     choice = click.prompt(
@@ -530,7 +493,8 @@ def prompt_migrations_selection(settings: Any, database_type: str = "None") -> s
         default=default_idx,
     )
 
-    return cast(str, option_names[choice - 1])
+    selected: str = option_names[choice - 1]
+    return selected
 
 
 def prompt_tooling_selection(settings: Any) -> List[str]:
@@ -548,16 +512,10 @@ def prompt_tooling_selection(settings: Any) -> List[str]:
         "[dim]Select tooling to generate (comma-separated numbers, e.g., 1,3)[/dim]\n"
     )
 
-    tooling_catalog = settings.PACKAGE_CATALOG[FeatureAxis.TOOLING]
-    descriptions = {
-        ToolingChoice.RUFF: "ruff + ruff-format config in pyproject.toml (replaces black/isort)",
-        ToolingChoice.PRE_COMMIT: ".pre-commit-config.yaml",
-        ToolingChoice.GITHUB_ACTIONS: ".github/workflows/test.yml (Python 3.12)",
-        ToolingChoice.DEVCONTAINER: ".devcontainer/devcontainer.json",
-        ToolingChoice.MAKEFILE: "Makefile with install/test/lint/format/run",
-    }
+    offered = _axis(FeatureAxis.TOOLING).offered
+    descriptions = {option.id: option.summary or "" for option in offered}
 
-    options = [name for name in tooling_catalog if name != NONE_CHOICE]
+    options = [option.id for option in offered]
     for i, option in enumerate(options, 1):
         console.print(
             f"  [cyan]{i}[/cyan]. {option} [dim]{descriptions.get(option, '')}[/dim]"
@@ -588,17 +546,9 @@ def prompt_deployment_options() -> List[str]:
     console.print("\n[bold cyan]🚀 Deployment Configuration[/bold cyan]")
     console.print("[dim]Select deployment options (comma-separated numbers)[/dim]\n")
 
-    options = [
-        "Docker",
-        "docker-compose",
-        "None",
-    ]
-
-    descriptions = {
-        "Docker": "Generate Dockerfile",
-        "docker-compose": "Generate docker-compose.yml (includes Docker)",
-        "None": "No deployment configuration",
-    }
+    axis = _axis("deployment")
+    options = list(axis.choice_ids)
+    descriptions = _option_texts(axis, lambda option: "")
 
     for i, option in enumerate(options, 1):
         desc = descriptions.get(option, "")
@@ -607,12 +557,12 @@ def prompt_deployment_options() -> List[str]:
     choice = click.prompt(
         "\nSelect deployment option",
         type=click.IntRange(1, len(options)),
-        default=3,  # Default to "None"
+        default=_default_index(axis),  # "None"
     )
 
     selected = options[choice - 1]
 
-    if selected == "None":
+    if selected == NONE_CHOICE:
         return []
     elif selected == "docker-compose":
         return ["Docker", "docker-compose"]
@@ -633,14 +583,13 @@ def prompt_package_manager_selection(settings: Any) -> str:
     console.print("\n[bold cyan]📦 Package Manager Selection[/bold cyan]")
     console.print("[dim]Choose your preferred package manager[/dim]\n")
 
-    options = {}
-    for manager, config in settings.PACKAGE_MANAGER_CONFIG.items():
-        options[manager] = config["description"]
+    catalog = load_catalog()
+    options = {manager.id: manager.description for manager in catalog.package_managers}
 
     render_selection_table("Package Managers", options)
 
     # Find default index
-    default_idx = list(options.keys()).index(settings.DEFAULT_PACKAGE_MANAGER) + 1
+    default_idx = list(options.keys()).index(catalog.defaults.package_manager) + 1
 
     choice = click.prompt(
         "\nSelect package manager",
@@ -648,7 +597,8 @@ def prompt_package_manager_selection(settings: Any) -> str:
         default=default_idx,
     )
 
-    return cast(str, list(options.keys())[choice - 1])
+    selected: str = list(options.keys())[choice - 1]
+    return selected
 
 
 def prompt_custom_packages() -> List[str]:

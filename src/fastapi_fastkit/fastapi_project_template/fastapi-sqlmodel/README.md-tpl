@@ -40,6 +40,7 @@ If you don't need a database, start with `fastapi-domain-starter`.
 ├── README.md
 ├── pyproject.toml
 ├── requirements.txt
+├── requirements-dev.txt
 ├── alembic.ini
 ├── Dockerfile
 ├── docker-compose.yml  # local PostgreSQL / MySQL for trying them (profiles)
@@ -91,8 +92,9 @@ If you don't need a database, start with `fastapi-domain-starter`.
 ## Running the app
 
 ```bash
-# create a virtualenv and install dependencies
-$ uv venv && uv pip install -r requirements.txt
+# create a virtualenv and install dependencies (requirements-dev.txt adds
+# the test and lint tools to requirements.txt, which the Dockerfile installs)
+$ uv venv && uv pip install -r requirements-dev.txt
 # or: uv sync
 
 # apply migrations

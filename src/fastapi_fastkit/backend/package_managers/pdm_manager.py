@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, List, Union
+from typing import Dict, List, Optional, Sequence, Union
 
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import DEFAULT_REQUIRES_PYTHON, settings
@@ -20,6 +20,7 @@ from .base import BasePackageManager
 from .pyproject import (
     append_tool_table_to_file,
     render_dependency_array,
+    replace_dev_declarations,
     toml_string,
     update_pep621_pyproject,
 )
@@ -167,6 +168,8 @@ class PdmManager(BasePackageManager):
         author: str = "",
         author_email: str = "",
         description: str = "",
+        *,
+        dev_dependencies: Optional[Sequence[str]] = None,
     ) -> None:
         """
         Write the dependencies and metadata into pyproject.toml.
@@ -183,20 +186,31 @@ class PdmManager(BasePackageManager):
         :param author: Author name
         :param author_email: Author email
         :param description: Project description
+        :param dev_dependencies: Development dependencies written as
+            ``[dependency-groups].dev`` (the table is created when missing)
+            and to an existing ``dev`` extra (:func:`replace_dev_declarations`);
+            ``None`` leaves the development declarations as they are
         """
         pyproject_path = self.get_dependency_file_path()
 
+        def with_dev_group(content: str) -> str:
+            if dev_dependencies is None:
+                return content
+            return replace_dev_declarations(content, dev_dependencies)
+
         try:
-            fresh_content = _pdm_pyproject(
-                dependencies,
-                project_name or "fastapi-project",
-                description or "A FastAPI project",
-                author or "Author",
-                author_email or "author@example.com",
+            fresh_content = with_dev_group(
+                _pdm_pyproject(
+                    dependencies,
+                    project_name or "fastapi-project",
+                    description or "A FastAPI project",
+                    author or "Author",
+                    author_email or "author@example.com",
+                )
             )
             self._write_pyproject(
-                lambda existing: update_pep621_pyproject(
-                    existing, fresh_content, dependencies
+                lambda existing: with_dev_group(
+                    update_pep621_pyproject(existing, fresh_content, dependencies)
                 ),
                 fresh_content,
             )

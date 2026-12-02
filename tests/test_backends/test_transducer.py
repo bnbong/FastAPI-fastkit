@@ -16,6 +16,7 @@ from fastapi_fastkit.backend.transducer import (
     _copy_template_file,
     _ensure_directory_exists,
     _looks_like_text_file,
+    _normalize_line_endings,
     _process_directory_tree,
     _read_template_content,
     _write_target_file,
@@ -23,6 +24,7 @@ from fastapi_fastkit.backend.transducer import (
     copy_and_convert_template_file,
 )
 from fastapi_fastkit.core.exceptions import TemplateExceptions
+from fastapi_fastkit.utils.platform import is_windows
 
 
 class TestTransducer:
@@ -464,7 +466,7 @@ class TestTransducer:
         source_file.write_text("content")
 
         # when & then
-        with patch("shutil.copy2", side_effect=PermissionError("Access denied")):
+        with patch("shutil.copyfile", side_effect=PermissionError("Access denied")):
             with pytest.raises(TemplateExceptions):
                 _copy_template_file(str(source_file), str(dest_dir), "test.py-tpl")
 
@@ -520,7 +522,7 @@ class TestTransducer:
         source_file.write_text("content")
 
         # when & then
-        with patch("shutil.copy2", side_effect=PermissionError("Access denied")):
+        with patch("shutil.copyfile", side_effect=PermissionError("Access denied")):
             with pytest.raises(TemplateExceptions):
                 _copy_template_file(
                     str(source_file), str(self.dest_path), "main.py-tpl"
@@ -642,8 +644,10 @@ class TestLineEndingNormalization:
             assert b"\r" not in content, f"{converted} still contains CR"
             assert content == payload.replace(b"\r\n", b"\n")
 
-    def test_executable_bit_survives_normalization(self) -> None:
-        """A CRLF shell script stays executable after being rewritten."""
+    def test_template_mode_is_not_carried_over(self) -> None:
+        """Only content is copied: a 0755 template file lands with the umask default."""
+        if is_windows():
+            pytest.skip("Windows has no POSIX executable bit to check")
         # given
         script = self.source_path / "pre-start.sh-tpl"
         script.write_bytes(b"#!/usr/bin/env bash\r\nexit 0\r\n")
@@ -655,10 +659,39 @@ class TestLineEndingNormalization:
         # then
         converted = self.dest_path / "pre-start.sh"
         assert converted.read_bytes() == b"#!/usr/bin/env bash\nexit 0\n"
-        if os.name == "nt":
+        assert converted.stat().st_mode & 0o111 == 0
+
+    def test_normalization_keeps_an_existing_files_mode(self) -> None:
+        """Rewriting line endings in place keeps the destination's mode."""
+        if is_windows():
             pytest.skip("Windows has no POSIX executable bit to check")
-        assert os.access(str(converted), os.X_OK)
-        assert converted.stat().st_mode & 0o111 == 0o111
+        # given: the destination already exists and is executable
+        (self.source_path / "run.sh-tpl").write_bytes(b"echo hi\r\n")
+        target = self.dest_path / "run.sh"
+        target.write_bytes(b"old\n")
+        target.chmod(0o755)
+
+        # when
+        copy_and_convert_template(str(self.source_path), str(self.dest_path))
+
+        # then
+        assert target.read_bytes() == b"echo hi\n"
+        assert target.stat().st_mode & 0o777 == 0o755
+
+    def test_normalization_failure_is_logged_not_raised(self) -> None:
+        """A file that cannot be rewritten is left as copied."""
+        # given: a path that cannot be opened
+        missing = self.dest_path / "missing.txt"
+
+        # when
+        with patch(
+            "fastapi_fastkit.backend.transducer._looks_like_text_file",
+            return_value=True,
+        ):
+            _normalize_line_endings(str(missing), "missing.txt")
+
+        # then: nothing raised
+        assert not (self.dest_path / "missing.txt").exists()
 
     def test_binary_files_are_copied_untouched(self) -> None:
         """A PNG carrying a CRLF byte pair is copied byte for byte."""

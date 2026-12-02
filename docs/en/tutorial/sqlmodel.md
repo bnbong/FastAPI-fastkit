@@ -49,7 +49,8 @@ no database server to install. Docs are at <http://127.0.0.1:8000/docs>.
 ```
 catalog-api/
 ├── pyproject.toml              # PEP 621 metadata + [tool.fastapi-fastkit]
-├── requirements.txt
+├── requirements.txt            # runtime dependencies (the Docker image installs these)
+├── requirements-dev.txt        # + test and lint tools
 ├── alembic.ini
 ├── Dockerfile
 ├── docker-compose.yml          # local PostgreSQL / MySQL (profiles)
@@ -304,6 +305,8 @@ changes: `src/app/db/url.py` picks the async driver for the URL, and
 ```console
 $ bash scripts/test.sh    # or: pytest
 ```
+
+The test and lint tools are in `requirements-dev.txt` (and the dev dependency group), so install that file with pip. The Docker image installs `requirements.txt` only.
 
 Each test runs against a fresh in-memory SQLite database: no migrations,
 no fixture files, no cleanup between tests. To run them on PostgreSQL or

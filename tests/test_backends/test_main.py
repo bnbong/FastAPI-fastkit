@@ -451,8 +451,8 @@ setup(
 
             shutil.rmtree(str(template_path))
 
-    def test_read_template_stack_precedence_requirements_over_pyproject(self) -> None:
-        """requirements.txt-tpl wins over pyproject.toml-tpl to preserve legacy behaviour."""
+    def test_read_template_stack_precedence_pyproject_over_requirements(self) -> None:
+        """pyproject.toml-tpl wins over requirements.txt-tpl (runtime dependencies only)."""
         # given
         template_path = Path(tempfile.mkdtemp())
         try:
@@ -464,22 +464,41 @@ setup(
                 'name = "test"\n'
                 'version = "0.1.0"\n'
                 "dependencies = [\n"
-                '    "fastapi>=0.999.0",\n'  # distinct marker — must NOT be chosen
+                '    "fastapi>=0.999.0",\n'
                 "]\n"
+                "[dependency-groups]\n"
+                'dev = ["pytest>=8"]\n'
             )
 
             # when
             result = read_template_stack(str(template_path))
 
             # then
-            assert "fastapi>=0.100.0" in result
-            assert "uvicorn>=0.23.0" in result
-            assert "fastapi>=0.999.0" not in result
+            assert result == ["fastapi>=0.999.0"]
 
         finally:
             import shutil
 
             shutil.rmtree(str(template_path))
+
+    def test_read_template_stack_skips_comments_and_dev_tools(
+        self, tmp_path: Path
+    ) -> None:
+        """Without pyproject.toml-tpl, comments, options and test tools are left out."""
+        # given
+        (tmp_path / "requirements.txt-tpl").write_text(
+            "# runtime\n"
+            "-r base.txt\n"
+            "fastapi>=0.100.0  # web framework\n"
+            "\n"
+            "pytest>=8\n"
+        )
+
+        # when
+        result = read_template_stack(str(tmp_path))
+
+        # then
+        assert result == ["fastapi>=0.100.0"]
 
     def test_parse_pyproject_dependencies_malformed(self) -> None:
         """_parse_pyproject_dependencies returns [] on TOML parse errors."""

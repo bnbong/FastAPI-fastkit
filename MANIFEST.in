@@ -4,3 +4,6 @@ recursive-exclude src/fastapi_fastkit/fastapi_project_template *.pyo
 recursive-exclude src/fastapi_fastkit/fastapi_project_template __pycache__
 recursive-include src/fastapi_fastkit/fragments *
 recursive-exclude src/fastapi_fastkit/fragments __pycache__
+recursive-include src/fastapi_fastkit/catalog *.toml
+recursive-include src/fastapi_fastkit/catalog/i18n *
+recursive-exclude src/fastapi_fastkit/catalog __pycache__

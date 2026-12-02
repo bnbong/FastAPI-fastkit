@@ -67,7 +67,8 @@ $ bash scripts/chat.sh "What is 12 * 34?"
 ```
 support-agent/
 ├── pyproject.toml              # PEP 621 metadata + [tool.fastapi-fastkit]
-├── requirements.txt
+├── requirements.txt            # runtime dependencies (the Docker image installs these)
+├── requirements-dev.txt        # + test and lint tools
 ├── Dockerfile
 ├── .env                        # local settings, git-ignored
 ├── .env.example                # shareable copy with placeholder values
@@ -226,6 +227,8 @@ the concrete class.
 ```console
 $ bash scripts/test.sh    # or: pytest
 ```
+
+The test and lint tools are in `requirements-dev.txt` (and the dev dependency group), so install that file with pip. The Docker image installs `requirements.txt` only.
 
 `tests/conftest.py` replays scripted turns through a fake that mimics
 `AsyncAnthropic.messages.stream`. So the suite is deterministic, runs

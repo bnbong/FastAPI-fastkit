@@ -26,6 +26,7 @@ from fastapi_fastkit.backend.inspector import (
     TemplateInspector,
     inspect_fastapi_template,
 )
+from fastapi_fastkit.generation import GenerationError
 from fastapi_fastkit.utils.platform import venv_python
 
 PYPROJECT_TPL = """
@@ -140,7 +141,9 @@ class TestTemplateInspectorLifecycle(InspectorTestBase):
         """A generation failure removes the half-written project directory.
 
         The project is produced by the real ``ProjectScaffolder``, so the
-        failure is injected at the template copy the scaffolder performs.
+        failure is injected at the template copy the generation pipeline
+        performs; the pipeline reports it as a ``GenerationError`` caused by
+        the original exception.
         """
         # given
         self.create_valid_template_structure()
@@ -148,11 +151,13 @@ class TestTemplateInspectorLifecycle(InspectorTestBase):
 
         # when / then
         with patch(
-            "fastapi_fastkit.backend.main.copy_and_convert_template",
+            "fastapi_fastkit.generation.pipeline.copy_and_convert_template",
             side_effect=OSError("copy failed"),
-        ):
-            with pytest.raises(OSError):
+        ) as copy:
+            with pytest.raises(GenerationError) as excinfo:
                 inspector.__enter__()
+        copy.assert_called_once()
+        assert isinstance(excinfo.value.__cause__, OSError)
         assert not os.path.exists(inspector.temp_dir)
 
     def test_generated_project_carries_fastkit_metadata(self, temp_dir: str) -> None:

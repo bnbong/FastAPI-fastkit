@@ -7,12 +7,9 @@
 # --------------------------------------------------------------------------
 from collections.abc import Callable
 from threading import Lock
-from typing import Generic, TypeVar
-
-T = TypeVar("T")
 
 
-class InMemoryStore(Generic[T]):
+class InMemoryStore[T]:
     """Tiny ID-keyed collection backed by a dict.
 
     Sync route handlers run in a thread pool, so every read-modify-write is

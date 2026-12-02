@@ -39,6 +39,7 @@ you need a database-backed API, use `fastapi-sqlmodel`.
 ├── README.md
 ├── pyproject.toml
 ├── requirements.txt
+├── requirements-dev.txt
 ├── Dockerfile
 ├── .env                # local settings, git-ignored (generated)
 ├── .env.example        # shareable example, committed
@@ -109,8 +110,9 @@ Anthropic Messages API; a gateway is what translates for other providers.
 ## Running the app
 
 ```bash
-# create a virtualenv and install dependencies
-$ uv venv && uv pip install -r requirements.txt
+# create a virtualenv and install dependencies (requirements-dev.txt adds
+# the test and lint tools to requirements.txt, which the Dockerfile installs)
+$ uv venv && uv pip install -r requirements-dev.txt
 
 # launch the dev server
 $ bash scripts/run-server.sh

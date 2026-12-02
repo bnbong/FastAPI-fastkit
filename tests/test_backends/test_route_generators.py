@@ -901,3 +901,65 @@ def test_summary_heading_matches_the_function_derived_summary() -> None:
         names = RouteNames("things", entity)
         derived = f"get_{names.snake}".replace("_", " ").title()
         assert f"Get {names.heading}" == derived
+
+
+@pytest.mark.parametrize(
+    "template, app_module, runtime",
+    [
+        ("fastapi-default", "src.main:app", ("fastapi", "httpx", "pydantic_settings")),
+        (
+            "fastapi-custom-response",
+            "src.main:app",
+            ("fastapi", "httpx", "pydantic_settings", "aiofiles"),
+        ),
+        (
+            "fastapi-domain-starter",
+            "src.app.main:app",
+            ("fastapi", "httpx", "pydantic_settings"),
+        ),
+    ],
+    ids=["classic", "envelope", "domain"],
+)
+def test_long_names_give_working_routes(
+    tmp_path: Path, template: str, app_module: str, runtime: tuple[str, ...]
+) -> None:
+    """Names past the black-formatted range still give routes that work.
+
+    The generated tests of a 50-character route and of a 60-character
+    ``--entity`` pass (test_route_generated_format.py covers the format).
+    """
+    if any(importlib.util.find_spec(name) is None for name in runtime):
+        pytest.skip("Generated application runtime is not installed")
+    copy_and_convert_template(
+        str(Path(settings.FASTKIT_TEMPLATE_ROOT) / template), str(tmp_path)
+    )
+    write_fastkit_metadata(
+        str(tmp_path), {"template": template, "app_module": app_module}
+    )
+    route = "customer_order_line_item_adjustment_history_records"
+    assert len(route) > 50
+    add_new_route(str(tmp_path), route)
+    add_new_route(str(tmp_path), "things", entity="Audit" + "Entry" * 11)
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            f"tests/test_{route}.py",
+            "tests/test_things.py",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "--override-ini",
+            "addopts=",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr

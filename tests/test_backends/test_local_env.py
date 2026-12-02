@@ -367,7 +367,7 @@ class TestScaffolderLocalEnv:
 
         # when
         with patch(
-            "fastapi_fastkit.backend.scaffolder.write_fastkit_metadata",
+            "fastapi_fastkit.generation.pipeline.write_fastkit_metadata",
             side_effect=BackendExceptions("boom"),
         ):
             with pytest.raises(BackendExceptions):

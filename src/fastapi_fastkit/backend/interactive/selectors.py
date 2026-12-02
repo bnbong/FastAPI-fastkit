@@ -13,12 +13,18 @@ from typing import Any, Dict, List, Optional
 from rich.panel import Panel
 from rich.table import Table
 
-from fastapi_fastkit.core.settings import NONE_CHOICE, FeatureAxis, UtilityChoice
+from fastapi_fastkit.catalog import load_catalog
+from fastapi_fastkit.core.settings import NONE_CHOICE, FeatureAxis
 from fastapi_fastkit.utils.main import console
 
-#: Utilities every generated project has anyway. They stay in the catalog
-#: (configs saved with them keep loading) but are not offered as choices.
-BUILT_IN_UTILITIES = frozenset({UtilityChoice.CORS, UtilityChoice.PAGINATION})
+#: Utilities every generated project has anyway (``built_in`` in the
+#: catalog). They stay in the catalog (configs saved with them keep loading)
+#: but are not offered as choices.
+BUILT_IN_UTILITIES = frozenset(
+    option.id
+    for option in load_catalog().axis(FeatureAxis.UTILITIES).options
+    if option.built_in
+)
 
 
 def render_selection_table(

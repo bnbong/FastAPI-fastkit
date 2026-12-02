@@ -58,7 +58,8 @@ startup, so there is nothing to install or configure first. Docs are at
 ```
 accounts-api/
 ├── pyproject.toml              # PEP 621 metadata + [tool.fastapi-fastkit]
-├── requirements.txt
+├── requirements.txt            # runtime dependencies (the Docker image installs these)
+├── requirements-dev.txt        # + test and lint tools
 ├── alembic.ini
 ├── Dockerfile
 ├── .env                        # SECRET_KEY, DATABASE_URL, token lifetimes (git-ignored)
@@ -319,6 +320,8 @@ comma-separated list of front-end origins.
 ```console
 $ bash scripts/test.sh    # or: pytest
 ```
+
+The test and lint tools are in `requirements-dev.txt` (and the dev dependency group), so install that file with pip. The Docker image installs `requirements.txt` only.
 
 The suite runs `httpx.AsyncClient` against an in-memory SQLite database
 and covers the whole happy path — register → login → me → refresh →

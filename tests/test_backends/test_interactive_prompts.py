@@ -557,3 +557,119 @@ class TestPromptAdditionalFeaturesCoversEveryAxis:
         assert features["tooling"] == ["ruff"]
         # The migrations prompt needs the database choice to pick its default.
         mock_migrations.assert_called_once_with(settings, "PostgreSQL")
+
+
+class TestCatalogDrivenPrompts:
+    """Option lists, texts and defaults come from the catalog."""
+
+    @patch("fastapi_fastkit.backend.interactive.prompts.click.prompt")
+    @patch("fastapi_fastkit.backend.interactive.prompts.render_selection_table")
+    def test_prompts_without_summaries_show_packages(
+        self, mock_render, mock_prompt
+    ) -> None:
+        """Axes with no catalog summary keep the ``Packages: ...`` text."""
+        # given
+        mock_prompt.return_value = 1
+        settings = FastkitConfig()
+
+        # when
+        tasks = prompts.prompt_async_tasks_selection(settings)
+        caching = prompts.prompt_caching_selection(settings)
+
+        # then
+        assert (tasks, caching) == ("Celery", "Redis")
+        task_options = mock_render.call_args_list[0].args[1]
+        cache_options = mock_render.call_args_list[1].args[1]
+        assert task_options == {
+            "Celery": "Packages: celery[redis], redis[hiredis]",
+            "Dramatiq": "Packages: dramatiq[redis], redis[hiredis]",
+            "None": "Packages: None",
+        }
+        assert cache_options["None"] == "Packages: None"
+        # "None" is the default of both prompts.
+        assert [c.kwargs["default"] for c in mock_prompt.call_args_list] == [3, 2]
+
+    @patch("fastapi_fastkit.backend.interactive.prompts.click.prompt")
+    @patch("fastapi_fastkit.backend.interactive.prompts.render_selection_table")
+    def test_monitoring_uses_catalog_summaries(self, mock_render, mock_prompt) -> None:
+        """Monitoring options are described by their catalog summaries."""
+        # given
+        mock_prompt.return_value = 3
+
+        # when
+        result = prompts.prompt_monitoring_selection(FastkitConfig())
+
+        # then
+        assert result == "Prometheus"
+        assert mock_render.call_args.args[1] == {
+            "Loguru": "Enhanced logging with Loguru",
+            "OpenTelemetry": "Distributed tracing and metrics",
+            "Prometheus": "Prometheus metrics instrumentation",
+            "None": "No additional monitoring",
+        }
+        assert mock_prompt.call_args.kwargs["default"] == 4
+
+    @patch("fastapi_fastkit.backend.interactive.prompts.click.prompt")
+    @patch("fastapi_fastkit.backend.interactive.prompts.render_selection_table")
+    def test_testing_default_is_the_second_option(
+        self, mock_render, mock_prompt
+    ) -> None:
+        """Enter on the testing prompt keeps selecting the second entry."""
+        # given
+        mock_prompt.return_value = 2
+
+        # when
+        result = prompts.prompt_testing_selection(FastkitConfig())
+
+        # then
+        assert mock_prompt.call_args.kwargs["default"] == 2
+        assert result == "Coverage"
+
+    @patch("fastapi_fastkit.backend.interactive.prompts.click.prompt")
+    @patch("fastapi_fastkit.backend.interactive.prompts.render_selection_table")
+    def test_migrations_with_an_unknown_database(
+        self, mock_render, mock_prompt
+    ) -> None:
+        """An unknown database is not relational: Alembic is not recommended."""
+        # given
+        mock_prompt.return_value = 2
+
+        # when
+        result = prompts.prompt_migrations_selection(FastkitConfig(), "Oracle")
+
+        # then
+        assert result == "None"
+        assert mock_prompt.call_args.kwargs["default"] == 2
+        assert (
+            "(needs a relational database)" in mock_render.call_args.args[1]["Alembic"]
+        )
+
+    @patch("fastapi_fastkit.backend.interactive.prompts.console")
+    def test_utilities_invalid_input_is_skipped(self, mock_console) -> None:
+        """Non-numeric input skips the utilities step."""
+        # given
+        mock_console.input.return_value = "one, two"
+
+        # when
+        result = prompts.prompt_utilities_selection(FastkitConfig())
+
+        # then
+        assert result == []
+
+    @patch("fastapi_fastkit.backend.interactive.prompts.console")
+    @patch("fastapi_fastkit.backend.interactive.prompts.click.prompt")
+    def test_deployment_options_come_from_the_catalog(
+        self, mock_prompt, mock_console
+    ) -> None:
+        """Deployment targets and their texts are the catalog's."""
+        # given
+        mock_prompt.return_value = 3
+
+        # when
+        prompts.prompt_deployment_options()
+
+        # then
+        printed = [str(c.args[0]) for c in mock_console.print.call_args_list]
+        assert "  [cyan]1[/cyan]. Docker - Generate Dockerfile" in printed
+        assert "  [cyan]3[/cyan]. None - No deployment configuration" in printed
+        assert mock_prompt.call_args.kwargs["default"] == 3

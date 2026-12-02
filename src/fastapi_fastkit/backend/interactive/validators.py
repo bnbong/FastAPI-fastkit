@@ -11,6 +11,7 @@
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from fastapi_fastkit.catalog import evaluate, selection_from_config
 from fastapi_fastkit.utils.main import REGEX as EMAIL_REGEX
 
 
@@ -96,6 +97,8 @@ def validate_feature_compatibility(
     Validates that selected features don't have conflicting requirements.
     Selections that cannot be generated together (FastAPI-Users without a
     SQL database) make the configuration incompatible; the message says why.
+    Both the errors and the informational notes (Redis shared by caching and
+    the task queue) are the catalog's rules.
 
     Args:
         config: Project configuration dictionary
@@ -103,35 +106,11 @@ def validate_feature_compatibility(
     Returns:
         Tuple of (is_compatible, warning_or_error_message)
     """
-    # Imported lazily: the project builder package imports this module.
-    from fastapi_fastkit.backend.project_builder.config_schema import (
-        combination_errors,
-    )
-
-    errors = combination_errors(config)
-    if errors:
-        return False, " | ".join(errors)
-
-    warnings = []
-
-    # Check if Celery is selected with Redis
-    if config.get("async_tasks") == "Celery" or config.get("async_tasks") == "Dramatiq":
-        # These already include Redis in their dependencies
-        pass
-
-    # Check if caching Redis is selected along with task queue Redis
-    cache_type = config.get("caching", "None")
-    task_type = config.get("async_tasks", "None")
-    if cache_type == "Redis" and task_type in ["Celery", "Dramatiq"]:
-        # This is actually compatible, just a note
-        warnings.append(
-            "Info: Redis will be used for both caching and task queue (shared dependency)."
-        )
-
-    # If there are warnings, return them
-    if warnings:
-        return True, " | ".join(warnings)
-
+    outcome = evaluate(selection_from_config(config))
+    if outcome.errors:
+        return False, " | ".join(outcome.errors)
+    if outcome.notes:
+        return True, " | ".join(outcome.notes)
     return True, None
 
 

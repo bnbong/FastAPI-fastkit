@@ -38,6 +38,7 @@ database-backed CRUD without auth, use `fastapi-sqlmodel`.
 ├── README.md
 ├── pyproject.toml
 ├── requirements.txt
+├── requirements-dev.txt
 ├── alembic.ini
 ├── Dockerfile
 ├── .env                # local settings, git-ignored (generated)
@@ -98,8 +99,9 @@ its router in `src/app/api/router.py`, which is served under `/api/v1`.
 ## Running the app
 
 ```bash
-# create a virtualenv and install dependencies
-$ uv sync   # or: pip install -r requirements.txt
+# create a virtualenv and install dependencies (requirements-dev.txt adds
+# the test and lint tools to requirements.txt, which the Dockerfile installs)
+$ uv sync   # or: pip install -r requirements-dev.txt
 
 # launch the dev server
 $ bash scripts/run-server.sh

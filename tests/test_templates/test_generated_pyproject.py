@@ -164,3 +164,50 @@ def test_config_generation_writes_one_valid_pyproject(
         assert text.count("[tool.ruff]") == 1
     else:
         assert data["tool"]["black"]["target-version"] == ["py312"]
+
+
+@pytest.mark.parametrize("manager", sorted(_MANAGERS))
+def test_requested_dev_packages_join_the_template_dev_group(
+    manager: str, tmp_path: Path
+) -> None:
+    """``testing: Basic`` adds its tools to the dev group, never to runtime."""
+    # given
+    config = {
+        "project_name": "devgroup",
+        "author": "bnbong",
+        "author_email": "bbbong9@gmail.com",
+        "description": "dev group test",
+        "package_manager": manager,
+        "preset": "classic-layered",
+        "testing": "Basic",
+    }
+    config_path = tmp_path / "fastkit.config.json"
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    previous = os.getcwd()
+    os.chdir(tmp_path)
+
+    # when
+    try:
+        result = CliRunner().invoke(
+            fastkit_cli, ["init", "--config", str(config_path), "--no-venv"]
+        )
+    finally:
+        os.chdir(previous)
+
+    # then
+    assert result.exit_code == 0, result.output
+    project = tmp_path / "devgroup"
+    data = tomllib.loads((project / "pyproject.toml").read_text(encoding="utf-8"))
+    template_dev = _template_pyproject("fastapi-default")["dependency-groups"]["dev"]
+    added = ["httpx2", "pytest-asyncio"]
+    assert "pytest" not in data["project"]["dependencies"]
+    assert "pytest-asyncio" not in data["project"]["dependencies"]
+    dev_lines = (project / "requirements-dev.txt").read_text().splitlines()
+    assert dev_lines == ["-r requirements.txt", *template_dev, *added]
+    runtime_lines = (project / "requirements.txt").read_text().splitlines()
+    assert not {"pytest", "pytest-asyncio"} & set(runtime_lines)
+    if manager in ("uv", "pdm"):
+        assert data["dependency-groups"]["dev"] == [*template_dev, *added]
+    if manager == "poetry":
+        poetry_dev = data["tool"]["poetry"]["group"]["dev"]["dependencies"]
+        assert set(added) <= set(poetry_dev)

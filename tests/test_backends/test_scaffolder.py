@@ -4,18 +4,27 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import os
+from contextlib import ExitStack
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 from unittest.mock import patch
 
 import pytest
 
+from fastapi_fastkit.backend.package_managers import (
+    PdmManager,
+    PipManager,
+    PoetryManager,
+    UvManager,
+)
 from fastapi_fastkit.backend.scaffolder import (
     ProjectScaffolder,
     ScaffoldOptions,
     cleanup_failed_project,
 )
+from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import FastkitConfig
+from fastapi_fastkit.generation import GenerationError
 from fastapi_fastkit.utils.main import read_fastkit_metadata
 
 
@@ -149,10 +158,10 @@ class TestProjectScaffolder:
 
         # when
         with patch(
-            "fastapi_fastkit.backend.scaffolder.inject_project_metadata",
+            "fastapi_fastkit.generation.pipeline.inject_project_metadata",
             side_effect=RuntimeError("simulated metadata failure"),
         ):
-            with pytest.raises(RuntimeError, match="simulated metadata failure"):
+            with pytest.raises(GenerationError, match="simulated metadata failure"):
                 scaffolder.run()
 
         # then
@@ -168,10 +177,10 @@ class TestProjectScaffolder:
 
         # when
         with patch(
-            "fastapi_fastkit.backend.scaffolder.inject_project_metadata",
+            "fastapi_fastkit.generation.pipeline.inject_project_metadata",
             side_effect=RuntimeError("simulated metadata failure"),
         ):
-            with pytest.raises(RuntimeError):
+            with pytest.raises(GenerationError):
                 scaffolder.run()
 
         # then
@@ -261,3 +270,222 @@ def test_auth_route_conflicts_are_reported(tmp_path: Path) -> None:
 
     titles = [call.kwargs.get("title") for call in warn.call_args_list]
     assert "Authentication routes" in titles
+
+
+def _fail_probe(self: Any) -> bool:
+    raise AssertionError("must not probe for installed tools")
+
+
+class TestScaffolderOnTheGenerationApi:
+    @pytest.fixture(autouse=True)
+    def _workspace(self, tmp_path: Path) -> None:
+        self.workspace = str(tmp_path)
+        self.settings = _settings(self.workspace)
+
+    def test_spec_follows_the_options(self) -> None:
+        # given
+        template = ProjectScaffolder(self.settings, _options())
+        stack = ProjectScaffolder(
+            self.settings,
+            _options(template="fastapi-empty", dependencies=["fastapi", "pytest"]),
+        )
+        features = ProjectScaffolder(
+            self.settings,
+            _options(
+                template="fastapi-default",
+                preset_id="classic-layered",
+                config={"testing": "Basic"},
+                dependencies=["fastapi", "motor"],
+            ),
+        )
+
+        # then
+        assert template.spec().mode == "template"
+        assert stack.spec().mode == "stack"
+        assert stack.spec().extra_dependencies == ("fastapi", "pytest")
+        assert stack.spec("uv").package_manager == "uv"
+        spec = features.spec()
+        assert spec.mode == "features"
+        assert spec.project.name == "scaffold-test"
+        assert spec.preset == "classic-layered"
+        assert spec.extra_dependencies == ("motor",)
+
+    def test_run_without_venv_never_probes(self) -> None:
+        # given
+        scaffolder = ProjectScaffolder(
+            self.settings,
+            _options(
+                template="fastapi-empty",
+                package_manager="poetry",
+                dependencies=["fastapi"],
+            ),
+        )
+
+        # when
+        with ExitStack() as stack:
+            for cls in (PipManager, UvManager, PdmManager, PoetryManager):
+                stack.enter_context(patch.object(cls, "is_available", _fail_probe))
+            result = scaffolder.run()
+
+        # then
+        assert result.metadata["package_manager"] == "poetry"
+        assert read_fastkit_metadata(result.project_dir)["package_manager"] == "poetry"
+
+    def test_missing_manager_with_venv_warns_once_and_uses_the_fallback(self) -> None:
+        # given
+        scaffolder = ProjectScaffolder(
+            self.settings,
+            _options(package_manager="poetry", with_venv=True, with_install=True),
+        )
+
+        # when
+        with (
+            patch.object(PoetryManager, "is_available", return_value=False),
+            patch.object(UvManager, "is_available", return_value=True),
+            patch.object(UvManager, "check_supported", return_value=None),
+            patch(
+                "fastapi_fastkit.backend.scaffolder.create_venv_with_manager",
+                return_value="venv",
+            ) as venv,
+            patch(
+                "fastapi_fastkit.backend.scaffolder.install_dependencies_with_manager"
+            ) as install,
+            patch("fastapi_fastkit.backend.scaffolder.print_warning") as warn,
+        ):
+            result = scaffolder.run()
+
+        # then
+        fallback_warnings = [
+            call
+            for call in warn.call_args_list
+            if call.kwargs.get("title") == "Package manager"
+        ]
+        assert len(fallback_warnings) == 1
+        assert fallback_warnings[0].args[0] == (
+            "poetry is not installed; the project is set up for uv instead."
+        )
+        assert result.metadata["package_manager"] == "uv"
+        assert read_fastkit_metadata(result.project_dir)["package_manager"] == "uv"
+        venv.assert_called_once_with(result.project_dir, "uv")
+        install.assert_called_once_with(result.project_dir, "venv", "uv")
+
+    def test_no_package_manager_at_all_fails_before_writing(self) -> None:
+        # given
+        scaffolder = ProjectScaffolder(self.settings, _options(with_venv=True))
+
+        # when
+        with ExitStack() as stack:
+            for cls in (PipManager, UvManager, PdmManager, PoetryManager):
+                stack.enter_context(
+                    patch.object(cls, "is_available", return_value=False)
+                )
+            with pytest.raises(BackendExceptions, match="No package manager"):
+                scaffolder.run()
+
+        # then
+        assert os.listdir(self.workspace) == []
+
+    def test_messages_are_replayed_in_order(self) -> None:
+        # given
+        scaffolder = ProjectScaffolder(
+            self.settings, _options(template="fastapi-empty", dependencies=["fastapi"])
+        )
+        order: List[str] = []
+
+        def record(level: str) -> Any:
+            return lambda message, title="": order.append(f"{level}:{message}")
+
+        # when
+        with (
+            patch("fastapi_fastkit.backend.scaffolder.print_info", record("info")),
+            patch(
+                "fastapi_fastkit.backend.scaffolder.print_success", record("success")
+            ),
+            patch(
+                "fastapi_fastkit.backend.scaffolder.print_warning", record("warning")
+            ),
+        ):
+            scaffolder.run()
+
+        # then
+        assert order.index("success:Project metadata injected successfully") < (
+            order.index("success:Generated dependency file with 1 packages")
+        )
+        assert order[-1] == "info:Skipping virtual environment creation (--no-venv)."
+
+    def test_generation_failure_replays_messages_and_rolls_back(self) -> None:
+        # given
+        scaffolder = ProjectScaffolder(self.settings, _options())
+
+        # when
+        with (
+            patch(
+                "fastapi_fastkit.generation.pipeline.write_fastkit_metadata",
+                side_effect=OSError("disk full"),
+            ),
+            patch("fastapi_fastkit.backend.scaffolder.print_success") as success,
+        ):
+            with pytest.raises(GenerationError, match="disk full"):
+                scaffolder.run()
+
+        # then
+        replayed = [call.args[0] for call in success.call_args_list]
+        assert "Project metadata injected successfully" in replayed
+        assert not os.path.exists(os.path.join(self.workspace, "scaffold-test"))
+
+    def test_results_carry_the_dev_dependencies(self) -> None:
+        # given
+        options = _options(
+            template="fastapi-empty", dependencies=["fastapi", "uvicorn", "pytest"]
+        )
+
+        # when
+        preview = ProjectScaffolder(
+            self.settings,
+            _options(
+                template="fastapi-empty",
+                dependencies=["fastapi", "uvicorn", "pytest"],
+                dry_run=True,
+            ),
+        ).run()
+        result = ProjectScaffolder(self.settings, options).run()
+
+        # then
+        for outcome in (preview, result):
+            assert outcome.dev_dependencies == ["pytest"]
+            assert outcome.dependencies == ["fastapi", "pytest", "uvicorn"]
+        assert ProjectScaffolder(self.settings, options).resolve_dependencies() == [
+            "fastapi",
+            "pytest",
+            "uvicorn",
+        ]
+
+    def test_preview_without_dependencies_says_so(self, tmp_path: Path) -> None:
+        # given: a template that declares no dependencies at all
+        root = tmp_path / "templates"
+        (root / "bare").mkdir(parents=True)
+        (root / "bare" / "main.py-tpl").write_text("app = None\n")
+        self.settings.FASTKIT_TEMPLATE_ROOT = str(root)
+        scaffolder = ProjectScaffolder(
+            self.settings, _options(template="bare", dry_run=True)
+        )
+
+        # when
+        result = scaffolder.run()
+
+        # then
+        assert result.dependencies == []
+        assert result.app_module == "main:app"
+
+    def test_no_venv_with_install_requested_warns(self) -> None:
+        scaffolder = ProjectScaffolder(
+            self.settings, _options(with_venv=False, with_install=True)
+        )
+
+        with patch("fastapi_fastkit.backend.scaffolder.print_warning") as warn:
+            scaffolder.run()
+
+        assert any(
+            "not installed without a virtual environment" in call.args[0]
+            for call in warn.call_args_list
+        )

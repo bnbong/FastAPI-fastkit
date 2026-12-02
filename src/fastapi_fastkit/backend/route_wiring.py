@@ -3,8 +3,9 @@
 import ast
 import os
 from pathlib import Path
-from typing import Dict, Optional, Sequence, Tuple
+from typing import Dict, Iterable, Iterator, Optional, Sequence, Tuple
 
+from fastapi_fastkit.backend.route_format import wrap_call, wrap_import
 from fastapi_fastkit.backend.route_plan import RoutePlan
 from fastapi_fastkit.utils.main import print_info, print_warning
 from fastapi_fastkit.utils.textio import read_text_preserving_newlines
@@ -35,6 +36,85 @@ def _parse_module(content: str) -> ast.Module:
         return ast.Module(body=statements, type_ignores=[])
 
 
+#: Modules whose ``TYPE_CHECKING`` is False at runtime.
+TYPING_MODULES = frozenset({"typing", "typing_extensions"})
+
+
+def typing_names(tree: ast.AST) -> frozenset[str]:
+    """The names ``typing`` / ``typing_extensions`` are bound to in a module:
+    the module names themselves plus aliases (``import typing as t``)."""
+    names = set(TYPING_MODULES)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.update(
+                item.asname
+                for item in node.names
+                if item.name in TYPING_MODULES and item.asname
+            )
+    return frozenset(names)
+
+
+def static_truth(
+    test: ast.expr, typing_aliases: frozenset[str] = TYPING_MODULES
+) -> Optional[bool]:
+    """The value an ``if`` test always has, or None when it depends on runtime.
+
+    ``False`` / ``0`` / ``None`` and ``TYPE_CHECKING`` (the bare name, or the
+    attribute of ``typing`` / ``typing_extensions`` under one of
+    ``typing_aliases``) are always false at runtime; ``True`` and other
+    non-zero number constants are always true. ``config.TYPE_CHECKING`` is
+    an ordinary runtime value.
+    """
+    if isinstance(test, ast.Constant) and (
+        test.value is None or isinstance(test.value, (bool, int))
+    ):
+        return bool(test.value)
+    if isinstance(test, ast.Name) and test.id == "TYPE_CHECKING":
+        return False
+    if (
+        isinstance(test, ast.Attribute)
+        and test.attr == "TYPE_CHECKING"
+        and isinstance(test.value, ast.Name)
+        and test.value.id in typing_aliases
+    ):
+        return False
+    return None
+
+
+def live_branches(
+    node: ast.If, typing_aliases: frozenset[str] = TYPING_MODULES
+) -> list[ast.stmt]:
+    """The statements of an ``if`` that can run: dead branches are dropped."""
+    truth = static_truth(node.test, typing_aliases)
+    if truth is True:
+        return list(node.body)
+    if truth is False:
+        return list(node.orelse)
+    return list(node.body) + list(node.orelse)
+
+
+def reachable_nodes(
+    node: ast.AST, typing_aliases: Optional[frozenset[str]] = None
+) -> Iterator[ast.AST]:
+    """Like :func:`ast.walk`, without the branches that never run.
+
+    Function bodies are kept: whether a function (an app factory, say) is
+    called cannot be decided statically.
+
+    :param typing_aliases: See :func:`typing_names`; computed from ``node``
+        when omitted
+    """
+    aliases = typing_names(node) if typing_aliases is None else typing_aliases
+    yield node
+    children: Iterable[ast.AST]
+    if isinstance(node, ast.If):
+        children = [node.test, *live_branches(node, aliases)]
+    else:
+        children = ast.iter_child_nodes(node)
+    for child in children:
+        yield from reachable_nodes(child, aliases)
+
+
 def _router_argument(call: ast.Call) -> ast.expr | None:
     if call.args:
         return call.args[0]
@@ -47,9 +127,18 @@ def plan_router_registration(
     import_line: str,
     statement: str,
 ) -> None:
-    """Plan the import and registration of a router in the API router module."""
+    """Plan the import and registration of a router in the API router module.
+
+    Both lines are inserted at module level in a form isort and black keep:
+    on one line while they fit in 88 columns, wrapped (the import in
+    isort's vertical hanging indent, the call with a magic trailing comma)
+    when a long route name pushes them past it.
+    """
 
     from fastapi_fastkit.backend.main import insert_import_line, insert_statement_line
+
+    import_line = wrap_import(import_line)
+    statement = wrap_call(statement)
 
     api_dir = Path(project_layout["api_dir"])
     init = api_dir / "__init__.py"
@@ -67,7 +156,7 @@ def plan_router_registration(
         existing = next(
             (
                 node
-                for node in ast.walk(_parse_module(content))
+                for node in reachable_nodes(_parse_module(content))
                 if isinstance(node, ast.Call)
                 and ast.dump(node.func) == ast.dump(expected.func)
                 and (argument := _router_argument(node)) is not None

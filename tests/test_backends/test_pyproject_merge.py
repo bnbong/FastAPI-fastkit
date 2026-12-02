@@ -9,6 +9,7 @@
 # --------------------------------------------------------------------------
 import re
 import tomllib
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any, Dict, List
 from unittest.mock import Mock, patch
@@ -477,17 +478,35 @@ class TestPipAvailability:
         assert probe[-1] == "import ensurepip, venv"
 
 
-def test_requirements_txt_follows_the_manager_actually_used(tmp_path: Path) -> None:
-    """A pip request that auto-detection turned into uv still gets requirements.txt."""
+@pytest.mark.parametrize("manager", ["pip", "uv", "pdm", "poetry"])
+def test_dependency_file_rendering_never_probes(tmp_path: Path, manager: str) -> None:
+    """The requested manager renders the files whether or not it is installed."""
     (tmp_path / "pyproject.toml").write_text(TEMPLATE_PYPROJECT, encoding="utf-8")
     (tmp_path / "requirements.txt").write_text("stale==1.0\n", encoding="utf-8")
 
-    with patch(
-        "fastapi_fastkit.backend.main.PackageManagerFactory.create_manager",
-        return_value=UvManager(str(tmp_path)),
-    ):
-        generate_dependency_file_with_manager(str(tmp_path), DEPENDENCIES, "pip")
+    with ExitStack() as stack:
+        for cls in (PipManager, UvManager, PdmManager, PoetryManager):
+            stack.enter_context(
+                patch.object(cls, "is_available", side_effect=AssertionError("probed"))
+            )
+        generate_dependency_file_with_manager(str(tmp_path), DEPENDENCIES, manager)
 
     requirements = (tmp_path / "requirements.txt").read_text(encoding="utf-8")
     assert requirements.splitlines() == DEPENDENCIES
-    assert _load(tmp_path / "pyproject.toml")["project"]["dependencies"] == DEPENDENCIES
+
+
+def test_dev_dependencies_go_to_requirements_dev_txt(tmp_path: Path) -> None:
+    """With dev dependencies a non-pip manager also writes requirements-dev.txt."""
+    (tmp_path / "pyproject.toml").write_text(TEMPLATE_PYPROJECT, encoding="utf-8")
+
+    generate_dependency_file_with_manager(
+        str(tmp_path), DEPENDENCIES, "uv", dev_dependencies=["pytest"]
+    )
+
+    assert (tmp_path / "requirements.txt").read_text(encoding="utf-8").splitlines() == (
+        DEPENDENCIES
+    )
+    assert (tmp_path / "requirements-dev.txt").read_text(
+        encoding="utf-8"
+    ).splitlines() == ["-r requirements.txt", "pytest"]
+    assert _load(tmp_path / "pyproject.toml")["dependency-groups"]["dev"] == ["pytest"]

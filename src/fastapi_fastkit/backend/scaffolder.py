@@ -1,63 +1,89 @@
 # --------------------------------------------------------------------------
 # Project scaffolding service.
 #
-# ``init`` and ``startdemo`` used to carry the whole generation pipeline
-# inline: template lookup, copy, metadata injection, dependency files,
-# dynamic config generation, virtualenv creation, install, and the rollback
-# for every failure mode in between. That left the CLI functions unable to
-# be reused or tested apart from Click, and the two commands drifted.
-#
-# ``ProjectScaffolder`` owns that pipeline. The CLI is left with argument
-# parsing, prompting and reporting.
+# ``ProjectScaffolder`` is the CLI-layer orchestrator around the generation
+# API (``fastapi_fastkit.generation``): it turns the CLI's options into a
+# ``GenerationSpec``, asks before overwriting files, picks an installed
+# package manager when a virtualenv is created, prints what generation
+# reports, creates the virtualenv, installs dependencies and rolls back a
+# failed run (restoring the files it overwrote in an existing directory and
+# removing only what it created). Generating the files themselves is ``generate``'s job, which
+# never prompts, prints or runs a subprocess.
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import os
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional
 
 import click
 from rich.tree import Tree
 
 from fastapi_fastkit.backend.main import (
-    ENV_EXAMPLE_FILE,
     ENV_FILE,
     check_package_manager_supported,
-    create_local_env_file,
     create_venv_with_manager,
-    deploy_template_files,
-    generate_dependency_file_with_manager,
-    inject_project_metadata,
+    deployment_message,
     install_dependencies_with_manager,
-    prepare_dependency_file_for_manager,
-    read_template_stack,
-    update_setup_py_dependencies,
-    write_fastkit_metadata,
 )
-from fastapi_fastkit.backend.project_builder import (
-    DependencyCollector,
-    DynamicConfigGenerator,
-    PresetLayoutStrategist,
-    app_module_from_relpath,
-)
+from fastapi_fastkit.backend.package_managers import PackageManagerFactory
+from fastapi_fastkit.backend.project_builder import PresetLayoutStrategist
 from fastapi_fastkit.backend.project_builder.config_schema import (
     normalize_project_config,
 )
-from fastapi_fastkit.backend.project_builder.dependency_collector import (
-    merge_requirements,
+from fastapi_fastkit.backend.rollback import (
+    TargetSnapshot,
+    make_directories,
+    remove_created_directories,
 )
 from fastapi_fastkit.core.exceptions import BackendExceptions
-from fastapi_fastkit.core.settings import FeatureAxis
+from fastapi_fastkit.generation import (
+    GenerationError,
+    GenerationPlan,
+    GenerationSpec,
+    ProjectInfo,
+    generate,
+    plan,
+    spec_from_config,
+)
+from fastapi_fastkit.generation.dependencies import resolve_dependencies
+from fastapi_fastkit.generation.metadata import app_module_for
+from fastapi_fastkit.generation.metadata import build_metadata as _build_metadata
+from fastapi_fastkit.generation.pipeline import (
+    apply_feature_overlay,
+    symlink_refusal,
+    symlinked_targets,
+    template_directories,
+    writable_paths,
+)
 from fastapi_fastkit.utils.logging import debug_log
 from fastapi_fastkit.utils.main import (
     console,
+    print_error,
     print_info,
     print_success,
     print_warning,
 )
+from fastapi_fastkit.utils.messages import Message, capture_messages
 from fastapi_fastkit.utils.platform import rmtree_force, stdin_is_interactive
 
-from .. import __version__
+#: The in-project virtualenv the package managers create.
+VENV_DIR = ".venv"
+
+#: Files creating the virtualenv and installing may write into the project.
+SETUP_ARTIFACTS = ("uv.lock", "poetry.lock", "pdm.lock", ".pdm-python")
+
+
+def replay_messages(messages: Iterable[Message]) -> None:
+    """Print messages that generation recorded, in order."""
+    printers: Dict[str, Callable[..., None]] = {
+        "info": print_info,
+        "success": print_success,
+        "warning": print_warning,
+        "error": print_error,
+    }
+    for message in messages:
+        printers[message.level](message.text, title=message.title)
 
 
 class ScaffoldCancelled(BackendExceptions):
@@ -142,10 +168,13 @@ class ScaffoldResult:
     project_dir: str
     template: str
     app_module: str
+    #: Runtime and development dependencies, merged.
     dependencies: List[str] = field(default_factory=list)
     metadata: Dict[str, Any] = field(default_factory=dict)
     venv_path: str = ""
     dry_run: bool = False
+    #: The development part of ``dependencies``.
+    dev_dependencies: List[str] = field(default_factory=list)
 
 
 class ProjectScaffolder:
@@ -184,41 +213,61 @@ class ProjectScaffolder:
         ``startdemo`` on any template (not just the preset-backed ones)
         records a correct entrypoint; the preset profile is the fallback.
         """
-        template_main = self._template_main_relpath()
-        if template_main:
-            return app_module_from_relpath(template_main)
-        return self.strategist.app_module
+        return app_module_for(self.template_dir, self.strategist)
 
-    def _template_main_relpath(self) -> str:
-        """Project-relative ``main.py`` path shipped by the template."""
-        for root, _dirs, files in os.walk(self.template_dir):
-            for file_name in files:
-                if file_name.removesuffix("-tpl") != "main.py":
-                    continue
-                relative = os.path.relpath(
-                    os.path.join(root, "main.py"), self.template_dir
-                )
-                return relative.replace(os.sep, "/")
-        return ""
+    def spec(self, package_manager: Optional[str] = None) -> GenerationSpec:
+        """
+        The generation spec for these options.
+
+        :param package_manager: Manager to generate for, when it differs from
+            the requested one (an installed fallback)
+        """
+        options = self.options
+        manager = package_manager or options.package_manager
+        if options.config:
+            # The CLI fills the identity options from the config; they win so
+            # a caller can name the project without editing the config.
+            config = dict(
+                options.config,
+                project_name=options.project_name,
+                author=options.author,
+                author_email=options.author_email,
+                description=options.description,
+            )
+            return spec_from_config(
+                config,
+                package_manager=manager,
+                template=options.template,
+                preset=options.preset_id,
+                legacy_dependencies=options.dependencies,
+            )
+
+        project = ProjectInfo(
+            name=options.project_name,
+            author=options.author,
+            author_email=options.author_email,
+            description=options.description,
+        )
+        if options.dependencies is not None:
+            return GenerationSpec(
+                project=project,
+                template=options.template,
+                preset=options.preset_id,
+                dependency_files="generated",
+                package_manager=manager,
+                extra_dependencies=tuple(options.dependencies),
+            )
+        return GenerationSpec(
+            project=project,
+            template=options.template,
+            preset=options.preset_id,
+            package_manager=manager,
+        )
 
     def resolve_dependencies(self) -> List[str]:
-        """Return the dependency list that will end up in the project.
-
-        Feature selections are always re-derived from the catalog and merged
-        in. Callers assemble ``options.dependencies`` themselves, and an
-        axis they forget to walk would otherwise ship a project whose
-        generated code imports a package nobody installed.
-        """
-        if self.options.dependencies is None:
-            return read_template_stack(self.template_dir)
-
-        dependencies = list(self.options.dependencies)
-        if self.options.config:
-            collector = DependencyCollector(self.settings)
-            dependencies.extend(collector.collect_from_config(self.options.config))
-        # A config saved before a catalog entry gained an extra (plain
-        # ``sqlalchemy`` vs ``sqlalchemy[asyncio]``) must not list both.
-        return merge_requirements(dependencies)
+        """Return the dependency list (runtime and dev, merged) of the project."""
+        deps = resolve_dependencies(self.spec(), self.settings.FASTKIT_TEMPLATE_ROOT)
+        return deps.all()
 
     def build_metadata(self) -> Dict[str, Any]:
         """
@@ -229,17 +278,14 @@ class ProjectScaffolder:
         through it, and ``preset`` / ``features`` document how the project
         was produced.
         """
-        metadata: Dict[str, Any] = {
-            "managed": True,
-            "version": __version__,
-            "template": self.options.template,
-            "package_manager": self.options.package_manager,
-            "app_module": self.app_module,
-            "features": self._collect_features(),
-        }
-        if self.options.preset_id:
-            metadata["preset"] = self.options.preset_id
-        return metadata
+        return _build_metadata(self.spec(), self.app_module)
+
+    def _plan(self) -> GenerationPlan:
+        return plan(
+            self.spec(),
+            self.project_dir,
+            template_root=self.settings.FASTKIT_TEMPLATE_ROOT,
+        )
 
     def preview(self) -> ScaffoldResult:
         """
@@ -249,11 +295,11 @@ class ProjectScaffolder:
         """
         self._require_template()
 
-        dependencies = self.resolve_dependencies()
-        metadata = self.build_metadata()
+        planned = self._plan()
+        dependencies = planned.dependencies.all()
 
         tree = Tree(f"[bold]{self.project_dir}[/bold]")
-        for relative_path in self._planned_files():
+        for relative_path in planned.files:
             _add_tree_path(tree, relative_path)
         console.print("\n[bold]Files that would be created:[/bold]")
         console.print(tree)
@@ -280,121 +326,235 @@ class ProjectScaffolder:
         return ScaffoldResult(
             project_dir=self.project_dir,
             template=self.options.template,
-            app_module=self.app_module,
+            app_module=planned.app_module,
             dependencies=dependencies,
-            metadata=metadata,
+            metadata=dict(planned.metadata),
             dry_run=True,
+            dev_dependencies=list(planned.dependencies.dev),
         )
 
     def run(self) -> ScaffoldResult:
         """
         Generate the project.
 
-        Any failure aborts immediately and rolls back the partially created
-        project (never the user's workspace itself).
+        Any failure (also Ctrl+C) aborts immediately and rolls back: a
+        project folder this run created is removed; in a directory that
+        already existed, the files the run overwrote get their original
+        content back and the files and directories it created are removed.
+        Nothing is written through a symlink in the target directory.
 
         :return: Details of the generated project
         :raises ScaffoldCancelled: If the user declines the overwrite prompt
-        :raises BackendExceptions: If any generation step fails, or an
-            in-place deployment would overwrite files and there is neither
-            ``--yes`` nor a terminal to confirm it
+        :raises BackendExceptions: If any generation step fails, the target
+            holds a symlink generation would write through, or an in-place
+            deployment would overwrite files and there is neither ``--yes``
+            nor a terminal to confirm it
         """
         self._require_template()
 
         if self.options.dry_run:
             return self.preview()
 
+        # Before anything is written or asked.
+        manager = self._effective_package_manager()
         if self.options.with_venv:
-            # Before anything is written or asked: an installed tool that
-            # cannot handle the generated project (Poetry 1.x) would
-            # otherwise fail half-way through.
-            check_package_manager_supported(
-                self.project_dir, self.options.package_manager
-            )
+            # An installed tool that cannot handle the generated project
+            # (Poetry 1.x) would otherwise fail half-way through.
+            check_package_manager_supported(self.project_dir, manager)
 
-        if not self._confirm_overwrites():
+        paths = self._writable_paths(manager)
+        self._refuse_symlinks(paths + [VENV_DIR] if self.options.with_venv else paths)
+        if not self._confirm_overwrites(paths):
             raise ScaffoldCancelled("Project creation aborted by user.")
 
-        pre_existed = os.path.isdir(self.project_dir)
-        project_dir = ""
-        try:
-            project_dir, _, copied_files = deploy_template_files(
-                self.template_dir,
+        click.echo(
+            deployment_message(
                 self.settings.USER_WORKSPACE,
                 self.options.project_name,
                 self.options.create_project_folder,
             )
+        )
 
-            inject_project_metadata(
-                project_dir,
-                self.options.project_name,
-                self.options.author,
-                self.options.author_email,
-                self.options.description,
-                files=copied_files,
-            )
+        project_dir = os.path.abspath(self.project_dir)
+        created_dirs: List[str] = []
+        snapshot: Optional[TargetSnapshot] = None
+        # An existing virtualenv is too large to copy; a failed run says so.
+        venv_kept = self.options.with_venv and os.path.lexists(
+            os.path.join(project_dir, VENV_DIR)
+        )
+        try:
+            # A fact, not a guess: a directory that appears between a check
+            # and its creation is treated as the user's.
+            created_dirs = make_directories(project_dir)
+            if project_dir not in created_dirs:
+                snapshot = TargetSnapshot.take(
+                    project_dir,
+                    paths,
+                    trees=(VENV_DIR,) if self.options.with_venv else (),
+                    directories=template_directories(
+                        self.spec(manager), self.settings.FASTKIT_TEMPLATE_ROOT
+                    ),
+                )
+            try:
+                generated = generate(
+                    self.spec(manager),
+                    project_dir,
+                    template_root=self.settings.FASTKIT_TEMPLATE_ROOT,
+                )
+            except GenerationError as e:
+                replay_messages(e.messages)
+                raise
+            replay_messages(generated.messages)
 
-            dependencies = self.resolve_dependencies()
-            if self.options.dependencies is not None:
-                self._write_dependency_files(project_dir, dependencies)
-
-            if self.options.config:
-                self._generate_dynamic_config(project_dir, self.options.config)
-
-            # After substitution, so placeholders in .env.example are filled
-            # in the generated .env too, and after the feature overlay, which
-            # appends the variables the selected features read. Never
-            # overwrites an existing .env.
-            create_local_env_file(project_dir)
-
-            metadata = self.build_metadata()
-            write_fastkit_metadata(project_dir, metadata)
-            prepare_dependency_file_for_manager(
-                project_dir, self.options.package_manager
-            )
-
-            venv_path = self._setup_environment(project_dir)
+            venv_path = self._setup_environment(project_dir, manager)
+            if snapshot is not None:
+                snapshot.discard()
 
             return ScaffoldResult(
                 project_dir=project_dir,
                 template=self.options.template,
-                app_module=self.app_module,
-                dependencies=dependencies,
-                metadata=metadata,
+                app_module=generated.app_module,
+                dependencies=generated.dependencies.all(),
+                metadata=dict(generated.metadata),
                 venv_path=venv_path,
+                dev_dependencies=list(generated.dependencies.dev),
             )
 
-        except Exception as e:
-            debug_log(f"Scaffolding failed, rolling back: {e}", "error")
+        except BaseException as e:
+            debug_log(f"Scaffolding failed, rolling back: {e!r}", "error")
+            self._roll_back(project_dir, created_dirs, snapshot, venv_kept)
+            raise
+
+    def _roll_back(
+        self,
+        project_dir: str,
+        created_dirs: List[str],
+        snapshot: Optional[TargetSnapshot],
+        venv_kept: bool = False,
+    ) -> None:
+        """Undo a failed run: see :meth:`run`."""
+        if snapshot is not None:
+            try:
+                failed = snapshot.restore()
+            except BaseException:
+                # Interrupted (a second Ctrl+C): the copies stay on disk.
+                if snapshot.backup_dir is not None:
+                    print_warning(
+                        "Restoring the existing files was interrupted; their "
+                        f"original copies are kept in {snapshot.backup_dir}"
+                    )
+                raise
+            restored = len(snapshot.saved) - len(failed)
+            if restored:
+                print_info(
+                    f"Restored {restored} existing file(s) to their state before "
+                    "the run."
+                )
+            if failed:
+                print_warning(
+                    f"Could not restore {len(failed)} existing file(s): "
+                    f"{', '.join(failed)}. Their original copies are kept in "
+                    f"{snapshot.backup_dir}"
+                )
+        if venv_kept:
+            print_warning(
+                f"The existing {VENV_DIR} was not restored; it is left as the "
+                "failed run left it."
+            )
+        if project_dir in created_dirs:
             cleanup_failed_project(
                 project_dir,
                 self.settings.USER_WORKSPACE,
                 self.options.create_project_folder,
-                project_dir_pre_existed=pre_existed,
             )
-            raise
+        remove_created_directories(
+            directory for directory in created_dirs if directory != project_dir
+        )
 
     # ----------------------------------------------------------------
     # Pipeline steps
     # ----------------------------------------------------------------
 
-    def existing_targets(self) -> List[str]:
-        """Project-relative files that a run would overwrite.
+    def _effective_package_manager(self) -> str:
+        """
+        The package manager the project is generated and set up with.
 
-        Only meaningful for an in-place deployment: the target directory is
-        the user's own workspace, so files planned by the template may
-        collide with work that is already there.
+        Without a virtualenv nothing is installed, so the requested manager
+        is used as is and no tool is looked for. With one, an installed
+        manager is needed: the requested one when it is there, else the first
+        installed one, announced with a warning.
+
+        :raises BackendExceptions: If no package manager is installed
+        """
+        requested = self.options.package_manager
+        if not self.options.with_venv:
+            return requested
+        effective = PackageManagerFactory.detect_manager(
+            self.project_dir, prefer=requested
+        )
+        if effective != requested:
+            print_warning(
+                f"{requested} is not installed; the project is set up for "
+                f"{effective} instead.",
+                title="Package manager",
+            )
+        return effective
+
+    def _writable_paths(self, manager: str) -> List[str]:
+        """Project-relative paths a run with ``manager`` may write."""
+        files = plan(
+            self.spec(manager),
+            self.project_dir,
+            template_root=self.settings.FASTKIT_TEMPLATE_ROOT,
+        ).files
+        paths = writable_paths(files, self.project_dir)
+        if self.options.with_venv:
+            paths.extend(SETUP_ARTIFACTS)
+        return paths
+
+    def _refuse_symlinks(self, paths: List[str]) -> None:
+        """Stop before anything is written when the target holds a symlink
+        that generation would write through (see
+        :func:`~fastapi_fastkit.generation.pipeline.symlinked_targets`).
+
+        :raises BackendExceptions: If there is one
+        """
+        if not os.path.isdir(self.project_dir):
+            return
+        links = symlinked_targets(self.project_dir, paths)
+        if not links:
+            return
+        print_warning(
+            f"Deploying into '{self.project_dir}' would write through "
+            f"{len(links)} symbolic link(s):"
+        )
+        for relative_path in links:
+            console.print(f"  [yellow]{relative_path}[/yellow]")
+        raise BackendExceptions(symlink_refusal(self.project_dir, links))
+
+    def existing_targets(self, paths: Optional[List[str]] = None) -> List[str]:
+        """Project-relative files that already exist and a run may overwrite.
+
+        Meaningful when the target directory exists (an in-place deployment
+        into the user's workspace, or a project folder that is already
+        there): every path the run may write is checked, not only the
+        template's files, so an existing ``pyproject.toml`` or settings
+        module that generation rewrites is listed too.
+
+        :param paths: The run's writable paths; computed when omitted
         """
         project_dir = self.project_dir
+        if paths is None:
+            paths = self._writable_paths(self.options.package_manager)
         return [
             relative_path
-            for relative_path in self._planned_files()
+            for relative_path in sorted(set(paths))
             # The generated .env never replaces an existing one.
             if relative_path != ENV_FILE
             and os.path.isfile(os.path.join(project_dir, *relative_path.split("/")))
         ]
 
-    def _confirm_overwrites(self) -> bool:
+    def _confirm_overwrites(self, paths: Optional[List[str]] = None) -> bool:
         """Ask before overwriting files that are already in the target directory.
 
         Returns True when the run may proceed and False when the user
@@ -405,15 +565,20 @@ class ProjectScaffolder:
         :raises BackendExceptions: If files would be overwritten, stdin is not
             interactive and ``assume_yes`` is not set
         """
-        if self.options.create_project_folder:
+        if not os.path.isdir(self.project_dir):
             return True
 
-        clashes = self.existing_targets()
+        clashes = self.existing_targets(paths)
         if not clashes:
             return True
 
+        action = (
+            "Generating into the existing folder"
+            if self.options.create_project_folder
+            else "Deploying in place"
+        )
         print_warning(
-            f"Deploying in place will overwrite {len(clashes)} existing "
+            f"{action} will overwrite {len(clashes)} existing "
             f"file(s) in '{self.project_dir}':"
         )
         for relative_path in clashes:
@@ -428,7 +593,7 @@ class ProjectScaffolder:
             # back. Not ScaffoldCancelled: nobody declined, and a script must
             # see a non-zero exit status.
             raise BackendExceptions(
-                f"Deploying in place would overwrite {len(clashes)} existing "
+                f"{action} would overwrite {len(clashes)} existing "
                 f"file(s) in '{self.project_dir}' and there is no terminal to "
                 "confirm it; re-run with --yes to allow it."
             )
@@ -442,90 +607,28 @@ class ProjectScaffolder:
                 f"'{self.settings.FASTKIT_TEMPLATE_ROOT}'."
             )
 
-    def _write_dependency_files(
-        self, project_dir: str, dependencies: List[str]
-    ) -> None:
-        generate_dependency_file_with_manager(
-            project_dir,
-            dependencies,
-            self.options.package_manager,
-            self.options.project_name,
-            self.options.author,
-            self.options.author_email,
-            self.options.description,
-        )
-        update_setup_py_dependencies(project_dir, dependencies)
-        print_success(f"Generated dependency file with {len(dependencies)} packages")
-
-    def _config_generator(self, project_dir: str) -> DynamicConfigGenerator:
-        """Build a generator that knows this preset's file layout."""
-        return DynamicConfigGenerator(
-            self.options.config or {},
-            project_dir,
-            app_module=self.app_module,
-            main_py_relpath=self.strategist.profile.main_py_relpath,
-            db_config_relpath=self.strategist.profile.db_config_relpath,
-            auth_package_relpath=self.strategist.profile.auth_package_relpath,
-            settings_relpath=self.strategist.profile.settings_relpath,
-            shipped_paths=(
-                ()
-                if self.strategist.should_regenerate_main
-                else self.strategist.profile.shipped_paths
-            ),
-            provide_pagination=self.strategist.profile.provide_pagination,
-        )
-
     def _generate_dynamic_config(
         self, project_dir: str, config: Dict[str, Any]
     ) -> None:
-        """Write the feature-driven modules on top of the deployed template.
+        """Write the feature-driven modules on top of a deployed template.
 
-        The generator owns the full artifact list; the only preset decision
-        left here is whether the dynamic ``main.py`` overlay replaces the
-        template-shipped entrypoint. For richer presets (classic-layered,
-        domain-starter) we keep the template's router-aware main.py intact.
+        Runs the generation pipeline's overlay step
+        (:func:`fastapi_fastkit.generation.pipeline.apply_feature_overlay`)
+        with this scaffolder's preset layout and prints what it reports.
         """
-        generator = self._config_generator(project_dir)
-        include_main = self.strategist.should_regenerate_main
+        with capture_messages() as messages:
+            try:
+                apply_feature_overlay(
+                    project_dir, config, self.strategist, self.app_module
+                )
+            finally:
+                replay_messages(list(messages))
 
-        if not include_main:
-            print_info(
-                f"Preserving template-shipped main.py for preset "
-                f"'{self.strategist.preset_id}'."
-            )
-
-        written = generator.generate_all_files(include_main=include_main)
-
-        if "Dockerfile" in written or "docker-compose.yml" in written:
-            print_success("Generated Docker deployment files")
-
-        # Presets that preserve their template's main.py still get the
-        # generated features mounted through the file's ``# fastkit:``
-        # anchors; whatever can't be spliced in safely is reported instead
-        # so the user knows to wire it up themselves.
-        wired = self.strategist.wire_generated_routers(project_dir, config)
-        if wired:
-            print_success(
-                f"Wired generated features into "
-                f"{self.strategist.profile.main_py_relpath}: {', '.join(wired)}"
-            )
-        for note in self.strategist.generation_notes(config):
-            print_info(note)
-        self.strategist.append_readme_notes(project_dir, config)
-        for conflict in self.strategist.auth_route_conflicts(project_dir, config):
-            print_warning(conflict, title="Authentication routes")
-
-        # Surface preset-specific warnings (e.g. "you picked a preset whose
-        # shipped main.py we kept; Prometheus must be wired manually").
-        for warning in self.strategist.compatibility_warnings(config, wired=wired):
-            print_warning(warning, title="Preset compatibility")
-
-        print_success(
-            f"Generated {len(written)} configuration files for selected stack"
-        )
-
-    def _setup_environment(self, project_dir: str) -> str:
+    def _setup_environment(
+        self, project_dir: str, manager: Optional[str] = None
+    ) -> str:
         """Create the virtualenv and install dependencies, honouring opt-outs."""
+        manager = manager or self.options.package_manager
         if not self.options.with_venv:
             print_info("Skipping virtual environment creation (--no-venv).")
             if self.options.with_install:
@@ -534,58 +637,18 @@ class ProjectScaffolder:
                 )
             return ""
 
-        venv_path = create_venv_with_manager(project_dir, self.options.package_manager)
+        venv_path = create_venv_with_manager(project_dir, manager)
 
         if not self.options.with_install:
             print_info("Skipping dependency installation (--no-install).")
             return venv_path
 
-        install_dependencies_with_manager(
-            project_dir, venv_path, self.options.package_manager
-        )
+        install_dependencies_with_manager(project_dir, venv_path, manager)
         return venv_path
 
     # ----------------------------------------------------------------
     # Helpers
     # ----------------------------------------------------------------
-
-    def _collect_features(self) -> List[str]:
-        """
-        Flatten the selected features into ``"<category>:<choice>"`` entries.
-
-        Recorded in project metadata so a later ``fastkit`` run (or a human)
-        can tell what the project was generated with.
-        """
-        config = self.options.config or {}
-        features: List[str] = []
-
-        db_info = config.get("database", {})
-        if isinstance(db_info, dict) and db_info.get("type", "None") != "None":
-            features.append(f"database:{db_info['type']}")
-
-        for category in (
-            FeatureAxis.AUTHENTICATION,
-            FeatureAxis.ASYNC_TASKS,
-            FeatureAxis.TESTING,
-            FeatureAxis.CACHING,
-            FeatureAxis.MONITORING,
-            FeatureAxis.MIGRATIONS,
-            FeatureAxis.LOGGING,
-        ):
-            choice = config.get(category, "None")
-            if isinstance(choice, str) and choice != "None":
-                features.append(f"{category}:{choice}")
-
-        for axis in (FeatureAxis.UTILITIES, FeatureAxis.TOOLING):
-            for choice in config.get(axis, []) or []:
-                if choice != "None":
-                    features.append(f"{axis}:{choice}")
-
-        for target in config.get("deployment", []) or []:
-            if target != "None":
-                features.append(f"deployment:{target}")
-
-        return features
 
     def _planned_files(self) -> List[str]:
         """
@@ -595,43 +658,7 @@ class ProjectScaffolder:
         marker is stripped on copy), plus the extra modules the dynamic
         config generator writes for the selected features.
         """
-        planned: List[str] = []
-
-        for root, _dirs, files in os.walk(self.template_dir):
-            for file_name in files:
-                relative_dir = os.path.relpath(root, self.template_dir)
-                converted = file_name.removesuffix("-tpl")
-                if relative_dir == ".":
-                    planned.append(converted)
-                else:
-                    planned.append(os.path.join(relative_dir, converted))
-
-        config = self.options.config or {}
-        if config:
-            planned.extend(
-                self._config_generator(self.project_dir).planned_files(
-                    include_main=self.strategist.should_regenerate_main
-                )
-            )
-            deployment = config.get("deployment", [])
-            if deployment and deployment != ["None"]:
-                planned.append(".dockerignore")
-
-        # ``.env`` is generated from ``.env.example`` (see
-        # ``create_local_env_file``) unless the target already has one.
-        if ENV_EXAMPLE_FILE in planned and not os.path.lexists(
-            os.path.join(self.project_dir, ENV_FILE)
-        ):
-            planned.append(ENV_FILE)
-
-        if self.options.dependencies is not None:
-            planned.append(
-                self.settings.PACKAGE_MANAGER_CONFIG[self.options.package_manager][
-                    "dependency_file"
-                ]
-            )
-
-        return sorted(set(path.replace(os.sep, "/") for path in planned))
+        return list(self._plan().files)
 
 
 def _add_tree_path(tree: Tree, relative_path: str) -> None:
@@ -654,4 +681,5 @@ __all__ = [
     "ScaffoldOptions",
     "ScaffoldResult",
     "cleanup_failed_project",
+    "replay_messages",
 ]

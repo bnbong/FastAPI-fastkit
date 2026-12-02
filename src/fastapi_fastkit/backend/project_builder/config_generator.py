@@ -51,6 +51,7 @@ from fastapi_fastkit.core.settings import (
     ToolingChoice,
     UtilityChoice,
 )
+from fastapi_fastkit.utils.filemodes import is_executable_path, mark_executable
 from fastapi_fastkit.utils.textio import (
     read_text_preserving_newlines,
     write_generated_text,
@@ -111,9 +112,6 @@ SETTINGS_ANCHOR = "# fastkit:settings"
 
 #: Default Redis URL shared by the cache, the Redis database and the brokers.
 _REDIS_URL = "redis://localhost:6379/0"
-
-#: Files written with the executable bit set.
-_EXECUTABLE_ARTIFACTS = frozenset({"scripts/migrate.sh"})
 
 #: The shareable environment file the generated project documents its
 #: variables in. The local ``.env`` is derived from it afterwards.
@@ -1923,8 +1921,8 @@ class DynamicConfigGenerator:
             target = self.project_dir / relpath
             target.parent.mkdir(parents=True, exist_ok=True)
             write_generated_text(target, content)
-            if relpath in _EXECUTABLE_ARTIFACTS:
-                target.chmod(0o755)
+            if is_executable_path(relpath):
+                mark_executable(target)
             written.append(relpath)
 
         written.extend(self.apply_settings_module())
