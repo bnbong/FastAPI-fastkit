@@ -36,6 +36,10 @@ router = APIRouter(
 
 NOT_FOUND = "<entity_title> not found"
 
+# Route names are global to the app: a module-scoped name keeps url_for() from
+# resolving another router's route for the same entity.
+GET_ROUTE_NAME = "<new_route>:get_<entity_snake>"
+
 
 def not_found() -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
@@ -68,13 +72,18 @@ def create_<entity_snake>(
 ) -> ResponseSchema[<entity_class>Read]:
     """Create a record; the Location header points at it."""
     record = repository.add(payload.model_dump())
-    location = request.url_for("get_<entity_snake>", <entity_snake>_id=record.id)
+    location = request.url_for(GET_ROUTE_NAME, <entity_snake>_id=record.id)
     response.headers["Location"] = str(location)
     created = <entity_class>Read.model_validate(record)
     return success_response(request, created, status_code=201)
 
 
-@router.get("/{<entity_snake>_id}", responses=error_responses(404))
+@router.get(
+    "/{<entity_snake>_id}",
+    name=GET_ROUTE_NAME,
+    summary="Get <entity_heading>",
+    responses=error_responses(404),
+)
 def get_<entity_snake>(
     <entity_snake>_id: int,
     request: Request,

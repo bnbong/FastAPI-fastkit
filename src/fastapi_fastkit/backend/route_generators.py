@@ -202,6 +202,14 @@ class RouteNames:
         return _pascal(self.label)
 
     @property
+    def heading(self) -> str:
+        """
+        Title-cased human name for OpenAPI summaries: ``Health Check``, the
+        casing FastAPI gives a summary it derives from a function name.
+        """
+        return self.label.title()
+
+    @property
     def path(self) -> str:
         return f"/{self.route}"
 
@@ -379,6 +387,7 @@ def _replacements(
         "<entity_snake>": names.snake,
         "<entity_label>": names.label,
         "<entity_title>": names.title,
+        "<entity_heading>": names.heading,
         # Where the generated tests find the payload / error text in a body.
         "<data_key>": "",
         "<error_key>": '["detail"]',

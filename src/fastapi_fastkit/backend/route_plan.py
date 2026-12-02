@@ -215,8 +215,12 @@ class RoutePlan:
         try:
             for planned in self.created:
                 self._make_parents(os.path.dirname(planned.path), created_dirs)
-                write_generated_text(planned.path, planned.content)
+                # Recorded before writing: a write that fails after opening
+                # the file (disk full) must not leave a partial file behind.
+                # The path did not exist when the run started, so removing it
+                # never touches the user's file.
                 created_files.append(planned.path)
+                write_generated_text(planned.path, planned.content)
                 written.append(planned.path)
             for planned in self.modified:
                 rewritten.append(planned)

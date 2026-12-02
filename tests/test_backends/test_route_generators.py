@@ -15,6 +15,7 @@ from click.testing import CliRunner
 from fastapi_fastkit.backend.main import add_new_route, write_fastkit_metadata
 from fastapi_fastkit.backend.route_generators import (
     DomainRouteGenerator,
+    RouteNames,
     get_route_generator,
     resolve_route_layout,
 )
@@ -777,3 +778,126 @@ def test_envelope_helpers_without_their_definitions_are_ignored(
 
     route = (package / "api/routes/orders.py").read_text(encoding="utf-8")
     assert "success_response" not in route
+
+
+# ------------------------------------------------------------
+# Routes sharing an entity: each Location points into its own collection
+# ------------------------------------------------------------
+
+SHARED_ENTITY_CHECK = """
+import importlib
+from fastapi.testclient import TestClient
+
+app = importlib.import_module(MODULE).app
+client = TestClient(app)
+schema = client.get("/openapi.json").json()
+operations = [
+    op["operationId"] for path in schema["paths"].values() for op in path.values()
+]
+assert len(set(operations)) == len(operations), operations
+
+for collection, entity in COLLECTIONS:
+    path = "/api/v1/" + collection
+    created = client.post(path, json={"name": collection})
+    assert created.status_code == 201, created.text
+    record = created.json()
+    if ENVELOPE:
+        record = record["message"]
+    location = created.headers["location"]
+    assert location == f"http://testserver{path}/{record['id']}", location
+    fetched = client.get(location)
+    assert fetched.status_code == 200, fetched.text
+    assert (fetched.json()["message"] if ENVELOPE else fetched.json()) == record
+    get_by_id = schema["paths"][path + "/{" + entity + "_id}"]["get"]
+    assert get_by_id["summary"] == "Get " + entity.title(), get_by_id["summary"]
+
+# The template's own items route still resolves to itself.
+assert app.url_path_for("get_item", item_id=7) == "/api/v1/items/7"
+"""
+
+
+@pytest.mark.parametrize(
+    "template, module, router, envelope, runtime",
+    [
+        (
+            "fastapi-default",
+            "src.main",
+            "src/api/routes/{}.py",
+            False,
+            ("fastapi", "httpx", "pydantic_settings"),
+        ),
+        (
+            "fastapi-custom-response",
+            "src.main",
+            "src/api/routes/{}.py",
+            True,
+            ("fastapi", "httpx", "pydantic_settings", "aiofiles"),
+        ),
+        (
+            "fastapi-domain-starter",
+            "src.app.main",
+            "src/app/domains/{}/router.py",
+            False,
+            ("fastapi", "httpx", "pydantic_settings"),
+        ),
+    ],
+    ids=["classic", "envelope", "domain"],
+)
+def test_routes_sharing_an_entity_have_their_own_location(
+    tmp_path: Path,
+    template: str,
+    module: str,
+    router: str,
+    envelope: bool,
+    runtime: tuple[str, ...],
+) -> None:
+    """Two routes for one entity, and one sharing the template's ``Item``.
+
+    Every route gets a ``get_<entity>`` handler, so the reverse-route name
+    must be unique per module or ``url_for`` returns the first route's URL.
+    """
+    copy_and_convert_template(
+        str(Path(settings.FASTKIT_TEMPLATE_ROOT) / template), str(tmp_path)
+    )
+    write_fastkit_metadata(
+        str(tmp_path), {"template": template, "app_module": f"{module}:app"}
+    )
+    add_new_route(str(tmp_path), "orders")
+    add_new_route(str(tmp_path), "archived_orders", entity="Order")
+    add_new_route(str(tmp_path), "products", entity="Item")
+
+    archived = (tmp_path / router.format("archived_orders")).read_text("utf-8")
+    assert 'GET_ROUTE_NAME = "archived_orders:get_order"' in archived
+    assert "    name=GET_ROUTE_NAME,\n" in archived
+    assert "request.url_for(GET_ROUTE_NAME, order_id=" in archived
+    assert "def get_order(" in archived
+
+    if any(importlib.util.find_spec(name) is None for name in runtime):
+        pytest.skip("Generated application runtime is not installed")
+    collections = [
+        ("orders", "order"),
+        ("archived_orders", "order"),
+        ("products", "item"),
+    ]
+    script = (
+        f"MODULE = {module!r}\nENVELOPE = {envelope!r}\n"
+        f"COLLECTIONS = {collections!r}\n" + SHARED_ENTITY_CHECK
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_summary_heading_matches_the_function_derived_summary() -> None:
+    """``summary=`` keeps the text FastAPI derived from ``get_<entity>``."""
+    for entity in ("Order", "HealthCheck", "HTTPRequest", "Item2x"):
+        names = RouteNames("things", entity)
+        derived = f"get_{names.snake}".replace("_", " ").title()
+        assert f"Get {names.heading}" == derived

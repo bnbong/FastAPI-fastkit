@@ -444,6 +444,67 @@ class TestRollback:
         assert first.read_text(encoding="utf-8") == "one\n"
         assert second.read_bytes() == b"two\r\n"
 
+    def test_partially_written_new_file_is_removed(self, tmp_path: Path) -> None:
+        """A write that fails after creating the file (disk full) leaves nothing."""
+        existing = tmp_path / "existing.py"
+        existing.write_bytes(b"keep\r\n")
+        plan = RoutePlan(str(tmp_path))
+        written_first = tmp_path / "pkg" / "first.py"
+        partial = tmp_path / "pkg" / "sub" / "deep" / "partial.py"
+        plan.create(str(written_first), "first\n")
+        plan.create(str(partial), "partial\n")
+        plan.write(str(existing), "changed\n")
+        real_write = route_plan_module.write_generated_text
+
+        def disk_full(path: str, content: str) -> None:
+            if path == str(partial):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(content[:3])
+                raise OSError(28, "No space left on device", path)
+            real_write(path, content)
+
+        with patch.object(route_plan_module, "write_generated_text", disk_full):
+            with pytest.raises(OSError, match="No space left"):
+                plan.apply()
+
+        assert [p.name for p in tmp_path.iterdir()] == ["existing.py"]
+        assert existing.read_bytes() == b"keep\r\n"
+
+    def test_partial_route_file_does_not_block_the_next_run(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        package = make_project(tmp_path, nested=False, preset="minimal")
+        before = snapshot(tmp_path)
+        monkeypatch.chdir(tmp_path)
+        real_write = route_plan_module.write_generated_text
+        router = os.path.join("api", "routes", "orders.py")
+
+        def disk_full(path: str, content: str) -> None:
+            if path.endswith(router):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("# trunc")
+                raise OSError(28, "No space left on device", path)
+            real_write(path, content)
+
+        with patch.object(route_plan_module, "write_generated_text", disk_full):
+            failed = CliRunner().invoke(
+                fastkit_cli, ["addroute", "orders", "."], input="Y\n"
+            )
+
+        assert failed.exit_code == 1, failed.output
+        assert "Traceback" not in failed.output
+        assert snapshot(tmp_path) == before
+        assert not (package / "api" / "routes").exists()
+
+        retried = CliRunner().invoke(
+            fastkit_cli, ["addroute", "orders", "."], input="Y\n"
+        )
+
+        assert retried.exit_code == 0, retried.output
+        assert "def get_order(" in (package / "api/routes/orders.py").read_text(
+            encoding="utf-8"
+        )
+
     def test_cli_permission_error_leaves_no_new_files(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
