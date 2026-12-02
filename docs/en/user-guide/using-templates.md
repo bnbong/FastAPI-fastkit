@@ -10,25 +10,36 @@ Check the available templates with the `list-templates` command:
 
 ```console
 $ fastkit list-templates
-                      Available Templates
-┌─────────────────────────┬───────────────────────────────────┐
-│ fastapi-custom-response │ Async Item Management API with    │
-│                         │ Custom Response System            │
-│ fastapi-dockerized      │ Dockerized FastAPI Item           │
-│                         │ Management API                    │
-│ fastapi-empty           │ No description                    │
-│ fastapi-async-crud      │ Async Item Management API Server  │
-│ fastapi-psql-orm        │ Dockerized FastAPI Item           │
-│                         │ Management API with PostgreSQL    │
-│ fastapi-default         │ Simple FastAPI Project            │
-└─────────────────────────┴───────────────────────────────────┘
+                              Available Templates
+┌───────────────────────────┬──────────────────────────────────────────────────┐
+│fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
+│                           │ their tests                                      │
+│fastapi-empty              │ Minimal FastAPI Template                         │
+│fastapi-single-module      │ FastAPI Single Module Template                   │
+│fastapi-default            │ Simple FastAPI Project                           │
+│fastapi-domain-starter     │ FastAPI Domain Starter                           │
+│fastapi-custom-response    │ Async Item Management API with Custom Response   │
+│                           │ System                                           │
+│fastapi-auth-jwt           │ FastAPI JWT Authentication                       │
+│fastapi-sqlmodel           │ FastAPI SQLModel                                 │
+│fastapi-mcp                │ FastAPI MCP Project                              │
+│fastapi-llm-agent          │ FastAPI LLM Agent                                │
+└───────────────────────────┴──────────────────────────────────────────────────┘
 ```
 
 </div>
 
 ## Template Descriptions
 
-### 1. `fastapi-default`
+### 1. `fastapi-hello`
+
+**Smallest FastAPI app**
+
+- One `main.py` with three endpoints: `GET /` (optional `name` query parameter), `POST /items` (stores the item in memory, returns 201), `GET /items/{item_id}` (404 if missing)
+- One pydantic model, one test file, no settings module
+- The first template to generate when you are new to FastAPI
+
+### 2. `fastapi-default`
 
 **Simple FastAPI Project**
 
@@ -42,21 +53,6 @@ $ fastkit list-templates
 - FastAPI beginners
 - Simple web APIs
 - Learning and prototyping
-
-### 2. `fastapi-async-crud`
-
-**Async Item Management API Server**
-
-- Fully asynchronous FastAPI application
-- Advanced CRUD operations with async/await
-- Better performance for I/O operations
-- Mock data storage with async patterns
-
-**Best for:**
-
-- High-performance applications
-- I/O intensive operations
-- Modern async Python development
 
 ### 3. `fastapi-custom-response`
 
@@ -73,37 +69,7 @@ $ fastkit list-templates
 - Advanced error handling needs
 - Custom business logic in responses
 
-### 4. `fastapi-dockerized`
-
-**Dockerized FastAPI Item Management API**
-
-- Full Docker containerization
-- Production-ready deployment setup
-- Multi-stage Docker builds
-- Environment-based configuration
-
-**Best for:**
-
-- Production deployments
-- Containerized environments
-- DevOps and CI/CD pipelines
-
-### 5. `fastapi-psql-orm`
-
-**Dockerized FastAPI Item Management API with PostgreSQL**
-
-- PostgreSQL database integration
-- SQLAlchemy ORM with Alembic migrations
-- Docker Compose for local development
-- Full database CRUD operations
-
-**Best for:**
-
-- Database-driven applications
-- Production-grade data storage
-- Complex data relationships
-
-### 6. `fastapi-empty`
+### 4. `fastapi-empty`
 
 **Minimal FastAPI Project**
 
@@ -128,7 +94,7 @@ $ fastkit startdemo
 Enter the project name: my-blog-api
 Enter the author name: John Doe
 Enter the author email: john@example.com
-Enter the project description: Blog API with PostgreSQL
+Enter the project description: Blog API
 
 Available Templates:
            fastapi-default
@@ -140,37 +106,23 @@ Available Templates:
 │ Features    │ Basic CRUD           │
 └─────────────┴──────────────────────┘
 
-           fastapi-psql-orm
-┌─────────────┬──────────────────────┐
-│ Description │ Dockerized FastAPI   │
-│             │ Item Management API  │
-│             │ with PostgreSQL      │
-│ Stack       │ FastAPI, PostgreSQL, │
-│             │ SQLAlchemy, Docker   │
-│ Database    │ PostgreSQL           │
-│ Features    │ Full ORM, Migrations │
-└─────────────┴──────────────────────┘
-
-Select template (fastapi-default, fastapi-async-crud, fastapi-custom-response, fastapi-dockerized, fastapi-psql-orm, fastapi-empty): fastapi-psql-orm
+Select template (fastapi-hello, fastapi-default, fastapi-custom-response, fastapi-empty): fastapi-default
 
            Project Information
 ┌──────────────┬─────────────────────┐
 │ Project Name │ my-blog-api         │
 │ Author       │ John Doe            │
 │ Author Email │ john@example.com    │
-│ Description  │ Blog API with       │
-│              │ PostgreSQL          │
+│ Description  │ Blog API            │
 └──────────────┴─────────────────────┘
 
        Template Dependencies
 ┌──────────────┬───────────────────┐
 │ Dependency 1 │ fastapi           │
 │ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ sqlalchemy        │
-│ Dependency 4 │ alembic           │
-│ Dependency 5 │ psycopg2-binary   │
-│ Dependency 6 │ python-dotenv     │
-│ Dependency 7 │ pytest            │
+│ Dependency 3 │ pydantic          │
+│ Dependency 4 │ pydantic-settings │
+│ Dependency 5 │ python-dotenv     │
 └──────────────┴───────────────────┘
 
 Available Package Managers:
@@ -185,105 +137,31 @@ Available Package Managers:
 Select package manager (pip, uv, pdm, poetry) [uv]: uv
 Do you want to proceed with project creation? [y/N]: y
 
-✨ FastAPI project 'my-blog-api' from 'fastapi-psql-orm' has been created successfully!
+✨ FastAPI project 'my-blog-api' from 'fastapi-default' has been created successfully!
 ```
 
 </div>
 
 ## Template Features Comparison
 
-| Feature | Default | Async CRUD | Custom Response | Dockerized | PostgreSQL ORM | Empty |
-|---------|---------|------------|-----------------|------------|----------------|-------|
-| **Basic FastAPI** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Mock Data** | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| **Async Support** | Basic | ✅ | ✅ | ✅ | ✅ | ❌ |
-| **Custom Responses** | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
-| **Docker** | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ |
-| **Database** | Mock | Mock | Mock | Mock | PostgreSQL | None |
-| **ORM** | ❌ | ❌ | ❌ | ❌ | SQLAlchemy | ❌ |
-| **Migrations** | ❌ | ❌ | ❌ | ❌ | Alembic | ❌ |
-| **Testing** | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
-| **Best For** | Learning | Performance | Custom APIs | Production | Database Apps | Custom |
+| Feature | Hello | Default | Custom Response | Empty |
+| --------- | --------- | --------- | --------- | --------- |
+| **Basic FastAPI** | ✅ | ✅ | ✅ | ✅ |
+| **Mock Data** | ❌ | ✅ | ✅ | ❌ |
+| **Async Support** | Basic | Basic | ✅ | ❌ |
+| **Custom Responses** | ❌ | ❌ | ✅ | ❌ |
+| **Docker** | ❌ | ❌ | ❌ | ❌ |
+| **Database** | None | Mock | Mock | None |
+| **ORM** | ❌ | ❌ | ❌ | ❌ |
+| **Migrations** | ❌ | ❌ | ❌ | ❌ |
+| **Testing** | ✅ | ✅ | ✅ | ❌ |
+| **Best For** | First run | Learning | Custom APIs | Custom |
 
 ## Template-Specific Setup
 
-### Using `fastapi-psql-orm`
+### Using `fastapi-sqlmodel`
 
-This template includes full PostgreSQL setup. After creation:
-
-1. **Start PostgreSQL with Docker:**
-
-<div class="termy">
-
-```console
-$ cd my-blog-api
-$ docker-compose up -d postgres
-Starting my-blog-api_postgres_1 ... done
-```
-
-</div>
-
-2. **Run database migrations:**
-
-<div class="termy">
-
-```console
-$ source .venv/bin/activate
-$ alembic upgrade head
-INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
-INFO  [alembic.runtime.migration] Will assume transactional DDL.
-INFO  [alembic.runtime.migration] Running upgrade -> bedcdc35b64a, first alembic
-INFO  [alembic.runtime.migration] Running upgrade bedcdc35b64a -> 5f2a9c1d7e3b, constrain item columns
-```
-
-</div>
-
-3. **Start the API server:**
-
-<div class="termy">
-
-```console
-$ fastkit runserver
-INFO:     Uvicorn running on http://127.0.0.1:8000
-```
-
-</div>
-
-The items API is served at `/api/v1/items`, `GET /health` checks that the
-process is up, and `GET /ready` checks the database. The tests use a separate
-database, `<POSTGRES_DB>_test` on the same server (or `TEST_DATABASE_URL`),
-and never touch the application database.
-
-### Using `fastapi-dockerized`
-
-This template provides full Docker support:
-
-1. **Build the Docker image:**
-
-<div class="termy">
-
-```console
-$ cd my-dockerized-api
-$ docker build -t my-dockerized-api .
-Successfully built abc123def456
-Successfully tagged my-dockerized-api:latest
-```
-
-</div>
-
-2. **Run the container:**
-
-<div class="termy">
-
-```console
-$ docker run -p 8000:8000 --env-file .env my-dockerized-api
-INFO:     Uvicorn running on http://0.0.0.0:8000
-```
-
-</div>
-
-The image runs as a non-root user with `ENVIRONMENT=production` and does not
-contain `.env`, so settings such as `SECRET_KEY` must be passed at run time.
+`fastapi-sqlmodel` works with SQLite, PostgreSQL or MySQL through one `DATABASE_URL`.
 
 ### Using `fastapi-custom-response`
 
@@ -343,37 +221,6 @@ my-project/
 └── requirements.txt
 ```
 
-### `fastapi-psql-orm` Structure
-```
-my-project/
-├── src/
-│   ├── main.py
-│   ├── core/
-│   │   ├── config.py
-│   │   ├── db.py
-│   │   ├── pagination.py
-│   │   └── responses.py
-│   ├── api/
-│   │   ├── api.py
-│   │   ├── deps.py
-│   │   └── routes/
-│   │       ├── health.py
-│   │       └── items.py
-│   ├── crud/items.py
-│   ├── models/items.py
-│   ├── schemas/items.py
-│   ├── alembic/
-│   │   ├── env.py
-│   │   └── versions/
-│   └── utils/
-├── tests/
-├── scripts/
-├── docker-compose.yml
-├── Dockerfile
-├── alembic.ini
-└── requirements.txt
-```
-
 ## Customizing Templates
 
 After creating a project from a template, you can customize it:
@@ -425,11 +272,8 @@ PROJECT_NAME=My Blog API
 VERSION=1.0.0
 DEBUG=True
 
-# Database (for PostgreSQL templates)
-DATABASE_URL=postgresql://user:password@localhost:5432/myblogdb
-POSTGRES_USER=user
-POSTGRES_PASSWORD=password
-POSTGRES_DB=myblogdb
+# Database (fastapi-sqlmodel)
+DATABASE_URL=postgresql+asyncpg://user:password@localhost:5432/myblogdb
 
 # Security
 SECRET_KEY=<generated by fastkit>
@@ -462,11 +306,9 @@ tests/test_items.py::test_delete_item PASSED
 
 ### 1. Choose the Right Template
 
-- **Learning/Simple APIs**: `fastapi-default`
-- **High Performance**: `fastapi-async-crud`
+- **Learning/Simple APIs**: `fastapi-hello`, `fastapi-default`
 - **Custom Response Formats**: `fastapi-custom-response`
-- **Production Deployment**: `fastapi-dockerized`
-- **Database Applications**: `fastapi-psql-orm`
+- **Database Applications**: `fastapi-sqlmodel`
 - **Custom Architecture**: `fastapi-empty`
 
 ### 2. Create and Setup
@@ -501,16 +343,13 @@ $ fastkit addroute new-resource your-project
 
 ### 4. Deployment
 
-For production templates (`fastapi-dockerized`, `fastapi-psql-orm`):
+For production templates (`fastapi-sqlmodel`):
 
 <div class="termy">
 
 ```console
 # Build for production
 $ docker build -t your-app .
-
-# Deploy with Docker Compose
-$ docker-compose up -d
 ```
 
 </div>
@@ -521,7 +360,7 @@ $ docker-compose up -d
 
 - Start with simpler templates for learning
 - Use database templates for data-driven apps
-- Use Docker templates for production deployments
+- Use a template with a `Dockerfile` (`fastapi-sqlmodel`, `fastapi-auth-jwt`, `fastapi-llm-agent`) or select Docker in `init` for production deployments
 
 ### 2. Environment Management
 
@@ -556,18 +395,10 @@ If you can't connect to PostgreSQL:
    ```
    </div>
 
-2. **Verify PostgreSQL container:**
-
-   <div class="termy">
-   ```console
-   $ docker-compose logs postgres
-   ```
-   </div>
-
-3. **Check environment variables:**
+2. **Check environment variables:**
 
    ```env
-   DATABASE_URL=postgresql://user:password@localhost:5432/dbname
+   DATABASE_URL=postgresql+asyncpg://user:password@localhost:5432/dbname
    ```
 
 ### Docker Build Failures

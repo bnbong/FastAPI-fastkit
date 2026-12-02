@@ -11,6 +11,7 @@ RUN groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --no-create-home \
         --home-dir /nonexistent --shell /usr/sbin/nologin app
 
+# For PostgreSQL or MySQL, uncomment its driver in requirements.txt first.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
@@ -22,7 +23,7 @@ COPY scripts/ scripts/
 
 # The default SQLite database lives in /app/data, the only directory the app
 # user can write to. Mount a volume there to keep the data across containers,
-# or point DATABASE_URL at PostgreSQL.
+# or point DATABASE_URL at PostgreSQL or MySQL.
 RUN mkdir -p /app/data && chown app:app /app/data
 
 ENV PYTHONPATH=/app

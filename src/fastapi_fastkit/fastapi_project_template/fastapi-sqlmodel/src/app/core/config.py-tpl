@@ -5,7 +5,7 @@ import secrets
 import warnings
 from typing import Annotated, Any, List, Literal, Union
 
-from pydantic import AnyUrl, BeforeValidator, computed_field, model_validator
+from pydantic import AnyUrl, BeforeValidator, Field, computed_field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -69,14 +69,20 @@ class Settings(BaseSettings):
 
     API_V1_PREFIX: str = "/api/v1"
 
-    # SQLite keeps the template runnable with zero external services. Point
-    # this at ``postgresql+asyncpg://...`` to run on PostgreSQL instead — the
-    # rest of the application code is unchanged.
+    # The one setting that selects the database. SQLite keeps the template
+    # runnable with zero external services; ``postgresql+asyncpg://...`` or
+    # ``mysql+asyncmy://...`` (after installing that driver) switch it, and
+    # the rest of the application code is unchanged. See src/app/db/url.py.
     DATABASE_URL: str = "sqlite+aiosqlite:///./app.db"
     DB_ECHO: bool = False
+    # Connection pool of PostgreSQL and MySQL (SQLite does not use them):
+    # connections kept open, and extra ones allowed under load.
+    DB_POOL_SIZE: int = Field(default=5, ge=1)
+    DB_MAX_OVERFLOW: int = Field(default=10, ge=0)
 
     # Create tables from the SQLModel metadata on startup. Handy for the
-    # SQLite default; keep it off in production and use Alembic migrations.
+    # SQLite default; turn it off with PostgreSQL or MySQL and in production,
+    # and let Alembic migrations own the schema.
     CREATE_TABLES_ON_STARTUP: bool = True
 
     # Comma-separated list or JSON list. Each origin is a full URL such as

@@ -23,9 +23,7 @@ propio dominio.
 - FastAPI-fastkit instalado (`pip install fastapi-fastkit`)
 - Familiaridad con `async`/`await` y con los conceptos básicos de SQL
 
-Si prefieres el stack síncrono de PostgreSQL basado en Compose, consulta
-[Integración con base de datos](database-integration.md), que usa
-`fastapi-psql-orm`.
+`fastapi-sqlmodel` funciona con SQLite, PostgreSQL o MySQL mediante una sola `DATABASE_URL`.
 
 ## Paso 1: Generar y ejecutar
 

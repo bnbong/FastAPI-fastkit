@@ -1238,7 +1238,7 @@ tests/test_blog_api.py::TestCommentAPI::test_get_comments_by_post PASSED
 
 ### Continúa aprendiendo
 
-1. **[Usar plantillas](../user-guide/using-templates.md)**: Explora la plantilla `fastapi-psql-orm` para integración con base de datos
+1. **[Usar plantillas](../user-guide/using-templates.md)**: Explora la plantilla `fastapi-sqlmodel` para integración con base de datos
 2. **[Añadir rutas](../user-guide/adding-routes.md)**: Aprende patrones de enrutamiento más avanzados
 3. **[Contribuir](../contributing/development-setup.md)**: Contribuye a FastAPI-fastkit
 

@@ -13,8 +13,12 @@ from typing import Any, Dict, List, Optional
 from rich.panel import Panel
 from rich.table import Table
 
-from fastapi_fastkit.core.settings import MULTI_SELECT_AXES
+from fastapi_fastkit.core.settings import NONE_CHOICE, FeatureAxis, UtilityChoice
 from fastapi_fastkit.utils.main import console
+
+#: Utilities every generated project has anyway. They stay in the catalog
+#: (configs saved with them keep loading) but are not offered as choices.
+BUILT_IN_UTILITIES = frozenset({UtilityChoice.CORS, UtilityChoice.PAGINATION})
 
 
 def render_selection_table(
@@ -245,17 +249,16 @@ def display_feature_catalog(
     console.print(panel)
 
     for category, options in catalog.items():
-        if category in MULTI_SELECT_AXES:
-            continue  # Skip multi-selects: several options ship no packages
-
         desc = descriptions.get(category, category.title())
         table = Table(title=f"{desc}", show_header=True, header_style="bold yellow")
         table.add_column("Option", style="cyan", no_wrap=True)
         table.add_column("Packages", style="green")
 
         for option_name, packages in options.items():
-            if option_name == "None":
+            if option_name == NONE_CHOICE:
                 continue
+            if category == FeatureAxis.UTILITIES and option_name in BUILT_IN_UTILITIES:
+                continue  # listed below the table as built in, not as a choice
             pkg_list = (
                 ", ".join(packages)
                 if packages
@@ -265,3 +268,6 @@ def display_feature_catalog(
 
         console.print("\n")
         console.print(table)
+        if category == FeatureAxis.UTILITIES:
+            built_in = ", ".join(name for name in options if name in BUILT_IN_UTILITIES)
+            console.print(f"[dim]Built into every project: {built_in}.[/dim]")

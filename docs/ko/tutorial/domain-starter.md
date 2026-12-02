@@ -363,7 +363,7 @@ def test_create_user(client):
 
 - [아키텍처 프리셋 매트릭스](../reference/preset-feature-matrix.md) 는 `fastkit init --interactive` 가 각 프리셋에 대해 무엇을 생성하는지 보여 줍니다. `domain-starter` 아래에서 어떤 기능 선택이 수동 연결을 필요로 하는지도 포함됩니다.
 - [`fastapi-default` 튜토리얼](basic-api-server.md) 은 결정 전에 레이아웃을 비교해 보고 싶다면 계층형 대안을 다룹니다.
-- 데이터베이스 통합은 [데이터베이스 통합 튜토리얼](database-integration.md) 이 PostgreSQL + SQLAlchemy + Alembic 패턴을 보여 줍니다. 같은 아이디어가 `src/app/db/` 와 도메인별 `repository.py` 파일들에 그대로 들어갑니다.
+- 데이터베이스 연동은 [SQLModel 튜토리얼](sqlmodel.md)이 비동기 SQLModel + Alembic 패턴을 보여 줍니다. 같은 아이디어가 `src/app/db/` 와 도메인별 `repository.py` 파일들에 그대로 들어갑니다.
 
 ## 정리
 

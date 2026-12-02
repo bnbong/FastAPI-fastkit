@@ -64,7 +64,7 @@ class TestLegacyConsoleEncoding:
         ("args", "returncode"),
         [
             (["list-templates"], 0),
-            (["deleteproject", "does-not-exist"], 0),
+            (["deleteproject", "does-not-exist"], 1),
             (["init", "--config", "missing.json"], 1),
             (["--version"], 0),
             (["--help"], 0),

@@ -1,0 +1,5 @@
+-- Runs once, when docker-compose.yml first creates the MySQL volume.
+-- The test suite creates and drops its tables in this separate database
+-- (TEST_DATABASE_URL), so it never touches "app".
+CREATE DATABASE app_test;
+GRANT ALL PRIVILEGES ON app_test.* TO 'app'@'%';

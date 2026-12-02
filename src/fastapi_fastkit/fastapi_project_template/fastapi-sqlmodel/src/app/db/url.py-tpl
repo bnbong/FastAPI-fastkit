@@ -1,0 +1,83 @@
+# --------------------------------------------------------------------------
+# Which database ``DATABASE_URL`` selects, and with which async driver.
+#
+# The application only speaks to the database through async drivers:
+#
+# - SQLite      sqlite+aiosqlite:///./app.db      (default, installed)
+# - PostgreSQL  postgresql+asyncpg://...           (extra "postgresql")
+# - MySQL       mysql+asyncmy://...                (extra "mysql")
+#
+# A URL without a driver (``postgresql://``, ``postgres://``, ``mysql://``,
+# ``sqlite://``) gets the async driver of that list; a synchronous driver
+# such as psycopg2 or pymysql is refused with a message saying what to use.
+# Error messages never contain the URL or a piece of it: it may carry a
+# password. Special characters in a password must be percent-encoded
+# (``@`` as ``%40``, ``:`` as ``%3A``, ``/`` as ``%2F``, ``%`` as ``%25``).
+# --------------------------------------------------------------------------
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import ArgumentError
+
+#: The async driver used when the URL names none.
+DEFAULT_DRIVERS = {
+    "sqlite": "aiosqlite",
+    "postgresql": "asyncpg",
+    "mysql": "asyncmy",
+    "mariadb": "asyncmy",
+}
+
+#: Async drivers SQLAlchemy supports for each database.
+ASYNC_DRIVERS = {
+    "sqlite": frozenset({"aiosqlite"}),
+    "postgresql": frozenset({"asyncpg", "psycopg"}),
+    "mysql": frozenset({"asyncmy", "aiomysql"}),
+    "mariadb": frozenset({"asyncmy", "aiomysql"}),
+}
+
+#: Optional dependency group (pyproject.toml) that installs each driver.
+DRIVER_EXTRAS = {"asyncpg": "postgresql", "asyncmy": "mysql"}
+
+#: Spellings other tools use for a database name.
+_ALIASES = {"postgres": "postgresql"}
+
+_MALFORMED = (
+    "DATABASE_URL is not a valid database URL; expected the form "
+    "dialect+driver://user:password@host:port/database, with @ : / % in the "
+    "password written as %40 %3A %2F %25"
+)
+
+
+def async_database_url(raw: str | URL) -> URL:
+    """Parse ``raw`` and return it with the async driver of its database.
+
+    Raises ``ValueError`` for a malformed URL, a database other than SQLite,
+    PostgreSQL or MySQL, or a synchronous driver.
+    """
+    try:
+        url = make_url(raw)
+    except (ArgumentError, ValueError):
+        # ``from None``: SQLAlchemy's own message (for example about a port
+        # that is not a number) can quote part of the password.
+        raise ValueError(_MALFORMED) from None
+
+    backend, _, driver = url.drivername.partition("+")
+    backend = _ALIASES.get(backend, backend)
+    if backend not in ASYNC_DRIVERS:
+        raise ValueError(
+            f"DATABASE_URL selects {backend!r}; this project supports "
+            "sqlite, postgresql and mysql"
+        )
+    # An unencoded "@" in the password moves the rest of it into the host
+    # (or the database name), where a connection error would print it.
+    if backend != "sqlite" and "@" in f"{url.host or ''}{url.database or ''}":
+        raise ValueError(_MALFORMED)
+    driver = driver or DEFAULT_DRIVERS[backend]
+    if driver not in ASYNC_DRIVERS[backend]:
+        raise ValueError(
+            f"DATABASE_URL uses {driver!r}, which is not an async driver for "
+            f"{backend}; use {backend}+{DEFAULT_DRIVERS[backend]}://..."
+        )
+    return url.set(drivername=f"{backend}+{driver}")
+
+
+def is_sqlite(url: URL) -> bool:
+    return url.get_backend_name() == "sqlite"

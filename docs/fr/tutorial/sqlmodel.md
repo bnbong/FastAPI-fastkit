@@ -16,7 +16,7 @@ Construisez une API adossée à une base de données dans laquelle chaque concep
 - FastAPI-fastkit installé (`pip install fastapi-fastkit`)
 - Être familier avec `async`/`await` et les notions SQL de base
 
-Si vous préférez la pile PostgreSQL synchrone basée sur Compose, consultez [Intégration de base de données](database-integration.md), qui utilise `fastapi-psql-orm`.
+`fastapi-sqlmodel` fonctionne avec SQLite, PostgreSQL ou MySQL via une seule `DATABASE_URL`.
 
 ## Étape 1 : Générer et lancer
 

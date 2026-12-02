@@ -1238,7 +1238,7 @@ Félicitations ! Vous avez construit avec succès une API de blog complète avec
 
 ### Continuer à apprendre
 
-1. **[Utiliser les modèles](../user-guide/using-templates.md)** : explorer le modèle `fastapi-psql-orm` pour l'intégration de base de données
+1. **[Utiliser les modèles](../user-guide/using-templates.md)** : explorer le modèle `fastapi-sqlmodel` pour l'intégration de base de données
 2. **[Ajouter des routes](../user-guide/adding-routes.md)** : apprendre des motifs de routage plus avancés
 3. **[Contribution](../contributing/development-setup.md)** : contribuer à FastAPI-fastkit
 

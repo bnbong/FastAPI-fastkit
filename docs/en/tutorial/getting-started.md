@@ -65,7 +65,7 @@ Check that FastAPI-fastkit is installed correctly:
 
 ```console
 $ fastkit --version
-FastAPI-fastkit version 1.0.0
+fastapi-fastkit, version 2.0.0
 ```
 
 </div>

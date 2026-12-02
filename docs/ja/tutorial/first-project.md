@@ -1238,7 +1238,7 @@ tests/test_blog_api.py::TestCommentAPI::test_get_comments_by_post PASSED
 
 ### 学習を続ける
 
-1. **[テンプレートの利用](../user-guide/using-templates.md)**: データベース統合のために `fastapi-psql-orm` テンプレートを試す
+1. **[テンプレートの利用](../user-guide/using-templates.md)**: データベース統合のために `fastapi-sqlmodel` テンプレートを試す
 2. **[ルートの追加](../user-guide/adding-routes.md)**: より高度なルーティングパターンを学ぶ
 3. **[コントリビュート](../contributing/development-setup.md)**: FastAPI-fastkit に貢献する
 

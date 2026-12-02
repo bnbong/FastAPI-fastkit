@@ -1,14 +1,17 @@
 # --------------------------------------------------------------------------
 # Custom column types.
 #
-# ``UTCDateTime`` stores timestamps as ``TIMESTAMP WITH TIME ZONE`` and
-# always hands back timezone-aware UTC datetimes, whatever the database:
+# ``UTCDateTime`` always hands back timezone-aware UTC datetimes, whatever
+# the database:
 #
-# - PostgreSQL keeps the instant; the value read back is converted to UTC so
-#   it does not depend on the server or session ``TimeZone``.
-# - SQLite has no timezone type and drops ``tzinfo``. Values are converted to
-#   UTC before they are written, so a naive value read back is UTC and gets
-#   ``tzinfo=UTC`` attached here, in one place.
+# - PostgreSQL stores ``TIMESTAMP WITH TIME ZONE``, which keeps the instant;
+#   the value read back is converted to UTC so it does not depend on the
+#   server or session ``TimeZone``.
+# - SQLite and MySQL have no column type that keeps a time zone. Values are
+#   converted to UTC and written without an offset (MySQL would otherwise
+#   shift them into the session time zone), so a value read back is UTC and
+#   gets ``tzinfo=UTC`` attached here, in one place. MySQL uses
+#   ``DATETIME(6)`` so microseconds survive as they do elsewhere.
 #
 # Naive datetimes are refused on write: their meaning depends on the clock
 # of whoever created them. Use ``datetime.now(timezone.utc)``.
@@ -16,8 +19,9 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import DateTime
+from sqlalchemy.dialects import mysql
 from sqlalchemy.engine import Dialect
-from sqlalchemy.types import TypeDecorator
+from sqlalchemy.types import TypeDecorator, TypeEngine
 
 
 class UTCDateTime(TypeDecorator[datetime]):
@@ -25,6 +29,11 @@ class UTCDateTime(TypeDecorator[datetime]):
 
     impl = DateTime(timezone=True)
     cache_ok = True
+
+    def load_dialect_impl(self, dialect: Dialect) -> TypeEngine[datetime]:
+        if dialect.name in ("mysql", "mariadb"):
+            return dialect.type_descriptor(mysql.DATETIME(fsp=6))
+        return dialect.type_descriptor(self.impl)
 
     def process_bind_param(
         self, value: datetime | None, dialect: Dialect
@@ -36,7 +45,8 @@ class UTCDateTime(TypeDecorator[datetime]):
                 "naive datetime given for a UTCDateTime column; "
                 "pass an aware datetime such as datetime.now(timezone.utc)"
             )
-        return value.astimezone(timezone.utc)
+        utc = value.astimezone(timezone.utc)
+        return utc if dialect.name == "postgresql" else utc.replace(tzinfo=None)
 
     def process_result_value(
         self, value: datetime | None, dialect: Dialect

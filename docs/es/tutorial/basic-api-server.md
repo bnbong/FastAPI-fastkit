@@ -367,10 +367,9 @@ tests/test_items.py::test_update_item PASSED                   [100%]
 
 ¡Has terminado de construir un servidor API básico! Próximos pasos:
 
-1. **[Construir APIs CRUD asíncronas](async-crud-api.md)** - Aprende procesamiento asíncrono más complejo
-2. **[Integración con base de datos](database-integration.md)** - Usar PostgreSQL y SQLAlchemy
-3. **[Contenedorización con Docker](docker-deployment.md)** - Preparar el despliegue a producción
-4. **[Manejo personalizado de respuestas](custom-response-handling.md)** - Configurar formatos de respuesta avanzados
+1. **[Persistencia asíncrona con SQLModel](sqlmodel.md)** - Acceso asíncrono a datos con SQLite, PostgreSQL o MySQL
+2. **[Proyecto orientado a dominios](domain-starter.md)** - Estructurar una API de tamaño medio
+3. **[Manejo personalizado de respuestas](custom-response-handling.md)** - Configurar formatos de respuesta avanzados
 
 ## Solución de problemas
 

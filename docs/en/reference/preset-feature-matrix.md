@@ -51,8 +51,8 @@ summary line "Wired generated features into ..." lists what was added.
 | **Caching** (Redis) | `features/cache.py` (its router initialises the cache) | Cache router under `/api/v1/cache` |
 | **Rate-Limiting** (utility) | `rate_limiting.py`, built on `limits`: `RATE_LIMIT_DEFAULT` for every route, `RATE_LIMIT_AUTH` for the auth endpoints | `setup_rate_limiting(app)` |
 | **WebSocket** (utility) | `features/websocket.py` | `/ws` at the root, `GET /api/v1/connections` |
-| **Pagination** (utility) | Nothing: list endpoints are always paginated. The option only prints an info line, so saved configs still load | - |
-| **CORS** (utility) | - | Regenerated `main.py`: `CORSMiddleware` only when `BACKEND_CORS_ORIGINS` lists origins; `*` turns credentials off. Template `main.py` files already contain the same block |
+| **Pagination** (utility) | Nothing: list endpoints are always paginated. The menu no longer offers it; saved configs that list it still load | - |
+| **CORS** (built in; no longer offered in the menu) | - | Regenerated `main.py`: `CORSMiddleware` only when `BACKEND_CORS_ORIGINS` lists origins; `*` turns credentials off. Template `main.py` files already contain the same block |
 | **Monitoring** | Loguru: `loguru_config.py` · OpenTelemetry: `telemetry.py` · Prometheus: none | `setup_loguru()` · `setup_telemetry(app)` · `Instrumentator().instrument(app).expose(app)` right after `app = FastAPI(...)` |
 | **Logging** (structured) | `logging_config.py` | `setup_logging(app)` (request-id middleware) |
 | **Migrations** (Alembic) | `alembic.ini`, `alembic/env.py`, a baseline revision and `scripts/migrate.sh` for a SQL database | - |

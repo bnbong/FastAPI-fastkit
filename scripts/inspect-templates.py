@@ -5,7 +5,7 @@
 #
 # Usage:
 #   python scripts/inspect-templates.py
-#   python scripts/inspect-templates.py --templates fastapi-default,fastapi-async-crud
+#   python scripts/inspect-templates.py --templates fastapi-default,fastapi-sqlmodel
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------

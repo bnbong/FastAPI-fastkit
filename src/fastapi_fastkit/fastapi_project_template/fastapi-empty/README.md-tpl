@@ -91,7 +91,7 @@ This minimal template can be extended with:
 - Middleware
 - Background tasks
 
-For more complex requirements, consider using other FastAPI-fastkit templates like `fastapi-default` or `fastapi-psql-orm`.
+For more complex requirements, consider using other FastAPI-fastkit templates like `fastapi-default` or `fastapi-sqlmodel`.
 
 # Origin of this project
 

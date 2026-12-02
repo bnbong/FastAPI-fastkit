@@ -335,13 +335,11 @@ FastAPI-fastkit/
 │   │   ├── fastapi_project_template/
 │   │   │   ├── PROJECT_README_TEMPLATE.md   # fastkit テンプレート用 README ベース
 │   │   │   ├── README.md                    # fastkit テンプレートの README
-│   │   │   ├── fastapi-async-crud/
 │   │   │   ├── fastapi-custom-response/
 │   │   │   ├── fastapi-default/
-│   │   │   ├── fastapi-dockerized/
 │   │   │   ├── fastapi-empty/
+│   │   │   ├── fastapi-hello/
 │   │   │   ├── fastapi-mcp/
-│   │   │   ├── fastapi-psql-orm/
 │   │   │   ├── fastapi-single-module/
 │   │   │   └── modules/
 │   │   │       ├── api/

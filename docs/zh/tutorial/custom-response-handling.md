@@ -14,7 +14,7 @@
 
 ## 前置条件
 
-- 完成 [Docker 容器化教程](docker-deployment.md)
+- 完成 [构建基础 API 服务器教程](basic-api-server.md)
 - 理解 REST API 设计原则
 - 熟悉 HTTP 状态码
 - 对 OpenAPI / Swagger 有基础认识

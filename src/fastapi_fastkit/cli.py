@@ -7,10 +7,12 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import atexit
+import difflib
+import importlib.util
 import os
 import subprocess
 import sys
-from typing import Any, Dict, List, Optional, Union, cast
+from typing import Any, Dict, List, Optional, Tuple, Union, cast
 
 import click
 from click import Command, Context
@@ -41,6 +43,7 @@ from fastapi_fastkit.backend.project_builder.config_schema import (
     normalize_project_config,
 )
 from fastapi_fastkit.backend.route_generators import (
+    SingleFileProjectError,
     plan_new_route,
     resolve_route_names,
 )
@@ -117,13 +120,23 @@ class _FastkitGroup(click.Group):
         return super().main(*args, **kwargs)
 
 
-@click.group(cls=_FastkitGroup)
+_START_HERE_EPILOG = """\b
+Start here:
+  fastkit init                 create a project (guided)
+  cd <project>
+  fastkit runserver            run it at http://127.0.0.1:8000
+  fastkit addroute users       add a route
+  fastkit doctor               check it for known problems
+"""
+
+
+@click.group(cls=_FastkitGroup, epilog=_START_HERE_EPILOG)
 @click.option("--debug/--no-debug", default=False)
 @click.version_option(__version__, prog_name="fastapi-fastkit")
 @click.pass_context
 def fastkit_cli(ctx: Context, debug: bool) -> Union["Command", None]:
     """
-    main FastAPI-fastkit CLI operation group
+    Create FastAPI projects from templates, then run, extend and check them.
     """
     # Already done by ``_FastkitGroup.main``; repeated for callers that
     # invoke the callback some other way. Idempotent.
@@ -191,6 +204,79 @@ def echo(ctx: Context) -> None:
         click.echo(debug_output)
 
 
+#: ``list-templates`` order: from the simplest project to the most involved,
+#: then the example projects. Templates missing from this list follow it,
+#: sorted by name, so the order never depends on the filesystem.
+TEMPLATE_DISPLAY_ORDER: Tuple[str, ...] = (
+    "fastapi-hello",
+    "fastapi-empty",
+    "fastapi-single-module",
+    "fastapi-default",
+    "fastapi-domain-starter",
+    "fastapi-custom-response",
+    "fastapi-auth-jwt",
+    "fastapi-sqlmodel",
+    "fastapi-mcp",
+    "fastapi-llm-agent",
+)
+
+#: Directories of the template root that are not templates.
+_NON_TEMPLATE_DIRS = frozenset({"__pycache__", "modules"})
+
+
+def available_templates(template_root: str) -> List[str]:
+    """
+    Names of the templates under ``template_root``, in display order.
+
+    :param template_root: The bundled template directory
+    :return: Template names, ordered by :data:`TEMPLATE_DISPLAY_ORDER`
+        with unknown templates appended alphabetically; empty when the
+        directory does not exist
+    """
+    if not os.path.isdir(template_root):
+        return []
+    names = [
+        name
+        for name in os.listdir(template_root)
+        if os.path.isdir(os.path.join(template_root, name))
+        and name not in _NON_TEMPLATE_DIRS
+        and not name.startswith(".")
+    ]
+    rank = {name: index for index, name in enumerate(TEMPLATE_DISPLAY_ORDER)}
+    return sorted(names, key=lambda name: (rank.get(name, len(rank)), name))
+
+
+def _unknown_template_message(template: str, templates: List[str]) -> str:
+    """The error for a template name that is not bundled with fastkit."""
+    message = f"Template '{template}' does not exist."
+    # Compare without the shared "fastapi-" prefix, which would make every
+    # template look close; it also lets "hello" find "fastapi-hello".
+    by_stem = {name.removeprefix("fastapi-"): name for name in templates}
+    close = difflib.get_close_matches(
+        template.removeprefix("fastapi-"), list(by_stem), n=3, cutoff=0.6
+    )
+    if close:
+        names = ", ".join(f"'{by_stem[stem]}'" for stem in close)
+        message += f" Did you mean {names}?"
+    return message + " Run 'fastkit list-templates' to see the available templates."
+
+
+def _validate_template_name(ctx: Context, param: Any, value: str) -> str:
+    """Refuse an unknown template before any other option is prompted for.
+
+    Runs as an eager callback, so a typo is reported before the project
+    name, author and the rest are asked.
+    """
+    if ctx.resilient_parsing:
+        return value
+    settings = (ctx.obj or {}).get("settings") or FastkitConfig()
+    templates = available_templates(settings.FASTKIT_TEMPLATE_ROOT)
+    if value not in templates:
+        print_error(_unknown_template_message(value, templates))
+        ctx.exit(1)
+    return value
+
+
 @fastkit_cli.command()
 @click.pass_context
 def list_templates(ctx: Context) -> None:
@@ -204,12 +290,7 @@ def list_templates(ctx: Context) -> None:
         print_error("Template directory not found.")
         return
 
-    excluded_dirs = ["__pycache__", "modules"]
-    templates = [
-        d
-        for d in os.listdir(template_dir)
-        if os.path.isdir(os.path.join(template_dir, d)) and d not in excluded_dirs
-    ]
+    templates = available_templates(template_dir)
 
     if not templates:
         print_warning("No available templates.")
@@ -323,7 +404,12 @@ def _scaffold(
 
 
 @fastkit_cli.command(context_settings={"ignore_unknown_options": True})
-@click.argument("template", default="fastapi-default")
+@click.argument(
+    "template",
+    default="fastapi-default",
+    is_eager=True,
+    callback=_validate_template_name,
+)
 @click.option(
     "--project-name",
     prompt="Enter the project name",
@@ -414,17 +500,14 @@ def startdemo(
 
     template_dir = settings.FASTKIT_TEMPLATE_ROOT
     click.echo(f"Deploying FastAPI project using '{template}' template")
+    # The template name was checked against the bundled templates before
+    # any prompt (``_validate_template_name``).
     target_template = os.path.join(template_dir, template)
 
     if settings.DEBUG_MODE:
         logger = get_logger()
         logger.info(f"Template path: {target_template}")
-
-    click.echo(f"Template path: {target_template}")
-
-    if not os.path.exists(target_template):
-        print_error(f"Template '{template}' does not exist in '{template_dir}'.")
-        ctx.exit(1)
+        click.echo(f"Template path: {target_template}")
 
     # The name ends up inside pyproject.toml and Python source, and it names
     # the directory the project is written to, so reject anything unusable
@@ -1054,6 +1137,10 @@ def addroute(
         plan = plan_new_route(
             actual_project_dir, route_name, layout=layout, entity=entity
         )
+    except SingleFileProjectError as e:
+        # A refusal with directions, not a failure: no generic prefix.
+        _addroute_failed(str(e), e, settings)
+        ctx.exit(1)
     except (BackendExceptions, OSError, UnicodeDecodeError) as e:
         _addroute_failed(f"Error during route addition: {e}", e, settings)
         ctx.exit(1)
@@ -1130,6 +1217,10 @@ def _addroute_failed(message: str, error: BaseException, settings: Any) -> None:
 def deleteproject(ctx: Context, project_name: str) -> None:
     """
     Delete a FastAPI project.
+
+    Exits with status 1 when the project does not exist, is not a
+    FastAPI-fastkit project or cannot be deleted. Declining the
+    confirmation exits with status 0.
     """
     settings = ctx.obj["settings"]
     user_local = settings.USER_WORKSPACE
@@ -1137,11 +1228,11 @@ def deleteproject(ctx: Context, project_name: str) -> None:
 
     if not os.path.exists(project_dir):
         print_error(f"Project '{project_name}' does not exist in '{user_local}'.")
-        return
+        ctx.exit(1)
 
     if not is_fastkit_project(project_dir):
         print_error(f"'{project_name}' is not a FastAPI-fastkit project.")
-        return
+        ctx.exit(1)
 
     confirm = click.confirm(
         f"\nDo you want to delete project '{project_name}' at '{project_dir}'?",
@@ -1161,6 +1252,7 @@ def deleteproject(ctx: Context, project_name: str) -> None:
         logger = get_logger()
         logger.exception(f"Error during project deletion: {e}")
         print_error(f"Error during project deletion: {e}")
+        ctx.exit(1)
 
 
 @fastkit_cli.command()
@@ -1322,6 +1414,62 @@ def _resolve_runserver_app_module(project_dir: str) -> str:
     return _derive_app_module(project_dir, main_path)
 
 
+def _venv_setup_commands(project_dir: str) -> List[str]:
+    """Commands that create ``.venv`` and install a project's dependencies.
+
+    Follows the package manager recorded in ``[tool.fastapi-fastkit]``; a
+    project without a recorded (or known) manager gets the pip commands.
+    """
+    manager = read_fastkit_metadata(project_dir).get("package_manager")
+    if manager == "uv":
+        return ["uv sync"]
+    if manager == "pdm":
+        # A user setting venv.in_project = false would put the environment
+        # in PDM's central directory, and runserver looks for .venv.
+        return ["pdm config --local venv.in_project true", "pdm install"]
+    if manager == "poetry":
+        # Poetry keeps environments outside the project unless told not to,
+        # and runserver looks for .venv in the project.
+        return ["poetry config virtualenvs.in-project true --local", "poetry install"]
+    return [
+        "python -m venv .venv",
+        f"{venv_python('.venv')} -m pip install -r requirements.txt",
+    ]
+
+
+def _current_python_has_uvicorn() -> bool:
+    """Whether uvicorn can be imported by the Python that runs fastkit."""
+    return importlib.util.find_spec("uvicorn") is not None
+
+
+def _uvicorn_missing_message(project_dir: str) -> str:
+    """The error when the current Python has no uvicorn to fall back on."""
+    commands = "\n".join(
+        f"  {command}" for command in _venv_setup_commands(project_dir)
+    )
+    return (
+        "uvicorn is not installed for the Python that runs fastkit, so the "
+        "server cannot start without the project's virtual environment. "
+        "Create it and install the project's dependencies (uvicorn among "
+        f"them) from the project directory with:\n{commands}\n"
+        "then run 'fastkit runserver' again."
+    )
+
+
+def _missing_venv_message(project_dir: str) -> str:
+    """The error for a fastkit project that has no virtual environment."""
+    commands = "\n".join(
+        f"  {command}" for command in _venv_setup_commands(project_dir)
+    )
+    return (
+        "This FastAPI-fastkit project has no virtual environment (.venv), "
+        "for example because it was created with --no-venv. Create it and "
+        "install the dependencies from the project directory with:\n"
+        f"{commands}\n"
+        "then run 'fastkit runserver' again."
+    )
+
+
 @fastkit_cli.command()
 @click.option(
     "--host",
@@ -1357,6 +1505,12 @@ def runserver(
 ) -> None:
     """
     Run the FastAPI server for the current project.
+
+    In a FastAPI-fastkit project without a virtual environment (.venv), it
+    prints the commands that create one and exits with status 1 unless you
+    choose to continue with the current Python (the one running fastkit,
+    which then needs uvicorn installed; without it runserver exits with
+    status 1).
     """
     settings = ctx.obj["settings"]
     project_dir = settings.USER_WORKSPACE
@@ -1365,14 +1519,27 @@ def runserver(
     interpreter: Optional[str]
     venv_path = os.path.join(project_dir, ".venv")
     if not os.path.exists(venv_path) or not os.path.isdir(venv_path):
-        print_error(
-            "Virtual environment not found. Is this a project deployed with Fastkit?"
-        )
-        confirm = click.confirm(
-            "Do you want to continue with system Python?", default=False
-        )
-        if not confirm:
-            return
+        if is_fastkit_project(project_dir):
+            # A fastkit project generated with --no-venv (or whose .venv was
+            # removed): say how to create it rather than doubt the project.
+            print_error(_missing_venv_message(project_dir))
+            confirm = click.confirm(
+                "Do you want to continue with the current Python instead?",
+                default=False,
+            )
+            if not confirm:
+                ctx.exit(1)
+        else:
+            print_error(
+                "Virtual environment not found, and this directory is not a "
+                "FastAPI-fastkit project. Run 'fastkit runserver' from the root "
+                "of a project created with fastkit."
+            )
+            confirm = click.confirm(
+                "Do you want to continue with the current Python?", default=False
+            )
+            if not confirm:
+                return
         interpreter = None
     else:
         interpreter = venv_python(venv_path)
@@ -1382,7 +1549,7 @@ def runserver(
                 f"Python interpreter not found in virtual environment: {interpreter}"
             )
             confirm = click.confirm(
-                "Do you want to continue with system Python?", default=False
+                "Do you want to continue with the current Python?", default=False
             )
             if not confirm:
                 return
@@ -1399,29 +1566,26 @@ def runserver(
 
     if interpreter:
         print_info(f"Using Python from virtual environment: {interpreter}")
-        command = [
-            interpreter,
-            "-m",
-            "uvicorn",
-            app_module,
-            "--host",
-            host,
-            "--port",
-            str(port),
-            "--workers",
-            str(workers),
-        ]
     else:
-        command = [
-            "uvicorn",
-            app_module,
-            "--host",
-            host,
-            "--port",
-            str(port),
-            "--workers",
-            str(workers),
-        ]
+        # "The current Python" is the interpreter running fastkit, not
+        # whatever uvicorn comes first on PATH (under pipx that would be an
+        # unrelated environment, or nothing).
+        if not _current_python_has_uvicorn():
+            print_error(_uvicorn_missing_message(project_dir))
+            ctx.exit(1)
+        print_info("Using the Python that runs fastkit.")
+    command = [
+        interpreter or sys.executable,
+        "-m",
+        "uvicorn",
+        app_module,
+        "--host",
+        host,
+        "--port",
+        str(port),
+        "--workers",
+        str(workers),
+    ]
 
     if reload:
         command.append("--reload")
@@ -1454,5 +1618,6 @@ def runserver(
             )
         else:
             print_error(
-                "uvicorn not found. Make sure it's installed in your system Python."
+                "Failed to run the current Python to start uvicorn. Create the "
+                "project's virtual environment and run 'fastkit runserver' again."
             )

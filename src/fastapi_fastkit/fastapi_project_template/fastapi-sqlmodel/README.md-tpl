@@ -14,16 +14,15 @@ Pick this template when you want:
   in `ItemBase` and every request/response schema inherits it.
 - **Async database access all the way down** — `sqlalchemy[asyncio]` engine,
   `AsyncSession` request scope, async Alembic migrations.
-- **SQLite for free, PostgreSQL when you need it.** The default
+- **SQLite for free, PostgreSQL or MySQL when you need it.** The default
   `DATABASE_URL` is a local SQLite file; point it at
-  `postgresql+asyncpg://...` and nothing else changes.
+  `postgresql+asyncpg://...` or `mysql+asyncmy://...` and nothing else
+  changes.
 - **CRUD you don't rewrite per domain.** `CRUDBase` supplies create / read /
   paginated list / count / replace / update / delete; each domain subclasses
   it and adds only what is specific to it.
 
-If you don't need a database, start with `fastapi-domain-starter`. If you
-want a Docker Compose PostgreSQL stack with synchronous SQLModel, use
-`fastapi-psql-orm`.
+If you don't need a database, start with `fastapi-domain-starter`.
 
 ## Stack
 
@@ -31,7 +30,7 @@ want a Docker Compose PostgreSQL stack with synchronous SQLModel, use
 - Python 3.12
 - SQLModel 0.0.42 on SQLAlchemy 2.0 (async)
 - Alembic 1.19
-- aiosqlite (default) / asyncpg (optional extra)
+- aiosqlite (default) / asyncpg or asyncmy (optional extras)
 - pytest + pytest-asyncio + httpx
 
 ## Project structure
@@ -43,6 +42,8 @@ want a Docker Compose PostgreSQL stack with synchronous SQLModel, use
 ├── requirements.txt
 ├── alembic.ini
 ├── Dockerfile
+├── docker-compose.yml  # local PostgreSQL / MySQL for trying them (profiles)
+├── docker/             # their init scripts (create the app_test database)
 ├── .env                # local settings, git-ignored (generated)
 ├── .env.example        # shareable example, committed
 ├── .gitignore
@@ -61,13 +62,14 @@ want a Docker Compose PostgreSQL stack with synchronous SQLModel, use
 │       │   └── responses.py        # error_responses() for OpenAPI
 │       ├── db/
 │       │   ├── session.py          # async engine, session dependency
+│       │   ├── url.py              # DATABASE_URL -> database and async driver
+│       │   ├── types.py            # timezone-aware UTC datetime column
 │       │   └── base.py             # metadata aggregation for Alembic
 │       ├── crud/
 │       │   └── base.py             # generic CRUDBase
 │       ├── alembic/
 │       │   ├── env.py              # async migration environment
-│       │   └── versions/
-│       │       └── 0001_create_items_table.py
+│       │   └── versions/           # 0001-0002: the items table
 │       ├── api/
 │       │   ├── deps.py             # SessionDep
 │       │   ├── router.py           # aggregates domain routers (addroute anchors)
@@ -80,6 +82,7 @@ want a Docker Compose PostgreSQL stack with synchronous SQLModel, use
 │               └── router.py       # FastAPI router
 └── tests/
     ├── conftest.py                 # in-memory SQLite fixtures
+    ├── test_database.py            # DATABASE_URL and engine options
     ├── test_health.py
     ├── test_items.py
     └── test_crud_base.py
@@ -135,16 +138,54 @@ outside 1-100 or a negative `offset` is rejected with a 422:
 
 A missing item answers 404 with `{"detail": "Item not found"}`.
 
-## Switching to PostgreSQL
+## Use PostgreSQL or MySQL
 
-```bash
-$ uv pip install "asyncpg>=0.31.0"
-$ export DATABASE_URL="postgresql+asyncpg://user:password@localhost:5432/app"
-$ bash scripts/migrate.sh
-```
+SQLite needs no setup. To switch, install one driver and change
+`DATABASE_URL`; the models, CRUD and routers stay the same.
 
-`CREATE_TABLES_ON_STARTUP` is convenient against SQLite but should be set to
-`false` once Alembic owns the schema.
+1. Start a local server with Docker (its user and password are for local
+   development only):
+
+   ```bash
+   $ docker compose --profile postgres up -d --wait   # or: --profile mysql
+   ```
+
+2. Install the driver:
+
+   ```bash
+   $ uv sync --extra postgresql                       # or: --extra mysql
+   ```
+
+   With pip, uncomment `asyncpg` (or `asyncmy`) in `requirements.txt` and run
+   `pip install -r requirements.txt`; the Docker image then has it too.
+   Poetry: `poetry install --extras postgresql`; PDM:
+   `pdm install -G postgresql`.
+
+3. In `.env`, replace `DATABASE_URL` with the matching commented line from
+   `.env.example` and set `CREATE_TABLES_ON_STARTUP=false`, so that Alembic
+   owns the schema:
+
+   ```bash
+   DATABASE_URL=postgresql+asyncpg://app:local-dev-only@127.0.0.1:5432/app
+   # DATABASE_URL=mysql+asyncmy://app:local-dev-only@127.0.0.1:3306/app
+   CREATE_TABLES_ON_STARTUP=false
+   ```
+
+4. Create the tables and start the app; `GET /ready` now checks that
+   server:
+
+   ```bash
+   $ bash scripts/migrate.sh
+   $ uvicorn src.app.main:app --reload
+   ```
+
+To run the tests on that server too, point `TEST_DATABASE_URL` at the
+`app_test` database the compose file creates:
+`TEST_DATABASE_URL=postgresql+asyncpg://app:local-dev-only@127.0.0.1:5432/app_test pytest`.
+Such a run uses a dedicated database whose name ends in `_test` and must not
+run in parallel with another one on the same server: every test creates and
+drops the tables. `docker compose --profile postgres down` stops the server; add `-v` to
+delete its data.
 
 ## Adding a domain
 
@@ -169,7 +210,8 @@ $ pytest
 ```
 
 Tests run against a fresh in-memory SQLite database per test — no migrations,
-no fixtures files, no cleanup.
+no fixtures files, no cleanup. `TEST_DATABASE_URL` runs them on PostgreSQL or
+MySQL instead (see above).
 
 ## Project Origin
 

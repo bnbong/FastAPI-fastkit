@@ -3,6 +3,7 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+import fnmatch
 import os
 import re
 from typing import Any, Dict, List, Optional, Tuple
@@ -19,12 +20,41 @@ from .context import GitUnavailable, ProjectContext
 from .model import Check, CheckSkipped, Finding, FixRefused, PlannedEdit, Severity
 
 #: Template whose ``.gitattributes`` is used when the project's own
-#: template is unknown (every template ships the same file).
+#: template is unknown or ships none (every template that ships one ships
+#: the same file).
 FALLBACK_TEMPLATE = "fastapi-default"
+
+#: File names the templates' ``.gitattributes`` pins to LF: they run under a
+#: POSIX shell or inside a Linux container.
+LF_PINNED_NAMES = (
+    "*.sh",
+    "*.bash",
+    "Dockerfile*",
+    "*.dockerfile",
+    ".dockerignore",
+    "docker-compose*.yml",
+    "docker-compose*.yaml",
+    "compose*.yml",
+    "compose*.yaml",
+    "Makefile",
+    ".env",
+    ".env.*",
+    "*.env",
+)
 
 # ----------------------------------------------------------------------
 # 7a. .gitattributes missing
 # ----------------------------------------------------------------------
+
+
+def needs_lf_line_endings(relative_path: str) -> bool:
+    """Whether a file is one the ``.gitattributes`` of the templates pins to LF.
+
+    A project without any such file (``fastapi-hello``) has nothing a CRLF
+    checkout could break, so it needs no ``.gitattributes``.
+    """
+    name = relative_path.rsplit("/", 1)[-1]
+    return any(fnmatch.fnmatchcase(name, pattern) for pattern in LF_PINNED_NAMES)
 
 
 def template_gitattributes(ctx: ProjectContext) -> Optional[str]:
@@ -47,6 +77,7 @@ def template_gitattributes(ctx: ProjectContext) -> Optional[str]:
 class GitattributesMissingCheck(Check):
     id = "gitattributes-missing"
     title = "No .gitattributes pins LF line endings"
+    passed = "A .gitattributes file applies to the project"
     severity = Severity.LOW
     fixable = True
     remediation = (
@@ -61,6 +92,11 @@ class GitattributesMissingCheck(Check):
     def detect(self, ctx: ProjectContext) -> List[Finding]:
         if ctx.exists(".gitattributes"):
             return []
+        if not ctx.walk_files(needs_lf_line_endings):
+            raise CheckSkipped(
+                "the project has no shell scripts, Dockerfiles, compose files, "
+                "Makefile or .env files, whose line endings matter"
+            )
         try:
             # Inside a work tree a parent .gitattributes (a monorepo root)
             # may already pin the line endings.
@@ -110,6 +146,7 @@ def is_lf_only_file(relative_path: str) -> bool:
 class CrlfScriptsCheck(Check):
     id = "crlf-scripts"
     title = "Shell scripts or Dockerfiles have CRLF line endings"
+    passed = "No shell script or Dockerfile has CRLF line endings"
     severity = Severity.MEDIUM
     fixable = True
     remediation = (
@@ -201,6 +238,7 @@ def python_floor(constraint: str) -> Optional[Tuple[int, int]]:
 class RequiresPythonCheck(Check):
     id = "requires-python"
     title = "requires-python allows Python versions the template does not support"
+    passed = "requires-python stays within the Python versions the template supports"
     severity = Severity.LOW
     remediation = (
         f'Set requires-python = ">={DEFAULT_PYTHON_VERSION}" in [project] '
@@ -328,6 +366,7 @@ def _imports_async_sqlalchemy(ctx: ProjectContext) -> bool:
 class SqlalchemyAsyncioCheck(Check):
     id = "sqlalchemy-asyncio"
     title = "Async SQLAlchemy is used without greenlet"
+    passed = "No code uses async SQLAlchemy without greenlet declared"
     severity = Severity.MEDIUM
     fixable = True
     remediation = (
@@ -491,6 +530,7 @@ def _block_end(lines: List[str], header: int) -> int:
 class PreCommitPythonCheck(Check):
     id = "pre-commit-python"
     title = ".pre-commit-config.yaml pins a python3.x interpreter"
+    passed = ".pre-commit-config.yaml does not pin a python3.x interpreter"
     severity = Severity.LOW
     fixable = True
     remediation = (
@@ -563,12 +603,14 @@ class PreCommitPythonCheck(Check):
 
 __all__ = [
     "CrlfScriptsCheck",
+    "LF_PINNED_NAMES",
     "GitattributesMissingCheck",
     "PreCommitPythonCheck",
     "RequiresPythonCheck",
     "SqlalchemyAsyncioCheck",
     "is_lf_only_file",
     "is_plain_sqlalchemy",
+    "needs_lf_line_endings",
     "python_floor",
     "template_gitattributes",
     "with_asyncio_extra",

@@ -66,3 +66,16 @@ async def test_replace_resets_omitted_optional_fields(session: AsyncSession) -> 
     assert replaced.name == "Cup"
     assert replaced.description is None
     assert replaced.in_stock is True
+
+
+async def test_search_by_name_ignores_case_and_wildcards(session: AsyncSession) -> None:
+    await item_crud.create(session, ItemCreate(name="Blue MUG", price=9.0))
+    await item_crud.create(session, ItemCreate(name="50% off", price=1.0))
+    await item_crud.create(session, ItemCreate(name="500 pens", price=1.0))
+
+    assert [item.name for item in await item_crud.search_by_name(session, "mug")] == [
+        "Blue MUG"
+    ]
+    assert [item.name for item in await item_crud.search_by_name(session, "0%")] == [
+        "50% off"
+    ]

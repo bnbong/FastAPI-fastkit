@@ -17,6 +17,12 @@ from typing import Any, Dict, Iterable, List, Optional
 import click
 
 from fastapi_fastkit.backend.package_managers import PackageManagerFactory
+from fastapi_fastkit.backend.package_managers.pdm_manager import (
+    prepare_template_pyproject as prepare_pdm_pyproject,
+)
+from fastapi_fastkit.backend.package_managers.poetry_manager import (
+    prepare_template_pyproject as prepare_poetry_pyproject,
+)
 from fastapi_fastkit.backend.package_managers.pyproject import (
     PyprojectMergeError,
     replace_project_dependencies,
@@ -1073,6 +1079,28 @@ def create_venv_with_manager(project_dir: str, manager_type: str = "pip") -> str
         raise BackendExceptions(f"Failed to create virtual environment: {str(e)}")
 
 
+def check_package_manager_supported(project_dir: str, manager_type: str) -> None:
+    """
+    Stop before generation when the requested package manager cannot be used.
+
+    Only an installed tool is checked (Poetry older than 2.0 is refused). A
+    missing one is not an error here: the later steps fall back to another
+    installed manager, as they always have.
+
+    :param project_dir: Path the project will be created in
+    :param manager_type: Package manager the project is generated for
+    :raises BackendExceptions: if the installed tool is too old
+    """
+    try:
+        package_manager = PackageManagerFactory.create_manager(
+            manager_type, project_dir
+        )
+    except BackendExceptions as e:
+        debug_log(f"Not checking {manager_type}: {e}", "debug")
+        return
+    package_manager.check_supported()
+
+
 def create_venv(project_dir: str) -> str:
     """
     Create a Python virtual environment in the project directory.
@@ -1118,6 +1146,36 @@ def install_dependencies(project_dir: str, venv_path: str) -> None:
     :return: None
     """
     install_dependencies_with_manager(project_dir, venv_path, "pip")
+
+
+def prepare_dependency_file_for_manager(project_dir: str, manager_type: str) -> None:
+    """
+    Adapt a template's own pyproject.toml to the package manager.
+
+    Poetry gets ``package-mode = false`` so ``poetry install`` installs the
+    dependencies without trying to install the project as a package; PDM
+    gets ``distribution = false`` when the template declares no build
+    backend (``fastapi-hello``). pip and uv need nothing. The result does
+    not depend on which tools are installed.
+
+    :param project_dir: Path to the project directory
+    :param manager_type: Package manager the project is generated for
+    :raises BackendExceptions: if the file cannot be read or written
+    """
+    preparers = {
+        "poetry": (prepare_poetry_pyproject, "Poetry", "package-mode = false"),
+        "pdm": (prepare_pdm_pyproject, "PDM", "distribution = false"),
+    }
+    preparer = preparers.get(manager_type.lower())
+    if preparer is None:
+        return
+    prepare, name, setting = preparer
+    try:
+        if prepare(project_dir):
+            print_info(f"Set {setting} in pyproject.toml for {name}")
+    except (OSError, UnicodeDecodeError) as e:
+        debug_log(f"Error preparing pyproject.toml for {name}: {e}", "error")
+        raise BackendExceptions(f"Failed to prepare pyproject.toml for {name}: {e}")
 
 
 def generate_dependency_file_with_manager(

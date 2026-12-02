@@ -271,13 +271,14 @@ Select testing framework (Basic, Coverage, Advanced, None):
 Select testing framework: 2
 
 🛠️ Additional Utilities
-Select utilities (comma-separated numbers, e.g., 1,3,4):
-  1. CORS - Cross-Origin Resource Sharing
-  2. Rate-Limiting - Request rate limiting
-  3. Pagination - (built in: list endpoints are always paginated)
-  4. WebSocket - WebSocket support
+Every project already includes CORS support (set BACKEND_CORS_ORIGINS in
+.env to allow browser origins) and paginated list endpoints.
+Select additional utilities (comma-separated numbers, e.g., 1,2)
 
-Select utilities: 1
+  1. Rate-Limiting Per-client API rate limits (limits)
+  2. WebSocket Example WebSocket endpoint (websockets)
+
+Your choice (or press Enter to skip): 1
 
 🪵 Logging Format
 Select logging format:
@@ -332,7 +333,7 @@ Enter custom package names (comma-separated, press Enter to skip):
 │ Caching             │ Redis                                                                     │
 │ Monitoring          │ Prometheus                                                                │
 │ Testing             │ Coverage                                                                  │
-│ Utilities           │ CORS                                                                      │
+│ Utilities           │ Rate-Limiting                                                             │
 │ Logging             │ structured                                                                │
 │ Migrations          │ Alembic                                                                   │
 │ Tooling             │ ruff, pre-commit                                                          │
@@ -547,21 +548,20 @@ To view the list of available FastAPI demos, check with:
 ```console
 $ fastkit list-templates
                               Available Templates
-┌────────────────────────┬───────────────────────────────────────────────────────┐
-│ fastapi-custom-response│ Async Item Management API with Custom Response System │
-│ fastapi-mcp            │ FastAPI MCP Project                                   │
-│ fastapi-domain-starter │ FastAPI Domain Starter                                │
-│ fastapi-dockerized     │ Dockerized FastAPI Item Management API                │
-│ fastapi-empty          │ Minimal FastAPI Template                              │
-│ fastapi-async-crud     │ Async Item Management API Server                      │
-│ fastapi-psql-orm       │ Dockerized FastAPI Item Management API with           │
-│                        │ PostgreSQL                                            │
-│ fastapi-default        │ Simple FastAPI Project                                │
-│ fastapi-single-module  │ FastAPI Single Module Template                        │
-│ fastapi-auth-jwt       │ FastAPI JWT Authentication                            │
-│ fastapi-sqlmodel       │ FastAPI SQLModel                                      │
-│ fastapi-llm-agent      │ FastAPI LLM Agent                                     │
-└────────────────────────┴───────────────────────────────────────────────────────┘
+┌───────────────────────────┬──────────────────────────────────────────────────┐
+│fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
+│                           │ their tests                                      │
+│fastapi-empty              │ Minimal FastAPI Template                         │
+│fastapi-single-module      │ FastAPI Single Module Template                   │
+│fastapi-default            │ Simple FastAPI Project                           │
+│fastapi-domain-starter     │ FastAPI Domain Starter                           │
+│fastapi-custom-response    │ Async Item Management API with Custom Response   │
+│                           │ System                                           │
+│fastapi-auth-jwt           │ FastAPI JWT Authentication                       │
+│fastapi-sqlmodel           │ FastAPI SQLModel                                 │
+│fastapi-mcp                │ FastAPI MCP Project                              │
+│fastapi-llm-agent          │ FastAPI LLM Agent                                │
+└───────────────────────────┴──────────────────────────────────────────────────┘
 ```
 
 </div>
@@ -570,20 +570,18 @@ Available templates:
 
 | Template | Description | Notes |
 |---|---|---|
+| [`fastapi-hello`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-hello/README.md-tpl) | Smallest FastAPI app: three endpoints, one pydantic model, one test file | Start here |
 | [`fastapi-default`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-default/README.md-tpl) | Simple FastAPI project with a classic layered layout | Good first choice |
 | [`fastapi-empty`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-empty/README.md-tpl) | Minimal FastAPI template | Base for `minimal` preset |
 | [`fastapi-single-module`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-single-module/README.md-tpl) | Single-file FastAPI app | Base for `single-module` preset |
 | [`fastapi-domain-starter`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-domain-starter/README.md-tpl) | Domain-oriented, pyproject-first starter for medium-sized APIs | Base for `domain-starter` preset |
 | [`fastapi-auth-jwt`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-auth-jwt/README.md-tpl) | JWT authentication with refresh-token rotation, argon2 hashing and scopes | New in v1.4.0 |
-| [`fastapi-sqlmodel`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-sqlmodel/README.md-tpl) | Async SQLModel + Alembic migrations + generic CRUD with pagination | New in v1.4.0 |
+| [`fastapi-sqlmodel`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-sqlmodel/README.md-tpl) | Async SQLModel + Alembic migrations + generic CRUD with pagination; SQLite, PostgreSQL or MySQL through one `DATABASE_URL` | New in v1.4.0 |
 | [`fastapi-llm-agent`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-llm-agent/README.md-tpl) | Streaming Claude chat agent (SSE) with a tool-call loop | New in v1.4.0 |
 | [`fastapi-mcp`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-mcp/README.md-tpl) | FastAPI app exposed as an MCP server | |
-| [`fastapi-psql-orm`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-psql-orm/README.md-tpl) | Item management API with PostgreSQL, SQLModel, Alembic and docker-compose | Requires Docker |
 | [`fastapi-custom-response`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-custom-response/README.md-tpl) | Item management API with a custom response envelope, error handling and pagination | |
-| [`fastapi-async-crud`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-async-crud/README.md-tpl) | Async item management API | **Deprecated** — use `fastapi-sqlmodel` |
-| [`fastapi-dockerized`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-dockerized/README.md-tpl) | Dockerized item management API | **Deprecated** — use `fastapi-default` with the Docker option in `init --interactive` |
 
-Deprecated templates still work but are no longer recommended starting points. See [Which starter should I choose?](user-guide/choosing-a-starter.md) for a decision guide.
+See [Which starter should I choose?](user-guide/choosing-a-starter.md) for a decision guide.
 
 ## Documentation
 
@@ -603,15 +601,12 @@ Learn FastAPI development through practical use cases with our pre-built templat
 ### 📖 Core Tutorials
 
 - **[Building a Basic API Server](tutorial/basic-api-server.md)** - Create your first FastAPI server using the `fastapi-default` template
-- **[Building an Asynchronous CRUD API](tutorial/async-crud-api.md)** - Develop a high-performance async API with the `fastapi-async-crud` template
 - **[Domain-oriented Project (Domain Starter)](tutorial/domain-starter.md)** - Build a medium-sized API with the `fastapi-domain-starter` template, the recommended modern default
 - **[JWT Authentication](tutorial/auth-jwt.md)** - Add real accounts with the `fastapi-auth-jwt` template: rotating refresh tokens, argon2id hashing, role and scope guards
 
 ### 🗄️ Database & Infrastructure
 
-- **[Integrating with a Database](tutorial/database-integration.md)** - Utilize PostgreSQL + SQLAlchemy with the `fastapi-psql-orm` template
 - **[Async Persistence with SQLModel](tutorial/sqlmodel.md)** - Async SQLModel, Alembic migrations, a generic CRUD base and paginated lists with the `fastapi-sqlmodel` template
-- **[Dockerizing and Deploying](tutorial/docker-deployment.md)** - Set up a production deployment environment using the `fastapi-dockerized` template *(deprecated template — kept for existing users)*
 
 ### ⚡ Advanced Features
 

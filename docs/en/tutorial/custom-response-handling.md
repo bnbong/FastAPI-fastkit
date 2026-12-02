@@ -14,7 +14,7 @@ Learn how to implement consistent response formats, error handling, pagination, 
 
 ## Prerequisites
 
-- Completed the [Docker Containerization Tutorial](docker-deployment.md)
+- Completed the [Basic API Server Tutorial](basic-api-server.md)
 - Understanding of REST API design principles
 - Knowledge of HTTP status codes
 - Basic concepts of OpenAPI/Swagger

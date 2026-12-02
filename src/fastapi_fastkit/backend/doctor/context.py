@@ -39,6 +39,8 @@ from typing import (
 from fastapi_fastkit.utils.main import FASTKIT_TOOL_SECTION, is_fastkit_project
 from fastapi_fastkit.utils.textio import read_text_preserving_newlines
 
+from .pyast import dotted_name, is_env_read
+
 #: Directories never walked: VCS data, virtualenvs, caches, build output.
 EXCLUDED_DIRS = frozenset(
     {
@@ -121,6 +123,27 @@ def valid_app_module(value: str) -> bool:
     if not _DOTTED_MODULE.match(module):
         return False
     return not sep or bool(_IDENTIFIER.match(attribute))
+
+
+def is_env_file_name(name: str) -> bool:
+    """``.env`` or ``.env.<anything>``, the committed examples included."""
+    return name == ".env" or name.startswith(".env.")
+
+
+def _configures(tree: ast.Module) -> bool:
+    """Whether a module declares a ``BaseSettings`` class or reads the environment."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef) and any(
+            dotted_name(base).endswith("BaseSettings") for base in node.bases
+        ):
+            return True
+        if isinstance(node, ast.Call) and is_env_read(node):
+            return True
+        if isinstance(node, ast.Subscript) and dotted_name(node.value).endswith(
+            "environ"
+        ):
+            return True
+    return False
 
 
 def is_within(path: str, root: str) -> bool:
@@ -481,6 +504,26 @@ class ProjectContext:
         return None
 
     # ------------------------------------------------------------------
+    # Configuration
+    # ------------------------------------------------------------------
+
+    def has_configuration(self) -> bool:
+        """Whether the project has somewhere to configure a secret.
+
+        True when the project root holds an env file (``.env``,
+        ``.env.example``, ...), or a module declares a pydantic
+        ``BaseSettings`` class or reads the process environment. A project
+        with none of them (``fastapi-hello``) has no settings and no secret,
+        so the checks about those are skipped instead of reporting a pass
+        about something that does not exist.
+        """
+        if self.walk_files(lambda rel: "/" not in rel and is_env_file_name(rel)):
+            return True
+        return any(
+            _configures(tree) for _, tree in self.iter_python_trees(include_tests=False)
+        )
+
+    # ------------------------------------------------------------------
     # git
     # ------------------------------------------------------------------
 
@@ -605,6 +648,7 @@ __all__ = [
     "ProjectContext",
     "git_command",
     "git_environment",
+    "is_env_file_name",
     "is_test_path",
     "is_within",
     "strip_bom",

@@ -363,7 +363,7 @@ def test_create_user(client):
 
 - [架构预设矩阵](../reference/preset-feature-matrix.md) 展示了 `fastkit init --interactive` 对每种预设会生成什么,包括 `domain-starter` 下哪些功能选择需要手动接入。
 - [`fastapi-default` 教程](basic-api-server.md) 介绍了分层备选方案,如果您想在选定之前比较一下布局,这里很有帮助。
-- 对于数据库集成,[数据库集成教程](database-integration.md) 展示了 PostgreSQL + SQLAlchemy + Alembic 的模式。同样的思路可以套用到 `src/app/db/` 与各领域的 `repository.py`。
+- 对于数据库集成,[SQLModel 教程](sqlmodel.md) 展示了异步 SQLModel + Alembic 的模式。同样的思路可以套用到 `src/app/db/` 与各领域的 `repository.py`。
 
 ## 回顾
 

@@ -223,6 +223,7 @@ pdm run pytest      # Run tests
 - 📦 **Integrated**: Build and publish support
 - 🔒 **Reproducible**: poetry.lock for exact versions
 - 🏗️ **Complete**: Full project lifecycle management
+- ⚠️ **Requirement**: Poetry 2 or later is required for generated projects
 
 **Generated files:**
 

@@ -1238,7 +1238,7 @@ tests/test_blog_api.py::TestCommentAPI::test_get_comments_by_post PASSED
 
 ### 继续学习
 
-1. **[使用模板](../user-guide/using-templates.md)**:探索 `fastapi-psql-orm` 模板,获得数据库集成
+1. **[使用模板](../user-guide/using-templates.md)**:探索 `fastapi-sqlmodel` 模板,获得数据库集成
 2. **[添加路由](../user-guide/adding-routes.md)**:学习更进阶的路由模式
 3. **[参与贡献](../contributing/development-setup.md)**:为 FastAPI-fastkit 贡献代码
 

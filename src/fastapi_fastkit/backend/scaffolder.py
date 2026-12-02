@@ -22,12 +22,14 @@ from rich.tree import Tree
 from fastapi_fastkit.backend.main import (
     ENV_EXAMPLE_FILE,
     ENV_FILE,
+    check_package_manager_supported,
     create_local_env_file,
     create_venv_with_manager,
     deploy_template_files,
     generate_dependency_file_with_manager,
     inject_project_metadata,
     install_dependencies_with_manager,
+    prepare_dependency_file_for_manager,
     read_template_stack,
     update_setup_py_dependencies,
     write_fastkit_metadata,
@@ -302,6 +304,14 @@ class ProjectScaffolder:
         if self.options.dry_run:
             return self.preview()
 
+        if self.options.with_venv:
+            # Before anything is written or asked: an installed tool that
+            # cannot handle the generated project (Poetry 1.x) would
+            # otherwise fail half-way through.
+            check_package_manager_supported(
+                self.project_dir, self.options.package_manager
+            )
+
         if not self._confirm_overwrites():
             raise ScaffoldCancelled("Project creation aborted by user.")
 
@@ -339,6 +349,9 @@ class ProjectScaffolder:
 
             metadata = self.build_metadata()
             write_fastkit_metadata(project_dir, metadata)
+            prepare_dependency_file_for_manager(
+                project_dir, self.options.package_manager
+            )
 
             venv_path = self._setup_environment(project_dir)
 

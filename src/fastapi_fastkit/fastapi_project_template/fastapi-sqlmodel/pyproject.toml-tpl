@@ -22,8 +22,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Database drivers beyond the default SQLite, one per DATABASE_URL backend:
+# `uv sync --extra postgresql` or `uv sync --extra mysql`.
 postgresql = [
     "asyncpg>=0.31.0",
+]
+mysql = [
+    "asyncmy>=0.2.18",
+    # MySQL 8's default caching_sha2_password login needs it.
+    "cryptography>=50.0.2",
 ]
 dev = [
     "pytest>=9.1.1",

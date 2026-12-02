@@ -1238,7 +1238,7 @@ Congratulations! You've successfully built a complete blog API with:
 
 ### Continue Learning
 
-1. **[Using Templates](../user-guide/using-templates.md)**: Explore the `fastapi-psql-orm` template for database integration
+1. **[Using Templates](../user-guide/using-templates.md)**: Explore the `fastapi-sqlmodel` template for database integration
 2. **[Adding Routes](../user-guide/adding-routes.md)**: Learn more advanced routing patterns
 3. **[Contributing](../contributing/development-setup.md)**: Contribute to FastAPI-fastkit
 

@@ -676,6 +676,118 @@ def get_route_generator(
     raise BackendExceptions(f"Unknown route layout: {route_layout!r}")
 
 
+#: Packages that make a project with a root-level ``main.py`` a layered one,
+#: even before they hold any module.
+_ROUTE_PACKAGES = ("api", "domains")
+
+#: Root directories that never hold the application itself.
+_NON_APPLICATION_DIRS = frozenset(
+    {
+        "build",
+        "dist",
+        "doc",
+        "docs",
+        "env",
+        "htmlcov",
+        "node_modules",
+        "scripts",
+        "site",
+        "test",
+        "tests",
+        "venv",
+    }
+)
+
+
+def _is_skipped_dir(path: str, name: str) -> bool:
+    """Hidden, cache, metadata, tooling or virtualenv directories."""
+    return (
+        name.startswith((".", "__"))
+        or name.endswith(".egg-info")
+        or name in _NON_APPLICATION_DIRS
+        or os.path.isfile(os.path.join(path, "pyvenv.cfg"))
+    )
+
+
+def _holds_python_code(directory: str) -> bool:
+    """Whether a directory (or one below it) contains a ``.py`` module."""
+    for root, dirs, files in os.walk(directory):
+        if any(name.endswith(".py") for name in files):
+            return True
+        dirs[:] = [name for name in dirs if not _is_skipped_dir(root, name)]
+    return False
+
+
+def _application_packages(project_dir: str) -> List[str]:
+    """Importable packages with code at the project root, besides tooling.
+
+    A directory counts when its name is a valid module name and it holds a
+    ``.py`` file somewhere below it (with or without ``__init__.py``).
+    Tests, docs, build output, virtualenvs and hidden directories do not.
+    """
+    try:
+        entries = sorted(os.listdir(project_dir))
+    except OSError:
+        return []
+    return [
+        name
+        for name in entries
+        if name.isidentifier()
+        and not keyword.iskeyword(name)
+        and os.path.isdir(os.path.join(project_dir, name))
+        and not _is_skipped_dir(os.path.join(project_dir, name), name)
+        and _holds_python_code(os.path.join(project_dir, name))
+    ]
+
+
+def is_single_file_project(project_dir: str, project_layout: Dict[str, str]) -> bool:
+    """Whether the whole application lives in one module at the project root.
+
+    ``fastapi-hello`` is such a project: ``main.py`` sits next to
+    ``pyproject.toml`` and there is no package to add route modules to. A
+    root-level ``main.py`` with any application package beside it
+    (``api/``, ``domains/``, ``routers/``, ``app/``, ...) is a modular
+    project and still gets routes; tests, docs, virtualenvs, hidden and
+    build directories are not application packages.
+    """
+    if not project_layout.get("main"):
+        return False
+    package_dir = project_layout["package_dir"]
+    if os.path.realpath(package_dir) != os.path.realpath(project_dir):
+        return False
+    if any(os.path.isdir(os.path.join(package_dir, name)) for name in _ROUTE_PACKAGES):
+        return False
+    return not _application_packages(package_dir)
+
+
+class SingleFileProjectError(BackendExceptions):
+    """``addroute`` refused a single-file project.
+
+    The message is a complete sentence for the user, printed on its own
+    rather than after a generic error prefix.
+    """
+
+
+def _refuse_single_file_project(
+    project_dir: str, project_layout: Dict[str, str]
+) -> None:
+    """Refuse ``addroute`` for a single-file project, saying what to do instead.
+
+    Generating ``api/``, ``crud/``, ``schemas/`` and ``core/`` packages next
+    to a one-file starter would bury the file a newcomer is learning from.
+    """
+    if not is_single_file_project(project_dir, project_layout):
+        return
+    main_file = os.path.basename(project_layout["main"])
+    raise SingleFileProjectError(
+        f"This project keeps its whole application in {main_file}, so there is "
+        f"no package to add route modules to. Add the endpoint to {main_file} "
+        "by hand, next to the existing ones (copy one endpoint and its test), "
+        "or generate a project from a larger starter such as fastapi-default "
+        "(`fastkit list-templates` shows them all)."
+    )
+
+
 def plan_new_route(
     project_dir: str,
     route_name: str,
@@ -692,8 +804,9 @@ def plan_new_route(
     :return: The plan, with ``details`` holding the resolved names
     """
     names = resolve_route_names(route_name, entity)
-    route_layout = resolve_route_layout(project_dir, layout)
     project_layout = backend.resolve_project_layout(project_dir)
+    _refuse_single_file_project(project_dir, project_layout)
+    route_layout = resolve_route_layout(project_dir, layout)
     _check_route_name_is_free(project_dir, project_layout, names)
     plan = RoutePlan(project_dir)
     plan.details.update(route_details(names, route_layout))
@@ -805,9 +918,11 @@ __all__: List[str] = [
     "RouteNames",
     "derive_entity_name",
     "get_route_generator",
+    "is_single_file_project",
     "project_top_level_names",
     "route_owned_paths",
     "SHARED_CORE_MODULES",
+    "SingleFileProjectError",
     "shared_core_source",
     "plan_new_route",
     "resolve_route_layout",

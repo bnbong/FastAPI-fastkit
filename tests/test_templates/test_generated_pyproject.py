@@ -53,7 +53,7 @@ def _template_pyproject(template: str) -> Dict[str, Any]:
 
 
 def test_every_template_is_covered() -> None:
-    assert len(_templates()) == 12
+    assert len(_templates()) == 10
 
 
 @pytest.mark.parametrize("manager", sorted(_MANAGERS))

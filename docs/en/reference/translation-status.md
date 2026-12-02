@@ -33,21 +33,47 @@ next section explains).
 
 | Locale | Status | Markdown pages | Notes |
 |---|---|---:|---|
-| 🇬🇧 English (`en`) | ✅ Source of truth | 29 / 29 | Authoritative. |
-| 🇰🇷 Korean (`ko`) | ✅ Complete | 29 / 29 | Phases 1-3 complete. Re-synced with the v1.5.0 English sources on 2026-10-14: the three v1.4.0 tutorials (`tutorial/auth-jwt.md`, `tutorial/sqlmodel.md`, `tutorial/llm-agent.md`) are translated and pages that had drifted since their original translation were brought back in line. `docs/ko/changelog.md` intentionally reuses the canonical English `CHANGELOG.md`. The Korean starter-selection guide was synchronized with the English starter options and deprecation notes on 2026-11-29. |
-| 🇯🇵 Japanese (`ja`) | ✅ Complete | 29 / 29 | Phases 1-3 complete. Re-synced with the v1.5.0 English sources on 2026-10-14: the three v1.4.0 tutorials (`tutorial/auth-jwt.md`, `tutorial/sqlmodel.md`, `tutorial/llm-agent.md`) are translated and pages that had drifted since their original translation were brought back in line. `docs/ja/changelog.md` intentionally reuses the canonical English `CHANGELOG.md`. |
-| 🇨🇳 Chinese (`zh`) | ✅ Complete | 29 / 29 | Phases 1-3 complete. Re-synced with the v1.5.0 English sources on 2026-10-14: the three v1.4.0 tutorials (`tutorial/auth-jwt.md`, `tutorial/sqlmodel.md`, `tutorial/llm-agent.md`) are translated and pages that had drifted since their original translation were brought back in line. `docs/zh/changelog.md` intentionally reuses the canonical English `CHANGELOG.md`. |
-| 🇪🇸 Spanish (`es`) | ✅ Complete | 29 / 29 | Phases 1-3 complete. Re-synced with the v1.5.0 English sources on 2026-10-14: the three v1.4.0 tutorials (`tutorial/auth-jwt.md`, `tutorial/sqlmodel.md`, `tutorial/llm-agent.md`) are translated and pages that had drifted since their original translation were brought back in line. `docs/es/changelog.md` intentionally reuses the canonical English `CHANGELOG.md`. |
-| 🇫🇷 French (`fr`) | ✅ Complete | 29 / 29 | Phases 1-3 complete. Re-synced with the v1.5.0 English sources on 2026-10-14: the three v1.4.0 tutorials (`tutorial/auth-jwt.md`, `tutorial/sqlmodel.md`, `tutorial/llm-agent.md`) are translated and pages that had drifted since their original translation were brought back in line. `docs/fr/changelog.md` intentionally reuses the canonical English `CHANGELOG.md`. |
-| 🇩🇪 German (`de`) | ✅ Complete | 29 / 29 | Phases 1-3 complete. Re-synced with the v1.5.0 English sources on 2026-10-14: the three v1.4.0 tutorials (`tutorial/auth-jwt.md`, `tutorial/sqlmodel.md`, `tutorial/llm-agent.md`) are translated and pages that had drifted since their original translation were brought back in line. `docs/de/changelog.md` intentionally reuses the canonical English `CHANGELOG.md`. |
+| 🇬🇧 English (`en`) | ✅ Source of truth | 26 / 26 | Authoritative. |
+| 🇰🇷 Korean (`ko`) | ✅ Complete | 26 / 26 | Phases 1-3 complete. Re-synced with the v1.5.0 English sources on 2026-10-14: the three v1.4.0 tutorials (`tutorial/auth-jwt.md`, `tutorial/sqlmodel.md`, `tutorial/llm-agent.md`) are translated and pages that had drifted since their original translation were brought back in line. `docs/ko/changelog.md` intentionally reuses the canonical English `CHANGELOG.md`. The Korean starter-selection guide was synchronized with the English starter options and deprecation notes on 2026-11-29. |
+| 🇯🇵 Japanese (`ja`) | ✅ Complete | 26 / 26 | Phases 1-3 complete. Re-synced with the v1.5.0 English sources on 2026-10-14: the three v1.4.0 tutorials (`tutorial/auth-jwt.md`, `tutorial/sqlmodel.md`, `tutorial/llm-agent.md`) are translated and pages that had drifted since their original translation were brought back in line. `docs/ja/changelog.md` intentionally reuses the canonical English `CHANGELOG.md`. |
+| 🇨🇳 Chinese (`zh`) | ✅ Complete | 26 / 26 | Phases 1-3 complete. Re-synced with the v1.5.0 English sources on 2026-10-14: the three v1.4.0 tutorials (`tutorial/auth-jwt.md`, `tutorial/sqlmodel.md`, `tutorial/llm-agent.md`) are translated and pages that had drifted since their original translation were brought back in line. `docs/zh/changelog.md` intentionally reuses the canonical English `CHANGELOG.md`. |
+| 🇪🇸 Spanish (`es`) | ✅ Complete | 26 / 26 | Phases 1-3 complete. Re-synced with the v1.5.0 English sources on 2026-10-14: the three v1.4.0 tutorials (`tutorial/auth-jwt.md`, `tutorial/sqlmodel.md`, `tutorial/llm-agent.md`) are translated and pages that had drifted since their original translation were brought back in line. `docs/es/changelog.md` intentionally reuses the canonical English `CHANGELOG.md`. |
+| 🇫🇷 French (`fr`) | ✅ Complete | 26 / 26 | Phases 1-3 complete. Re-synced with the v1.5.0 English sources on 2026-10-14: the three v1.4.0 tutorials (`tutorial/auth-jwt.md`, `tutorial/sqlmodel.md`, `tutorial/llm-agent.md`) are translated and pages that had drifted since their original translation were brought back in line. `docs/fr/changelog.md` intentionally reuses the canonical English `CHANGELOG.md`. |
+| 🇩🇪 German (`de`) | ✅ Complete | 26 / 26 | Phases 1-3 complete. Re-synced with the v1.5.0 English sources on 2026-10-14: the three v1.4.0 tutorials (`tutorial/auth-jwt.md`, `tutorial/sqlmodel.md`, `tutorial/llm-agent.md`) are translated and pages that had drifted since their original translation were brought back in line. `docs/de/changelog.md` intentionally reuses the canonical English `CHANGELOG.md`. |
 
 **Not yet re-synced after v1.5.2 and v2.0.0.** In all six locales these
 pages still describe v1.5.1; follow the English pages until they are updated:
 
 - `index`
 - `user-guide/`: `cli-reference`, `adding-routes`, `creating-projects`, `using-templates`, `choosing-a-starter`, `quick-start`, `installation`
-- `tutorial/`: all twelve tutorials (`getting-started`, `first-project`, `basic-api-server`, `async-crud-api`, `database-integration`, `docker-deployment`, `custom-response-handling`, `mcp-integration`, `auth-jwt`, `sqlmodel`, `domain-starter`, `llm-agent`)
+- `tutorial/`: all nine tutorials (`getting-started`, `first-project`, `basic-api-server`, `custom-response-handling`, `mcp-integration`, `auth-jwt`, `sqlmodel`, `domain-starter`, `llm-agent`)
 - `contributing/template-creation-guide`, `reference/preset-feature-matrix`, `reference/template-quality-assurance`
+
+**Edited for the v2.0.0 template set.** The tutorials `async-crud-api`,
+`database-integration` and `docker-deployment` were removed in every locale
+together with the templates they were built on (`fastapi-async-crud`,
+`fastapi-psql-orm`, `fastapi-dockerized`), which is why each locale now has
+26 pages. In all seven locales, a minimal edit removed those templates and
+links from `index`, `user-guide/choosing-a-starter`, `user-guide/cli-reference`,
+`user-guide/using-templates`, `tutorial/basic-api-server`,
+`tutorial/custom-response-handling`, `tutorial/domain-starter`,
+`tutorial/first-project`, `tutorial/sqlmodel`, `reference/faq`, `reference/template-quality-assurance` and
+`contributing/development-setup`, and added `fastapi-hello` to the template
+lists. These edits are not a re-sync: the rest of each translated page is
+unchanged.
+
+**English pages changed after that edit (not yet translated).** The sample
+`fastkit list-templates` output in `index`, `user-guide/using-templates`,
+`user-guide/cli-reference` and `reference/faq` was replaced with the real
+output in all seven locales, and `user-guide/using-templates` now names the
+templates that ship a `Dockerfile` in every locale. The following changes
+exist in the English pages only: the `--help` and `--version` samples
+(`index`, `user-guide/cli-reference`, `user-guide/installation`,
+`tutorial/getting-started`), the interactive utilities menu (CORS and
+Pagination are built in), the `deleteproject`, `runserver` and `startdemo`
+behaviour, the `doctor` output, and the `fastapi-hello` answer in
+`user-guide/choosing-a-starter`. Translated pages that describe these still
+show the earlier behaviour; follow the English pages.
 
 *Snapshot verified 2026-10-14, after the v1.5.0 release. All six translated
 locales were brought to parity with the English sources: the three tutorials

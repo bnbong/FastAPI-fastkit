@@ -21,7 +21,7 @@ Pick this template when you want:
   `/health` probe, and paginated list endpoints.
 
 If you only need a quick CRUD demo, start with `fastapi-default`. If you
-need PostgreSQL, start with `fastapi-psql-orm`. If you want a single-file
+need a database, start with `fastapi-sqlmodel`. If you want a single-file
 sandbox, use `fastapi-single-module`.
 
 ## Project structure

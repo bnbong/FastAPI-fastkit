@@ -443,27 +443,23 @@ La commande `startdemo` vous demandera :
 
 | Modèle | Description | Fonctionnalités |
 |----------|-------------|----------|
+| `fastapi-hello` | La plus petite application FastAPI | Trois endpoints, un modèle pydantic, un fichier de tests |
 | `fastapi-default` | Projet FastAPI simple | CRUD basique, données factices |
 | `fastapi-domain-starter` | Starter orienté domaine | Un dossier par concept métier, `/health` |
 | `fastapi-auth-jwt` | Authentification JWT | Rotation accès/rafraîchissement, argon2id, rôles et portées, Alembic |
-| `fastapi-sqlmodel` | Persistance asynchrone SQLModel | SQLModel + SQLAlchemy asynchrone, Alembic, CRUD générique, pagination |
+| `fastapi-sqlmodel` | Persistance asynchrone SQLModel | SQLModel + SQLAlchemy asynchrone, Alembic, CRUD générique, pagination, SQLite / PostgreSQL / MySQL |
 | `fastapi-llm-agent` | Agent Claude en streaming | Streaming SSE, boucle d'appels d'outils, mémoire de conversation |
 | `fastapi-custom-response` | Système de réponses personnalisées | Réponses personnalisées, pagination |
-| `fastapi-psql-orm` | API FastAPI avec PostgreSQL | PostgreSQL, SQLAlchemy, Alembic |
 | `fastapi-mcp` | Serveur Model Context Protocol | Intégration MCP |
 | `fastapi-single-module` | Bac à sable monofichier | Un seul module, sans frontières de package |
 | `fastapi-empty` | Projet FastAPI minimal | Configuration minimale |
-| `fastapi-async-crud` | *(obsolète)* API asynchrone de gestion d'items | Remplacé par `fastapi-sqlmodel` |
-| `fastapi-dockerized` | *(obsolète)* API FastAPI dockerisée | L'outillage Docker est désormais fourni avec les modèles plus récents |
-
-Les modèles obsolètes génèrent toujours des projets fonctionnels ; ils ne sont simplement plus des points de départ recommandés. Consultez [Quel starter choisir ?](choosing-a-starter.md).
 
 #### Exemples
 
 <div class="termy">
 
 ```console
-$ fastkit startdemo fastapi-psql-orm
+$ fastkit startdemo fastapi-sqlmodel
 Enter the project name: my-blog
 Enter the author name: Jane Smith
 Enter the author email: jane@example.com
@@ -472,7 +468,7 @@ Enter the project description: Blog API with PostgreSQL
 Select package manager (pip, uv, pdm, poetry) [uv]: poetry
 Do you want to proceed with project creation? [y/N]: y
 
-✨ FastAPI project 'my-blog' from 'fastapi-psql-orm' has been created!
+✨ FastAPI project 'my-blog' from 'fastapi-sqlmodel' has been created!
 ```
 
 </div>
@@ -551,18 +547,21 @@ $ fastkit list-templates [OPTIONS]
 
 ```console
 $ fastkit list-templates
-                      Available Templates
-┌─────────────────────────┬───────────────────────────────────┐
-│ fastapi-custom-response │ Async Item Management API with    │
-│                         │ Custom Response System            │
-│ fastapi-dockerized      │ Dockerized FastAPI Item           │
-│                         │ Management API                    │
-│ fastapi-empty           │ No description                    │
-│ fastapi-async-crud      │ Async Item Management API Server  │
-│ fastapi-psql-orm        │ Dockerized FastAPI Item           │
-│                         │ Management API with PostgreSQL    │
-│ fastapi-default         │ Simple FastAPI Project            │
-└─────────────────────────┴───────────────────────────────────┘
+                              Available Templates
+┌───────────────────────────┬──────────────────────────────────────────────────┐
+│fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
+│                           │ their tests                                      │
+│fastapi-empty              │ Minimal FastAPI Template                         │
+│fastapi-single-module      │ FastAPI Single Module Template                   │
+│fastapi-default            │ Simple FastAPI Project                           │
+│fastapi-domain-starter     │ FastAPI Domain Starter                           │
+│fastapi-custom-response    │ Async Item Management API with Custom Response   │
+│                           │ System                                           │
+│fastapi-auth-jwt           │ FastAPI JWT Authentication                       │
+│fastapi-sqlmodel           │ FastAPI SQLModel                                 │
+│fastapi-mcp                │ FastAPI MCP Project                              │
+│fastapi-llm-agent          │ FastAPI LLM Agent                                │
+└───────────────────────────┴──────────────────────────────────────────────────┘
 ```
 
 </div>
@@ -721,11 +720,10 @@ $ fastkit list-templates
 
 # Créer un projet à partir d'un template
 $ fastkit startdemo
-# Choisir fastapi-psql-orm pour un projet avec base de données
+# Choisir fastapi-sqlmodel pour un projet avec base de données
 
-# Préparer la base de données (pour le template PostgreSQL)
+# Configurer la base de données (SQLite par défaut)
 $ cd my-project
-$ docker-compose up -d postgres
 $ source .venv/bin/activate
 $ alembic upgrade head
 $ fastkit runserver

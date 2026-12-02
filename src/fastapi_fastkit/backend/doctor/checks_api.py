@@ -13,7 +13,7 @@ from typing import Iterator, List, Sequence, Union
 
 from .checks_files import _project_dependencies, _requirement_lines, _split_requirement
 from .context import ProjectContext
-from .model import Check, Finding, Severity
+from .model import Check, CheckSkipped, Finding, Severity
 from .pyast import call_name, dotted_name, is_env_read, keyword, str_constant
 
 FunctionNode = Union[ast.FunctionDef, ast.AsyncFunctionDef]
@@ -87,6 +87,7 @@ def _is_context_manager(node: FunctionNode) -> bool:
 class CommitAfterYieldCheck(Check):
     id = "commit-after-yield"
     title = "A session dependency commits after yield"
+    passed = "No session dependency commits after yield"
     severity = Severity.MEDIUM
     remediation = (
         "Let the dependency only yield the session and roll back on error, and "
@@ -118,6 +119,7 @@ class CommitAfterYieldCheck(Check):
 class SlowapiMiddlewareCheck(Check):
     id = "slowapi-middleware"
     title = "Default rate limit relies on SlowAPIMiddleware"
+    passed = "No code adds SlowAPIMiddleware"
     severity = Severity.MEDIUM
     remediation = (
         "SlowAPIMiddleware does not find the endpoints of routers added with "
@@ -149,6 +151,7 @@ class SlowapiMiddlewareCheck(Check):
 class MotorDeprecatedCheck(Check):
     id = "motor-deprecated"
     title = "MongoDB is accessed through the deprecated Motor driver"
+    passed = "No dependency or import uses the deprecated Motor driver"
     severity = Severity.LOW
     remediation = (
         "Motor is deprecated in favour of PyMongo's asyncio client. Depend on "
@@ -197,6 +200,7 @@ def _is_generated(ctx: ProjectContext, relative: str) -> bool:
 class SettingsSprawlCheck(Check):
     id = "settings-sprawl"
     title = "Generated modules read configuration outside the settings module"
+    passed = "No generated module reads configuration outside the settings module"
     severity = Severity.LOW
     remediation = (
         "Declare these values as fields of the project's `Settings` class and "
@@ -229,6 +233,8 @@ class SettingsSprawlCheck(Check):
                         f"{relative}: {', '.join(dict.fromkeys(found))}.", relative
                     )
                 )
+        if not findings and not ctx.has_configuration():
+            raise CheckSkipped("the project has no settings module or .env file")
         return findings
 
 
@@ -253,6 +259,7 @@ def _mentions_items(tree: ast.Module) -> bool:
 class PaginationDemoCheck(Check):
     id = "pagination-demo"
     title = "fastapi-pagination demo router shadows the items list"
+    passed = "No fastapi-pagination demo router duplicates an items route"
     severity = Severity.MEDIUM
     remediation = (
         "Delete the demo module and remove its `include_router(...)` and "

@@ -14,7 +14,7 @@ Lernen Sie, wie Sie mit den fortgeschrittenen Funktionen von FastAPI konsistente
 
 ## Voraussetzungen
 
-- Das [Tutorial Docker-Containerisierung](docker-deployment.md) abgeschlossen
+- Das Tutorial [Einfacher API-Server](basic-api-server.md) abgeschlossen
 - Verständnis der REST-API-Designprinzipien
 - Kenntnisse der HTTP-Statuscodes
 - Grundkonzepte von OpenAPI / Swagger

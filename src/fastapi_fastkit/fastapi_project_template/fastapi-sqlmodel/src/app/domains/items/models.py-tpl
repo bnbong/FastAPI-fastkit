@@ -8,6 +8,7 @@
 # --------------------------------------------------------------------------
 from datetime import datetime, timezone
 
+from sqlalchemy import Double
 from sqlmodel import Field, SQLModel
 
 from src.app.db.types import UTCDateTime
@@ -18,11 +19,15 @@ def _utcnow() -> datetime:
 
 
 class ItemBase(SQLModel):
-    """Fields shared by the table and every request/response schema."""
+    """Fields shared by the table and every request/response schema.
+
+    ``max_length`` also sizes the ``VARCHAR`` columns, which MySQL requires.
+    """
 
     name: str = Field(min_length=1, max_length=128, index=True)
     description: str | None = Field(default=None, max_length=512)
-    price: float = Field(ge=0)
+    # Double precision everywhere: a plain Float is single precision on MySQL.
+    price: float = Field(ge=0, sa_type=Double)
     in_stock: bool = True
 
 
@@ -32,5 +37,5 @@ class Item(ItemBase, table=True):
     __tablename__ = "items"
 
     id: int | None = Field(default=None, primary_key=True)
-    # Aware UTC in and out, on SQLite and PostgreSQL alike (see db/types.py).
+    # Aware UTC in and out, on SQLite, PostgreSQL and MySQL (see db/types.py).
     created_at: datetime = Field(default_factory=_utcnow, sa_type=UTCDateTime)

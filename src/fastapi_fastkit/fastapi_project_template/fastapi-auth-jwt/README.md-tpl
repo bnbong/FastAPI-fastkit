@@ -29,7 +29,7 @@ Pick this template when your API needs real accounts on day one:
   services; point `DATABASE_URL` at PostgreSQL when you're ready.
 
 If you don't need authentication, start with `fastapi-domain-starter`. If you want
-PostgreSQL-first CRUD without auth, use `fastapi-psql-orm`.
+database-backed CRUD without auth, use `fastapi-sqlmodel`.
 
 ## Project structure
 

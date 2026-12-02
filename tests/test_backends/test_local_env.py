@@ -6,6 +6,7 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+import ast
 import logging
 import os
 import re
@@ -33,6 +34,23 @@ def _secret_key(content: str) -> str:
     match = re.search(r"^SECRET_KEY=(.*)$", content, re.M)
     assert match, content
     return match.group(1)
+
+
+def _reads_configuration(template_root: Path) -> bool:
+    """Whether a template's code declares settings or reads the environment."""
+    for source in template_root.rglob("*.py-tpl"):
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef) and any(
+                ast.unparse(base).endswith("BaseSettings") for base in node.bases
+            ):
+                return True
+            if isinstance(node, ast.Call) and ast.unparse(node.func) in (
+                "os.getenv",
+                "os.environ.get",
+            ):
+                return True
+    return False
 
 
 def _write_example(project: Path, content: str) -> None:
@@ -361,9 +379,11 @@ class TestScaffolderLocalEnv:
     @pytest.mark.parametrize("template", _templates())
     def test_template_ships_example_not_env(self, template: str) -> None:
         root = Path(FastkitConfig().FASTKIT_TEMPLATE_ROOT) / template
-        assert (root / ".env.example-tpl").is_file()
         assert not (root / ".env-tpl").exists()
         assert not (root / ".env").exists()
+        # Every template whose code reads settings documents them in an
+        # example; one without settings (fastapi-hello) has nothing to list.
+        assert (root / ".env.example-tpl").is_file() == _reads_configuration(root)
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
@@ -374,8 +394,10 @@ def test_generated_project_ignores_env_but_tracks_example(
     # given
     result = ProjectScaffolder(_settings(tmp_path), _options(template=template)).run()
     project = Path(result.project_dir)
-    assert (project / ".env").is_file()
-    assert (project / ".env.example").is_file()
+    # A template without settings (fastapi-hello) gets neither file, but its
+    # .gitignore still keeps a .env the user adds later out of git.
+    ships_example = (project / ".env.example").is_file()
+    assert (project / ".env").is_file() == ships_example
 
     # Isolate from the developer's global/system git config and excludes
     # file, which could ignore .env* on their own and mask the template.
@@ -418,11 +440,11 @@ def test_generated_project_ignores_env_but_tracks_example(
     # ...while the shareable example is not
     assert git("check-ignore", "-q", ".env.example").returncode == 1
     untracked = git("status", "--porcelain", "--untracked-files=all").stdout
-    assert ".env.example" in untracked
+    assert (".env.example" in untracked) == ships_example
     assert not re.search(r"^\?\? \.env$", untracked, re.M)
 
     # A real .env.production on disk stays untracked as well
     (project / ".env.production").write_text("SECRET_KEY=prod\n", encoding="utf-8")
     untracked = git("status", "--porcelain", "--untracked-files=all").stdout
     assert ".env.production" not in untracked
-    assert ".env.example" in untracked
+    assert (".env.example" in untracked) == ships_example

@@ -4,11 +4,11 @@
 
 ### Breaking changes
 
-All 12 templates, the code `fastkit init` generates for its options, and `fastkit addroute` output now share one HTTP contract:
+Every template except `fastapi-hello`, the code `fastkit init` generates for its options, and `fastkit addroute` output now share one HTTP contract:
 
 | | v1.5.2 | v2.0.0 |
 |---|---|---|
-| Business routes | `/items` at the root in `fastapi-default`, `fastapi-async-crud`, `fastapi-dockerized`, `fastapi-psql-orm` and `fastapi-custom-response`; `init` auth routes at `/auth/...` | Under `API_V1_PREFIX` (default `/api/v1`), e.g. `/api/v1/items`, `/api/v1/auth/...` |
+| Business routes | `/items` at the root in `fastapi-default` and `fastapi-custom-response`; `init` auth routes at `/auth/...` | Under `API_V1_PREFIX` (default `/api/v1`), e.g. `/api/v1/items`, `/api/v1/auth/...` |
 | Liveness | `/api/v1/health` in `fastapi-domain-starter`, `fastapi-sqlmodel`, `fastapi-auth-jwt`, `fastapi-llm-agent`; elsewhere `/health` returning `{"status": "healthy"}` | `GET /health` at the root, always `{"status": "ok"}` |
 | Readiness | none | `GET /ready` where a database or cache exists: 200 `{"status": "ok"}` or 503 `{"status": "unavailable"}` |
 | List endpoints | Plain JSON array (`fastapi-mcp`: `page` / `page_size`) | `limit` (1-100, default 20) and `offset`; body `{"items", "total", "limit", "offset"}` |
@@ -21,6 +21,7 @@ All 12 templates, the code `fastkit init` generates for its options, and `fastki
 
 Every 401 carries `WWW-Authenticate`, and each project reads its configuration from one settings module that loads `.env`.
 
+- **Removed templates:** `fastapi-async-crud`, `fastapi-dockerized` and `fastapi-psql-orm` are gone, together with their tutorials. Projects generated from them keep working, and `fastkit doctor` still recognises their example secrets. Use `fastapi-sqlmodel` (async; SQLite, PostgreSQL or MySQL) or `fastapi-default` for new projects.
 - **Secrets outside development:** every template and generated settings module now refuses to start with any `ENVIRONMENT` other than `development` (`staging` or `production`) and a missing, example, or shorter than 32-byte `SECRET_KEY`. In `development` an example key only warns.
 - **`fastapi-mcp`:** `API_V1_STR` is renamed `API_V1_PREFIX`, and the OpenAPI schema moves to `/openapi.json`. `POST /api/v1/auth/login` is removed (use `POST /api/v1/auth/token`), `/auth/me` becomes `GET /api/v1/users/me`, and `/auth/users` becomes `GET /api/v1/users` (superusers only). `/mcp-routes/*` is replaced by `GET /api/v1/mcp-server`. Only the six item operations are MCP tools. Send the MCP key as `X-MCP-API-Key` (`Authorization: Bearer <MCP_API_KEY>` still works) so `Authorization` can carry a user token and write tools work in API-key mode.
 - **`fastapi-auth-jwt`:** a rejected refresh token returns 400 `{"error": "invalid_grant"}` instead of 401; token responses add `expires_in`; `GET /api/v1/users` returns the page envelope.
@@ -30,7 +31,8 @@ Every 401 carries `WWW-Authenticate`, and each project reads its configuration f
 - **`init` Session-based / OAuth2:** `GET /auth/me` moves to `GET /api/v1/users/me`, and logout returns 204.
 - **`init` FastAPI-Users** needs PostgreSQL, MySQL or SQLite; other database choices are rejected.
 - **`init` WebSocket:** the connection list moves from `/api/v1/ws/connections` to `/api/v1/connections`; `/ws` is unchanged.
-- **CLI:** `startdemo` exits with status 1 when it refuses to run or fails, including an in-place overwrite without a terminal or `--yes`. `addroute` exits with status 1 on errors and refuses route names that are not lower-case ASCII.
+- **CLI:** `startdemo` exits with status 1 when it refuses to run or fails, including an in-place overwrite without a terminal or `--yes`. `addroute` exits with status 1 on errors and refuses route names that are not lower-case ASCII. `deleteproject` exits with status 1 when the project does not exist, is not a fastkit project or cannot be deleted (declining the confirmation still exits 0). `runserver` in a project without `.venv` exits with status 1 unless you choose to continue with the current Python.
+- **`init` utilities menu:** CORS and Pagination are no longer offered, because every project includes them; the menu is now 1 = Rate-Limiting, 2 = WebSocket. Saved configs that list them still load.
 
 ### CLI
 
@@ -38,13 +40,21 @@ Every 401 carries `WWW-Authenticate`, and each project reads its configuration f
 - `doctor --fix` shows the diff of the safe fixes and asks once (`--yes` skips the question and is required without a terminal); `--dry-run` / `--diff` only previews. `--format json` is for CI, and `--force` checks projects generated before 1.4.0. Exit status: 0 no problem left, 1 problems remain, 2 doctor could not run.
 - `fastkit addroute` generates a typed CRUD resource with tests in both layouts (schemas, 201 with `Location`, 204, 404, paginated list) and adds `core/pagination.py` to older projects. The domain layout is chosen when the project has a `domains/` package. New options: `--entity` (class name), `--dry-run` (list files) and `--diff` (show changes). It refuses a route whose files already exist.
 - `startdemo -y` also skips the creation prompt. `runserver` rejects an invalid `app_module` in `[tool.fastapi-fastkit]`.
+- `startdemo` checks the template name before it asks anything, suggests close matches and points to `fastkit list-templates`; the internal template path is shown only with `--debug`.
+- `runserver` in a project without `.venv` prints the commands that create it for the project's package manager (for PDM, ones that keep the `.venv` inside the project) before offering to continue. If you continue, it runs the uvicorn of the Python that runs fastkit and exits with a clear message if that Python has none.
+- `addroute` on a real single-file project such as `fastapi-hello` explains how to extend it by hand instead of adding packages. Projects that keep `main.py` at the root with their code in packages are handled as before.
+- `doctor` passed checks say only what was verified, with no severity, and checks that do not apply to a project (secrets, settings, `.gitattributes`) are skipped. JSON output is unchanged.
+- `list-features` shows the utility and tooling options that `init` offers and lists CORS and pagination as built into every project.
+- Projects created with Poetry now get a working virtual environment and install with `poetry install`; fastkit sets `package-mode = false` so Poetry installs the dependencies without packaging the application. Poetry 2 or later is required: with an older Poetry, fastkit stops before creating anything, reports the version it found and explains how to upgrade or choose another package manager.
+- Projects created with PDM now get their `.venv` inside the project even when PDM is configured with `venv.in_project = false`, and `fastapi-hello` installs with PDM without being built as a package.
+- `list-templates` lists templates from the simplest to the most involved, in the same order on every operating system. `fastkit --help` has a one-sentence description and a "Start here" section.
 
 ### `fastkit init` options
 
 - **JWT** generates an OAuth2 password flow: `POST /api/v1/auth/register`, `POST /api/v1/auth/token` and `GET /api/v1/users/me`, with users stored in the selected SQL database or MongoDB (in memory otherwise).
 - **FastAPI-Users** generates working routes (`/api/v1/auth/jwt/*`, `/api/v1/auth/register`, `/api/v1/users/*`) with tests.
 - **Session-based:** logout invalidates the session, sessions have an absolute lifetime (`SESSION_ABSOLUTE_MAX_AGE`), and the demo account needs `ENABLE_DEMO_USERS=true` (refused outside development). **OAuth2** requires `OAUTH_REDIRECT_BASE_URL` outside development.
-- **Pagination** is built into every list endpoint, so the option does nothing and `fastapi-pagination` is no longer installed.
+- **CORS and Pagination** are built into every project and no longer offered in the menu; `fastapi-pagination` is no longer installed.
 - **Rate-Limiting** applies `RATE_LIMIT_DEFAULT` to every route and the stricter `RATE_LIMIT_AUTH` to the auth endpoints, using `limits` instead of slowapi.
 - **MongoDB** uses PyMongo's async client instead of Motor. The SQL session dependency no longer commits; services commit.
 - `classic-layered` and `domain-starter` wire every selected feature into the template's `main.py`.
@@ -53,10 +63,11 @@ Every 401 carries `WWW-Authenticate`, and each project reads its configuration f
 
 ### Templates
 
+- New `fastapi-hello`: a single `main.py` and its tests, for people who have never written a FastAPI app. `POST /items` stores an item in memory and returns it with an id, and `GET /items/{item_id}` returns it or 404. It has no settings module and no secrets.
+- `fastapi-sqlmodel` runs on SQLite, PostgreSQL or MySQL, selected by `DATABASE_URL`. Install the `postgresql` or `mysql` driver extra, start a local server with the new docker compose file, and use the migrations, which work on all three. A malformed `DATABASE_URL` is reported without echoing credentials.
 - `fastapi-mcp`: item reads are public; PUT and PATCH work as specified.
 - `fastapi-auth-jwt`: login, register and refresh are rate limited (`AUTH_RATE_LIMIT_*`); timestamps are timezone-aware (new migration); `GET /api/v1/users/{user_id}` (superusers only) is added.
 - `fastapi-sqlmodel`: timestamps are timezone-aware (new migration) and PUT is added.
-- `fastapi-psql-orm`: tests use a separate database (`<POSTGRES_DB>_test` or `TEST_DATABASE_URL`), and Alembic creates the schema (new migration adds column constraints).
 - `fastapi-llm-agent`: the SSE stream is declared in OpenAPI, the calculator tool and the conversation store are bounded (`MAX_CONVERSATIONS`, `MAX_MESSAGES_PER_CONVERSATION`), and there are hook points for authentication and rate limiting.
 - Templates that store items in a JSON file no longer reuse ids, write atomically, and their tests no longer overwrite the shipped data.
 - Unused dependencies and `setup.cfg` files are removed. Template Dockerfiles run as a non-root user and ship a `.dockerignore`.
@@ -72,8 +83,9 @@ Upgrading fastkit does not change an existing project. Run `fastkit doctor` in i
 
 1. **Clients of a regenerated project:** apply the contract changes above (paths under `/api/v1`, `/health`, the list envelope, 204 on delete).
 2. **Docker:** new images set `ENVIRONMENT=production` and do not contain `.env`; pass `SECRET_KEY` (at least 32 bytes) and the other settings at run time, e.g. `docker run --env-file .env ...`.
-3. **`fastapi-auth-jwt`, `fastapi-sqlmodel`, `fastapi-psql-orm` projects that adopt the new template code:** run `alembic upgrade head` for the new migration.
-4. **Saved `--config` files** with the Pagination option still work.
+3. **`fastapi-auth-jwt` and `fastapi-sqlmodel` projects that adopt the new template code:** run `alembic upgrade head` for the new migration.
+4. **Projects from the removed templates** need no change. To move to PostgreSQL or MySQL with `fastapi-sqlmodel`, set `DATABASE_URL` and install the matching driver extra.
+5. **Saved `--config` files** with the CORS or Pagination option still work.
 
 ## v1.5.2 (2026-12-01)
 

@@ -10,25 +10,36 @@ FastAPI-fastkit 提供了一组预构建项目模板,帮助您按不同技术栈
 
 ```console
 $ fastkit list-templates
-                      Available Templates
-┌─────────────────────────┬───────────────────────────────────┐
-│ fastapi-custom-response │ Async Item Management API with    │
-│                         │ Custom Response System            │
-│ fastapi-dockerized      │ Dockerized FastAPI Item           │
-│                         │ Management API                    │
-│ fastapi-empty           │ No description                    │
-│ fastapi-async-crud      │ Async Item Management API Server  │
-│ fastapi-psql-orm        │ Dockerized FastAPI Item           │
-│                         │ Management API with PostgreSQL    │
-│ fastapi-default         │ Simple FastAPI Project            │
-└─────────────────────────┴───────────────────────────────────┘
+                              Available Templates
+┌───────────────────────────┬──────────────────────────────────────────────────┐
+│fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
+│                           │ their tests                                      │
+│fastapi-empty              │ Minimal FastAPI Template                         │
+│fastapi-single-module      │ FastAPI Single Module Template                   │
+│fastapi-default            │ Simple FastAPI Project                           │
+│fastapi-domain-starter     │ FastAPI Domain Starter                           │
+│fastapi-custom-response    │ Async Item Management API with Custom Response   │
+│                           │ System                                           │
+│fastapi-auth-jwt           │ FastAPI JWT Authentication                       │
+│fastapi-sqlmodel           │ FastAPI SQLModel                                 │
+│fastapi-mcp                │ FastAPI MCP Project                              │
+│fastapi-llm-agent          │ FastAPI LLM Agent                                │
+└───────────────────────────┴──────────────────────────────────────────────────┘
 ```
 
 </div>
 
 ## 模板说明
 
-### 1. `fastapi-default`
+### 1. `fastapi-hello`
+
+**最小的 FastAPI 应用**
+
+- 一个 `main.py` 包含 3 个端点:`GET /`(可选查询参数 `name`)、`POST /items`(将条目存入内存并返回 201)、`GET /items/{item_id}`(不存在时返回 404)
+- 1 个 pydantic 模型、1 个测试文件,没有 settings 模块
+- 初次接触 FastAPI 时最先生成的模板
+
+### 2. `fastapi-default`
 
 **简单的 FastAPI 项目**
 
@@ -42,21 +53,6 @@ $ fastkit list-templates
 - FastAPI 新手
 - 简单的 Web API
 - 学习与原型开发
-
-### 2. `fastapi-async-crud`
-
-**异步 Item 管理 API 服务**
-
-- 完全异步的 FastAPI 应用
-- 基于 async/await 的进阶 CRUD 操作
-- I/O 操作性能更好
-- 基于 mock 数据的异步模式
-
-**适合:**
-
-- 高性能应用
-- I/O 密集型操作
-- 现代异步 Python 开发
 
 ### 3. `fastapi-custom-response`
 
@@ -73,37 +69,7 @@ $ fastkit list-templates
 - 复杂的错误处理需求
 - 在响应中加入自定义业务逻辑
 
-### 4. `fastapi-dockerized`
-
-**已容器化的 FastAPI Item 管理 API**
-
-- 完整的 Docker 容器化
-- 面向生产的部署配置
-- 多阶段 Docker 构建
-- 基于环境变量的配置
-
-**适合:**
-
-- 生产部署
-- 容器化环境
-- DevOps 与 CI/CD 管道
-
-### 5. `fastapi-psql-orm`
-
-**集成 PostgreSQL 的已容器化 FastAPI Item 管理 API**
-
-- 集成 PostgreSQL 数据库
-- 使用 SQLAlchemy ORM 与 Alembic 迁移
-- 通过 Docker Compose 支持本地开发
-- 完整的基于数据库的 CRUD 操作
-
-**适合:**
-
-- 数据驱动的应用
-- 生产级数据存储
-- 复杂的数据关系
-
-### 6. `fastapi-empty`
+### 4. `fastapi-empty`
 
 **极简 FastAPI 项目**
 
@@ -128,7 +94,7 @@ $ fastkit startdemo
 Enter the project name: my-blog-api
 Enter the author name: John Doe
 Enter the author email: john@example.com
-Enter the project description: Blog API with PostgreSQL
+Enter the project description: Blog API
 
 Available Templates:
            fastapi-default
@@ -140,37 +106,23 @@ Available Templates:
 │ Features    │ Basic CRUD           │
 └─────────────┴──────────────────────┘
 
-           fastapi-psql-orm
-┌─────────────┬──────────────────────┐
-│ Description │ Dockerized FastAPI   │
-│             │ Item Management API  │
-│             │ with PostgreSQL      │
-│ Stack       │ FastAPI, PostgreSQL, │
-│             │ SQLAlchemy, Docker   │
-│ Database    │ PostgreSQL           │
-│ Features    │ Full ORM, Migrations │
-└─────────────┴──────────────────────┘
-
-Select template (fastapi-default, fastapi-async-crud, fastapi-custom-response, fastapi-dockerized, fastapi-psql-orm, fastapi-empty): fastapi-psql-orm
+Select template (fastapi-hello, fastapi-default, fastapi-custom-response, fastapi-empty): fastapi-default
 
            Project Information
 ┌──────────────┬─────────────────────┐
 │ Project Name │ my-blog-api         │
 │ Author       │ John Doe            │
 │ Author Email │ john@example.com    │
-│ Description  │ Blog API with       │
-│              │ PostgreSQL          │
+│ Description  │ Blog API            │
 └──────────────┴─────────────────────┘
 
        Template Dependencies
 ┌──────────────┬───────────────────┐
 │ Dependency 1 │ fastapi           │
 │ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ sqlalchemy        │
-│ Dependency 4 │ alembic           │
-│ Dependency 5 │ psycopg2-binary   │
-│ Dependency 6 │ python-dotenv     │
-│ Dependency 7 │ pytest            │
+│ Dependency 3 │ pydantic          │
+│ Dependency 4 │ pydantic-settings │
+│ Dependency 5 │ python-dotenv     │
 └──────────────┴───────────────────┘
 
 Available Package Managers:
@@ -185,96 +137,31 @@ Available Package Managers:
 Select package manager (pip, uv, pdm, poetry) [uv]: uv
 Do you want to proceed with project creation? [y/N]: y
 
-✨ FastAPI project 'my-blog-api' from 'fastapi-psql-orm' has been created successfully!
+✨ FastAPI project 'my-blog-api' from 'fastapi-default' has been created successfully!
 ```
 
 </div>
 
 ## 模板功能对比
 
-| 功能 | 默认模板 | 异步 CRUD | 自定义响应 | Docker 化 | PostgreSQL ORM | 空模板 |
-|---------|---------|------------|-----------------|------------|----------------|-------|
-| **基础 FastAPI** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Mock 数据** | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| **异步支持** | 基础 | ✅ | ✅ | ✅ | ✅ | ❌ |
-| **自定义响应** | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
-| **Docker** | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ |
-| **数据库** | Mock | Mock | Mock | Mock | PostgreSQL | 无 |
-| **ORM** | ❌ | ❌ | ❌ | ❌ | SQLAlchemy | ❌ |
-| **数据迁移** | ❌ | ❌ | ❌ | ❌ | Alembic | ❌ |
-| **测试** | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
-| **适合** | 学习 | 性能 | 自定义 API | 生产 | 数据应用 | 自定义 |
+| 功能 | Hello | 默认模板 | 自定义响应 | 空模板 |
+| --------- | --------- | --------- | --------- | --------- |
+| **基础 FastAPI** | ✅ | ✅ | ✅ | ✅ |
+| **Mock 数据** | ❌ | ✅ | ✅ | ❌ |
+| **异步支持** | 基础 | 基础 | ✅ | ❌ |
+| **自定义响应** | ❌ | ❌ | ✅ | ❌ |
+| **Docker** | ❌ | ❌ | ❌ | ❌ |
+| **数据库** | 无 | Mock | Mock | 无 |
+| **ORM** | ❌ | ❌ | ❌ | ❌ |
+| **数据迁移** | ❌ | ❌ | ❌ | ❌ |
+| **测试** | ✅ | ✅ | ✅ | ❌ |
+| **适合** | 入门 | 学习 | 自定义 API | 自定义 |
 
 ## 各模板的专属设置
 
-### 使用 `fastapi-psql-orm`
+### 使用 `fastapi-sqlmodel`
 
-该模板包含完整的 PostgreSQL 配置。创建完成后：
-
-1. **使用 Docker 启动 PostgreSQL：**
-
-<div class="termy">
-
-```console
-$ cd my-blog-api
-$ docker-compose up -d postgres
-Starting my-blog-api_postgres_1 ... done
-```
-
-</div>
-
-2. **运行数据库迁移：**
-
-<div class="termy">
-
-```console
-$ source .venv/bin/activate
-$ alembic upgrade head
-INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
-INFO  [alembic.runtime.migration] Will assume transactional DDL.
-INFO  [alembic.runtime.migration] Running upgrade -> bedcdc35b64a, first alembic
-```
-
-</div>
-
-3. **启动 API 服务器：**
-
-<div class="termy">
-
-```console
-$ fastkit runserver
-INFO:     Uvicorn running on http://127.0.0.1:8000
-```
-
-</div>
-
-### 使用 `fastapi-dockerized`
-
-该模板提供完整的 Docker 支持：
-
-1. **构建 Docker 镜像：**
-
-<div class="termy">
-
-```console
-$ cd my-dockerized-api
-$ docker build -t my-dockerized-api .
-Successfully built abc123def456
-Successfully tagged my-dockerized-api:latest
-```
-
-</div>
-
-2. **运行容器：**
-
-<div class="termy">
-
-```console
-$ docker run -p 8000:8000 my-dockerized-api
-INFO:     Uvicorn running on http://0.0.0.0:8000
-```
-
-</div>
+`fastapi-sqlmodel` 通过一个 `DATABASE_URL` 即可使用 SQLite、PostgreSQL 或 MySQL。
 
 ### 使用 `fastapi-custom-response`
 
@@ -346,32 +233,6 @@ my-project/
 └── requirements.txt
 ```
 
-### `fastapi-psql-orm` 结构
-```
-my-project/
-├── src/
-│   ├── main.py
-│   ├── core/
-│   │   ├── config.py
-│   │   └── db.py
-│   ├── api/
-│   │   ├── api.py
-│   │   ├── deps.py
-│   │   └── routes/items.py
-│   ├── crud/items.py
-│   ├── schemas/items.py
-│   ├── alembic/
-│   │   ├── env.py
-│   │   └── versions/
-│   └── utils/
-├── tests/
-├── scripts/
-├── docker-compose.yml
-├── Dockerfile
-├── alembic.ini
-└── requirements.txt
-```
-
 ## 定制模板
 
 基于模板创建项目后,您可以进行定制:
@@ -424,10 +285,7 @@ VERSION=1.0.0
 DEBUG=True
 
 # 数据库设置（适用于 PostgreSQL 模板）
-DATABASE_URL=postgresql://user:password@localhost:5432/myblogdb
-POSTGRES_USER=user
-POSTGRES_PASSWORD=password
-POSTGRES_DB=myblogdb
+DATABASE_URL=postgresql+asyncpg://user:password@localhost:5432/myblogdb
 
 # 安全设置
 SECRET_KEY=your-super-secret-key-here
@@ -461,10 +319,8 @@ tests/test_items.py::test_delete_item PASSED
 ### 1. 选择合适的模板
 
 - **学习 / 简单 API**:`fastapi-default`
-- **高性能**:`fastapi-async-crud`
 - **自定义响应格式**:`fastapi-custom-response`
-- **生产部署**:`fastapi-dockerized`
-- **数据库应用**:`fastapi-psql-orm`
+- **数据库应用**:`fastapi-sqlmodel`
 - **自定义架构**:`fastapi-empty`
 
 ### 2. 创建并配置
@@ -499,16 +355,13 @@ $ fastkit addroute new-resource your-project
 
 ### 4. 部署
 
-对于面向生产的模板(`fastapi-dockerized`、`fastapi-psql-orm`):
+对于面向生产的模板(`fastapi-sqlmodel`):
 
 <div class="termy">
 
 ```console
 # 构建生产镜像
 $ docker build -t your-app .
-
-# 使用 Docker Compose 部署
-$ docker-compose up -d
 ```
 
 </div>
@@ -519,7 +372,7 @@ $ docker-compose up -d
 
 - 学习时从更简单的模板开始
 - 数据驱动应用使用数据库模板
-- 生产部署使用 Docker 模板
+- 生产部署请使用带 `Dockerfile` 的模板(`fastapi-sqlmodel`, `fastapi-auth-jwt`, `fastapi-llm-agent`),或在 `init` 中选择 Docker
 
 ### 2. 环境管理
 
@@ -553,18 +406,10 @@ $ docker-compose up -d
    ```
    </div>
 
-2. **检查 PostgreSQL 容器:**
-
-   <div class="termy">
-   ```console
-   $ docker-compose logs postgres
-   ```
-   </div>
-
-3. **检查环境变量:**
+2. **检查环境变量:**
 
    ```env
-   DATABASE_URL=postgresql://user:password@localhost:5432/dbname
+   DATABASE_URL=postgresql+asyncpg://user:password@localhost:5432/dbname
    ```
 
 ### Docker 构建失败

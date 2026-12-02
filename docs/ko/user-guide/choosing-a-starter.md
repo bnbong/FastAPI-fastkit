@@ -13,10 +13,10 @@ FastAPI-fastkit은 프로젝트를 시작하는 여러 가지 방법을 제공�
 | 당신이... | 시작점 |
 |---|---|
 | FastAPI가 처음이고 가이드를 따라 차근차근 시작하고 싶다 | `fastkit init --interactive` (preset: **`domain-starter`**) |
+| 가장 작은 앱을 먼저 읽어 보고 싶다 | `fastkit startdemo fastapi-hello` |
 | 동작하는 CRUD 데모를 읽고 수정하면서 배우고 싶다 | `fastkit startdemo fastapi-default` |
 | 가능한 가장 작은 스캐폴드를 원한다 | `fastkit init --interactive` (preset: **`minimal`**) |
 | 빠른 프로토타입 / 단일 파일 스크립트를 작성한다 | `fastkit init --interactive` (preset: **`single-module`**) |
-| 실제 데이터베이스가 필요하다 (PostgreSQL + SQLAlchemy + Alembic) | `fastkit startdemo fastapi-psql-orm` |
 | 마이그레이션과 공통 CRUD를 갖춘 비동기 데이터 저장이 필요하다 | `fastkit startdemo fastapi-sqlmodel` |
 | 처음부터 사용자 계정, 로그인, 접근이 제한된 라우트가 필요하다 | `fastkit startdemo fastapi-auth-jwt` |
 | 스트리밍과 도구 호출을 지원하는 LLM 채팅 백엔드를 만든다 | `fastkit startdemo fastapi-llm-agent` |
@@ -28,7 +28,7 @@ FastAPI-fastkit은 프로젝트를 시작하는 여러 가지 방법을 제공�
 
 ### `fastkit startdemo <template>`
 
-기본 제공 템플릿(`fastapi-default`, `fastapi-async-crud`, `fastapi-psql-orm`, `fastapi-domain-starter`, ...) 가운데 하나를 바탕으로 **바로 실행해 볼 수 있는 완성형 예제 프로젝트**를 디스크에 만듭니다. 템플릿 소스 코드는 거의 그대로 복사하고, 메타데이터 플레이스홀더(`<project_name>` 등)만 치환합니다.
+기본 제공 템플릿(`fastapi-hello`, `fastapi-default`, `fastapi-domain-starter`, ...) 가운데 하나를 바탕으로 **바로 실행해 볼 수 있는 완성형 예제 프로젝트**를 디스크에 만듭니다. 템플릿 소스 코드는 거의 그대로 복사하고, 메타데이터 플레이스홀더(`<project_name>` 등)만 치환합니다.
 
 - ✅ 실행 가능한 데모까지 가장 빠른 경로.
 - ✅ 모든 코드가 실제로 동작하고 읽기 쉬워, 예제로 학습하기에 좋음.
@@ -111,18 +111,16 @@ $ fastkit init --interactive
 
 | 템플릿 | 가장 가까운 프리셋 | 선택 시점 |
 |---|---|---|
+| `fastapi-hello` | (직접 대응 프리셋 없음) | 엔드포인트 3개, pydantic 모델 1개, 테스트 파일 1개로 이루어진 가장 작은 앱입니다. 처음 생성해 볼 템플릿으로 알맞습니다. |
 | `fastapi-default` | `classic-layered` | 계층형 레이아웃 위의 동작하는 CRUD 데모. 좋은 첫 출발점. |
 | `fastapi-empty` | `minimal` | 빈 스캐폴드. `minimal` 이 도달하는 모양과 동일. |
 | `fastapi-single-module` | `single-module` | 단일 파일 데모. |
 | `fastapi-domain-starter` | `domain-starter` | 현재 권장 기본값. items 도메인 예제 포함. |
 | `fastapi-auth-jwt` | `domain-starter` | 사용자 계정이 필요한 API. 액세스 및 리프레시 토큰, Argon2id 해싱, 역할과 스코프, Alembic 마이그레이션을 제공. |
-| `fastapi-sqlmodel` | `domain-starter` | 비동기 데이터 저장을 위한 SQLModel, 비동기 SQLAlchemy, 마이그레이션, 공통 CRUD 기반 클래스, 페이지 매김을 제공. |
+| `fastapi-sqlmodel` | `domain-starter` | 비동기 데이터 저장을 위한 SQLModel, 비동기 SQLAlchemy, 마이그레이션, 공통 CRUD 기반 클래스, 페이지 매김을 제공. 하나의 `DATABASE_URL`로 SQLite, PostgreSQL, MySQL을 사용할 수 있습니다. |
 | `fastapi-llm-agent` | `domain-starter` | Claude를 사용하는 스트리밍 채팅 백엔드. 도구 호출 반복 처리와 오프라인 테스트를 제공. |
 | `fastapi-custom-response` | `classic-layered` | 커스텀 응답 envelope / 포매팅을 보여줌. |
-| `fastapi-psql-orm` | (직접 대응 프리셋 없음) | 동기 방식의 PostgreSQL + SQLAlchemy + Alembic. 실제 데이터베이스를 Docker Compose로 실행할 때 선택. |
 | `fastapi-mcp` | (직접 대응 프리셋 없음) | Model Context Protocol 통합. |
-| `fastapi-async-crud` | `classic-layered` | ⚠️ **사용 중단 예정.** `fastapi-default`의 비동기 버전. 새 프로젝트에는 `fastapi-sqlmodel`을 권장. |
-| `fastapi-dockerized` | `classic-layered` | ⚠️ **사용 중단 예정.** 기본 레이아웃에 Dockerfile을 추가. 현재는 모든 템플릿에 Dockerfile이 포함됨. |
 
 ### v1.4.0에 추가된 세 가지 스타터
 
@@ -153,18 +151,6 @@ Alembic 마이그레이션은 비동기로 동작합니다. `CRUDBase`가 생성
 테스트는 정해진 응답을 돌려주는 가짜 Anthropic 클라이언트로 진행되므로
 결과가 일정하고 오프라인으로 실행할 수 있으며 API 키가 필요 없습니다.
 자세한 내용은 [LLM 에이전트 튜토리얼](../tutorial/llm-agent.md)을 참고하세요.
-
-### 사용 중단 예정인 템플릿
-
-`fastapi-async-crud`와 `fastapi-dockerized`는 지금도 제공되며, 두 템플릿으로
-프로젝트를 생성할 수 있습니다. 다만 다음 이유로 새 프로젝트에는 권장하지 않습니다.
-
-- `fastapi-dockerized`는 기본 레이아웃에 Dockerfile을 추가하기 위한 템플릿이었습니다.
-  모든 현재 템플릿에 Dockerfile이 있으며, 대화형 설정에서도 각 프리셋의 Docker 파일을 생성할 수 있습니다.
-- `fastapi-async-crud`는 모의 저장소를 사용하는 비동기 엔드포인트 예제였습니다.
-  `fastapi-sqlmodel`은 마이그레이션을 지원하는 실제 비동기 데이터베이스로 같은 흐름을 보여줍니다.
-
-이미 두 템플릿으로 생성한 프로젝트는 변경할 필요가 없습니다.
 
 `fastkit list-templates` 를 실행하면 한 줄 설명과 함께 현재 템플릿 목록이 나옵니다.
 

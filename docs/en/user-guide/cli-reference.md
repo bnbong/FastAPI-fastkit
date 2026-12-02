@@ -23,24 +23,35 @@ $ fastkit [GLOBAL_OPTIONS] COMMAND [COMMAND_OPTIONS]
 
 ```console
 $ fastkit --version
-FastAPI-fastkit version 1.0.0
+fastapi-fastkit, version 2.0.0
 
 $ fastkit --help
 Usage: fastkit [OPTIONS] COMMAND [ARGS]...
 
-  FastAPI-fastkit CLI
+  Create FastAPI projects from templates, then run, extend and check them.
 
 Options:
-  --version  Show the version and exit.
-  --help     Show this message and exit.
+  --debug / --no-debug
+  --version             Show the version and exit.
+  --help                Show this message and exit.
 
 Commands:
-  addroute       Add a new route to FastAPI project
-  doctor         Check a generated project for known problems
-  init           Create a new FastAPI project
-  list-templates List available FastAPI templates
-  runserver      Start FastAPI development server
-  startdemo      Create FastAPI project from template
+  addroute        Add a new route to the FastAPI project.
+  deleteproject   Delete a FastAPI project.
+  doctor          Check a generated project for known problems and fix...
+  echo            About FastAPI-fastkit
+  init            Start a FastAPI project setup.
+  list-features   Display the list of available features and packages in...
+  list-templates  Display the list of available templates.
+  runserver       Run the FastAPI server for the current project.
+  startdemo       Create a new FastAPI project from templates and inject...
+
+  Start here:
+    fastkit init                 create a project (guided)
+    cd <project>
+    fastkit runserver            run it at http://127.0.0.1:8000
+    fastkit addroute users       add a route
+    fastkit doctor               check it for known problems
 ```
 
 </div>
@@ -298,11 +309,13 @@ warnings) differ.
 | `testing` | Basic, Coverage, Advanced, None | Basic: `pytest`, `pytest-asyncio`, `httpx`, `httpx2` · Coverage: + `pytest-cov` · Advanced: + `faker`, `factory-boy` | `pytest.ini`, a root `conftest.py` that runs tests against in-memory SQLite without telemetry export, and tests for the selected features; Advanced also adds `tests/factories.py` and `tests/test_factories.py` |
 | `caching` | Redis, None | Redis: `redis[hiredis]`, `fastapi-cache2`, `jinja2` | `<pkg>/features/cache.py` (cached endpoints) |
 | `monitoring` | Loguru, OpenTelemetry, Prometheus, None | Loguru: `loguru` · OpenTelemetry: `opentelemetry-api`, `opentelemetry-sdk`, `opentelemetry-instrumentation-fastapi`, `opentelemetry-exporter-otlp-proto-http` · Prometheus: `prometheus-client`, `prometheus-fastapi-instrumentator` | Loguru: `<pkg>/loguru_config.py` · OpenTelemetry: `<pkg>/telemetry.py` · Prometheus: set up in `main.py` (`GET /metrics`) |
-| `utilities` (multi-select) | CORS, Rate-Limiting, Pagination, WebSocket, None | CORS: none (built into FastAPI) · Rate-Limiting: `limits>=3.4` · Pagination: none · WebSocket: `websockets` | CORS wires into `main.py` (off until `BACKEND_CORS_ORIGINS` is set); Rate-Limiting adds `<pkg>/rate_limiting.py`, which applies `RATE_LIMIT_DEFAULT` to every route and `RATE_LIMIT_AUTH` to the auth endpoints (429 with `Retry-After`); Pagination generates nothing, because list endpoints are always paginated (`core/pagination.py`), and is kept so saved configs still load; WebSocket adds `<pkg>/features/websocket.py` (`/ws`, and `GET /api/v1/connections`) |
+| `utilities` (multi-select) | Rate-Limiting, WebSocket, None | Rate-Limiting: `limits>=3.4` · WebSocket: `websockets` | Rate-Limiting adds `<pkg>/rate_limiting.py`, which applies `RATE_LIMIT_DEFAULT` to every route and `RATE_LIMIT_AUTH` to the auth endpoints (429 with `Retry-After`); WebSocket adds `<pkg>/features/websocket.py` (`/ws`, and `GET /api/v1/connections`) |
 | `migrations` | Alembic, None | Alembic: `alembic` | `alembic.ini`, `alembic/env.py`, `alembic/script.py.mako`, a baseline `alembic/versions/<id>_initial.py`, `scripts/migrate.sh` — only when the database axis is a SQL database |
 | `tooling` (multi-select) | ruff, pre-commit, github-actions, devcontainer, makefile, None | ruff: `ruff` · pre-commit: `pre-commit` · github-actions / devcontainer / makefile: none | ruff merges a `[tool.ruff]` block into `pyproject.toml` (or writes `ruff.toml` for `pip` projects) that allows FastAPI's `Depends`, `Query`, ... defaults (B008); pre-commit writes `.pre-commit-config.yaml` without pinning a Python interpreter (without ruff, it also adds a missing `[tool.black]` table); github-actions writes `.github/workflows/test.yml`; devcontainer writes `.devcontainer/devcontainer.json`; makefile writes `Makefile` |
 | `logging` | structured, None | None (stdlib `logging` + `json` only) | `<pkg>/logging_config.py` (structured JSON logging + request-id middleware), wired into `main.py` |
 | `deployment` (multi-select) | Docker, docker-compose | none | `Dockerfile` (non-root user, healthcheck on `/health`, `ENVIRONMENT=production`, no `.env` in the image), `.dockerignore`; docker-compose adds `docker-compose.yml` with the database / cache services, healthchecks and service URLs, reading `.env` at run time |
+
+CORS (off until `BACKEND_CORS_ORIGINS` is set) and pagination (`core/pagination.py`) are part of every project, so the menu does not offer them; saved configs that still list `CORS` or `Pagination` load and generate the same project.
 
 Regardless of selection, every generated project serves `GET /health`
 (`{"status": "ok"}`) at the root and mounts feature routers under
@@ -575,7 +588,7 @@ prints secret values.
 | `requires-python` | `requires-python` allows Python versions the template does not support | - |
 | `pre-commit-python` | `.pre-commit-config.yaml` pins a `python3.x` interpreter | Removes the pin |
 
-Each problem in the report says how to fix it by hand.
+A check that passes shows as `ok` with no severity; a problem shows its severity, and a check that does not apply to the project (for example secret checks in a project without settings, such as `fastapi-hello`) shows as `skipped`. Each problem in the report says how to fix it by hand.
 
 #### Examples
 
@@ -621,6 +634,8 @@ fails; declining a confirmation exits with status 0. See
 [In-place deployment and overwrite confirmation](#in-place-deployment-and-overwrite-confirmation-yes-y)
 above for what `--yes` does when deploying into the current workspace.
 
+The template name is checked before any question is asked. An unknown name prints the closest matches and points to `fastkit list-templates`.
+
 #### Interactive Prompts
 
 The `startdemo` command will prompt you for:
@@ -635,29 +650,23 @@ The `startdemo` command will prompt you for:
 
 | Template | Description | Features |
 |----------|-------------|----------|
+| `fastapi-hello` | Smallest FastAPI app | Three endpoints, one pydantic model, one test |
 | `fastapi-default` | Simple FastAPI Project | Basic CRUD, Mock data |
 | `fastapi-domain-starter` | Domain-oriented starter | One folder per business concept, `/health` |
 | `fastapi-auth-jwt` | JWT authentication | Access/refresh rotation, argon2id, roles and scopes, Alembic |
-| `fastapi-sqlmodel` | Async SQLModel persistence | SQLModel + async SQLAlchemy, Alembic, generic CRUD, pagination |
+| `fastapi-sqlmodel` | Async SQLModel persistence | SQLModel + async SQLAlchemy, Alembic, generic CRUD, pagination, SQLite / PostgreSQL / MySQL |
 | `fastapi-llm-agent` | Streaming Claude agent | SSE streaming, tool-call loop, conversation memory |
 | `fastapi-custom-response` | Custom Response System | Custom responses, Pagination |
-| `fastapi-psql-orm` | PostgreSQL FastAPI API | PostgreSQL, SQLAlchemy, Alembic |
 | `fastapi-mcp` | Model Context Protocol server | MCP integration |
 | `fastapi-single-module` | Single-file sandbox | One module, no package boundaries |
 | `fastapi-empty` | Minimal FastAPI Project | Bare minimum setup |
-| `fastapi-async-crud` | *(deprecated)* Async Item Management API | Superseded by `fastapi-sqlmodel` |
-| `fastapi-dockerized` | *(deprecated)* Dockerized FastAPI API | Docker tooling now ships with the newer templates |
-
-The deprecated templates still generate working projects; they are simply no
-longer recommended starting points. See
-[Which starter should I choose?](choosing-a-starter.md).
 
 #### Examples
 
 <div class="termy">
 
 ```console
-$ fastkit startdemo fastapi-psql-orm
+$ fastkit startdemo fastapi-sqlmodel
 Enter the project name: my-blog
 Enter the author name: Jane Smith
 Enter the author email: jane@example.com
@@ -666,7 +675,7 @@ Enter the project description: Blog API with PostgreSQL
 Select package manager (pip, uv, pdm, poetry) [uv]: poetry
 Do you want to proceed with project creation? [y/N]: y
 
-✨ FastAPI project 'my-blog' from 'fastapi-psql-orm' has been created!
+✨ FastAPI project 'my-blog' from 'fastapi-sqlmodel' has been created!
 ```
 
 </div>
@@ -721,16 +730,28 @@ INFO:     Uvicorn running on http://127.0.0.1:8000
 - The project must expose a FastAPI app — resolved from
   `[tool.fastapi-fastkit].app_module` when present, otherwise discovered by
   scanning for `main.py`
-- Virtual environment should be activated
+- The project's `.venv` should exist. Without it, `runserver` prints the commands that create it for the project's package manager (for example `uv sync`) and exits with status 1, unless you answer yes to continue with the current Python
 
 If neither the recorded entrypoint nor the scan finds a module, `runserver`
 reports that it could not find `main.py` and stops. An `app_module` that is
 not a valid `module:attr` value, or that points outside the project, is
 rejected with an error.
 
+### `deleteproject`
+
+Delete a project created by fastkit.
+
+#### Syntax
+
+```console
+$ fastkit deleteproject PROJECT_NAME
+```
+
+The command asks for confirmation first. It exits with status 1 when the project does not exist, is not a fastkit project or cannot be deleted; declining the confirmation exits with status 0.
+
 ### `list-templates`
 
-List all available FastAPI project templates.
+List all available FastAPI project templates, from the simplest to the most involved. The order is the same on every operating system.
 
 #### Syntax
 
@@ -750,18 +771,21 @@ $ fastkit list-templates [OPTIONS]
 
 ```console
 $ fastkit list-templates
-                      Available Templates
-┌─────────────────────────┬───────────────────────────────────┐
-│ fastapi-custom-response │ Async Item Management API with    │
-│                         │ Custom Response System            │
-│ fastapi-dockerized      │ Dockerized FastAPI Item           │
-│                         │ Management API                    │
-│ fastapi-empty           │ No description                    │
-│ fastapi-async-crud      │ Async Item Management API Server  │
-│ fastapi-psql-orm        │ Dockerized FastAPI Item           │
-│                         │ Management API with PostgreSQL    │
-│ fastapi-default         │ Simple FastAPI Project            │
-└─────────────────────────┴───────────────────────────────────┘
+                              Available Templates
+┌───────────────────────────┬──────────────────────────────────────────────────┐
+│fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
+│                           │ their tests                                      │
+│fastapi-empty              │ Minimal FastAPI Template                         │
+│fastapi-single-module      │ FastAPI Single Module Template                   │
+│fastapi-default            │ Simple FastAPI Project                           │
+│fastapi-domain-starter     │ FastAPI Domain Starter                           │
+│fastapi-custom-response    │ Async Item Management API with Custom Response   │
+│                           │ System                                           │
+│fastapi-auth-jwt           │ FastAPI JWT Authentication                       │
+│fastapi-sqlmodel           │ FastAPI SQLModel                                 │
+│fastapi-mcp                │ FastAPI MCP Project                              │
+│fastapi-llm-agent          │ FastAPI LLM Agent                                │
+└───────────────────────────┴──────────────────────────────────────────────────┘
 ```
 
 </div>
@@ -933,11 +957,10 @@ $ fastkit list-templates
 
 # Create from template
 $ fastkit startdemo
-# Select fastapi-psql-orm for database project
+# Select fastapi-sqlmodel for database project
 
-# Setup database (for PostgreSQL template)
+# Set up the database (SQLite by default)
 $ cd my-project
-$ docker-compose up -d postgres
 $ source .venv/bin/activate
 $ alembic upgrade head
 $ fastkit runserver
@@ -1152,6 +1175,8 @@ dependency groups, other `[tool.*]` tables and comments. If fastkit cannot
 edit the file safely, it stops with an error; a `pyproject.toml` that is not
 valid TOML is kept as `pyproject.toml.bak` and replaced. These projects
 also get a `requirements.txt` with the same dependencies.
+
+Generated Poetry projects require Poetry 2 or later.
 
 `--package-manager pip` also works when fastkit itself runs from
 `uv tool install` or pipx.

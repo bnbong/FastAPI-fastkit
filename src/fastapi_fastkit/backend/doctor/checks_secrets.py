@@ -28,6 +28,12 @@ from .pyast import (
 
 GENERATE_KEY_COMMAND = 'python -c "import secrets; print(secrets.token_urlsafe(32))"'
 
+#: Why the secret checks skip a project without settings (``fastapi-hello``).
+NO_CONFIGURATION = (
+    "the project has no settings, .env file or environment reads, so it holds "
+    "no secret"
+)
+
 
 def _is_env_variant(name: str) -> bool:
     """``.env`` or ``.env.<something>``, excluding the committed examples."""
@@ -65,6 +71,7 @@ def append_lines(text: str, newline: str, lines: List[str]) -> str:
 class EnvTrackedCheck(Check):
     id = "env-tracked"
     title = ".env is committed to git"
+    passed = "No .env file is committed to git"
     severity = Severity.HIGH
     remediation = (
         "Run `git rm --cached <file>` for each file listed and commit; the file "
@@ -137,6 +144,7 @@ def gitignore_ignores(lines: List[str], name: str) -> bool:
 class GitignoreEnvCheck(Check):
     id = "gitignore-env"
     title = ".gitignore does not keep .env out of git"
+    passed = "Git ignores .env and .env.* files, except .env.example"
     severity = Severity.MEDIUM
     fixable = True
     remediation = "Add these lines to .gitignore (the fix appends them):\n" + "\n".join(
@@ -217,6 +225,7 @@ class GitignoreEnvCheck(Check):
 class EnvExampleMissingCheck(Check):
     id = "env-example-missing"
     title = ".env exists but .env.example does not"
+    passed = "No .env without a matching .env.example"
     severity = Severity.MEDIUM
     fixable = True
     remediation = (
@@ -314,6 +323,7 @@ def _secret_assignments(tree: ast.Module) -> List[Tuple[int, str]]:
 class ExampleSecretCheck(Check):
     id = "example-secret"
     title = "An example secret shipped by fastkit is still in use"
+    passed = "No example secret shipped by fastkit is in use"
     severity = Severity.HIGH
     remediation = (
         "Generate a key with\n"
@@ -346,6 +356,8 @@ class ExampleSecretCheck(Check):
                         relative,
                     )
                 )
+        if not findings and not ctx.has_configuration():
+            raise CheckSkipped(NO_CONFIGURATION)
         return findings
 
 
@@ -431,6 +443,7 @@ def _session_secret_problems(tree: ast.Module) -> List[Tuple[int, str]]:
 class SessionSecretCheck(Check):
     id = "session-secret"
     title = "Session signing key has a default value or is hard-coded"
+    passed = "No session signing key has a default value or is hard-coded"
     severity = Severity.HIGH
     remediation = (
         "Sign the session cookie with the project's SECRET_KEY:\n"
@@ -450,6 +463,8 @@ class SessionSecretCheck(Check):
         for relative, tree in ctx.iter_python_trees():
             for line, problem in _session_secret_problems(tree):
                 findings.append(self.finding(f"{relative}:{line} {problem}.", relative))
+        if not findings and not ctx.has_configuration():
+            raise CheckSkipped(NO_CONFIGURATION)
         return findings
 
 
@@ -459,6 +474,7 @@ __all__ = [
     "ExampleSecretCheck",
     "GITIGNORE_BLOCK",
     "GitignoreEnvCheck",
+    "NO_CONFIGURATION",
     "SessionSecretCheck",
     "append_lines",
     "env_files",

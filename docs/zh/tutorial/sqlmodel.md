@@ -16,7 +16,7 @@
 - 已安装 FastAPI-fastkit(`pip install fastapi-fastkit`)
 - 熟悉 `async`/`await` 以及基本的 SQL 概念
 
-如果您想要的是同步的、基于 Compose 的 PostgreSQL 技术栈,请参阅使用 `fastapi-psql-orm` 的 [数据库集成](database-integration.md)。
+`fastapi-sqlmodel` 通过一个 `DATABASE_URL` 即可使用 SQLite、PostgreSQL 或 MySQL。
 
 ## 第 1 步:生成并运行
 

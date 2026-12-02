@@ -367,10 +367,9 @@ tests/test_items.py::test_update_item PASSED                   [100%]
 
 恭喜您完成了基础 API 服务器的构建!接下来可以尝试:
 
-1. **[构建异步 CRUD API](async-crud-api.md)** —— 学习更复杂的异步处理
-2. **[数据库集成](database-integration.md)** —— 使用 PostgreSQL 与 SQLAlchemy
-3. **[Docker 容器化](docker-deployment.md)** —— 为生产部署做准备
-4. **[自定义响应处理](custom-response-handling.md)** —— 进阶的响应格式配置
+1. **[使用 SQLModel 的异步持久化](sqlmodel.md)** —— 通过 SQLite、PostgreSQL、MySQL 进行异步数据访问
+2. **[面向领域的项目](domain-starter.md)** —— 组织中型 API 的结构
+3. **[自定义响应处理](custom-response-handling.md)** —— 进阶的响应格式配置
 
 ## 故障排查
 

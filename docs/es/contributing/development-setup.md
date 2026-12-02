@@ -345,13 +345,11 @@ FastAPI-fastkit/
 │   │   ├── fastapi_project_template/
 │   │   │   ├── PROJECT_README_TEMPLATE.md   # README base de las plantillas fastkit
 │   │   │   ├── README.md                    # README de las plantillas fastkit
-│   │   │   ├── fastapi-async-crud/
 │   │   │   ├── fastapi-custom-response/
 │   │   │   ├── fastapi-default/
-│   │   │   ├── fastapi-dockerized/
 │   │   │   ├── fastapi-empty/
+│   │   │   ├── fastapi-hello/
 │   │   │   ├── fastapi-mcp/
-│   │   │   ├── fastapi-psql-orm/
 │   │   │   ├── fastapi-single-module/
 │   │   │   └── modules/
 │   │   │       ├── api/

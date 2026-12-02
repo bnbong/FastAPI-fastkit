@@ -13,10 +13,10 @@ El resto de esta página explica por qué y cuándo elegir otra cosa.
 | Eres... | Empieza por |
 |---|---|
 | Nuevo en FastAPI y quieres una guía paso a paso | `fastkit init --interactive` (preset: **`domain-starter`**) |
+| Quieres leer primero la app más pequeña | `fastkit startdemo fastapi-hello` |
 | Quieres una demo CRUD funcionando para leerla y modificarla | `fastkit startdemo fastapi-default` |
 | Quieres el scaffold más pequeño posible | `fastkit init --interactive` (preset: **`minimal`**) |
 | Escribes un prototipo rápido / un script de un solo archivo | `fastkit init --interactive` (preset: **`single-module`**) |
-| Necesitas una base de datos real (PostgreSQL + SQLAlchemy + Alembic) | `fastkit startdemo fastapi-psql-orm` |
 | Quieres persistencia asíncrona con migraciones y CRUD genérico | `fastkit startdemo fastapi-sqlmodel` |
 | Necesitas cuentas de usuario, login y rutas protegidas desde el primer día | `fastkit startdemo fastapi-auth-jwt` |
 | Construyes un backend de chat LLM con streaming y herramientas | `fastkit startdemo fastapi-llm-agent` |
@@ -28,7 +28,7 @@ Estas son las dos puertas de entrada principales. Sirven a propósitos distintos
 
 ### `fastkit startdemo <template>`
 
-Deja en disco un **proyecto de ejemplo completo y funcional** basado en una de las plantillas que se distribuyen (`fastapi-default`, `fastapi-async-crud`, `fastapi-psql-orm`, `fastapi-domain-starter`, ...). El código fuente de la plantilla se pega tal cual, con los marcadores de metadatos (`<project_name>`, etc.) rellenados.
+Deja en disco un **proyecto de ejemplo completo y funcional** basado en una de las plantillas que se distribuyen (`fastapi-hello`, `fastapi-default`, `fastapi-domain-starter`, ...). El código fuente de la plantilla se pega tal cual, con los marcadores de metadatos (`<project_name>`, etc.) rellenados.
 
 - ✅ El camino más rápido a una demo ejecutable.
 - ✅ Todo el código es real y legible — ideal para aprender con ejemplos.
@@ -111,18 +111,16 @@ Para ver el contrato completo, funcionalidad por funcionalidad (rutas de destino
 
 | Plantilla | Preset más cercano | Cuándo elegirla |
 |---|---|---|
+| `fastapi-hello` | (sin preset directo) | La app más pequeña: tres endpoints, un modelo pydantic y un archivo de pruebas. Lo primero que conviene generar. |
 | `fastapi-default` | `classic-layered` | Demo CRUD que funciona con el layout en capas. Buen primer paso. |
 | `fastapi-empty` | `minimal` | Scaffold pelado; la misma forma a la que llega `minimal`. |
 | `fastapi-single-module` | `single-module` | Demo en un solo archivo. |
 | `fastapi-domain-starter` | `domain-starter` | Opción moderna recomendada; trae un dominio de ejemplo `items`. |
 | `fastapi-auth-jwt` | `domain-starter` | Tu API necesita cuentas. Access/refresh tokens, hash argon2id, roles y scopes, migraciones con Alembic. |
-| `fastapi-sqlmodel` | `domain-starter` | Persistencia asíncrona ante todo: SQLModel + SQLAlchemy asíncrono, migraciones, una base CRUD genérica y listas paginadas. |
+| `fastapi-sqlmodel` | `domain-starter` | Persistencia asíncrona ante todo: SQLModel + SQLAlchemy asíncrono, migraciones, una base CRUD genérica y listas paginadas. Funciona con SQLite, PostgreSQL o MySQL con una sola `DATABASE_URL`. |
 | `fastapi-llm-agent` | `domain-starter` | Un backend de chat Claude con streaming, un bucle real de llamadas a herramientas y tests sin conexión. |
 | `fastapi-custom-response` | `classic-layered` | Demuestra envelopes / formato de respuesta personalizados. |
-| `fastapi-psql-orm` | (sin preset directo) | PostgreSQL + SQLAlchemy + Alembic, síncrono. Elígela cuando quieras un stack de Compose alrededor de una base de datos real. |
 | `fastapi-mcp` | (sin preset directo) | Integración con Model Context Protocol. |
-| `fastapi-async-crud` | `classic-layered` | ⚠️ **Obsoleta.** Equivalente async a `fastapi-default`; mejor usa `fastapi-sqlmodel`. |
-| `fastapi-dockerized` | `classic-layered` | ⚠️ **Obsoleta.** Añade un Dockerfile al layout default; todas las plantillas actuales ya traen uno. |
 
 ### Los tres starters nuevos
 
@@ -133,15 +131,6 @@ Añadidos en v1.4.0, los tres siguen la forma de `domain-starter` (`src/app/` co
 **`fastapi-sqlmodel` — una definición de modelo por concepto.** Una clase SQLModel es a la vez la tabla de SQLAlchemy y el esquema pydantic, así que una columna nueva se declara una vez y todos los esquemas de petición/respuesta la heredan. Asíncrono de principio a fin, migraciones asíncronas con Alembic, un `CRUDBase` que proporciona create / read / list / count / update / delete para que cada dominio solo escriba lo que le es propio, y endpoints de listado envueltos en un envoltorio de página. Recorrido completo: [Persistencia con SQLModel](../tutorial/sqlmodel.md).
 
 **`fastapi-llm-agent` — un backend de chat, no un envoltorio de `POST /completion`.** Los tokens llegan al cliente en streaming por SSE, y un bucle de llamadas a herramientas se ejecuta hasta que el modelo termina o salta el límite de iteraciones. El historial de conversación está detrás de una interfaz `ConversationStore`, así que pasar del diccionario incluido a Redis es cuestión de una implementación. La suite de tests sustituye el cliente de Anthropic por un objeto falso con guion — determinista, sin conexión, sin API key. Recorrido completo: [Agente LLM](../tutorial/llm-agent.md).
-
-### Sobre las plantillas obsoletas
-
-`fastapi-async-crud` y `fastapi-dockerized` se siguen distribuyendo y siguen generando proyectos que funcionan — no se rompe nada si las usas. Están marcadas como obsoletas porque el motivo para elegirlas ha desaparecido:
-
-- `fastapi-dockerized` existía para añadir un Dockerfile. Todas las plantillas actuales traen uno, y la selección de despliegue interactiva genera archivos de Docker para cualquier preset.
-- `fastapi-async-crud` mostraba endpoints asíncronos sobre un almacén mock. `fastapi-sqlmodel` hace lo mismo contra una base de datos asíncrona real, con migraciones.
-
-Los proyectos existentes generados a partir de cualquiera de las dos no necesitan ninguna acción.
 
 `fastkit list-templates` muestra la lista viva con descripciones de una línea.
 

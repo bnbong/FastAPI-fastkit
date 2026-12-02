@@ -229,27 +229,21 @@ def test_existing_shared_core_modules_are_kept(tmp_path: Path) -> None:
 #: at least these, so a moved or renamed copy cannot silently drop out.
 _EXPECTED_CORE_COPIES = {
     "pagination.py": {
-        "fastapi-async-crud",
         "fastapi-auth-jwt",
         "fastapi-custom-response",
         "fastapi-default",
-        "fastapi-dockerized",
         "fastapi-domain-starter",
         "fastapi-empty",
         "fastapi-mcp",
-        "fastapi-psql-orm",
         "fastapi-sqlmodel",
     },
     "responses.py": {
-        "fastapi-async-crud",
         "fastapi-auth-jwt",
         "fastapi-default",
-        "fastapi-dockerized",
         "fastapi-domain-starter",
         "fastapi-empty",
         "fastapi-llm-agent",
         "fastapi-mcp",
-        "fastapi-psql-orm",
         "fastapi-sqlmodel",
     },
 }

@@ -481,28 +481,23 @@ $ fastkit startdemo [OPTIONS]
 
 | テンプレート | 説明 | 機能 |
 |---|---|---|
+| `fastapi-hello` | 最小の FastAPI アプリ | エンドポイント 3 つ、pydantic モデル 1 つ、テスト 1 つ |
 | `fastapi-default` | シンプルな FastAPI プロジェクト | 基本的な CRUD、モックデータ |
 | `fastapi-domain-starter` | ドメイン指向のスターター | ビジネス概念ごとに 1 フォルダ、`/health` |
 | `fastapi-auth-jwt` | JWT 認証 | アクセス/リフレッシュトークンのローテーション、argon2id、ロールとスコープ、Alembic |
-| `fastapi-sqlmodel` | 非同期 SQLModel 永続化 | SQLModel + 非同期 SQLAlchemy、Alembic、汎用 CRUD、ページネーション |
+| `fastapi-sqlmodel` | 非同期 SQLModel 永続化 | SQLModel + 非同期 SQLAlchemy、Alembic、汎用 CRUD、ページネーション, SQLite / PostgreSQL / MySQL |
 | `fastapi-llm-agent` | ストリーミング Claude エージェント | SSE ストリーミング、ツール呼び出しループ、会話メモリ |
 | `fastapi-custom-response` | カスタムレスポンス機構 | カスタムレスポンス、ページネーション |
-| `fastapi-psql-orm` | PostgreSQL 連携 FastAPI API | PostgreSQL、SQLAlchemy、Alembic |
 | `fastapi-mcp` | Model Context Protocol サーバー | MCP 統合 |
 | `fastapi-single-module` | 単一ファイルのサンドボックス | 1 モジュール、パッケージ境界なし |
 | `fastapi-empty` | 最小構成 FastAPI プロジェクト | 必要最低限のセットアップ |
-| `fastapi-async-crud` | *(非推奨)* 非同期アイテム管理 API | `fastapi-sqlmodel` に置き換え |
-| `fastapi-dockerized` | *(非推奨)* Docker 化された FastAPI API | Docker 関連のツールは新しいテンプレートに同梱 |
-
-非推奨のテンプレートも引き続き動作するプロジェクトを生成します。単に、推奨される出発点ではなくなったと
-いうだけです。[どのスターターを選ぶべき?](choosing-a-starter.md) を参照してください。
 
 #### 例
 
 <div class="termy">
 
 ```console
-$ fastkit startdemo fastapi-psql-orm
+$ fastkit startdemo fastapi-sqlmodel
 Enter the project name: my-blog
 Enter the author name: Jane Smith
 Enter the author email: jane@example.com
@@ -511,7 +506,7 @@ Enter the project description: Blog API with PostgreSQL
 Select package manager (pip, uv, pdm, poetry) [uv]: poetry
 Do you want to proceed with project creation? [y/N]: y
 
-✨ FastAPI project 'my-blog' from 'fastapi-psql-orm' has been created!
+✨ FastAPI project 'my-blog' from 'fastapi-sqlmodel' has been created!
 ```
 
 </div>
@@ -592,18 +587,21 @@ $ fastkit list-templates [OPTIONS]
 
 ```console
 $ fastkit list-templates
-                      Available Templates
-┌─────────────────────────┬───────────────────────────────────┐
-│ fastapi-custom-response │ Async Item Management API with    │
-│                         │ Custom Response System            │
-│ fastapi-dockerized      │ Dockerized FastAPI Item           │
-│                         │ Management API                    │
-│ fastapi-empty           │ No description                    │
-│ fastapi-async-crud      │ Async Item Management API Server  │
-│ fastapi-psql-orm        │ Dockerized FastAPI Item           │
-│                         │ Management API with PostgreSQL    │
-│ fastapi-default         │ Simple FastAPI Project            │
-└─────────────────────────┴───────────────────────────────────┘
+                              Available Templates
+┌───────────────────────────┬──────────────────────────────────────────────────┐
+│fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
+│                           │ their tests                                      │
+│fastapi-empty              │ Minimal FastAPI Template                         │
+│fastapi-single-module      │ FastAPI Single Module Template                   │
+│fastapi-default            │ Simple FastAPI Project                           │
+│fastapi-domain-starter     │ FastAPI Domain Starter                           │
+│fastapi-custom-response    │ Async Item Management API with Custom Response   │
+│                           │ System                                           │
+│fastapi-auth-jwt           │ FastAPI JWT Authentication                       │
+│fastapi-sqlmodel           │ FastAPI SQLModel                                 │
+│fastapi-mcp                │ FastAPI MCP Project                              │
+│fastapi-llm-agent          │ FastAPI LLM Agent                                │
+└───────────────────────────┴──────────────────────────────────────────────────┘
 ```
 
 </div>
@@ -770,11 +768,10 @@ $ fastkit list-templates
 
 # テンプレートから作成
 $ fastkit startdemo
-# データベースプロジェクトには fastapi-psql-orm を選択
+# データベースプロジェクトには fastapi-sqlmodel を選択
 
-# データベースのセットアップ (PostgreSQL テンプレートの場合)
+# データベースのセットアップ (既定は SQLite)
 $ cd my-project
-$ docker-compose up -d postgres
 $ source .venv/bin/activate
 $ alembic upgrade head
 $ fastkit runserver

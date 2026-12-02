@@ -1,0 +1,54 @@
+from typing import Annotated
+
+from fastapi import FastAPI, HTTPException, Query, status
+from pydantic import BaseModel, Field
+
+# `app` is the application object that uvicorn serves.
+# https://fastapi.tiangolo.com/tutorial/first-steps/
+app = FastAPI(title="<project_name>")
+
+
+# A pydantic model describes and validates the JSON body of a request.
+# https://fastapi.tiangolo.com/tutorial/body/
+class Item(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    price: float = Field(gt=0)
+    description: str | None = None
+
+
+# The return type of an endpoint is its response model: it shapes the output.
+# https://fastapi.tiangolo.com/tutorial/response-model/
+class StoredItem(Item):
+    id: int
+
+
+items: dict[int, StoredItem] = {}
+
+
+@app.get("/")
+async def read_root(
+    # An argument that is not in the path is a query parameter: /?name=Ada
+    # https://fastapi.tiangolo.com/tutorial/query-params/
+    name: Annotated[str, Query(min_length=1, max_length=50)] = "World",
+) -> dict[str, str]:
+    return {"message": f"Hello, {name}! Welcome to {app.title}", "docs": "/docs"}
+
+
+# `status_code` sets the status of a successful response: 201 Created.
+# https://fastapi.tiangolo.com/tutorial/response-status-code/
+@app.post("/items", status_code=status.HTTP_201_CREATED)
+async def create_item(item: Item) -> StoredItem:
+    stored = StoredItem(id=len(items) + 1, **item.model_dump())
+    items[stored.id] = stored
+    return stored
+
+
+# `{item_id}` in the path arrives as an argument, converted to `int`.
+# https://fastapi.tiangolo.com/tutorial/path-params/
+@app.get("/items/{item_id}")
+async def read_item(item_id: int) -> StoredItem:
+    if item_id not in items:
+        # HTTPException stops the request and answers with an error status.
+        # https://fastapi.tiangolo.com/tutorial/handling-errors/
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Item not found")
+    return items[item_id]

@@ -363,7 +363,7 @@ Ein erneutes Ausführen von `addroute` erhält bestehende Domänendateien, erste
 
 - Die [Architektur-Preset-Matrix](../reference/preset-feature-matrix.md) zeigt, was `fastkit init --interactive` für jedes Preset generiert, einschließlich der Funktionsauswahlen, die unter `domain-starter` manuelle Verdrahtung benötigen.
 - Das [`fastapi-default`-Tutorial](basic-api-server.md) behandelt die geschichtete Alternative, falls Sie Layouts vergleichen möchten, bevor Sie sich festlegen.
-- Für die Datenbankintegration zeigt das [Tutorial Datenbankintegration](database-integration.md) das Muster PostgreSQL + SQLAlchemy + Alembic. Dieselben Ideen passen in `src/app/db/` und die `repository.py`-Dateien je Domäne.
+- Für die Datenbankanbindung zeigt das [SQLModel-Tutorial](sqlmodel.md) das Muster asynchrones SQLModel + Alembic. Dieselben Ideen passen in `src/app/db/` und die `repository.py`-Dateien je Domäne.
 
 ## Rückblick
 

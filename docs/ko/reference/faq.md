@@ -320,17 +320,21 @@ async def upload_file(file: UploadFile = File(...)):
 
 ```console
 $ fastkit list-templates
-                      Available Templates
-┌─────────────────────────┬───────────────────────────────────┐
-│ fastapi-default         │ Simple FastAPI Project            │
-│ fastapi-async-crud      │ Async Item Management API Server  │
-│ fastapi-custom-response │ Custom Response System            │
-│ fastapi-dockerized      │ Dockerized FastAPI API            │
-│ fastapi-empty           │ Minimal FastAPI Project           │
-│ fastapi-mcp             │ MCP (Model Context Protocol) API  │
-│ fastapi-psql-orm        │ PostgreSQL FastAPI API            │
-│ fastapi-single-module   │ Single-file FastAPI Project       │
-└─────────────────────────┴───────────────────────────────────┘
+                              Available Templates
+┌───────────────────────────┬──────────────────────────────────────────────────┐
+│fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
+│                           │ their tests                                      │
+│fastapi-empty              │ Minimal FastAPI Template                         │
+│fastapi-single-module      │ FastAPI Single Module Template                   │
+│fastapi-default            │ Simple FastAPI Project                           │
+│fastapi-domain-starter     │ FastAPI Domain Starter                           │
+│fastapi-custom-response    │ Async Item Management API with Custom Response   │
+│                           │ System                                           │
+│fastapi-auth-jwt           │ FastAPI JWT Authentication                       │
+│fastapi-sqlmodel           │ FastAPI SQLModel                                 │
+│fastapi-mcp                │ FastAPI MCP Project                              │
+│fastapi-llm-agent          │ FastAPI LLM Agent                                │
+└───────────────────────────┴──────────────────────────────────────────────────┘
 ```
 
 </div>
@@ -344,7 +348,7 @@ $ fastkit list-templates
 ```console
 $ fastkit startdemo
 Enter the project name: my-blog
-Select template: fastapi-psql-orm
+Select template: fastapi-hello
 ```
 
 </div>
@@ -447,8 +451,8 @@ $ fastkit runserver --reload
 $ pip install gunicorn
 $ gunicorn src.main:app -w 4 -k uvicorn.workers.UvicornWorker
 
-# 또는 fastapi-dockerized 템플릿으로 Docker 사용
-$ fastkit startdemo  # fastapi-dockerized 선택
+# 또는 Dockerfile이 포함된 템플릿으로 Docker 사용
+$ fastkit startdemo fastapi-sqlmodel
 $ docker build -t my-app .
 $ docker run -p 8000:8000 my-app
 ```

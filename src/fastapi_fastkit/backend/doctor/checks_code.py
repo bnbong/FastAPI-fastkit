@@ -46,6 +46,7 @@ def _app_module_tree(ctx: ProjectContext) -> Tuple[str, ast.Module]:
 class AppModuleMissingCheck(Check):
     id = "app-module-missing"
     title = "The recorded app entry point does not exist"
+    passed = "The recorded app entry point exists"
     severity = Severity.MEDIUM
     remediation = (
         "Point `app_module` in [tool.fastapi-fastkit] (pyproject.toml) at the "
@@ -103,6 +104,7 @@ def _is_mcp_project(ctx: ProjectContext) -> bool:
 class McpAuthCheck(Check):
     id = "mcp-auth"
     title = "The MCP server is created without authentication"
+    passed = "No MCP server is created without authentication"
     severity = Severity.HIGH
     remediation = (
         "Pass an auth dependency to FastApiMCP so every MCP request is "
@@ -157,6 +159,7 @@ def _names_demo_flag(node: ast.AST) -> bool:
 class McpDemoUsersCheck(Check):
     id = "mcp-demo-users"
     title = "Hard-coded demo users are always enabled"
+    passed = "No demo users with known passwords are enabled unconditionally"
     severity = Severity.HIGH
     remediation = (
         "Remove the hard-coded users, or create them only when the "
@@ -226,6 +229,7 @@ def _allows_any_origin(node: ast.AST) -> bool:
 class CorsCredentialsCheck(Check):
     id = "cors-credentials"
     title = 'CORS allows every origin ("*") with credentials'
+    passed = 'No CORS setup allows every origin ("*") together with credentials'
     severity = Severity.HIGH
     remediation = (
         'Replace allow_origins=["*"] with your frontend origins, or set '
@@ -307,6 +311,7 @@ def _startup_functions(tree: ast.Module) -> List[FunctionNode]:
 class PrometheusLifespanCheck(Check):
     id = "prometheus-lifespan"
     title = "Prometheus instrumentation runs inside the lifespan"
+    passed = "No Prometheus instrumentation runs inside the lifespan"
     severity = Severity.MEDIUM
     remediation = (
         "Move the instrumentation out of the lifespan function to module "

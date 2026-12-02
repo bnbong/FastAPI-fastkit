@@ -24,10 +24,11 @@ from fastapi_fastkit.core.settings import (
     LoggingChoice,
     MigrationsChoice,
     ToolingChoice,
+    UtilityChoice,
 )
 from fastapi_fastkit.utils.main import console, print_error
 
-from .selectors import render_selection_table
+from .selectors import BUILT_IN_UTILITIES, render_selection_table
 from .validators import validate_email_format, validate_project_name
 
 
@@ -92,11 +93,7 @@ def prompt_architecture_preset(settings: Any) -> str:
         Preset id, e.g. ``"domain-starter"``.
     """
     console.print("\n[bold cyan]🧱 Architecture Preset[/bold cyan]")
-    console.print(
-        "[dim]Pick a project layout. Generation logic for each preset is "
-        "rolled out incrementally — your choice is recorded in the "
-        "config either way.[/dim]\n"
-    )
+    console.print("[dim]Pick how the project's code is laid out.[/dim]\n")
 
     presets: Dict[str, str] = settings.ARCHITECTURE_PRESETS
     default_id: str = settings.DEFAULT_ARCHITECTURE_PRESET
@@ -405,7 +402,12 @@ def prompt_utilities_selection(settings: Any) -> List[str]:
     """
     console.print("\n[bold cyan]🛠️  Additional Utilities[/bold cyan]")
     console.print(
-        "[dim]Select additional utilities (comma-separated numbers, e.g., 1,3,4)[/dim]\n"
+        "[dim]Every project already includes CORS support (set "
+        "BACKEND_CORS_ORIGINS in .env to allow browser origins) and paginated "
+        "list endpoints.[/dim]"
+    )
+    console.print(
+        "[dim]Select additional utilities (comma-separated numbers, e.g., 1,2)[/dim]\n"
     )
 
     utilities_catalog = settings.PACKAGE_CATALOG["utilities"]
@@ -413,17 +415,15 @@ def prompt_utilities_selection(settings: Any) -> List[str]:
     descriptions = {}
 
     for name, pkgs in utilities_catalog.items():
-        if name == "None":
+        # Built-in behaviour is described above rather than offered as a
+        # choice; the catalog keeps the values so saved configs still load.
+        if name in BUILT_IN_UTILITIES or name == NONE_CHOICE:
             continue
         options.append(name)
-        if name == "CORS":
-            descriptions[name] = "(Built-in, will configure in settings)"
-        elif name == "Rate-Limiting":
+        if name == UtilityChoice.RATE_LIMITING:
             descriptions[name] = "Per-client API rate limits (limits)"
-        elif name == "Pagination":
-            descriptions[name] = "(Built-in, list endpoints are always paginated)"
-        elif name == "WebSocket":
-            descriptions[name] = "(Built-in, will configure routes)"
+        elif name == UtilityChoice.WEBSOCKET:
+            descriptions[name] = "Example WebSocket endpoint (websockets)"
         else:
             descriptions[name] = f"({', '.join(pkgs)})"
 

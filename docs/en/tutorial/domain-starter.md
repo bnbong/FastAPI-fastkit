@@ -429,8 +429,8 @@ overlapping endpoints.
   layered alternative if you'd like to compare layouts before
   committing.
 - For database integration, the
-  [Database Integration tutorial](database-integration.md) shows the
-  PostgreSQL + SQLAlchemy + Alembic pattern. The same ideas drop into
+  [SQLModel tutorial](sqlmodel.md) shows the
+  async SQLModel + Alembic pattern. The same ideas drop into
   `src/app/db/` and the per-domain `repository.py` files.
 
 ## Recap

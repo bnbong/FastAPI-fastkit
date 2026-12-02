@@ -3,18 +3,27 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+import re
 import subprocess
-from typing import Any, Dict, List, Optional, Tuple
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import DEFAULT_POETRY_PYTHON, settings
 from fastapi_fastkit.utils.logging import debug_log, get_logger
-from fastapi_fastkit.utils.main import console, handle_exception, print_success
+from fastapi_fastkit.utils.main import (
+    console,
+    handle_exception,
+    print_success,
+    print_warning,
+)
 from fastapi_fastkit.utils.platform import resolve_command
 from fastapi_fastkit.utils.textio import write_generated_text
 
 from .base import BasePackageManager
 from .pyproject import (
+    append_tool_table_to_file,
     declared_requires_python,
     merge_pyproject_tables,
     parse_toml,
@@ -32,6 +41,46 @@ _POETRY_DEPENDENCY_TABLES = (
 
 # PEP 440 version specifier operators, longest-match first so "===" beats "==".
 _PEP440_OPERATORS = ("===", "==", "!=", "<=", ">=", "~=", "<", ">")
+
+#: Oldest Poetry that reads the PEP 621 ``[project]`` table (and
+#: ``package-mode``) generated projects keep their dependencies in.
+MIN_POETRY_VERSION = (2, 0)
+
+_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+_VERSION_NUMBER = re.compile(r"(?<![\w.])v?(\d+)\.(\d+)(?:\.(\d+))?")
+
+
+def parse_poetry_version(output: str) -> Optional[Tuple[int, int, int]]:
+    """Read the version from ``poetry --version`` output.
+
+    Handles ``Poetry (version 2.1.3)``, the older ``Poetry version 1.1.15``,
+    pre-releases (``2.0.0b1``, ``1.8.0.dev0``), colour codes and extra
+    lines such as warnings printed before the version. Lines naming both
+    Poetry and a version are tried first, then lines naming Poetry, then
+    lines naming a version, the last line first within each group (the
+    version line comes after any warning); output that is a single line
+    may be the bare number.
+
+    :param output: Text the command printed
+    :return: ``(major, minor, patch)``, or None when no version is found
+    """
+    text = _ANSI_ESCAPE.sub("", output or "")
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+
+    latest_first = [line.lower() for line in reversed(lines)]
+    candidates = [
+        *[line for line in latest_first if "poetry" in line and "version" in line],
+        *[line for line in latest_first if "poetry" in line],
+        *[line for line in latest_first if "version" in line],
+    ]
+    if len(lines) == 1:
+        candidates.append(latest_first[0])
+    for line in candidates:
+        match = _VERSION_NUMBER.search(line)
+        if match:
+            major, minor, patch = match.groups()
+            return int(major), int(minor), int(patch or 0)
+    return None
 
 
 def _parse_pip_requirement(
@@ -116,16 +165,34 @@ def _poetry_tables(
     description: str,
     author: str,
     author_email: str,
+    package_mode: bool = True,
 ) -> str:
     """Render the tables Poetry owns: ``[tool.poetry*]`` and ``[build-system]``.
 
     Each requirement is parsed as PEP 508 so non-``==`` specifiers (``>=``,
     ``~=``, ...), extras and environment markers all round-trip to valid
     TOML.
+
+    With ``package_mode`` False the project is not installable (no package
+    directory, no build backend): ``package-mode = false`` tells Poetry to
+    install only the dependencies, and there is neither ``packages`` nor
+    ``[build-system]``.
     """
     deps_section = "".join(_poetry_dependency_line(dep) for dep in dependencies)
     dev_section = "".join(_poetry_dependency_line(dep) for dep in dev_dependencies)
     authors = toml_string_array([f"{author} <{author_email}>"])
+    packaging = (
+        'packages = [{include = "src"}]\n' if package_mode else "package-mode = false\n"
+    )
+    build_system = (
+        """
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+"""
+        if package_mode
+        else ""
+    )
     return f"""[tool.poetry]
 name = {toml_string(project_name)}
 version = "0.1.0"
@@ -133,25 +200,116 @@ description = {toml_string(description)}
 authors = {authors}
 readme = "README.md"
 license = "MIT"
-packages = [{{include = "src"}}]
-
+{packaging}
 [tool.poetry.dependencies]
 python = {toml_string(python)}
 {deps_section}
 [tool.poetry.group.dev.dependencies]
-{dev_section}
-[build-system]
-requires = ["poetry-core"]
-build-backend = "poetry.core.masonry.api"
-"""
+{dev_section}{build_system}"""
+
+
+def _is_installable(existing: Optional[str]) -> bool:
+    """Whether a template's pyproject.toml describes an installable package.
+
+    A template that ships a pyproject.toml without ``[build-system]``
+    (``fastapi-hello``: one ``main.py``, no package directory) is not
+    installable; uv and PDM treat such a project as dependencies only, and
+    Poetry needs ``package-mode = false`` to do the same. Without an existing
+    file fastkit writes a packaged project, as before.
+    """
+    if existing is None or not existing.strip():
+        return True
+    return "build-system" in parse_toml(existing)
+
+
+def prepare_template_pyproject(project_dir: Union[str, Path]) -> bool:
+    """Let Poetry install a template's dependencies without the project itself.
+
+    Templates ship a PEP 621 pyproject.toml and are run from the project
+    directory (``fastapi-hello`` has no package at all; the others build
+    ``src`` with hatchling, which Poetry's own installer does not read).
+    ``poetry install`` would try to install the project as a package and
+    fail, so ``package-mode = false`` is added: Poetry then installs the
+    dependencies and the dev group only, as pip does from requirements.txt.
+
+    A pyproject.toml that already defines ``[tool.poetry]`` itself (written
+    by :meth:`PoetryManager.generate_dependency_file`, or by the user) is
+    left alone, as is a missing or invalid one. One with only sub-tables
+    such as ``[tool.poetry.group.dev.dependencies]`` gets the
+    ``[tool.poetry]`` table inserted before them. No tool is run.
+
+    :param project_dir: Project root
+    :return: Whether the file was changed
+    :raises OSError: if the file cannot be read or written
+    :raises UnicodeDecodeError: if the file is not UTF-8
+    """
+    return append_tool_table_to_file(
+        Path(project_dir) / "pyproject.toml", "poetry", ["package-mode = false"]
+    )
 
 
 class PoetryManager(BasePackageManager):
     """Poetry package manager implementation."""
 
+    def __init__(self, project_dir: str):
+        super().__init__(project_dir)
+        #: ``poetry --version`` output of the availability probe, kept so
+        #: the version is asked once.
+        self._version_output: Optional[str] = None
+
     def is_available(self) -> bool:
         """Check if Poetry is available on the system."""
-        return self._check_command_available(["poetry", "--version"])
+        try:
+            result = subprocess.run(
+                resolve_command(["poetry", "--version"]),
+                check=True,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=settings.get_subprocess_timeout("check"),
+            )
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+            return False
+        self._version_output = result.stdout if isinstance(result.stdout, str) else ""
+        return True
+
+    def check_supported(self) -> None:
+        """Refuse a Poetry release older than :data:`MIN_POETRY_VERSION`.
+
+        Poetry 1.x cannot read the ``[project]`` table and fails with
+        errors such as ``'name'``. A version that cannot be read is not
+        held against the user: a warning is printed and generation goes on.
+
+        :raises BackendExceptions: if the installed Poetry is too old
+        """
+        if self._version_output is None and not self.is_available():
+            return
+        output = self._version_output or ""
+        version = parse_poetry_version(output)
+        if version is None:
+            shown = " ".join(output.split())[:80] or "no output"
+            debug_log(f"Could not read the Poetry version from {shown!r}", "warning")
+            print_warning(
+                f"Could not tell which Poetry version is installed ({shown}). "
+                f"Generated projects need Poetry "
+                f"{'.'.join(map(str, MIN_POETRY_VERSION))} or later; "
+                "continuing anyway."
+            )
+            return
+        if version[:2] >= MIN_POETRY_VERSION:
+            return
+        found = ".".join(map(str, version))
+        required = ".".join(map(str, MIN_POETRY_VERSION))
+        raise BackendExceptions(
+            f"Poetry {found} is installed, but projects generated by "
+            f"FastAPI-fastkit need Poetry {required} or later (they keep their "
+            "dependencies in the standard [project] table, which older Poetry "
+            "cannot read). Upgrade Poetry with 'poetry self update' (or "
+            "'pipx upgrade poetry' if pipx installed it), or choose another "
+            "package manager with --package-manager uv, pdm or pip. Nothing "
+            "was created."
+        )
 
     def get_dependency_file_name(self) -> str:
         """Get the dependency file name for Poetry."""
@@ -202,8 +360,11 @@ class PoetryManager(BasePackageManager):
             raise BackendExceptions(f"Failed to create venv with Poetry: {str(e)}")
 
         if result.returncode != 0:
+            # No environment yet: create it with the interpreter fastkit runs
+            # on (as the PDM manager does). ``poetry install`` would also
+            # install the project, which is the next step's job.
             self._run_checked(
-                ["poetry", "install", "--no-deps"],
+                ["poetry", "env", "use", sys.executable],
                 status_msg="Creating virtual environment with Poetry...",
                 error_prefix="Failed to create venv with Poetry",
                 timeout=settings.get_subprocess_timeout("install"),
@@ -280,7 +441,11 @@ build-backend = "poetry.core.masonry.api"
         ``[tool.poetry.*]`` tables, ``[tool.*]`` and the fastkit marker. Poetry's
         ``python`` constraint is the template's ``requires-python`` (the
         shared default when the template declares none), and the dev group
-        is filled from the template's ``[dependency-groups].dev``.
+        is filled from the template's ``[dependency-groups].dev``. A template
+        pyproject.toml without ``[build-system]`` gets ``package-mode =
+        false`` instead of ``packages`` and a Poetry build backend, so
+        ``poetry install`` does not try to install a package that does not
+        exist.
 
         :param dependencies: List of dependency specifications
         :param project_name: Name of the project
@@ -304,6 +469,7 @@ build-backend = "poetry.core.masonry.api"
                 description or "A FastAPI project",
                 author or "Author",
                 author_email or "author@example.com",
+                package_mode=_is_installable(existing),
             )
             if existing is None or not existing.strip():
                 return tables

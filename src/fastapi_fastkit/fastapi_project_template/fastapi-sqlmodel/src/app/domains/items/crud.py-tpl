@@ -19,9 +19,14 @@ class ItemCRUD(CRUDBase[Item, ItemCreate, ItemUpdate]):
     async def search_by_name(
         self, session: AsyncSession, term: str, *, limit: int = 20
     ) -> Sequence[Item]:
+        """Items whose name contains ``term``, ignoring case.
+
+        ``icontains`` lower-cases both sides, so the result is the same on
+        every database (``LIKE`` alone is case-sensitive on PostgreSQL).
+        """
         statement = (
             select(Item)
-            .where(col(Item.name).contains(term))
+            .where(col(Item.name).icontains(term, autoescape=True))
             .order_by(col(Item.id))
             .limit(limit)
         )

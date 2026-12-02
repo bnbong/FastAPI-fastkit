@@ -15,16 +15,13 @@ to add your own domain.
 - What `CRUDBase` gives you for free and where to extend it
 - The `Page[T]` list envelope and where its limits are enforced
 - Running async Alembic migrations and switching from SQLite to PostgreSQL
+  or MySQL
 
 ## Prerequisites
 
 - Python 3.12+
 - FastAPI-fastkit installed (`pip install fastapi-fastkit`)
 - Familiarity with `async`/`await` and basic SQL concepts
-
-If you want the synchronous, Compose-based PostgreSQL stack instead, see
-[Integrating with a Database](database-integration.md), which uses
-`fastapi-psql-orm`.
 
 ## Step 1: Generate and run
 
@@ -55,6 +52,7 @@ catalog-api/
 ├── requirements.txt
 ├── alembic.ini
 ├── Dockerfile
+├── docker-compose.yml          # local PostgreSQL / MySQL (profiles)
 ├── .env                        # local settings, git-ignored
 ├── .env.example                # shareable copy with placeholder values
 ├── scripts/
@@ -69,12 +67,13 @@ catalog-api/
 │       ├── db/
 │       │   ├── session.py      # async engine, get_session dependency
 │       │   ├── base.py         # metadata aggregation for Alembic
+│       │   ├── url.py          # DATABASE_URL -> database and async driver
 │       │   └── types.py        # timezone-aware UTC datetime column type
 │       ├── crud/
 │       │   └── base.py         # generic CRUDBase
 │       ├── alembic/
 │       │   ├── env.py          # async migration environment
-│       │   └── versions/       # 0001_create_items_table, 0002_timezone_aware_created_at
+│       │   └── versions/       # 0001-0002: the items table
 │       ├── api/
 │       │   ├── router.py       # aggregates domain routers (under /api/v1)
 │       │   ├── deps.py         # SessionDep
@@ -175,7 +174,7 @@ class ItemCRUD(CRUDBase[Item, ItemCreate, ItemUpdate]):
     """CRUD for Item, extended with a name search."""
 
     async def search_by_name(self, session, term, *, limit=20):
-        statement = select(Item).where(Item.name.like(f"%{term}%")).limit(limit)
+        statement = select(Item).where(col(Item.name).icontains(term)).limit(limit)
         result = await session.exec(statement)
         return result.all()
 
@@ -262,7 +261,7 @@ once Alembic owns the schema, set `CREATE_TABLES_ON_STARTUP=false`.
    `alembic revision --autogenerate -m "add <domain>"`.
 5. Add `tests/test_<your_domain>.py`, mirroring `tests/test_items.py`.
 
-## Step 8: Migrations and PostgreSQL
+## Step 8: Migrations, PostgreSQL and MySQL
 
 The Alembic environment under `src/app/alembic/env.py` is async, so it
 runs against the same driver stack as the app. Day-to-day:
@@ -276,16 +275,29 @@ $ alembic revision --autogenerate -m "add sku to items"    # after a model chang
 version of the template needs the `0002_timezone_aware_created_at` revision:
 run `bash scripts/migrate.sh`.
 
-Switching databases is a URL change plus a driver:
+Switching databases is a URL change plus one driver. The project ships a
+`docker-compose.yml` with a local PostgreSQL and a local MySQL server behind
+profiles; their user and password are for local development only:
 
 ```console
-$ uv pip install "asyncpg>=0.31.0"
-$ export DATABASE_URL="postgresql+asyncpg://user:password@localhost:5432/app"
+$ docker compose --profile postgres up -d --wait   # or: --profile mysql
+$ uv sync --extra postgresql                       # or: --extra mysql
+```
+
+With pip, uncomment `asyncpg` (or `asyncmy`) in `requirements.txt` and run
+`pip install -r requirements.txt`. Then, in `.env`, use the matching
+`DATABASE_URL` from `.env.example`, set `CREATE_TABLES_ON_STARTUP=false` and
+create the tables with Alembic:
+
+```console
+DATABASE_URL=postgresql+asyncpg://app:local-dev-only@127.0.0.1:5432/app
+CREATE_TABLES_ON_STARTUP=false
 $ bash scripts/migrate.sh
 ```
 
-Nothing in the models, CRUD or routers changes — that is the point of
-keeping the driver behind `create_engine`.
+`GET /ready` then checks that server. Nothing in the models, CRUD or routers
+changes: `src/app/db/url.py` picks the async driver for the URL, and
+`create_engine` adds pool settings only where a server is involved.
 
 ## Step 9: The tests
 
@@ -294,7 +306,9 @@ $ bash scripts/test.sh    # or: pytest
 ```
 
 Each test runs against a fresh in-memory SQLite database: no migrations,
-no fixture files, no cleanup between tests. `test_crud_base.py` exercises
+no fixture files, no cleanup between tests. To run them on PostgreSQL or
+MySQL, set `TEST_DATABASE_URL` to the `app_test` database the compose file
+creates. `test_crud_base.py` exercises
 the generic base directly — worth reading before you extend it, since it
 documents the `exclude_unset` behaviour and the count/offset contract
 that your own domains inherit.
@@ -310,8 +324,8 @@ that your own domains inherit.
 - **Lists**: `Page[T]` envelope; `limit` is bounded to 1-100.
 - **Schema**: async Alembic; remember to import new models in
   `src/app/db/base.py`.
-- **Database**: SQLite by default, PostgreSQL by changing
-  `DATABASE_URL` and installing `asyncpg`.
+- **Database**: SQLite by default; PostgreSQL or MySQL by changing
+  `DATABASE_URL` and installing `asyncpg` or `asyncmy`.
 
 ## Where to go next
 

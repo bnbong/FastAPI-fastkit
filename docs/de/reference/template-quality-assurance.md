@@ -68,9 +68,7 @@ $ pytest tests/test_templates/test_all_templates.py -v
 
 # Results show all discovered templates
 PASSED tests/test_templates/test_all_templates.py::TestAllTemplates::test_template_creation[fastapi-default]
-PASSED tests/test_templates/test_all_templates.py::TestAllTemplates::test_template_creation[fastapi-async-crud]
-PASSED tests/test_templates/test_all_templates.py::TestAllTemplates::test_template_creation[fastapi-dockerized]
-PASSED tests/test_templates/test_all_templates.py::TestAllTemplates::test_template_creation[fastapi-psql-orm]
+PASSED tests/test_templates/test_all_templates.py::TestAllTemplates::test_template_creation[fastapi-hello]
 ```
 
 ### Umfassende Testabdeckung
@@ -163,7 +161,7 @@ Für Entwicklung und Debugging können Sie Vorlagen manuell mit unserem lokalen 
 $ python scripts/inspect-templates.py
 
 # Inspect specific templates
-$ python scripts/inspect-templates.py --templates fastapi-default,fastapi-async-crud
+$ python scripts/inspect-templates.py --templates fastapi-default,fastapi-hello
 
 # Verbose output with detailed information
 $ python scripts/inspect-templates.py --verbose
@@ -206,7 +204,7 @@ $ make inspect-templates
 $ make inspect-templates-verbose
 
 # Inspect specific templates
-$ make inspect-template TEMPLATES="fastapi-default,fastapi-async-crud"
+$ make inspect-template TEMPLATES="fastapi-default,fastapi-hello"
 ```
 
 ## Ergebnisse der Inspektion
@@ -220,12 +218,8 @@ $ make inspect-template TEMPLATES="fastapi-default,fastapi-async-crud"
 Beim Ausführen der Vorlagen-Inspektion sehen Sie eine Ausgabe wie diese:
 
 ```console
-📋 Found 6 templates to inspect: fastapi-async-crud, fastapi-custom-response, fastapi-default, fastapi-dockerized, fastapi-empty, fastapi-psql-orm
+📋 Found 4 templates to inspect: fastapi-custom-response, fastapi-default, fastapi-empty, fastapi-hello
 ============================================================
-🔍 Inspecting template: fastapi-async-crud
-   Path: /path/to/src/fastapi_fastkit/fastapi_project_template/fastapi-async-crud
-✅ fastapi-async-crud: PASSED
-----------------------------------------
 🔍 Inspecting template: fastapi-custom-response
    Path: /path/to/src/fastapi_fastkit/fastapi_project_template/fastapi-custom-response
 ✅ fastapi-custom-response: PASSED
@@ -233,8 +227,8 @@ Beim Ausführen der Vorlagen-Inspektion sehen Sie eine Ausgabe wie diese:
 ...
 ============================================================
 📊 INSPECTION SUMMARY
-   Total templates: 6
-   ✅ Passed: 6
+   Total templates: 4
+   ✅ Passed: 4
    ❌ Failed: 0
 🎉 All templates passed inspection!
 📄 Results saved to: template_inspection_results.json

@@ -381,10 +381,9 @@ The tests run against a temporary copy of the item data, so the shipped
 
 You've completed building a basic API server! Next things to try:
 
-1. **[Building Asynchronous CRUD APIs](async-crud-api.md)** - Learn more complex asynchronous processing
-2. **[Database Integration](database-integration.md)** - Using PostgreSQL and SQLAlchemy
-3. **[Docker Containerization](docker-deployment.md)** - Preparing for production deployment
-4. **[Custom Response Handling](custom-response-handling.md)** - Advanced response format configuration
+1. **[Async Persistence with SQLModel](sqlmodel.md)** - Async database access with SQLite, PostgreSQL or MySQL
+2. **[Domain-oriented Project](domain-starter.md)** - Structure a medium-sized API
+3. **[Custom Response Handling](custom-response-handling.md)** - Advanced response format configuration
 
 ## Troubleshooting
 

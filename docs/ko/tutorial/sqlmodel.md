@@ -22,9 +22,7 @@ SQLModel 클래스는 SQLAlchemy 테이블이면서 동시에 pydantic 스키마
 - FastAPI-fastkit 설치 (`pip install fastapi-fastkit`)
 - `async`/`await`와 기본적인 SQL 개념에 익숙함
 
-동기 방식의 Compose 기반 PostgreSQL 스택을 원한다면
-`fastapi-psql-orm`을 사용하는 [데이터베이스 통합](database-integration.md)을
-참고하세요.
+`fastapi-sqlmodel` 템플릿은 하나의 `DATABASE_URL`로 SQLite, PostgreSQL, MySQL을 사용할 수 있습니다.
 
 ## 1단계: 생성과 실행
 

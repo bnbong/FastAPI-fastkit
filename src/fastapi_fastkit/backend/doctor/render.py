@@ -61,6 +61,9 @@ _STATUS_STYLE = {
     CheckStatus.ERROR: "bold magenta",
 }
 
+#: Details of an ``ok`` row for a check that declares no ``passed`` text.
+_PASSED_FALLBACK = "No problem found"
+
 
 # ----------------------------------------------------------------------
 # Text
@@ -141,7 +144,13 @@ def render_findings(report: DoctorReport, console: Console) -> None:
 
 
 def build_summary_table(report: DoctorReport) -> Table:
-    """One row per check: status, severity, id and title / note."""
+    """One row per check: id, status, severity and details.
+
+    A passed (``ok``) row describes what was confirmed, in the check's
+    ``passed`` wording, and shows no severity: the title and the severity
+    describe the problem, which a passed check did not find. Skipped rows
+    show only the reason.
+    """
     id_width = max(len(r.check.id) for r in report.results) if report.results else 8
     table = Table(
         title="Checks", title_style="bold magenta", expand=False, pad_edge=False
@@ -151,18 +160,22 @@ def build_summary_table(report: DoctorReport) -> Table:
     table.add_column("Severity", no_wrap=True)
     table.add_column("Details", overflow="fold")
     for result in report.results:
+        severity = Text(result.check.severity.value)
         if result.status is CheckStatus.OK:
-            details = Text(result.check.title, style="dim")
+            details = Text(result.check.passed or _PASSED_FALLBACK, style="dim")
+            severity = Text("-", style="dim")
         elif result.status is CheckStatus.PROBLEM:
             details = Text(result.check.title)
             if result.note:
                 details.append(f"\n{result.note}", style="dim")
         else:
             details = Text(result.note or "", style="dim")
+            if result.status is CheckStatus.SKIPPED:
+                severity = Text("-", style="dim")
         table.add_row(
             Text(result.check.id),
             Text(result.status.value, style=_STATUS_STYLE[result.status]),
-            Text(result.check.severity.value),
+            severity,
             details,
         )
     return table

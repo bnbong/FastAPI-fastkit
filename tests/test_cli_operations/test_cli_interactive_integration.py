@@ -13,6 +13,7 @@ import pytest
 from click.testing import CliRunner
 
 from fastapi_fastkit.cli import fastkit_cli
+from fastapi_fastkit.core.settings import FastkitConfig
 
 
 class TestCLIInteractiveMode:
@@ -42,6 +43,36 @@ class TestCLIInteractiveMode:
             or "authentication" in output_lower
             or "catalog" in output_lower
         )
+
+    def test_list_features_shows_built_in_utilities_as_built_in(
+        self, temp_dir: str
+    ) -> None:
+        """CORS and Pagination are built in, as interactive init says.
+
+        They are listed below the utilities table, not as rows to pick, and
+        stay in the catalog so saved configs that name them still load.
+        """
+        # given
+        os.chdir(temp_dir)
+
+        # when
+        result = self.runner.invoke(fastkit_cli, ["list-features"])
+
+        # then
+        assert result.exit_code == 0, result.output
+        rows = [
+            line.strip("│ ").split("│")[0].strip()
+            for line in result.output.splitlines()
+            if line.startswith("│")
+        ]
+        assert "Rate-Limiting" in rows
+        assert "WebSocket" in rows
+        assert "ruff" in rows
+        assert "CORS" not in rows
+        assert "Pagination" not in rows
+        assert "Built into every project: CORS, Pagination." in result.output
+        utilities = FastkitConfig().PACKAGE_CATALOG["utilities"]
+        assert "CORS" in utilities and "Pagination" in utilities
 
     def test_init_help_mentions_architecture_preset(self, temp_dir: str) -> None:
         """``fastkit init --help`` must call out the new preset step.
@@ -134,7 +165,7 @@ class TestCLIInteractiveMode:
                     "1",  # Logging: structured (1st option)
                     "1",  # Testing: Basic (1st option)
                     "1",  # Migrations: Alembic (recommended for SQL)
-                    "1",  # Utilities: CORS (option 1)
+                    "",  # Utilities: skip (CORS is built in)
                     "1,5",  # Tooling: ruff + makefile
                     "1",  # Deployment: Docker (1st option)
                     "2",  # Package manager: uv (2nd option)
@@ -343,7 +374,7 @@ class TestCLIInteractiveMode:
                     "2",  # Logging: None (last option)
                     "1",  # Testing: Basic
                     "1",  # Migrations: Alembic (recommended for SQL)
-                    "1",  # Utilities: CORS
+                    "",  # Utilities: skip (CORS is built in)
                     "",  # Tooling: skip
                     "1",  # Deployment: Docker
                     "2",  # Package manager: uv
@@ -558,7 +589,7 @@ class TestCLIInteractiveMode:
                     "2",  # Logging: None (last option)
                     "1",  # Testing: Basic
                     "1",  # Migrations: Alembic (recommended for SQL)
-                    "1",  # Utilities: CORS
+                    "",  # Utilities: skip (CORS is built in)
                     "",  # Tooling: skip
                     "3",  # Deployment: None
                     "2",  # Package manager: uv

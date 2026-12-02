@@ -367,10 +367,9 @@ tests/test_items.py::test_update_item PASSED                   [100%]
 
 基本 API サーバーの構築が完了しました! 次に試すこと:
 
-1. **[非同期 CRUD API の構築](async-crud-api.md)** - より複雑な非同期処理を学ぶ
-2. **[データベース統合](database-integration.md)** - PostgreSQL と SQLAlchemy の利用
-3. **[Docker でのデプロイ](docker-deployment.md)** - 本番デプロイの準備
-4. **[カスタムレスポンス処理](custom-response-handling.md)** - 高度なレスポンス形式の構成
+1. **[SQLModel による非同期永続化](sqlmodel.md)** - SQLite、PostgreSQL、MySQL での非同期データアクセス
+2. **[ドメイン指向プロジェクト](domain-starter.md)** - 中規模 API の構成
+3. **[カスタムレスポンス処理](custom-response-handling.md)** - 高度なレスポンス形式の構成
 
 ## トラブルシューティング
 

@@ -178,9 +178,9 @@ setup(
         os.chdir(temp_dir)
 
         templates_to_test = [
-            "fastapi-async-crud",
+            "fastapi-default",
             "fastapi-custom-response",
-            "fastapi-dockerized",
+            "fastapi-sqlmodel",
         ]
 
         for template in templates_to_test:
@@ -274,10 +274,9 @@ def read_root():
         expected_templates = [
             "fastapi-default",
             "fastapi-empty",
-            "fastapi-dockerized",
-            "fastapi-async-crud",
             "fastapi-custom-response",
-            "fastapi-psql-orm",
+            "fastapi-sqlmodel",
+            "fastapi-domain-starter",
         ]
 
         # At least some templates should be listed

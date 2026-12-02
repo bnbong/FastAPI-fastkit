@@ -124,6 +124,10 @@ class Check:
     id: str = ""
     #: Short human title.
     title: str = ""
+    #: What the check confirmed when it found nothing, worded as a pass
+    #: (shown on ``ok`` rows instead of :attr:`title`, which names the
+    #: problem).
+    passed: str = ""
     severity: Severity = Severity.MEDIUM
     #: What the user should do, shown with every finding of the check.
     remediation: str = ""

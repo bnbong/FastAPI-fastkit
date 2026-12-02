@@ -264,8 +264,7 @@ class TestCLI:
         )
 
         # then
-        # CLI returns 0 even when project doesn't exist (just prints error and returns)
-        assert result.exit_code == 0
+        assert result.exit_code == 1
         assert "does not exist" in result.output
 
     def test_list_templates(self, temp_dir: str) -> None:
@@ -278,7 +277,9 @@ class TestCLI:
         # then
         assert "Available Templates" in result.output
         assert "fastapi-default" in result.output
-        assert "fastapi-dockerized" in result.output
+        assert "fastapi-sqlmodel" in result.output
+        for removed in ("fastapi-async-crud", "fastapi-dockerized", "fastapi-psql-orm"):
+            assert removed not in result.output
 
     @patch("fastapi_fastkit.backend.package_managers.uv_manager.UvManager.is_available")
     @patch("subprocess.run")
