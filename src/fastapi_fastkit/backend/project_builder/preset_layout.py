@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Sequence, Tuple
 
+from fastapi_fastkit.catalog import load_catalog
 from fastapi_fastkit.core.settings import (
     NONE_CHOICE,
     AsyncTaskChoice,
@@ -43,10 +44,13 @@ from fastapi_fastkit.utils.textio import (
     write_text_preserving_newlines,
 )
 
-# Canonical preset id used when a caller doesn't supply one. Picked to
-# preserve pre-#45 behaviour: interactive ``init`` historically deployed
-# ``fastapi-empty`` and regenerated ``src/main.py`` from feature flags.
-_FALLBACK_PRESET_ID: str = "minimal"
+#: Presets, their base templates and preset aliases come from the catalog.
+_CATALOG = load_catalog()
+
+# Canonical preset id used when a caller doesn't supply one (or an unknown
+# one). fastkit 1.x fell back to ``minimal`` (``fastapi-empty`` with a
+# regenerated ``src/main.py``); ``minimal`` is now an alias of this preset.
+_FALLBACK_PRESET_ID: str = "single-module"
 
 
 def _utility_selected(config: Dict[str, Any], utility: str) -> bool:
@@ -326,20 +330,15 @@ class PresetProfile:
     items_store: str = ""
 
 
+def _base_template(preset_id: str) -> str:
+    """The template a preset builds on, as the catalog declares it."""
+    return _CATALOG.preset(preset_id).template
+
+
 _PRESET_PROFILES: Dict[str, PresetProfile] = {
-    "minimal": PresetProfile(
-        preset_id="minimal",
-        base_template="fastapi-empty",
-        regenerate_main=True,
-        main_py_relpath="src/main.py",
-        db_config_relpath="src/config/database.py",
-        auth_package_relpath="src/auth",
-        settings_relpath="src/core/config.py",
-        provide_pagination=True,
-    ),
     "single-module": PresetProfile(
         preset_id="single-module",
-        base_template="fastapi-single-module",
+        base_template=_base_template("single-module"),
         regenerate_main=True,
         main_py_relpath="src/main.py",
         db_config_relpath="src/config/database.py",
@@ -351,7 +350,7 @@ _PRESET_PROFILES: Dict[str, PresetProfile] = {
     ),
     "classic-layered": PresetProfile(
         preset_id="classic-layered",
-        base_template="fastapi-default",
+        base_template=_base_template("classic-layered"),
         regenerate_main=False,
         main_py_relpath="src/main.py",
         db_config_relpath="src/core/database.py",
@@ -372,7 +371,7 @@ _PRESET_PROFILES: Dict[str, PresetProfile] = {
     ),
     "domain-starter": PresetProfile(
         preset_id="domain-starter",
-        base_template="fastapi-domain-starter",
+        base_template=_base_template("domain-starter"),
         regenerate_main=False,
         main_py_relpath="src/app/main.py",
         db_config_relpath="src/app/core/database.py",
@@ -445,9 +444,11 @@ class PresetLayoutStrategist:
     """Single source of truth for preset → generation-layout decisions."""
 
     def __init__(self, preset_id: str | None) -> None:
-        # Empty / None / unknown ids fall back to ``minimal`` so older callers
-        # that pre-date the architecture-preset prompt keep working.
-        canonical = (preset_id or _FALLBACK_PRESET_ID).strip()
+        # Empty / None / unknown ids fall back to ``single-module`` so older
+        # callers that pre-date the architecture-preset prompt keep working;
+        # catalog aliases (``minimal``) resolve to the preset they name.
+        canonical = (preset_id or "").strip() or _FALLBACK_PRESET_ID
+        canonical = _CATALOG.preset_aliases.get(canonical, canonical)
         self.profile: PresetProfile = _PRESET_PROFILES.get(
             canonical, _PRESET_PROFILES[_FALLBACK_PRESET_ID]
         )

@@ -1,29 +1,34 @@
 # Architecture preset / feature matrix
 
-Interactive `fastkit init --interactive` asks for an **architecture preset**
-([issue #44](https://github.com/bnbong/FastAPI-fastkit/issues/44)) before
-collecting feature selections. The preset shapes the generated project's
-layout — different presets ship a different base template and put generated
-config files in different locations so they sit next to the existing
-structure rather than in a parallel `src/config/` tree.
+`fastkit init` creates a project from a **level**: `hello` is the
+`fastapi-hello` template as it is, and `single-file`, `layered`, `domain` and
+`production` each map to an **architecture preset**
+([issue #44](https://github.com/bnbong/FastAPI-fastkit/issues/44)) that
+shapes the generated project's layout. Different presets ship a different
+base template and put generated config files in different locations so they
+sit next to the existing structure rather than in a parallel `src/config/`
+tree.
 
 This page is the source of truth for what each preset does, where files
 land, and which feature combinations require manual wiring.
 
 ## Preset → base template
 
-| Preset | Base template | Description |
-|---|---|---|
-| `minimal` | `fastapi-empty` | Smallest viable FastAPI app — placeholder `main.py` is regenerated from your feature selections. |
-| `single-module` | `fastapi-single-module` | Single-file FastAPI app — `main.py` is regenerated. |
-| `classic-layered` | `fastapi-default` | Layered split (`api/routes`, `crud`, `schemas`, `core`). Shipped `main.py` is preserved. |
-| `domain-starter` | `fastapi-domain-starter` | Domain-oriented (`src/app/domains/<concept>/`). Shipped `main.py` is preserved. **Recommended default.** |
+| Level | Preset | Base template | Description |
+|---|---|---|---|
+| `single-file` | `single-module` | `fastapi-single-module` | Single-file FastAPI app — `main.py` is regenerated. |
+| `layered` | `classic-layered` | `fastapi-default` | Layered split (`api/routes`, `crud`, `schemas`, `core`). Shipped `main.py` is preserved. |
+| `domain` | `domain-starter` | `fastapi-domain-starter` | Domain-oriented (`src/app/domains/<concept>/`). Shipped `main.py` is preserved. |
+| `production` | `domain-starter` | `fastapi-domain-starter` | The `domain` layout with PostgreSQL, Alembic, JWT, coverage, structured logs, ruff, GitHub Actions and Docker preselected. |
+
+The `hello` level has no preset: it copies `fastapi-hello` and takes no
+feature selections. The retired `minimal` preset of fastkit 1.x is an alias
+of `single-module`, so saved configs that name it keep working.
 
 ## Generated file locations
 
 | Preset | `main.py` overlay | Settings module | Database module | Auth package |
 |---|---|---|---|---|
-| `minimal` | regenerated at `src/main.py` | `src/core/config.py` | `src/config/database.py` | `src/auth/` |
 | `single-module` | regenerated at `src/main.py` | `src/core/config.py` (written by fastkit) | `src/config/database.py` | `src/auth/` |
 | `classic-layered` | preserved (template-shipped) | `src/core/config.py` | `src/core/database.py` | `src/auth/` |
 | `domain-starter` | preserved (template-shipped) | `src/app/core/config.py` | `src/app/core/database.py` | `src/app/domains/auth/` |
@@ -34,8 +39,8 @@ module, which loads `.env`.
 
 ## Feature support per preset
 
-Every feature is generated for every preset. `minimal` and `single-module`
-regenerate `main.py` with everything wired. `classic-layered` and
+Every feature is generated for every preset. `single-module`
+regenerates `main.py` with everything wired. `classic-layered` and
 `domain-starter` keep the template's `main.py` and fastkit splices each
 feature into it through the `# fastkit:imports` / `# fastkit:routes` anchors:
 routers are mounted under `settings.API_V1_PREFIX` (probes and `/ws` at the
@@ -65,8 +70,8 @@ summary line "Wired generated features into ..." lists what was added.
 
 With `classic-layered` and `domain-starter`, fastkit warns only when it
 cannot find the template's `main.py` (for example, after you moved it). The
-warning lists every selection you then have to register yourself. `minimal`
-and `single-module` never warn.
+warning lists every selection you then have to register yourself.
+`single-module` never warns.
 
 ## What fastkit never changes
 

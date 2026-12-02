@@ -531,7 +531,6 @@ Modèles disponibles :
 |---|---|---|
 | [`fastapi-hello`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-hello/README.md-tpl) | La plus petite application FastAPI : trois endpoints, un modèle pydantic et un fichier de tests | Point de départ |
 | [`fastapi-default`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-default/README.md-tpl) | Projet FastAPI simple avec une disposition classique en couches | Bon premier choix |
-| [`fastapi-empty`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-empty/README.md-tpl) | Modèle FastAPI minimal | Base du préréglage `minimal` |
 | [`fastapi-single-module`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-single-module/README.md-tpl) | Application FastAPI en un seul fichier | Base du préréglage `single-module` |
 | [`fastapi-domain-starter`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-domain-starter/README.md-tpl) | Starter orienté domaine, centré sur pyproject, pour les API de taille moyenne | Base du préréglage `domain-starter` |
 | [`fastapi-auth-jwt`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-auth-jwt/README.md-tpl) | Authentification JWT avec rotation des jetons de rafraîchissement, hachage argon2 et portées (scopes) | Nouveau dans v1.4.0 |

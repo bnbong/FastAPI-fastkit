@@ -2,7 +2,7 @@
 # Login hardening: no user enumeration by timing, rate limits on the
 # anonymous auth endpoints, and tokens that must carry their claims.
 # --------------------------------------------------------------------------
-from typing import Any, Dict, List
+from typing import Any
 
 import jwt
 import pytest
@@ -26,9 +26,9 @@ def small_limit_fixture(monkeypatch: pytest.MonkeyPatch) -> RateLimiter:
 
 
 @pytest.fixture(name="verify_calls")
-def verify_calls_fixture(monkeypatch: pytest.MonkeyPatch) -> List[str]:
+def verify_calls_fixture(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Record every hash the login path verifies a password against."""
-    calls: List[str] = []
+    calls: list[str] = []
     real_verify = user_service.verify_password
     real_dummy = user_service.verify_dummy_password
 
@@ -50,7 +50,7 @@ def verify_calls_fixture(monkeypatch: pytest.MonkeyPatch) -> List[str]:
 
 @pytest.mark.asyncio
 async def test_unknown_email_is_verified_against_a_dummy_hash(
-    client: AsyncClient, verify_calls: List[str]
+    client: AsyncClient, verify_calls: list[str]
 ) -> None:
     response = await client.post(
         f"{API}/auth/login",
@@ -63,7 +63,7 @@ async def test_unknown_email_is_verified_against_a_dummy_hash(
 
 @pytest.mark.asyncio
 async def test_known_and_unknown_email_take_the_same_path(
-    client: AsyncClient, registered_user: Dict[str, Any], verify_calls: List[str]
+    client: AsyncClient, registered_user: dict[str, Any], verify_calls: list[str]
 ) -> None:
     email = registered_user["credentials"]["email"]
 
@@ -194,7 +194,7 @@ def test_limiter_refuses_an_empty_budget() -> None:
 # --- required claims -----------------------------------------------------------
 
 
-def _signed(claims: Dict[str, Any]) -> str:
+def _signed(claims: dict[str, Any]) -> str:
     """A token signed with the real key, carrying exactly ``claims``."""
     return jwt.encode(claims, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
@@ -204,9 +204,9 @@ def _signed(claims: Dict[str, Any]) -> str:
     "missing", ["exp", "sub", "type", "jti"], ids=lambda claim: f"no-{claim}"
 )
 async def test_signed_token_missing_a_claim_is_rejected(
-    client: AsyncClient, registered_user: Dict[str, Any], missing: str
+    client: AsyncClient, registered_user: dict[str, Any], missing: str
 ) -> None:
-    claims: Dict[str, Any] = {
+    claims: dict[str, Any] = {
         "sub": str(registered_user["user"]["id"]),
         "type": "access",
         "jti": "a-jti",

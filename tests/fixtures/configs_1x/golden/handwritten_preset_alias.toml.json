@@ -1,0 +1,35 @@
+{
+  "template": "fastapi-default",
+  "preset": "classic-layered",
+  "features": [
+    "database:PostgreSQL",
+    "testing:Coverage"
+  ],
+  "package_manager": "uv",
+  "app_module": "src.main:app",
+  "runtime": [
+    "asyncpg",
+    "fastapi",
+    "pydantic",
+    "pydantic-settings",
+    "sqlalchemy[asyncio]",
+    "uvicorn"
+  ],
+  "dev": [
+    "aiosqlite",
+    "httpx",
+    "httpx2",
+    "pytest",
+    "pytest-asyncio",
+    "pytest-cov"
+  ],
+  "overlay_files": [
+    "conftest.py",
+    "pytest.ini",
+    "requirements-dev.txt",
+    "src/core/database.py",
+    "src/features/__init__.py",
+    "src/features/readiness.py",
+    "tests/test_readiness.py"
+  ]
+}

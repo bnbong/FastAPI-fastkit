@@ -1,0 +1,24 @@
+all_dependencies = ["aiosqlite", "fastapi", "httpx", "itsdangerous", "pydantic", "pydantic-settings", "pytest", "pytest-asyncio", "sqlalchemy[asyncio]", "uvicorn"]
+architecture_preset = "classic-layered"
+architecture_preset_description = "Layered split: api/routes, crud, schemas, core (a la fastapi-default)."
+async_tasks = "None"
+authentication = "Session-based"
+author = "Jane Doe"
+author_email = "jane@example.com"
+base_template = "None"
+caching = "None"
+custom_packages = []
+deployment = []
+description = "Notes service"
+logging = "None"
+migrations = "None"
+monitoring = "None"
+package_manager = "pip"
+project_name = "notes_api"
+testing = "Basic"
+tooling = []
+utilities = []
+
+[database]
+packages = ["sqlalchemy[asyncio]", "aiosqlite"]
+type = "SQLite"

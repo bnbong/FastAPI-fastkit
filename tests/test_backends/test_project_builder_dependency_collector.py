@@ -988,7 +988,15 @@ class TestClassify:
 
     def test_stack_list_moves_pytest_to_dev(self) -> None:
         deps = DependencyCollector(FastkitConfig()).classify(
-            FastkitConfig.PROJECT_STACKS["standard"]
+            [
+                "fastapi",
+                "uvicorn",
+                "sqlalchemy",
+                "alembic",
+                "pytest",
+                "pydantic",
+                "pydantic-settings",
+            ]
         )
 
         assert deps.dev == ("pytest",)

@@ -11,7 +11,7 @@
 # --------------------------------------------------------------------------
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
-from typing import Any, Dict
+from typing import Any
 
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -20,7 +20,7 @@ from src.app.core.config import settings
 #: Seconds psycopg may spend opening a connection (libpq's minimum is 2).
 CONNECT_TIMEOUT_SECONDS = 5
 
-_connect_args: Dict[str, Any] = {}
+_connect_args: dict[str, Any] = {}
 if settings.DATABASE_URL.startswith("sqlite"):
     _connect_args = {"check_same_thread": False}
 elif settings.DATABASE_URL.startswith("postgresql"):

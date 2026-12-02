@@ -36,19 +36,6 @@
 #       - "tests"
 #     package_manager: "uv"
 
-#   fastapi-empty:
-#     description: "Minimal FastAPI template for rapid prototyping"
-#     expected_files:
-#       - "setup.py"
-#       - "README.md"
-#       - "src/main.py"
-#       - "src/core/config.py"
-#     required_dirs:
-#       - "src"
-#       - "tests"
-#       - "src/core"
-#     package_manager: "uv"
-
 #   fastapi-mcp:
 #     description: "FastAPI with Model Context Protocol integration"
 #     expected_files:

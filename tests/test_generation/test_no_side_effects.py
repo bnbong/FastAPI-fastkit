@@ -43,6 +43,32 @@ RICH_FEATURES: Dict[str, Any] = {
     "deployment": ("Docker", "docker-compose"),
 }
 
+#: The dependency lists of fastkit 1.x's stack question (stack mode stays
+#: part of the generation API).
+STACKS: Dict[str, List[str]] = {
+    "minimal": ["fastapi", "uvicorn", "pydantic", "pydantic-settings"],
+    "standard": [
+        "fastapi",
+        "uvicorn",
+        "sqlalchemy",
+        "alembic",
+        "pytest",
+        "pydantic",
+        "pydantic-settings",
+    ],
+    "full": [
+        "fastapi",
+        "uvicorn",
+        "sqlalchemy",
+        "alembic",
+        "pytest",
+        "redis",
+        "celery",
+        "pydantic",
+        "pydantic-settings",
+    ],
+}
+
 SERVICE_FEATURES: Dict[str, Any] = {
     "database": "PostgreSQL",
     "async_tasks": "Celery",
@@ -109,13 +135,13 @@ def test_features_mode(preset: str, features: Dict[str, Any], tmp_path: Path) ->
     _check(generate(spec, tmp_path / "p"))
 
 
-@pytest.mark.parametrize("stack", sorted(FastkitConfig.PROJECT_STACKS))
+@pytest.mark.parametrize("stack", sorted(STACKS))
 def test_stack_mode(stack: str, tmp_path: Path) -> None:
     spec = GenerationSpec(
         ProjectInfo("side-effects"),
-        "fastapi-empty",
+        "fastapi-single-module",
         dependency_files="generated",
-        extra_dependencies=tuple(FastkitConfig.PROJECT_STACKS[stack]),
+        extra_dependencies=tuple(STACKS[stack]),
     )
 
     _check(generate(spec, tmp_path / "p"))
@@ -137,10 +163,10 @@ def test_every_package_manager(manager: str, tmp_path: Path) -> None:
     stack = generate(
         GenerationSpec(
             ProjectInfo("side-effects"),
-            "fastapi-empty",
+            "fastapi-single-module",
             dependency_files="generated",
             package_manager=manager,
-            extra_dependencies=tuple(FastkitConfig.PROJECT_STACKS["full"]),
+            extra_dependencies=tuple(STACKS["full"]),
         ),
         tmp_path / "stack",
     )

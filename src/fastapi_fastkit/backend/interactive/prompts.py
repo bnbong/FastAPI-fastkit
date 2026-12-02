@@ -2,27 +2,33 @@
 # Interactive prompt definitions for FastAPI-fastkit CLI
 #
 # Provides user-facing prompts for:
-# - Basic project information
-# - Template selection
 # - Database selection
 # - Authentication method
 # - Additional features
 # - Testing configuration
 # - Deployment options
+# - Package manager and custom packages
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 import click
 
-from fastapi_fastkit.backend.project_builder.config_schema import combination_errors
 from fastapi_fastkit.catalog import Axis, Option, load_catalog
 from fastapi_fastkit.core.settings import NONE_CHOICE, FeatureAxis, MigrationsChoice
-from fastapi_fastkit.utils.main import console, print_error
+from fastapi_fastkit.utils.main import console
 
-from .selectors import render_selection_table
-from .validators import validate_email_format, validate_project_name
+from .selectors import (
+    MAX_ATTEMPTS,
+    PromptAborted,
+    bounded,
+    read_line,
+    render_selection_table,
+    too_many_attempts,
+)
+
+__all__ = ["MAX_ATTEMPTS", "PromptAborted"]
 
 
 def _axis(axis_id: str) -> Axis:
@@ -43,161 +49,64 @@ def _option_texts(axis: Axis, fallback: Callable[[Option], str]) -> Dict[str, st
     }
 
 
-def _default_index(axis: Axis) -> int:
-    """1-based position of the axis' default option."""
-    return axis.choice_ids.index(axis.default) + 1
+def _default_index(axis: Axis, default: Optional[str] = None) -> int:
+    """1-based position of ``default`` (the axis' default option when None)."""
+    return axis.choice_ids.index(axis.default if default is None else default) + 1
 
 
-def prompt_basic_info() -> Dict[str, str]:
+def _multi_select(options: List[str], preselected: Sequence[str] = ()) -> List[str]:
     """
-    Prompt for basic project information.
+    Read a comma-separated list of option numbers.
 
-    Returns:
-        Dictionary with project_name, author, author_email, description
+    Enter keeps ``preselected`` (nothing when there is no preselection);
+    with a preselection, ``0`` selects nothing. Input that is not a list of
+    option numbers is refused and asked again, so a typo never silently
+    drops a selection; after :data:`MAX_ATTEMPTS` invalid answers, or at the
+    end of input, the command stops (:class:`PromptAborted`).
+
+    :param options: Option ids in display order
+    :param preselected: Option ids selected when Enter is pressed
+    :return: The selected option ids, in the order typed
     """
-    console.print("\n[bold cyan]📝 Project Information[/bold cyan]")
-    console.print(
-        "[dim]Let's start with some basic information about your project[/dim]\n"
-    )
+    kept = [option for option in options if option in preselected]
+    if kept:
+        numbers = ",".join(str(options.index(option) + 1) for option in kept)
+        line = f"\n[cyan]Your choice (Enter keeps {numbers}; 0 for none):[/cyan] "
+    else:
+        line = "\n[cyan]Your choice (or press Enter to skip):[/cyan] "
 
-    # Project name
-    while True:
-        project_name = click.prompt("Project name", type=str)
-        is_valid, error = validate_project_name(project_name)
-        if is_valid:
-            break
-        print_error(error or "Invalid project name")
-
-    # Author
-    author = click.prompt("Author name", type=str)
-
-    # Email
-    while True:
-        author_email = click.prompt("Author email", type=str)
-        if validate_email_format(author_email):
-            break
-        print_error("Invalid email format. Please enter a valid email address.")
-
-    # Description
-    description = click.prompt("Project description", type=str)
-
-    return {
-        "project_name": project_name,
-        "author": author,
-        "author_email": author_email,
-        "description": description,
-    }
-
-
-def prompt_architecture_preset(settings: Any) -> str:
-    """
-    Prompt for the project's architecture preset.
-
-    Run early in the interactive flow so downstream prompts (and later,
-    preset-specific scaffolding) can branch on the user's choice. Returns
-    the canonical preset id (one of the keys in
-    ``settings.ARCHITECTURE_PRESETS``).
-
-    The recommended default (``settings.DEFAULT_ARCHITECTURE_PRESET``) is
-    annotated as such in the rendered table so users can spot it at a glance
-    and accept it with a single Enter press.
-
-    Args:
-        settings: FastkitConfig instance
-
-    Returns:
-        Preset id, e.g. ``"domain-starter"``.
-    """
-    console.print("\n[bold cyan]🧱 Architecture Preset[/bold cyan]")
-    console.print("[dim]Pick how the project's code is laid out.[/dim]\n")
-
-    presets: Dict[str, str] = settings.ARCHITECTURE_PRESETS
-    default_id: str = settings.DEFAULT_ARCHITECTURE_PRESET
-    # Derive a display-only mapping so the recommended default is visibly
-    # annotated without mutating the canonical catalog in settings.
-    display_options: Dict[str, str] = {
-        preset_id: (
-            f"{description} [bold green](recommended default)[/bold green]"
-            if preset_id == default_id
-            else description
+    for _ in range(MAX_ATTEMPTS):
+        selected_input = read_line(line, console)
+        if not selected_input:
+            return kept
+        if kept and selected_input == "0":
+            return []
+        try:
+            indices = [int(x.strip()) for x in selected_input.split(",") if x.strip()]
+        except ValueError:
+            indices = []
+        if indices and all(1 <= idx <= len(options) for idx in indices):
+            chosen: List[str] = []
+            for idx in indices:
+                if options[idx - 1] not in chosen:
+                    chosen.append(options[idx - 1])
+            return chosen
+        console.print(
+            "[red]Invalid selection. Enter numbers between 1 and "
+            f"{len(options)}, separated by commas.[/red]"
         )
-        for preset_id, description in presets.items()
-    }
-    render_selection_table("Architecture Presets", display_options)
-
-    preset_ids: List[str] = list(presets.keys())
-    default_idx = preset_ids.index(default_id) + 1
-
-    choice = click.prompt(
-        f"\nSelect architecture preset (default: {default_id})",
-        type=click.IntRange(1, len(preset_ids)),
-        default=default_idx,
-    )
-
-    result: str = preset_ids[choice - 1]
-    return result
+    raise too_many_attempts()
 
 
-def prompt_template_selection(settings: Any) -> Optional[str]:
-    """
-    Prompt for base template selection.
-
-    Args:
-        settings: FastkitConfig instance
-
-    Returns:
-        Template name or None for empty project
-    """
-    import os
-
-    console.print("\n[bold cyan]📦 Base Template Selection[/bold cyan]")
-    console.print("[dim]Choose a base template or start from scratch[/dim]\n")
-
-    template_dir = settings.FASTKIT_TEMPLATE_ROOT
-    excluded_dirs = ["__pycache__", "modules", "fastapi-empty"]
-
-    templates = [
-        d
-        for d in os.listdir(template_dir)
-        if os.path.isdir(os.path.join(template_dir, d)) and d not in excluded_dirs
-    ]
-
-    # Add "Empty Project" option
-    options = {"Empty Project": "Start with minimal FastAPI setup"}
-
-    # Add available templates
-    for template in templates:
-        readme_path = os.path.join(template_dir, template, "README.md-tpl")
-        description = "No description"
-        if os.path.exists(readme_path):
-            # Template READMEs are UTF-8; the locale codec (cp949, cp1252,
-            # ASCII) must never be able to crash template selection.
-            with open(readme_path, "r", encoding="utf-8", errors="replace") as f:
-                first_line = f.readline().strip()
-                if first_line.startswith("# "):
-                    description = first_line[2:]
-        options[template] = description
-
-    render_selection_table("Available Templates", options)
-
-    choice = click.prompt(
-        "\nSelect template",
-        type=click.IntRange(1, len(options)),
-        default=1,
-    )
-
-    template_keys: List[str] = list(options.keys())
-    selected_key: str = template_keys[choice - 1]
-
-    return selected_key if selected_key != "Empty Project" else None
-
-
-def prompt_database_selection(settings: Any) -> Dict[str, Any]:
+def prompt_database_selection(
+    settings: Any, default: Optional[str] = None
+) -> Dict[str, Any]:
     """
     Prompt for database selection.
 
     Args:
         settings: FastkitConfig instance
+        default: Database selected by Enter (default: the catalog default)
 
     Returns:
         Dictionary with type and packages
@@ -213,7 +122,8 @@ def prompt_database_selection(settings: Any) -> Dict[str, Any]:
     choice = click.prompt(
         "\nSelect database",
         type=click.IntRange(1, len(options)),
-        default=_default_index(axis),
+        value_proc=bounded(click.IntRange(1, len(options))),
+        default=_default_index(axis, default),
     )
 
     selected = axis.options[choice - 1]
@@ -224,12 +134,15 @@ def prompt_database_selection(settings: Any) -> Dict[str, Any]:
     }
 
 
-def prompt_authentication_selection(settings: Any) -> str:
+def prompt_authentication_selection(
+    settings: Any, default: Optional[str] = None
+) -> str:
     """
     Prompt for authentication method.
 
     Args:
         settings: FastkitConfig instance
+        default: Option selected by Enter (default: the catalog default)
 
     Returns:
         Authentication type name
@@ -245,19 +158,21 @@ def prompt_authentication_selection(settings: Any) -> str:
     choice = click.prompt(
         "\nSelect authentication method",
         type=click.IntRange(1, len(options)),
-        default=_default_index(axis),
+        value_proc=bounded(click.IntRange(1, len(options))),
+        default=_default_index(axis, default),
     )
 
     selected: str = list(options.keys())[choice - 1]
     return selected
 
 
-def prompt_async_tasks_selection(settings: Any) -> str:
+def prompt_async_tasks_selection(settings: Any, default: Optional[str] = None) -> str:
     """
     Prompt for async task queue selection.
 
     Args:
         settings: FastkitConfig instance
+        default: Option selected by Enter (default: the catalog default)
 
     Returns:
         Task queue type name
@@ -273,19 +188,21 @@ def prompt_async_tasks_selection(settings: Any) -> str:
     choice = click.prompt(
         "\nSelect task queue",
         type=click.IntRange(1, len(options)),
-        default=_default_index(axis),
+        value_proc=bounded(click.IntRange(1, len(options))),
+        default=_default_index(axis, default),
     )
 
     selected: str = list(options.keys())[choice - 1]
     return selected
 
 
-def prompt_caching_selection(settings: Any) -> str:
+def prompt_caching_selection(settings: Any, default: Optional[str] = None) -> str:
     """
     Prompt for caching selection.
 
     Args:
         settings: FastkitConfig instance
+        default: Option selected by Enter (default: the catalog default)
 
     Returns:
         Caching type name
@@ -301,19 +218,21 @@ def prompt_caching_selection(settings: Any) -> str:
     choice = click.prompt(
         "\nSelect caching",
         type=click.IntRange(1, len(options)),
-        default=_default_index(axis),
+        value_proc=bounded(click.IntRange(1, len(options))),
+        default=_default_index(axis, default),
     )
 
     selected: str = list(options.keys())[choice - 1]
     return selected
 
 
-def prompt_monitoring_selection(settings: Any) -> str:
+def prompt_monitoring_selection(settings: Any, default: Optional[str] = None) -> str:
     """
     Prompt for monitoring/logging selection.
 
     Args:
         settings: FastkitConfig instance
+        default: Option selected by Enter (default: the catalog default)
 
     Returns:
         Monitoring type name
@@ -329,19 +248,21 @@ def prompt_monitoring_selection(settings: Any) -> str:
     choice = click.prompt(
         "\nSelect monitoring",
         type=click.IntRange(1, len(options)),
-        default=_default_index(axis),
+        value_proc=bounded(click.IntRange(1, len(options))),
+        default=_default_index(axis, default),
     )
 
     selected: str = list(options.keys())[choice - 1]
     return selected
 
 
-def prompt_testing_selection(settings: Any) -> str:
+def prompt_testing_selection(settings: Any, default: Optional[str] = None) -> str:
     """
     Prompt for testing framework selection.
 
     Args:
         settings: FastkitConfig instance
+        default: Option selected by Enter (default: the catalog default)
 
     Returns:
         Testing type name
@@ -357,19 +278,23 @@ def prompt_testing_selection(settings: Any) -> str:
     choice = click.prompt(
         "\nSelect testing framework",
         type=click.IntRange(1, len(options)),
-        default=_default_index(axis),  # "Coverage"
+        value_proc=bounded(click.IntRange(1, len(options))),
+        default=_default_index(axis, default),
     )
 
     selected: str = list(options.keys())[choice - 1]
     return selected
 
 
-def prompt_utilities_selection(settings: Any) -> List[str]:
+def prompt_utilities_selection(
+    settings: Any, preselected: Sequence[str] = ()
+) -> List[str]:
     """
     Prompt for utilities selection (multi-select).
 
     Args:
         settings: FastkitConfig instance
+        preselected: Utilities kept when Enter is pressed
 
     Returns:
         List of selected utility names
@@ -401,28 +326,16 @@ def prompt_utilities_selection(settings: Any) -> List[str]:
         desc = descriptions.get(option, "")
         console.print(f"  [cyan]{i}[/cyan]. {option} {desc}")
 
-    selected_input = console.input(
-        "\n[cyan]Your choice (or press Enter to skip):[/cyan] "
-    ).strip()
-
-    if not selected_input:
-        return []
-
-    try:
-        indices = [int(x.strip()) for x in selected_input.split(",") if x.strip()]
-        selected = [options[idx - 1] for idx in indices if 1 <= idx <= len(options)]
-        return selected
-    except (ValueError, IndexError):
-        console.print("[yellow]Invalid selection. Skipping utilities.[/yellow]")
-        return []
+    return _multi_select(options, preselected)
 
 
-def prompt_logging_selection(settings: Any) -> str:
+def prompt_logging_selection(settings: Any, default: Optional[str] = None) -> str:
     """
     Prompt for the application logging format.
 
     Args:
         settings: FastkitConfig instance
+        default: Option selected by Enter (default: the catalog default)
 
     Returns:
         Logging style name
@@ -438,24 +351,29 @@ def prompt_logging_selection(settings: Any) -> str:
     choice = click.prompt(
         "\nSelect logging format",
         type=click.IntRange(1, len(options)),
-        default=_default_index(axis),
+        value_proc=bounded(click.IntRange(1, len(options))),
+        default=_default_index(axis, default),
     )
 
     selected: str = list(options.keys())[choice - 1]
     return selected
 
 
-def prompt_migrations_selection(settings: Any, database_type: str = "None") -> str:
+def prompt_migrations_selection(
+    settings: Any, database_type: str = "None", default: Optional[str] = None
+) -> str:
     """
     Prompt for the schema migration tool.
 
-    Alembic only has something to migrate on a relational database, so it is
-    pre-selected as the default when the user picked one and the prompt
-    defaults to ``None`` otherwise.
+    Alembic only has something to migrate on a relational database; the
+    table recommends it for one and says it needs one otherwise. The
+    default is ``default`` (the catalog default when None), never derived
+    from the database: it is what the project gets without customising.
 
     Args:
         settings: FastkitConfig instance
         database_type: The database chosen earlier in the flow
+        default: Option selected by Enter (default: the catalog default)
 
     Returns:
         Migration tool name
@@ -481,28 +399,27 @@ def prompt_migrations_selection(settings: Any, database_type: str = "None") -> s
     render_selection_table("Migration Options", options)
 
     option_names = list(options.keys())
-    default_idx = (
-        option_names.index(MigrationsChoice.ALEMBIC) + 1
-        if is_sql
-        else _default_index(axis)
-    )
 
     choice = click.prompt(
         "\nSelect migration tool",
         type=click.IntRange(1, len(options)),
-        default=default_idx,
+        value_proc=bounded(click.IntRange(1, len(options))),
+        default=_default_index(axis, default),
     )
 
     selected: str = option_names[choice - 1]
     return selected
 
 
-def prompt_tooling_selection(settings: Any) -> List[str]:
+def prompt_tooling_selection(
+    settings: Any, preselected: Sequence[str] = ()
+) -> List[str]:
     """
     Prompt for developer tooling (multi-select).
 
     Args:
         settings: FastkitConfig instance
+        preselected: Tools kept when Enter is pressed
 
     Returns:
         List of selected tooling names
@@ -521,24 +438,17 @@ def prompt_tooling_selection(settings: Any) -> List[str]:
             f"  [cyan]{i}[/cyan]. {option} [dim]{descriptions.get(option, '')}[/dim]"
         )
 
-    selected_input = console.input(
-        "\n[cyan]Your choice (or press Enter to skip):[/cyan] "
-    ).strip()
-
-    if not selected_input:
-        return []
-
-    try:
-        indices = [int(x.strip()) for x in selected_input.split(",") if x.strip()]
-        return [options[idx - 1] for idx in indices if 1 <= idx <= len(options)]
-    except (ValueError, IndexError):
-        console.print("[yellow]Invalid selection. Skipping tooling.[/yellow]")
-        return []
+    return _multi_select(options, preselected)
 
 
-def prompt_deployment_options() -> List[str]:
+def prompt_deployment_options(default: Sequence[str] = ()) -> List[str]:
     """
     Prompt for deployment configuration.
+
+    Args:
+        default: Deployment values selected by Enter: ``docker-compose``
+            among them selects docker-compose, else ``Docker`` selects
+            Docker, else None
 
     Returns:
         List of deployment options
@@ -554,10 +464,18 @@ def prompt_deployment_options() -> List[str]:
         desc = descriptions.get(option, "")
         console.print(f"  [cyan]{i}[/cyan]. {option} - {desc}")
 
+    if "docker-compose" in default:
+        default_option: Optional[str] = "docker-compose"
+    elif "Docker" in default:
+        default_option = "Docker"
+    else:
+        default_option = None
+
     choice = click.prompt(
         "\nSelect deployment option",
         type=click.IntRange(1, len(options)),
-        default=_default_index(axis),  # "None"
+        value_proc=bounded(click.IntRange(1, len(options))),
+        default=_default_index(axis, default_option),
     )
 
     selected = options[choice - 1]
@@ -570,12 +488,15 @@ def prompt_deployment_options() -> List[str]:
         return [selected]
 
 
-def prompt_package_manager_selection(settings: Any) -> str:
+def prompt_package_manager_selection(
+    settings: Any, default: Optional[str] = None
+) -> str:
     """
     Prompt for package manager selection.
 
     Args:
         settings: FastkitConfig instance
+        default: Manager selected by Enter (default: the catalog default)
 
     Returns:
         Package manager name
@@ -589,11 +510,14 @@ def prompt_package_manager_selection(settings: Any) -> str:
     render_selection_table("Package Managers", options)
 
     # Find default index
-    default_idx = list(options.keys()).index(catalog.defaults.package_manager) + 1
+    default_idx = (
+        list(options.keys()).index(default or catalog.defaults.package_manager) + 1
+    )
 
     choice = click.prompt(
         "\nSelect package manager",
         type=click.IntRange(1, len(options)),
+        value_proc=bounded(click.IntRange(1, len(options))),
         default=default_idx,
     )
 
@@ -613,7 +537,7 @@ def prompt_custom_packages() -> List[str]:
         "[dim]Enter any additional packages (comma-separated) or press Enter to skip[/dim]\n"
     )
 
-    packages_input = console.input("[cyan]Package names:[/cyan] ").strip()
+    packages_input = read_line("[cyan]Package names:[/cyan] ", console)
 
     if not packages_input:
         return []
@@ -622,66 +546,3 @@ def prompt_custom_packages() -> List[str]:
     packages = [pkg.strip() for pkg in packages_input.split(",") if pkg.strip()]
 
     return packages
-
-
-def prompt_additional_features(settings: Any) -> Dict[str, Any]:
-    """
-    Prompt for all additional features in sequence.
-
-    This is a convenience function that calls all feature prompts.
-
-    Args:
-        settings: FastkitConfig instance
-
-    Returns:
-        Dictionary with all feature selections
-    """
-    features: Dict[str, Any] = {}
-
-    # Database
-    features["database"] = prompt_database_selection(settings)
-
-    # Authentication — FastAPI-Users is generated on a SQL database only.
-    database_type = features["database"].get("type", NONE_CHOICE)
-    while True:
-        features["authentication"] = prompt_authentication_selection(settings)
-        errors = combination_errors(features)
-        if not errors:
-            break
-        for error in errors:
-            print_error(error)
-
-    # Async tasks
-    features["async_tasks"] = prompt_async_tasks_selection(settings)
-
-    # Caching
-    features["caching"] = prompt_caching_selection(settings)
-
-    # Monitoring
-    features["monitoring"] = prompt_monitoring_selection(settings)
-
-    # Logging format
-    features["logging"] = prompt_logging_selection(settings)
-
-    # Testing
-    features["testing"] = prompt_testing_selection(settings)
-
-    # Migrations — the database choice decides the recommended default.
-    features["migrations"] = prompt_migrations_selection(settings, database_type)
-
-    # Utilities
-    features["utilities"] = prompt_utilities_selection(settings)
-
-    # Developer tooling
-    features["tooling"] = prompt_tooling_selection(settings)
-
-    # Deployment
-    features["deployment"] = prompt_deployment_options()
-
-    # Package manager
-    features["package_manager"] = prompt_package_manager_selection(settings)
-
-    # Custom packages
-    features["custom_packages"] = prompt_custom_packages()
-
-    return features

@@ -4,7 +4,7 @@
 # Every public method is one database transaction (``atomic()``): either all
 # of its writes are committed together or none of them are.
 # --------------------------------------------------------------------------
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from src.app.core.config import settings
 from src.app.core.security import (
@@ -53,7 +53,7 @@ class AuthService:
             if record is None or record.revoked:
                 raise TokenError("refresh token is no longer valid")
             # ``expires_at`` is read back as aware UTC (``UTCDateTime``).
-            if record.expires_at <= datetime.now(timezone.utc):
+            if record.expires_at <= datetime.now(UTC):
                 raise TokenError("refresh token has expired")
 
             user = self.users.get(record.user_id)

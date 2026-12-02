@@ -1,7 +1,7 @@
 # --------------------------------------------------------------------------
 # Timestamps are stored and returned as aware UTC datetimes.
 # --------------------------------------------------------------------------
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from httpx import AsyncClient
@@ -39,7 +39,7 @@ async def test_naive_datetime_is_rejected(session: AsyncSession) -> None:
 
 
 async def test_api_timestamps_carry_an_offset(client: AsyncClient) -> None:
-    before = datetime.now(timezone.utc)
+    before = datetime.now(UTC)
     response = await client.post(f"{API}/items", json={"name": "Pin", "price": 1.0})
     assert response.status_code == 201, response.text
 

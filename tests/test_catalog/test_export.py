@@ -31,6 +31,7 @@ class TestDumps:
             "defaults",
             "levels",
             "presets",
+            "preset_aliases",
             "templates",
             "package_managers",
             "axes",
@@ -39,6 +40,7 @@ class TestDumps:
         ]
         assert data["fastkit_version"] == __version__
         assert data["lang"] == "en"
+        assert data["preset_aliases"] == {"minimal": "single-module"}
 
     def test_output_is_stable(self) -> None:
         assert dumps(CATALOG) == dumps(load_catalog())

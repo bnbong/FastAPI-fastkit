@@ -136,7 +136,7 @@ FULL_CONFIG: Dict[str, Any] = {
 _CONFIG_MATRIX = [
     ("pip", preset) for preset in PresetLayoutStrategist.supported_presets()
 ]
-_CONFIG_MATRIX += [(manager, "minimal") for manager in ("uv", "pdm", "poetry")]
+_CONFIG_MATRIX += [(manager, "single-module") for manager in ("uv", "pdm", "poetry")]
 
 
 @pytest.mark.parametrize("package_manager,preset", _CONFIG_MATRIX)

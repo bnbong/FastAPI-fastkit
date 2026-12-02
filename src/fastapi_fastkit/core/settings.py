@@ -196,33 +196,9 @@ class FastkitConfig:
         preset.id: preset.summary for preset in _CATALOG.presets
     }
     DEFAULT_ARCHITECTURE_PRESET: str = _CATALOG.defaults.preset
-
-    # Startproject Options
-    # Removed in stage 3 together with the stack question. Test tools in
-    # these lists are routed to the dev group by the dependency collector.
-    PROJECT_STACKS: dict[str, list[str]] = {
-        "minimal": ["fastapi", "uvicorn", "pydantic", "pydantic-settings"],
-        "standard": [
-            "fastapi",
-            "uvicorn",
-            "sqlalchemy",
-            "alembic",
-            "pytest",
-            "pydantic",
-            "pydantic-settings",
-        ],
-        "full": [
-            "fastapi",
-            "uvicorn",
-            "sqlalchemy",
-            "alembic",
-            "pytest",
-            "redis",
-            "celery",
-            "pydantic",
-            "pydantic-settings",
-        ],
-    }
+    #: Retired preset id -> the preset it now means (``minimal`` ->
+    #: ``single-module``); configs written by fastkit 1.x keep working.
+    PRESET_ALIASES: dict[str, str] = dict(_CATALOG.preset_aliases)
 
     # Package Manager Options
     #

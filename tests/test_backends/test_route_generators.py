@@ -780,6 +780,186 @@ def test_envelope_helpers_without_their_definitions_are_ignored(
     assert "success_response" not in route
 
 
+#: ``schemas/base.py`` and ``helper/responses.py`` as fastkit 1.x generated
+#: them (``Generic[T]`` instead of the Python 3.12 type-parameter syntax).
+LEGACY_ENVELOPE_BASE = """from typing import Generic, TypeVar
+
+from pydantic import BaseModel, Field
+
+T = TypeVar("T")
+
+
+def utc_timestamp() -> str:
+    return "2024-02-15T09:30:00.000Z"
+
+
+class EnvelopeBase(BaseModel):
+    timestamp: str
+    status: int
+    code: str
+    path: str
+
+
+class ResponseSchema(EnvelopeBase, Generic[T]):
+    message: T = Field(..., description="Requested data.")
+
+
+class ErrorResponse(EnvelopeBase):
+    message: str
+
+
+class FieldError(BaseModel):
+    loc: list[str | int]
+    msg: str
+    type: str
+
+
+class ValidationErrorResponse(EnvelopeBase):
+    message: list[FieldError]
+"""
+
+LEGACY_SUCCESS_RESPONSE = """from typing import TypeVar
+
+from fastapi import Request
+
+from src.schemas.base import ResponseSchema, utc_timestamp
+
+T = TypeVar("T")
+
+
+def success_response(
+    request: Request, message: T, status_code: int = 200
+) -> ResponseSchema[T]:
+    return ResponseSchema[T](
+        timestamp=utc_timestamp(),
+        status=status_code,
+        code=f"HTTP-{status_code}",
+        path=request.url.path,
+        message=message,
+    )
+"""
+
+
+def test_custom_response_template_uses_type_parameter_syntax() -> None:
+    template = Path(settings.FASTKIT_TEMPLATE_ROOT) / "fastapi-custom-response"
+    base = (template / "src/schemas/base.py-tpl").read_text(encoding="utf-8")
+    helper = (template / "src/helper/responses.py-tpl").read_text(encoding="utf-8")
+
+    assert "class ResponseSchema[T](EnvelopeBase):" in base
+    assert "def success_response[T](" in helper
+    for source in (base, helper):
+        assert "TypeVar" not in source
+        assert "Generic" not in source
+
+
+def test_legacy_envelope_project_gets_enveloped_routes(tmp_path: Path) -> None:
+    """A 1.x fastapi-custom-response project (``Generic[T]``) is still found."""
+    template = Path(settings.FASTKIT_TEMPLATE_ROOT) / "fastapi-custom-response"
+    copy_and_convert_template(str(template), str(tmp_path))
+    write_fastkit_metadata(
+        str(tmp_path),
+        {"template": "fastapi-custom-response", "app_module": "src.main:app"},
+    )
+    (tmp_path / "src/schemas/base.py").write_text(LEGACY_ENVELOPE_BASE, "utf-8")
+    (tmp_path / "src/helper/responses.py").write_text(LEGACY_SUCCESS_RESPONSE, "utf-8")
+
+    add_new_route(str(tmp_path), "orders")
+
+    route = (tmp_path / "src/api/routes/orders.py").read_text(encoding="utf-8")
+    assert "from src.helper.responses import success_response" in route
+    assert "-> ResponseSchema[Page[OrderRead]]:" in route
+    tests = (tmp_path / "tests/test_orders.py").read_text(encoding="utf-8")
+    assert 'return response.json()["message"]' in tests
+
+
+@pytest.mark.parametrize(
+    "source, expected",
+    [
+        ("class ResponseSchema(BaseModel, Generic[T]):\n    message: T\n", True),
+        ("class ResponseSchema[T](EnvelopeBase):\n    message: T\n", True),
+        ("def ResponseSchema[T](value: T) -> T:\n    return value\n", True),
+        ("async def ResponseSchema():\n    pass\n", True),
+        ("# class ResponseSchema[T](EnvelopeBase):\n", False),
+        ('NOTE = "class ResponseSchema(BaseModel): ..."\n', False),
+        ("ResponseSchema = dict\n", False),
+        ("if True:\n    class ResponseSchema:\n        pass\n", False),
+        ("class Envelope:\n    class ResponseSchema:\n        pass\n", False),
+        ("class ResponseSchema(\n", False),
+    ],
+    ids=[
+        "generic-base",
+        "type-parameters",
+        "function",
+        "async-function",
+        "comment",
+        "string",
+        "assignment",
+        "nested-in-if",
+        "nested-in-class",
+        "syntax-error",
+    ],
+)
+def test_envelope_definition_is_read_from_the_syntax_tree(
+    tmp_path: Path, source: str, expected: bool
+) -> None:
+    from fastapi_fastkit.backend.route_generators import _defines_top_level
+
+    module = tmp_path / "base.py"
+    module.write_text(source, encoding="utf-8")
+
+    assert _defines_top_level(str(module), "ResponseSchema") is expected
+
+
+def test_envelope_definition_of_an_unreadable_module(tmp_path: Path) -> None:
+    from fastapi_fastkit.backend.route_generators import _defines_top_level
+
+    undecodable = tmp_path / "latin1.py"
+    undecodable.write_bytes(b"# \xff\xfe\nclass ResponseSchema: ...\n")
+
+    assert not _defines_top_level(str(tmp_path / "missing.py"), "ResponseSchema")
+    assert not _defines_top_level(str(undecodable), "ResponseSchema")
+
+
+def test_envelope_schema_named_only_in_a_comment_is_not_an_envelope(
+    tmp_path: Path,
+) -> None:
+    package = make_project(tmp_path, nested=False, preset="classic-layered")
+    helper = package / "helper"
+    helper.mkdir()
+    (helper / "exceptions.py").write_text(
+        "def error_responses(*codes): ...\n", encoding="utf-8"
+    )
+    (helper / "responses.py").write_text(
+        "def success_response(request, message): ...\n", encoding="utf-8"
+    )
+    schemas = package / "schemas"
+    schemas.mkdir()
+    (schemas / "base.py").write_text(
+        "# class ResponseSchema[T](EnvelopeBase): moved elsewhere\n", "utf-8"
+    )
+
+    add_new_route(str(tmp_path), "orders")
+
+    route = (package / "api/routes/orders.py").read_text(encoding="utf-8")
+    assert "success_response" not in route
+    assert "from src.core.responses import error_responses" in route
+
+
+def test_legacy_fastapi_empty_project_gets_the_classic_layout(tmp_path: Path) -> None:
+    """A project 1.x generated from the removed ``fastapi-empty`` template."""
+    package = make_project(tmp_path, nested=False, preset="minimal", aggregator=False)
+    metadata = tmp_path / "pyproject.toml"
+    metadata.write_text(metadata.read_text() + 'template = "fastapi-empty"\n')
+
+    add_new_route(str(tmp_path), "orders")
+
+    for relative in ("api/routes/orders.py", "crud/orders.py", "schemas/orders.py"):
+        source = (package / relative).read_text(encoding="utf-8")
+        compile(source, relative, "exec")
+    assert "api_router" in (package / "main.py").read_text(encoding="utf-8")
+    assert not (package / "domains").exists()
+
+
 # ------------------------------------------------------------
 # Routes sharing an entity: each Location points into its own collection
 # ------------------------------------------------------------

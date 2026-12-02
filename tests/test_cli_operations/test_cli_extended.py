@@ -44,13 +44,14 @@ class TestCLIExtended:
 
     @patch("subprocess.run")
     @patch("fastapi_fastkit.backend.package_managers.uv_manager.UvManager.is_available")
-    def test_init_standard_stack(
+    def test_init_layered_with_database(
         self,
         mock_uv_available: MagicMock,
         mock_subprocess: MagicMock,
         temp_dir: str,
+        terminal: None,
     ) -> None:
-        """Test init command with standard stack."""
+        """Test init with a level and a database (the old stack question is gone)."""
         # given
         os.chdir(temp_dir)
         mock_uv_available.return_value = True
@@ -80,21 +81,23 @@ class TestCLIExtended:
             input="\n".join(
                 [
                     "test-standard",
-                    "Test Author",
-                    "test@example.com",
-                    "Standard FastAPI project",
-                    "standard",
-                    "uv",
-                    "Y",  # Proceed with project creation
-                    "Y",  # Create new project folder
+                    "3",  # level: layered
+                    "5",  # database: SQLite
+                    "n",  # no customising
+                    "Y",  # create the project
                 ]
-            ),
+            )
+            + "\n",
         )
 
         # then
+        assert result.exit_code == 0, result.output
         project_path = Path(temp_dir) / "test-standard"
         assert project_path.exists()
         assert "Success" in result.output
+        assert "Select stack" not in result.output
+        pyproject = (project_path / "pyproject.toml").read_text(encoding="utf-8")
+        assert "aiosqlite" in pyproject
 
         # Verify that subprocess.run was called for venv and dependency operations
         assert mock_subprocess.call_count >= 2

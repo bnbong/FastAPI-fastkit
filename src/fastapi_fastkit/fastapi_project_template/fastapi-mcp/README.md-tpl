@@ -30,7 +30,8 @@ A FastAPI application with Model Context Protocol (MCP) integration, providing a
 │   └── main.py             # FastAPI application
 ├── tests/                  # Test files
 ├── scripts/                # Development scripts
-├── requirements.txt        # Dependencies
+├── requirements.txt        # Runtime dependencies
+├── requirements-dev.txt    # requirements.txt plus the test and lint tools
 └── README.md              # This file
 ```
 
@@ -42,9 +43,9 @@ python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 ```
 
-2. Install dependencies:
+2. Install dependencies (requirements-dev.txt adds the test and lint tools):
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
 
 3. Set up environment variables:

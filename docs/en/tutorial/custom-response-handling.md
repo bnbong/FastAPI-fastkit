@@ -64,35 +64,25 @@ Create a project using the `fastapi-custom-response` template:
 <div class="termy">
 
 ```console
-$ fastkit startdemo fastapi-custom-response
-Enter the project name: advanced-api-server
-Enter the author name: Developer Kim
-Enter the author email: developer@example.com
-Enter the project description: API server with advanced response handling
-Deploying FastAPI project using 'fastapi-custom-response' template
+$ fastkit init --template fastapi-custom-response
 
-           Project Information
-┌──────────────┬─────────────────────────────────────────────┐
-│ Project Name │ advanced-api-server                         │
-│ Author       │ Developer Kim                               │
-│ Author Email │ developer@example.com                       │
-│ Description  │ API server with advanced response handling  │
-└──────────────┴─────────────────────────────────────────────┘
+⚡ Create a FastAPI project
 
-       Template Dependencies
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ pydantic          │
-│ Dependency 4 │ pydantic-settings │
-│ Dependency 5 │ aiofiles          │
-│ Dependency 6 │ python-multipart  │
-└──────────────┴───────────────────┘
+Project name: advanced-api-server
 
-Select package manager (pip, uv, pdm, poetry) [uv]: uv
-Do you want to proceed with project creation? [y/N]: y
+Customise package manager and project details? [y/N]:
 
-✨ FastAPI project 'advanced-api-server' from 'fastapi-custom-response' has been created successfully!
+Project summary
+┌─────────────────┬─────────────────────────────────────────────────────────────────────────────────┐
+│ Project name    │ advanced-api-server                                                             │
+│ Template        │ fastapi-custom-response (Async Item Management API with Custom Response System) │
+│ Author          │ Jane Doe <jane@example.com> (from git config)                                   │
+│ Package manager │ uv                                                                              │
+│ Location        │ /home/jane/work/advanced-api-server                                             │
+│ Environment     │ .venv with dependencies installed                                               │
+└─────────────────┴─────────────────────────────────────────────────────────────────────────────────┘
+
+Create the project? [Y/n]:
 ```
 
 </div>

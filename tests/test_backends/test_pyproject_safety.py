@@ -431,7 +431,7 @@ def _without_owned(
 
 
 def test_every_template_is_covered() -> None:
-    assert len(_TEMPLATES) == 10
+    assert len(_TEMPLATES) == 9
 
 
 @pytest.mark.parametrize("bom", [False, True], ids=["nobom", "bom"])

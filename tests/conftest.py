@@ -10,6 +10,7 @@ from typing import Generator
 import pytest
 from rich.console import Console
 
+from fastapi_fastkit.commands import defaults as cli_defaults
 from fastapi_fastkit.core.settings import FastkitConfig
 
 
@@ -44,3 +45,17 @@ def console() -> Generator[Console, None, None]:
     Fixture to create a Console instance for tests.
     """
     yield Console(file=StringIO(), width=FastkitConfig.TEST_DEFAULT_TERMINAL_WIDTH)
+
+
+@pytest.fixture(autouse=True)
+def cli_machine_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Fixture that keeps ``fastkit init``'s machine defaults out of the tests.
+
+    ``init`` reads the author from ``git config`` and picks uv when it is
+    installed. Without this, results would depend on the developer's git
+    identity and tools. Tests of the defaults themselves keep references
+    to the real functions taken when their module is imported.
+    """
+    monkeypatch.setattr(cli_defaults, "git_identity", lambda: ("", ""))
+    monkeypatch.setattr(cli_defaults, "default_package_manager", lambda: ("uv", ""))

@@ -5,9 +5,9 @@
 # helpers can be reused from CLI scripts, workers, or tests.
 # --------------------------------------------------------------------------
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import jwt
 from pwdlib import PasswordHash
@@ -56,17 +56,17 @@ def _create_token(
     subject: str,
     token_type: str,
     expires_delta: timedelta,
-    scopes: Optional[List[str]] = None,
+    scopes: list[str] | None = None,
 ) -> tuple[str, str, datetime]:
     """Encode a JWT and return ``(token, jti, expires_at)``.
 
     The ``jti`` is returned so refresh tokens can be tracked (and revoked)
     in the database without storing the token itself.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     expires_at = now + expires_delta
     jti = str(uuid.uuid4())
-    payload: Dict[str, Any] = {
+    payload: dict[str, Any] = {
         "sub": subject,
         "type": token_type,
         "jti": jti,
@@ -79,7 +79,7 @@ def _create_token(
 
 
 def create_access_token(
-    subject: str, scopes: Optional[List[str]] = None
+    subject: str, scopes: list[str] | None = None
 ) -> tuple[str, str, datetime]:
     return _create_token(
         subject,
@@ -90,7 +90,7 @@ def create_access_token(
 
 
 def create_refresh_token(
-    subject: str, scopes: Optional[List[str]] = None
+    subject: str, scopes: list[str] | None = None
 ) -> tuple[str, str, datetime]:
     return _create_token(
         subject,
@@ -100,7 +100,7 @@ def create_refresh_token(
     )
 
 
-def decode_token(token: str, expected_type: str) -> Dict[str, Any]:
+def decode_token(token: str, expected_type: str) -> dict[str, Any]:
     """Decode and validate a JWT, enforcing the expected token type.
 
     Raises:
@@ -108,7 +108,7 @@ def decode_token(token: str, expected_type: str) -> Dict[str, Any]:
             claim did not check out.
     """
     try:
-        payload: Dict[str, Any] = jwt.decode(
+        payload: dict[str, Any] = jwt.decode(
             token,
             settings.SECRET_KEY,
             algorithms=[settings.JWT_ALGORITHM],

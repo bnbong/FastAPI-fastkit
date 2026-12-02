@@ -10,6 +10,7 @@ from typing import Any, Dict
 import pytest
 
 from fastapi_fastkit.backend.project_builder.config_schema import (
+    ConfigSchemaError,
     normalize_project_config,
 )
 from fastapi_fastkit.core.settings import FastkitConfig
@@ -52,10 +53,14 @@ def test_mode_follows_features_and_dependency_files() -> None:
     project = ProjectInfo(name="p")
     assert GenerationSpec(project, "fastapi-default").mode == "template"
     assert (
-        GenerationSpec(project, "fastapi-empty", dependency_files="generated").mode
+        GenerationSpec(
+            project, "fastapi-single-module", dependency_files="generated"
+        ).mode
         == "stack"
     )
-    assert GenerationSpec(project, "fastapi-empty", features={}).mode == "features"
+    assert (
+        GenerationSpec(project, "fastapi-single-module", features={}).mode == "features"
+    )
 
 
 def test_spec_from_an_interactive_config() -> None:
@@ -81,13 +86,13 @@ def test_spec_from_an_interactive_config() -> None:
     assert set(features) == set(feature_keys())
 
 
-def test_hand_written_minimal_config_defaults_to_the_minimal_preset() -> None:
+def test_hand_written_config_without_a_preset_uses_single_module() -> None:
     # when
     spec = spec_from_config({"project_name": "tiny", "testing": "Basic"})
 
-    # then
-    assert spec.preset == "minimal"
-    assert spec.template == "fastapi-empty"
+    # then: fastkit 1.x used ``minimal`` here, now an alias of single-module
+    assert spec.preset == "single-module"
+    assert spec.template == "fastapi-single-module"
     assert spec.package_manager == FastkitConfig.DEFAULT_PACKAGE_MANAGER
     assert spec.project.author == ""
     assert dict(spec.features or {})["testing"] == "Basic"
@@ -248,7 +253,7 @@ def test_to_config_round_trip_is_idempotent() -> None:
 
 def test_to_config_accepts_a_bare_string_for_a_multi_axis() -> None:
     spec = GenerationSpec(
-        ProjectInfo("p"), "fastapi-empty", features={"tooling": "ruff"}
+        ProjectInfo("p"), "fastapi-single-module", features={"tooling": "ruff"}
     )
 
     assert spec.to_config()["tooling"] == ["ruff"]
@@ -264,16 +269,20 @@ def test_to_config_accepts_a_bare_string_for_a_multi_axis() -> None:
         ),
         (GenerationSpec(ProjectInfo("p"), "no-such-template"), "does not exist"),
         (
-            GenerationSpec(ProjectInfo("p"), "fastapi-empty", features={"colour": "x"}),
+            GenerationSpec(
+                ProjectInfo("p"), "fastapi-single-module", features={"colour": "x"}
+            ),
             "Unknown feature key",
         ),
         (
-            GenerationSpec(ProjectInfo("p"), "fastapi-empty", preset="huge"),
+            GenerationSpec(ProjectInfo("p"), "fastapi-single-module", preset="huge"),
             "Unknown architecture preset",
         ),
         (
             GenerationSpec(
-                ProjectInfo("p"), "fastapi-empty", features={"database": "Oracle"}
+                ProjectInfo("p"),
+                "fastapi-single-module",
+                features={"database": "Oracle"},
             ),
             "Unknown 'database' option",
         ),
@@ -332,3 +341,70 @@ def test_app_module_falls_back_to_the_preset_without_a_template_main(
     assert template_main_relpath(str(tmp_path)) == ""
     strategist = PresetLayoutStrategist("domain-starter")
     assert app_module_for(str(tmp_path), strategist) == strategist.app_module
+
+
+# ------------------------------------------------------- the minimal alias
+
+
+@pytest.mark.parametrize("key", ["architecture_preset", "preset"])
+def test_normalize_maps_the_minimal_alias(key: str) -> None:
+    normalized = normalize_project_config({"project_name": "p", key: "minimal"})
+
+    assert normalized["architecture_preset"] == "single-module"
+    assert "preset" not in normalized
+
+
+def test_minimal_and_single_module_are_not_a_conflict() -> None:
+    normalized = normalize_project_config(
+        {
+            "project_name": "p",
+            "architecture_preset": "minimal",
+            "preset": "single-module",
+        }
+    )
+
+    assert normalized["architecture_preset"] == "single-module"
+
+
+def test_a_real_preset_conflict_names_the_written_values() -> None:
+    with pytest.raises(ConfigSchemaError) as error:
+        normalize_project_config(
+            {
+                "project_name": "p",
+                "architecture_preset": "minimal",
+                "preset": "domain-starter",
+            }
+        )
+
+    assert str(error.value) == (
+        "Conflicting presets: 'architecture_preset' is 'minimal' but 'preset' is "
+        "'domain-starter'. Use one of them."
+    )
+
+
+def test_an_unknown_preset_lists_the_three_presets() -> None:
+    with pytest.raises(ConfigSchemaError) as error:
+        normalize_project_config({"project_name": "p", "preset": "fastapi-empty"})
+
+    assert str(error.value) == (
+        "Unknown architecture preset 'fastapi-empty'. Allowed values: "
+        "classic-layered, domain-starter, single-module"
+    )
+
+
+def test_a_minimal_config_generates_a_single_module_project(tmp_path: Path) -> None:
+    spec = spec_from_config({"project_name": "p", "architecture_preset": "minimal"})
+
+    result = generate(spec, tmp_path / "p")
+
+    assert spec.preset == "single-module"
+    assert result.metadata["template"] == "fastapi-single-module"
+    assert result.metadata["preset"] == "single-module"
+
+
+def test_the_minimal_preset_is_not_a_spec_preset() -> None:
+    with pytest.raises(SpecError, match="Unknown architecture preset 'minimal'"):
+        validate_spec(
+            GenerationSpec(ProjectInfo("p"), "fastapi-single-module", preset="minimal"),
+            TEMPLATE_ROOT,
+        )

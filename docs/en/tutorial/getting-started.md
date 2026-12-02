@@ -72,68 +72,64 @@ fastapi-fastkit, version 2.0.0
 
 ## Step 2: Create Your First Project
 
-Now let's create your first FastAPI project using the interactive `init` command:
+Now let's create your first FastAPI project using the `init` command. The level comes from `--level`; it then asks for a project name and a database:
 
 <div class="termy">
 
 ```console
-$ fastkit init
-Enter the project name: my-first-api
-Enter the author name: Your Name
-Enter the author email: your.email@example.com
-Enter the project description: My first FastAPI project
+$ fastkit init --level layered
 
-           Project Information
-┌──────────────┬─────────────────────────┐
-│ Project Name │ my-first-api            │
-│ Author       │ Your Name               │
-│ Author Email │ your.email@example.com  │
-│ Description  │ My first FastAPI project│
-└──────────────┴─────────────────────────┘
+⚡ Create a FastAPI project
 
-Available Stacks and Dependencies:
-           MINIMAL Stack
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ pydantic          │
-│ Dependency 4 │ pydantic-settings │
-└──────────────┴───────────────────┘
+Project name: my-first-api
 
-           STANDARD Stack
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ sqlalchemy        │
-│ Dependency 4 │ alembic           │
-│ Dependency 5 │ pytest            │
-│ Dependency 6 │ pydantic          │
-│ Dependency 7 │ pydantic-settings │
-└──────────────┴───────────────────┘
+🗄️  Database Selection
+Choose your database backend
 
-Select stack (minimal, standard, full): minimal
+                                Database Options
+┏━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Option ┃ Name       ┃ Description                                            ┃
+┡━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 1      │ PostgreSQL │ PostgreSQL through async SQLAlchemy (asyncpg)          │
+│ 2      │ MySQL      │ MySQL through async SQLAlchemy (aiomysql)              │
+│ 3      │ MongoDB    │ MongoDB through PyMongo's async client                 │
+│ 4      │ Redis      │ Redis as a key-value store (redis-py asyncio client)   │
+│ 5      │ SQLite     │ SQLite file through async SQLAlchemy (aiosqlite), no   │
+│        │            │ server needed                                          │
+│ 6      │ None       │ No database                                            │
+└────────┴────────────┴────────────────────────────────────────────────────────┘
 
-Available Package Managers:
-                   Package Managers
-┌────────┬────────────────────────────────────────────┐
-│ PIP    │ Standard Python package manager            │
-│ UV     │ Fast Python package manager                │
-│ PDM    │ Modern Python dependency management        │
-│ POETRY │ Python dependency management and packaging │
-└────────┴────────────────────────────────────────────┘
+Select database [6]:
 
-Select package manager (pip, uv, pdm, poetry) [uv]: uv
-Do you want to proceed with project creation? [y/N]: y
+Customise features? [y/N]:
 
-Creating virtual environment...
-Installing dependencies...
-✨ FastAPI project 'my-first-api' has been created successfully!
+                                Project summary
+┌─────────────────┬────────────────────────────────────────────────────────────┐
+│ Project name    │ my-first-api                                               │
+│ Level           │ layered: Separate layers: routes, CRUD, schemas, core      │
+│                 │ config.                                                    │
+│ Template        │ fastapi-default                                            │
+│ Database        │ None                                                       │
+│ Features        │ None added: the template's own code and tests              │
+│ Author          │ Jane Doe <jane@example.com> (from git config)              │
+│ Package manager │ uv                                                         │
+│ Location        │ /home/jane/work/my-first-api                               │
+│ Environment     │ .venv with dependencies installed                          │
+└─────────────────┴────────────────────────────────────────────────────────────┘
+
+Create the project? [Y/n]:
+Creating virtual environment with UV...
+Installing dependencies with UV...
+
+---> 100%
+
+✨ FastAPI project 'my-first-api' from 'fastapi-default' has been created.
 ```
 
 </div>
 
-!!! note "Stack Selection"
-    We chose **MINIMAL** for this tutorial to keep things simple. For real projects, consider **STANDARD** (includes database support) or **FULL** (includes background tasks).
+!!! note "Levels"
+    We chose the `layered` level with no database to keep things simple. `hello` is one `main.py` for your very first app, and `domain` and `production` add structure and more built-in features. To add a database, pick one at the database question or pass `--database`.
 
 ## Step 3: Navigate to Your Project
 
@@ -199,11 +195,11 @@ Let's test your API in several ways:
 
 Open your web browser and visit:
 
-- **Main API endpoint**: [http://127.0.0.1:8000](http://127.0.0.1:8000)
+- **Health endpoint**: [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
 
 You should see:
 ```json
-{"message": "Welcome to my-first-api", "docs": "/docs"}
+{"status": "ok"}
 ```
 
 ### Method 2: Interactive API Documentation
@@ -227,9 +223,6 @@ Open a new terminal (keep the server running) and test with curl:
 <div class="termy">
 
 ```console
-$ curl http://127.0.0.1:8000
-{"message":"Welcome to my-first-api","docs":"/docs"}
-
 $ curl http://127.0.0.1:8000/health
 {"status":"ok"}
 ```
@@ -247,11 +240,17 @@ $ tree src
 src/
 ├── __init__.py
 ├── main.py                 # FastAPI application entry point
-└── core/
-    ├── __init__.py
-    ├── config.py          # Application configuration (reads .env)
-    ├── pagination.py      # Page envelope for list endpoints
-    └── responses.py       # Documented error responses
+├── api/
+│   ├── api.py              # API router collection
+│   ├── deps.py
+│   └── routes/items.py     # Example items route
+├── core/
+│   ├── config.py           # Application configuration (reads .env)
+│   ├── pagination.py       # Page envelope for list endpoints
+│   └── responses.py        # Documented error responses
+├── crud/items.py           # Data operations for items
+├── schemas/items.py        # Pydantic schemas for items
+└── mocks/mock_items.json   # Sample data
 ```
 
 </div>
@@ -260,24 +259,15 @@ src/
 
 **`src/main.py`** - The heart of your application:
 ```python
-from fastapi import FastAPI
-
-from src.core.config import settings
-
 app = FastAPI(title=settings.PROJECT_NAME)
 
-# Mount business routers under the versioned prefix, for example:
-#     app.include_router(items_router, prefix=settings.API_V1_PREFIX)
 # fastkit:routes
-
-
-@app.get("/", tags=["root"])
-async def root() -> dict[str, str]:
-    return {"message": f"Welcome to {settings.PROJECT_NAME}", "docs": "/docs"}
+app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
 
 @app.get("/health", tags=["health"])
 async def health_check() -> dict[str, str]:
+    """Liveness probe: no authentication and no I/O."""
     return {"status": "ok"}
 ```
 
@@ -359,13 +349,13 @@ $ curl http://127.0.0.1:8000/api/v1/users
 
 Now let's make a small modification to understand how the code works.
 
-### Modify the Welcome Message
+### Add a Root Endpoint
 
-Open `src/main.py` in your text editor and change the root endpoint:
+Open `src/main.py` in your text editor and add a root endpoint below the health check:
 
 ```python
 @app.get("/")
-def read_root():
+async def read_root() -> dict[str, str]:
     return {"message": "Welcome to my first FastAPI application!"}
 ```
 
@@ -413,17 +403,9 @@ Your project comes with pre-configured tests. Let's run them:
 <div class="termy">
 
 ```console
-$ python -m pytest
-======================== test session starts ========================
-collected 5 items
-
-tests/test_items.py::test_create_item PASSED
-tests/test_items.py::test_read_items PASSED
-tests/test_items.py::test_read_item PASSED
-tests/test_items.py::test_update_item PASSED
-tests/test_items.py::test_delete_item PASSED
-
-======================== 5 passed in 0.45s ========================
+$ python -m pytest -q
+...                                                                  [100%]
+... passed in 0.62s
 ```
 
 </div>
@@ -491,7 +473,7 @@ Try these challenges:
 2. **Custom responses**: Change response formats in routes
 3. **Environment variables**: Use `.env` files for configuration
 4. **Add middleware**: Implement CORS or authentication
-5. **Database integration**: Upgrade to STANDARD stack for database support
+5. **Database integration**: Create a project with a database, for example `fastkit init --level layered --database SQLite`
 
 ### Common Issues and Solutions
 

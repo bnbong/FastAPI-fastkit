@@ -4,7 +4,7 @@ Learn how to quickly build a simple REST API server using FastAPI-fastkit. This 
 
 ## What You'll Learn in This Tutorial
 
-- Creating a basic API server with the `fastkit startdemo` command
+- Creating a basic API server with the `fastkit init --template` command
 - Understanding FastAPI project structure
 - Using basic CRUD endpoints
 - API testing and documentation
@@ -23,34 +23,25 @@ Let's create a basic API server using the `fastapi-default` template.
 <div class="termy">
 
 ```console
-$ fastkit startdemo fastapi-default
-Enter the project name: my-first-api
-Enter the author name: Developer Kim
-Enter the author email: developer@example.com
-Enter the project description: My first FastAPI server
-Deploying FastAPI project using 'fastapi-default' template
+$ fastkit init --template fastapi-default
 
-           Project Information
-┌──────────────┬────────────────────────────┐
-│ Project Name │ my-first-api               │
-│ Author       │ Developer Kim              │
-│ Author Email │ developer@example.com      │
-│ Description  │ My first FastAPI server    │
-└──────────────┴────────────────────────────┘
+⚡ Create a FastAPI project
 
-       Template Dependencies
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ pydantic          │
-│ Dependency 4 │ pydantic-settings │
-│ Dependency 5 │ python-dotenv     │
-└──────────────┴───────────────────┘
+Project name: my-first-api
 
-Select package manager (pip, uv, pdm, poetry) [uv]: uv
-Do you want to proceed with project creation? [y/N]: y
+Customise package manager and project details? [y/N]:
 
-✨ FastAPI project 'my-first-api' from 'fastapi-default' has been created successfully!
+Project summary
+┌─────────────────┬───────────────────────────────────────────────┐
+│ Project name    │ my-first-api                                  │
+│ Template        │ fastapi-default (Simple FastAPI Project)      │
+│ Author          │ Jane Doe <jane@example.com> (from git config) │
+│ Package manager │ uv                                            │
+│ Location        │ /home/jane/work/my-first-api                  │
+│ Environment     │ .venv with dependencies installed             │
+└─────────────────┴───────────────────────────────────────────────┘
+
+Create the project? [Y/n]:
 ```
 
 </div>

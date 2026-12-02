@@ -200,6 +200,10 @@ class Catalog:
     package_managers: tuple[PackageManager, ...]
     axes: tuple[Axis, ...]
     rules: tuple[Rule, ...]
+    #: Retired preset id -> the preset it now means (``minimal`` ->
+    #: ``single-module``). Configs and project metadata written by older
+    #: releases keep working through it.
+    preset_aliases: Mapping[str, str]
 
     def axis(self, axis_id: str) -> Axis:
         """Return the axis with ``axis_id`` (``KeyError`` when unknown)."""
@@ -216,6 +220,14 @@ class Catalog:
     def preset(self, preset_id: str) -> Preset:
         """Return the preset with ``preset_id`` (``KeyError`` when unknown)."""
         return _find(self.presets, preset_id, "preset")
+
+    def resolve_preset(self, preset_id: str) -> Preset:
+        """
+        Return the preset ``preset_id`` names, following :attr:`preset_aliases`.
+
+        :raises KeyError: If ``preset_id`` is neither a preset nor an alias
+        """
+        return self.preset(self.preset_aliases.get(preset_id, preset_id))
 
     def template(self, template_id: str) -> Template:
         """Return the template with ``template_id`` (``KeyError`` when unknown)."""

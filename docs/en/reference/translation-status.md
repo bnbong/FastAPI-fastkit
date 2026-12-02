@@ -87,6 +87,27 @@ default, `startdemo`, package manager fallback and `addroute` import order),
 (adding an option). Translated pages still show the earlier behaviour; follow
 the English pages.
 
+**English pages changed for the guided `init`, the levels and the template
+changes (not yet translated).** `fastkit init` now asks for a project name and
+a level (`hello`, `single-file`, `layered`, `domain`, `production`) instead of
+a stack, takes `--level`, `--database`, `--feature`, `--extra-package`,
+`--template`, `--name` and `--in-place`, asks nothing without a terminal, and
+`init --template` replaces `startdemo`, which stays as an alias. The
+`fastapi-empty` template is removed and the `minimal` preset is an alias of
+`single-module`. This is described in the English pages only: `index`,
+`user-guide/quick-start`, `user-guide/creating-projects`,
+`user-guide/cli-reference`, `user-guide/choosing-a-starter`,
+`user-guide/using-templates`, `user-guide/installation`,
+`user-guide/adding-routes`, `tutorial/getting-started`,
+`tutorial/first-project`, `tutorial/basic-api-server`,
+`tutorial/custom-response-handling`, `tutorial/mcp-integration`,
+`tutorial/auth-jwt`, `tutorial/sqlmodel`, `tutorial/domain-starter`,
+`tutorial/llm-agent`, `reference/preset-feature-matrix`, `reference/faq`,
+`reference/template-quality-assurance`, `contributing/development-setup`,
+`contributing/template-creation-guide` and `contributing/code-guidelines`.
+In all seven locales only the `fastapi-empty` row was removed from `index`.
+Translated pages still show the earlier behaviour; follow the English pages.
+
 *Snapshot verified 2026-10-14, after the v1.5.0 release. All six translated
 locales were brought to parity with the English sources: the three tutorials
 added in v1.4.0 were translated and every page that had drifted since its

@@ -18,6 +18,8 @@ from click.testing import CliRunner
 from fastapi_fastkit.cli import fastkit_cli
 from fastapi_fastkit.utils.platform import venv_python
 
+from .init_helpers import flat
+
 MINIMAL_CONFIG: Dict[str, Any] = {
     "project_name": "config-driven",
     "author": "bnbong",
@@ -74,42 +76,58 @@ class TestConfigLoadErrorPaths(TestCLIBase):
 
         # then
         assert result.exit_code == 1
-        assert "takes a single choice, not a list" in result.output
+        assert "takes a single choice, not a list" in flat(result.output)
         assert not (tmp_path / "config-driven").exists()
 
 
 class TestSaveConfigOption(TestCLIBase):
-    """``--save-config`` and the interactive save-prompt path."""
+    """``--save-config`` on the level path; the save question is gone."""
 
-    def test_save_config_writes_selections_after_interactive_flow(
-        self, tmp_path: Path
-    ) -> None:
+    def test_save_config_writes_the_level_config(self, tmp_path: Path) -> None:
         # given
         os.chdir(tmp_path)
         save_path = tmp_path / "saved.config.json"
 
-        # when: the interactive builder is stubbed so this test only exercises
-        # the CLI's own save/scaffold wiring
-        with patch("fastapi_fastkit.cli.InteractiveConfigBuilder") as mock_builder_cls:
-            mock_builder_cls.return_value.run_interactive_flow.return_value = dict(
-                MINIMAL_CONFIG
-            )
-            result = self.runner.invoke(
-                fastkit_cli,
-                [
-                    "init",
-                    "--interactive",
-                    "--save-config",
-                    str(save_path),
-                    "--no-venv",
-                ],
-                input="Y\n",
-            )
+        # when
+        result = self.runner.invoke(
+            fastkit_cli,
+            [
+                "init",
+                "--project-name",
+                "saved-app",
+                "--level",
+                "layered",
+                "--save-config",
+                str(save_path),
+                "--no-venv",
+            ],
+        )
 
         # then
-        assert save_path.exists(), result.output
+        assert result.exit_code == 0, result.output
         saved = json.loads(save_path.read_text(encoding="utf-8"))
-        assert saved["project_name"] == "config-driven"
+        assert saved["project_name"] == "saved-app"
+        assert saved["level"] == "layered"
+        assert (tmp_path / "saved-app").is_dir()
+
+    def test_save_config_after_the_dialogue(
+        self, tmp_path: Path, terminal: None
+    ) -> None:
+        # given
+        os.chdir(tmp_path)
+        save_path = tmp_path / "saved.config.toml"
+
+        # when: name, level hello, no customising, create
+        result = self.runner.invoke(
+            fastkit_cli,
+            ["init", "--save-config", str(save_path), "--no-venv"],
+            input="dialogue-app\n\nn\n\n",
+        )
+
+        # then
+        assert result.exit_code == 0, result.output
+        assert "Save these selections" not in result.output
+        assert 'level = "hello"' in save_path.read_text(encoding="utf-8")
 
     def test_save_config_reports_unsupported_extension(self, tmp_path: Path) -> None:
         # given
@@ -117,77 +135,35 @@ class TestSaveConfigOption(TestCLIBase):
         save_path = tmp_path / "saved.config.ini"
 
         # when
-        with patch("fastapi_fastkit.cli.InteractiveConfigBuilder") as mock_builder_cls:
-            mock_builder_cls.return_value.run_interactive_flow.return_value = dict(
-                MINIMAL_CONFIG
-            )
-            result = self.runner.invoke(
-                fastkit_cli,
-                [
-                    "init",
-                    "--interactive",
-                    "--save-config",
-                    str(save_path),
-                    "--no-venv",
-                ],
-                input="Y\n",
-            )
+        result = self.runner.invoke(
+            fastkit_cli,
+            [
+                "init",
+                "--project-name",
+                "unsaved-app",
+                "--save-config",
+                str(save_path),
+                "--no-venv",
+            ],
+        )
 
-        # then
+        # then: a warning, and the project is still created
+        assert result.exit_code == 0, result.output
         assert "Could not save config file" in result.output
+        assert not save_path.exists()
+        assert (tmp_path / "unsaved-app").is_dir()
 
-    def test_interactive_cancel_returns_without_scaffolding(
-        self, tmp_path: Path
-    ) -> None:
+    def test_interactive_flag_has_no_effect(self, tmp_path: Path) -> None:
         # given
         os.chdir(tmp_path)
 
-        # when
-        with patch("fastapi_fastkit.cli.InteractiveConfigBuilder") as mock_builder_cls:
-            mock_builder_cls.return_value.run_interactive_flow.return_value = None
-            result = self.runner.invoke(fastkit_cli, ["init", "--interactive"])
+        # when: without a terminal --interactive still asks nothing
+        result = self.runner.invoke(fastkit_cli, ["init", "--interactive"])
 
         # then
-        assert result.exit_code == 0
+        assert result.exit_code == 1
+        assert "Missing --project-name" in result.output
         assert os.listdir(tmp_path) == []
-
-    def test_offer_config_save_prompts_when_stdin_is_a_tty_and_declined(
-        self, tmp_path: Path
-    ) -> None:
-        """``_offer_config_save`` asks (and saves nothing) for an interactive tty."""
-        # given
-        from fastapi_fastkit.cli import _offer_config_save
-
-        # when: a tty session that declines the save prompt
-        with (
-            patch("fastapi_fastkit.cli.stdin_is_interactive", return_value=True),
-            patch("fastapi_fastkit.cli.click.confirm", return_value=False) as confirm,
-        ):
-            _offer_config_save(dict(MINIMAL_CONFIG), None)
-
-        # then
-        confirm.assert_called_once()
-        assert not any(tmp_path.glob("*.json"))
-
-    def test_offer_config_save_prompts_for_a_path_when_confirmed(
-        self, tmp_path: Path
-    ) -> None:
-        """Confirming the prompt asks for a path and saves the config there."""
-        # given
-        from fastapi_fastkit.cli import _offer_config_save
-
-        save_path = tmp_path / "prompted.config.json"
-
-        # when
-        with (
-            patch("fastapi_fastkit.cli.stdin_is_interactive", return_value=True),
-            patch("fastapi_fastkit.cli.click.confirm", return_value=True),
-            patch("fastapi_fastkit.cli.click.prompt", return_value=str(save_path)),
-        ):
-            _offer_config_save(dict(MINIMAL_CONFIG), None)
-
-        # then
-        assert save_path.exists()
 
 
 class TestListTemplatesEdgeCases(TestCLIBase):

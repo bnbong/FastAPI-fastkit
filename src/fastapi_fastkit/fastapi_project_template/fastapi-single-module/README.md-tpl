@@ -19,18 +19,25 @@ Mount business routers under `settings.API_V1_PREFIX` (default `/api/v1`).
 ```
 .
 ├── README.md
-├── requirements.txt
+├── requirements.txt      # runtime packages
+├── requirements-dev.txt  # requirements.txt plus pytest and httpx
 ├── pyproject.toml
 ├── setup.cfg
 ├── src/
+│   ├── __init__.py
 │   └── main.py
 └── tests/
+    ├── __init__.py
     ├── conftest.py
+    ├── test_config.py
     └── test_main.py
 ```
 
 ## Run
 ```bash
+# Install dependencies (requirements-dev.txt adds the test tools)
+pip install -r requirements-dev.txt
+
 uvicorn src.main:app --reload
 ```
 

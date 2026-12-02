@@ -66,7 +66,7 @@ KNOWN_EXAMPLE_SECRETS = frozenset(
 #: Auth choices whose module signs tokens or cookies.
 SIGNING_AUTHS = ["JWT", "OAuth2", "Session-based"]
 
-PRESETS = ["minimal", "single-module", "classic-layered", "domain-starter"]
+PRESETS = ["single-module", "classic-layered", "domain-starter"]
 
 
 # --------------------------------------------------------------------------
@@ -770,7 +770,7 @@ class TestAuthFlowsShape:
 
     @pytest.mark.parametrize("db", ["SQLite", "MongoDB", "None"])
     def test_jwt_password_flow(self, auth_projects: Dict[tuple, Path], db: str) -> None:
-        project = auth_projects[("minimal", "JWT", db)]
+        project = auth_projects[("single-module", "JWT", db)]
         router = ast.parse((project / "src/auth/router.py").read_text("utf-8"))
         deps = (project / "src/auth/dependencies.py").read_text("utf-8")
 
@@ -893,7 +893,7 @@ class TestAuthFlowsShape:
 
     def test_jwt_alembic_revision_matches_the_model(self, tmp_path: Path) -> None:
         project = _matrix_project(
-            tmp_path, "minimal", "JWT", "SQLite", migrations="Alembic"
+            tmp_path, "single-module", "JWT", "SQLite", migrations="Alembic"
         )
         (revision,) = (project / "alembic/versions").glob("*_initial.py")
         text = revision.read_text("utf-8")
@@ -907,7 +907,11 @@ class TestAuthFlowsShape:
 
     def test_rate_limited_login_reads_its_own_setting(self, tmp_path: Path) -> None:
         project = _matrix_project(
-            tmp_path, "minimal", "Session-based", "None", utilities=["Rate-Limiting"]
+            tmp_path,
+            "single-module",
+            "Session-based",
+            "None",
+            utilities=["Rate-Limiting"],
         )
         router = (project / "src/auth/router.py").read_text("utf-8")
         config = (project / "src/core/config.py").read_text("utf-8")
@@ -924,7 +928,7 @@ class TestAuthFlowsShape:
         self, tmp_path: Path
     ) -> None:
         with pytest.raises(ConfigSchemaError, match="FastAPI-Users"):
-            _matrix_project(tmp_path, "minimal", "FastAPI-Users", "MongoDB")
+            _matrix_project(tmp_path, "single-module", "FastAPI-Users", "MongoDB")
 
 
 # --------------------------------------------------------------------------

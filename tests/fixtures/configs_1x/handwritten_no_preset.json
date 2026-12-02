@@ -1,0 +1,7 @@
+{
+  "project_name": "plain_api",
+  "author": "Jane Doe",
+  "author_email": "jane@example.com",
+  "database": "SQLite",
+  "authentication": "JWT"
+}

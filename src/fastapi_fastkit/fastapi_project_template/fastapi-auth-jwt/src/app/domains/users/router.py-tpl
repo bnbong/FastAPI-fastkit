@@ -1,7 +1,6 @@
 # --------------------------------------------------------------------------
 # User endpoints — /users/me and superuser-only user administration.
 # --------------------------------------------------------------------------
-from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -39,7 +38,7 @@ def update_current_user(
     dependencies=[Depends(require_scopes("me"))],
     responses=error_responses(401, 403),
 )
-def read_current_user_scopes(current_user: CurrentUser) -> List[str]:
+def read_current_user_scopes(current_user: CurrentUser) -> list[str]:
     """Example of a scope-gated route (requires the ``me`` scope)."""
     return current_user.scope_list
 

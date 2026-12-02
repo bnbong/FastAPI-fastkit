@@ -52,6 +52,7 @@ _TOP_LEVEL_KEYS = frozenset(
         "concepts",
         "levels",
         "presets",
+        "preset_aliases",
         "templates",
         "package_managers",
         "axes",
@@ -344,6 +345,18 @@ def _build_rule(table: _Table) -> Rule:
     )
 
 
+def _preset_aliases(table: "_Table | None") -> Mapping[str, str]:
+    """The optional ``[preset_aliases]`` table: retired id -> preset id."""
+    if table is None:
+        return MappingProxyType({})
+    aliases: dict[str, str] = {}
+    for alias, target in table.data.items():
+        if not isinstance(target, str) or not target:
+            raise CatalogError(f"{table.where}.{alias}: must be a non-empty string")
+        aliases[alias] = target
+    return MappingProxyType(aliases)
+
+
 def _build(data: dict[str, Any], lang: str) -> Catalog:
     root = _Table(data, "catalog")
     schema_version = root.integer("schema_version")
@@ -387,6 +400,8 @@ def _build(data: dict[str, Any], lang: str) -> Catalog:
             )
         )
         table.finish()
+
+    preset_aliases = _preset_aliases(root.table("preset_aliases"))
 
     templates = []
     for table in root.tables("templates"):
@@ -433,6 +448,7 @@ def _build(data: dict[str, Any], lang: str) -> Catalog:
         package_managers=tuple(managers),
         axes=tuple(axes),
         rules=tuple(rules),
+        preset_aliases=preset_aliases,
     )
     _check_references(catalog)
     return catalog
@@ -504,6 +520,12 @@ def _check_references(catalog: Catalog) -> None:
             raise CatalogError(
                 f"preset '{preset.id}': unknown template '{preset.template}'"
             )
+    for alias, target in catalog.preset_aliases.items():
+        where = f"catalog.preset_aliases.{alias}"
+        if alias in preset_ids:
+            raise CatalogError(f"{where}: '{alias}' is a preset id, not an alias")
+        if target not in preset_ids:
+            raise CatalogError(f"{where}: unknown preset '{target}'")
     for template in catalog.templates:
         check_concepts(template.concepts, f"template '{template.id}'")
     for axis in catalog.axes:

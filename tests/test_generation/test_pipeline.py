@@ -12,6 +12,7 @@ from unittest.mock import patch
 import pytest
 
 from fastapi_fastkit.catalog import load_catalog
+from fastapi_fastkit.core.settings import FastkitConfig
 from fastapi_fastkit.generation import (
     GenerationError,
     GenerationSpec,
@@ -22,6 +23,11 @@ from fastapi_fastkit.generation import (
     seeded_secret_factory,
 )
 from fastapi_fastkit.utils.messages import Message
+
+TEMPLATE_ROOT = Path(FastkitConfig().FASTKIT_TEMPLATE_ROOT)
+
+#: Dependency files a template may ship next to its pyproject.toml.
+_REQUIREMENT_FILES = ("requirements.txt", "requirements-dev.txt")
 
 
 def _tree(root: Path) -> Set[str]:
@@ -77,8 +83,14 @@ def test_template_mode_keeps_the_template_dependency_files(tmp_path: Path) -> No
         GenerationSpec(ProjectInfo("hello"), "fastapi-hello"), tmp_path / "hello"
     )
 
-    # then
-    assert "requirements-dev.txt" not in result.files
+    # then: dependency files are the template's own, not rendered
+    project = tmp_path / "hello"
+    for name in _REQUIREMENT_FILES:
+        shipped = TEMPLATE_ROOT / "fastapi-hello" / f"{name}-tpl"
+        if shipped.is_file():
+            assert (project / name).read_text() == shipped.read_text()
+        else:
+            assert name not in result.files
     assert result.metadata["features"] == []
     assert "preset" not in result.metadata
     assert result.app_module == "main:app"
@@ -90,7 +102,7 @@ def test_stack_mode_writes_a_dev_requirements_file(tmp_path: Path) -> None:
     result = generate(
         GenerationSpec(
             ProjectInfo("stack"),
-            "fastapi-empty",
+            "fastapi-single-module",
             dependency_files="generated",
             package_manager="pip",
             extra_dependencies=("fastapi", "uvicorn", "pytest"),
@@ -292,7 +304,6 @@ def test_plan_files_equal_generate_files_for_every_template(
 @pytest.mark.parametrize(
     "preset, template",
     [
-        ("minimal", "fastapi-empty"),
         ("single-module", "fastapi-single-module"),
         ("classic-layered", "fastapi-default"),
         ("domain-starter", "fastapi-domain-starter"),
@@ -357,11 +368,14 @@ def test_ci_lint_step_relies_on_ruff_from_the_dev_requirements(
     assert workflow.index("requirements-dev.txt") < workflow.index("ruff check .")
 
 
-def test_plan_template_mode_has_no_requirements_dev(tmp_path: Path) -> None:
+def test_plan_template_mode_lists_only_shipped_dependency_files(
+    tmp_path: Path,
+) -> None:
     planned = plan(GenerationSpec(ProjectInfo("p"), "fastapi-default"), tmp_path / "p")
 
-    assert "requirements-dev.txt" not in planned.files
-    assert "requirements.txt" in planned.files
+    for name in _REQUIREMENT_FILES:
+        shipped = (TEMPLATE_ROOT / "fastapi-default" / f"{name}-tpl").is_file()
+        assert (name in planned.files) == shipped
 
 
 def test_plan_does_not_list_env_when_the_target_has_one(tmp_path: Path) -> None:

@@ -1,0 +1,47 @@
+{
+  "template": "fastapi-default",
+  "preset": "classic-layered",
+  "features": [
+    "database:SQLite",
+    "authentication:Session-based",
+    "testing:Basic"
+  ],
+  "package_manager": "pip",
+  "app_module": "src.main:app",
+  "runtime": [
+    "aiosqlite",
+    "email-validator",
+    "fastapi",
+    "itsdangerous",
+    "pwdlib[argon2]",
+    "pydantic",
+    "pydantic-settings",
+    "sqlalchemy[asyncio]",
+    "uvicorn"
+  ],
+  "dev": [
+    "httpx",
+    "httpx2",
+    "pytest",
+    "pytest-asyncio"
+  ],
+  "overlay_files": [
+    "conftest.py",
+    "pytest.ini",
+    "requirements-dev.txt",
+    "src/auth/__init__.py",
+    "src/auth/dependencies.py",
+    "src/auth/middleware.py",
+    "src/auth/models.py",
+    "src/auth/repository.py",
+    "src/auth/router.py",
+    "src/auth/schemas.py",
+    "src/auth/security.py",
+    "src/auth/service.py",
+    "src/core/database.py",
+    "src/features/__init__.py",
+    "src/features/readiness.py",
+    "tests/test_auth.py",
+    "tests/test_readiness.py"
+  ]
+}

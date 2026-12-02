@@ -3,7 +3,7 @@
 #
 # The generic base covers CRUD; only the domain-specific queries live here.
 # --------------------------------------------------------------------------
-from typing import Sequence
+from collections.abc import Sequence
 
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession

@@ -432,26 +432,42 @@ def _plan_package_init(plan: RoutePlan, directory: str) -> None:
         plan.write(os.path.join(directory, "__init__.py"), "")
 
 
-#: Modules (and what each must define) of a project that wraps every JSON
-#: response in an envelope (``fastapi-custom-response``): routes added to it
-#: return the same envelope and document the enveloped errors.
+#: Modules (and the top-level function or class each must define) of a
+#: project that wraps every JSON response in an envelope
+#: (``fastapi-custom-response``): routes added to it return the same envelope
+#: and document the enveloped errors.
 _ENVELOPE_MODULES = {
-    "<responses_module>": ("helper/exceptions.py", "def error_responses("),
-    "<success_module>": ("helper/responses.py", "def success_response("),
-    "<envelope_module>": ("schemas/base.py", "class ResponseSchema("),
+    "<responses_module>": ("helper/exceptions.py", "error_responses"),
+    "<success_module>": ("helper/responses.py", "success_response"),
+    "<envelope_module>": ("schemas/base.py", "ResponseSchema"),
 }
+
+
+def _defines_top_level(path: str, name: str) -> bool:
+    """Whether the module at ``path`` defines function or class ``name``.
+
+    Read from the syntax tree, so both ``class ResponseSchema(BaseModel,
+    Generic[T])`` (1.x projects) and ``class ResponseSchema[T](EnvelopeBase)``
+    count, and a name that only appears in a comment or string does not.
+    """
+    try:
+        content, _ = read_text_preserving_newlines(path)
+        tree = ast.parse(content)
+    except (OSError, UnicodeDecodeError, SyntaxError, ValueError):
+        return False
+    return any(
+        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        and node.name == name
+        for node in tree.body
+    )
 
 
 def _envelope_replacements(package_dir: str, package_module: str) -> Dict[str, str]:
     """Placeholders for an envelope project, empty for any other project."""
     replacements: Dict[str, str] = {}
-    for placeholder, (relative, marker) in _ENVELOPE_MODULES.items():
+    for placeholder, (relative, name) in _ENVELOPE_MODULES.items():
         path = os.path.join(package_dir, *relative.split("/"))
-        try:
-            content, _ = read_text_preserving_newlines(path)
-        except (OSError, UnicodeDecodeError):
-            return {}
-        if marker not in content:
+        if not _defines_top_level(path, name):
             return {}
         replacements[placeholder] = _module(
             package_module, *relative.removesuffix(".py").split("/")

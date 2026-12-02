@@ -5,8 +5,7 @@
 # read, so refresh token expiry is the same instant on SQLite and on a
 # PostgreSQL server in any time zone.
 # --------------------------------------------------------------------------
-from datetime import datetime, timedelta, timezone
-from typing import Dict
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from httpx import AsyncClient
@@ -69,9 +68,9 @@ def test_stored_refresh_expiry_is_the_token_exp_in_utc(session: Session) -> None
     record = _record(session, pair.refresh_token)
 
     assert record.expires_at.utcoffset() == timedelta(0)
-    expected = datetime.fromtimestamp(exp, timezone.utc)
+    expected = datetime.fromtimestamp(exp, UTC)
     assert abs(record.expires_at - expected) < timedelta(seconds=1)
-    assert record.expires_at > datetime.now(timezone.utc)
+    assert record.expires_at > datetime.now(UTC)
 
 
 @pytest.mark.parametrize(
@@ -88,7 +87,7 @@ def test_rotation_compares_expiry_as_an_instant(
     pair = service.issue_token_pair(_user(session))
     record = _record(session, pair.refresh_token)
     # Same instant regardless of the offset it is expressed in.
-    record.expires_at = (datetime.now(timezone.utc) + offset_from_now).astimezone(zone)
+    record.expires_at = (datetime.now(UTC) + offset_from_now).astimezone(zone)
     session.add(record)
     session.commit()
 
@@ -115,7 +114,7 @@ def test_naive_datetime_is_rejected(session: Session) -> None:
 
 @pytest.mark.asyncio
 async def test_api_created_at_carries_an_offset(
-    client: AsyncClient, tokens: Dict[str, str]
+    client: AsyncClient, tokens: dict[str, str]
 ) -> None:
     response = await client.get(
         f"{API}/users/me",

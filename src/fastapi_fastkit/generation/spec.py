@@ -19,6 +19,7 @@ from fastapi_fastkit.backend.project_builder.config_schema import (
 from fastapi_fastkit.backend.project_builder.preset_layout import (
     PresetLayoutStrategist,
 )
+from fastapi_fastkit.catalog import load_catalog
 from fastapi_fastkit.core.settings import (
     MULTI_SELECT_AXES,
     NONE_CHOICE,
@@ -73,6 +74,10 @@ class GenerationSpec:
     custom_packages: tuple[str, ...] = ()
     #: Stack list or legacy leftovers; split into runtime / dev by name.
     extra_dependencies: tuple[str, ...] = ()
+    #: Catalog level the spec was built for (``hello`` ... ``production``),
+    #: ``None`` for a template or a 1.x config. Informational: it is not
+    #: written to the config or the project metadata.
+    level: Optional[str] = None
 
     @property
     def mode(self) -> GenerationMode:
@@ -144,6 +149,55 @@ def feature_keys() -> tuple[str, ...]:
 NON_TEMPLATE_DIRS = frozenset({"__pycache__", "modules"})
 
 
+def default_template_root() -> str:
+    """Directory of the bundled templates."""
+    return settings.FASTKIT_TEMPLATE_ROOT
+
+
+#: The keys that make a config a fastkit 2.0 one.
+CHOICE_KEYS = ("level", "template")
+
+
+def config_value_is_set(config: Mapping[str, Any], key: str) -> bool:
+    """
+    Whether ``config`` gives ``key`` a value: ``null``, an empty or blank
+    string count as absent (a hand-edited file may leave the key in place).
+    """
+    value = config.get(key)
+    if value is None:
+        return False
+    if isinstance(value, str) and not value.strip():
+        return False
+    return True
+
+
+def is_choice_config(config: Mapping[str, Any]) -> bool:
+    """Whether ``config`` is a 2.0 config: it sets ``level`` or ``template``."""
+    return any(config_value_is_set(config, key) for key in CHOICE_KEYS)
+
+
+def without_unset_choice_keys(config: Mapping[str, Any]) -> Dict[str, Any]:
+    """``config`` without ``level`` / ``template`` keys that hold no value."""
+    return {
+        key: value
+        for key, value in config.items()
+        if key not in CHOICE_KEYS or config_value_is_set(config, key)
+    }
+
+
+def normalized_config(config: Mapping[str, Any]) -> Dict[str, Any]:
+    """
+    ``config`` validated and in canonical shape (see
+    ``config_schema.normalize_project_config``).
+
+    :raises SpecError: If a key, a choice or a rule is invalid
+    """
+    try:
+        return normalize_project_config(dict(config))
+    except ConfigSchemaError as e:
+        raise SpecError(str(e)) from e
+
+
 def is_template_name(template_root: str, name: str) -> bool:
     """
     Whether ``name`` names a template: a directory directly under
@@ -178,6 +232,12 @@ def validate_spec(spec: GenerationSpec, template_root: str) -> Dict[str, Any]:
             f"Unknown package manager '{spec.package_manager}'. Allowed values: "
             f"{', '.join(sorted(supported))}"
         )
+    if spec.level is not None:
+        levels = [level.id for level in load_catalog().levels]
+        if spec.level not in levels:
+            raise SpecError(
+                f"Unknown level '{spec.level}'. Allowed values: {', '.join(levels)}"
+            )
     if spec.features is not None:
         unknown = sorted(set(spec.features) - set(feature_keys()))
         if unknown:
@@ -211,11 +271,16 @@ def spec_from_config(
     legacy_dependencies: Optional[Sequence[str]] = None,
 ) -> GenerationSpec:
     """
-    Build a features-mode spec from a project config mapping.
+    Build a spec from a project config mapping.
 
-    Accepts every shape ``normalize_project_config`` accepts: an interactive
-    session's config, a hand-written ``--config`` file and a file saved by
-    fastkit 1.x (``all_dependencies``, ``base_template`` and
+    A config with a ``level`` or ``template`` key (written by fastkit 2.0)
+    is read by :func:`~fastapi_fastkit.generation.levels.choice_from_config`
+    and built like the CLI's level / template choice; it takes no
+    ``template``, ``preset`` or ``legacy_dependencies`` override.
+
+    Every other config gives a features-mode spec. Accepts every shape
+    ``normalize_project_config`` accepts: an interactive session's config,
+    a hand-written ``--config`` file and a file saved by fastkit 1.x (``all_dependencies``, ``base_template`` and
     ``architecture_preset_description`` are accepted; entries of
     ``all_dependencies`` that the selections do not explain are kept as
     extra dependencies). ``version`` becomes :attr:`ProjectInfo.version`, as
@@ -230,10 +295,22 @@ def spec_from_config(
     :return: The spec
     :raises SpecError: If the config is invalid or has no project name
     """
-    try:
-        normalized = normalize_project_config(dict(config))
-    except ConfigSchemaError as e:
-        raise SpecError(str(e)) from e
+    config = without_unset_choice_keys(config)
+    if is_choice_config(config):
+        if (
+            template is not None
+            or preset is not None
+            or legacy_dependencies is not None
+        ):
+            raise SpecError(
+                "A level or template config takes no template or preset override."
+            )
+        # Imported here: the levels module builds on this one.
+        from fastapi_fastkit.generation.levels import choice_from_config, choice_spec
+
+        return choice_spec(choice_from_config(config, package_manager=package_manager))
+
+    normalized = normalized_config(config)
 
     name = normalized.get("project_name")
     if not name or not isinstance(name, str):
@@ -292,14 +369,20 @@ def spec_from_config(
 
 
 __all__ = [
+    "CHOICE_KEYS",
     "DEPLOYMENT_KEY",
     "FeatureValue",
     "GenerationMode",
     "GenerationSpec",
     "ProjectInfo",
     "SpecError",
+    "default_template_root",
     "feature_keys",
+    "config_value_is_set",
+    "is_choice_config",
     "is_template_name",
+    "normalized_config",
     "spec_from_config",
     "validate_spec",
+    "without_unset_choice_keys",
 ]

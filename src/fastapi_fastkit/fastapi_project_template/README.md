@@ -101,7 +101,6 @@ Every template targets **Python 3.12**: `requires-python = ">=3.12"`, black
 |---|---|
 | `fastapi-hello` | First FastAPI app: one root-level `main.py` with three endpoints and their tests. No settings module, no `.env`, no `/api/v1` prefix and no `/health` route on purpose; it comes before those concepts. |
 | `fastapi-default` | Quick CRUD demo with the classic layered layout (`api/routes`, `crud`, `schemas`). Good first stop. |
-| `fastapi-empty` | Minimal scaffold for users who want to add their own structure on top. |
 | `fastapi-single-module` | Single-file sandbox for tiny prototypes / scripts. |
 | `fastapi-custom-response` | Demonstrates custom response formatting / envelope patterns. |
 | `fastapi-mcp` | Model Context Protocol integration. |

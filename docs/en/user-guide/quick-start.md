@@ -4,80 +4,65 @@ Create your first FastAPI project with FastAPI-fastkit in under 5 minutes!
 
 !!! tip "Not sure which starter to pick?"
     See [**Which starter should I choose?**](choosing-a-starter.md) for a
-    beginner-friendly comparison of `startdemo` templates and interactive
-    architecture presets (`minimal` / `single-module` / `classic-layered`
-    / `domain-starter`). The short answer: **`fastkit init --interactive`
-    with the `domain-starter` preset is the recommended modern default.**
+    beginner-friendly comparison of the levels (`hello` / `single-file` /
+    `layered` / `domain` / `production`) and the bundled templates. The
+    short answer: **`fastkit init` and pressing Enter at the level question
+    creates the `hello` project, the smallest app to read first.**
 
 ## 1. Create Project
 
-Use FastAPI-fastkit's `init` command to create a new project:
+Use FastAPI-fastkit's `init` command to create a new project. This quick start uses the `layered` level, which has a route you can extend:
 
 <div class="termy">
 
 ```console
-$ fastkit init
-Enter the project name: my-first-app
-Enter the author name: Your Name
-Enter the author email: your.email@example.com
-Enter the project description: My first FastAPI application
+$ fastkit init --level layered
 
-           Project Information
-┌──────────────┬─────────────────────────────┐
-│ Project Name │ my-first-app                │
-│ Author       │ Your Name                   │
-│ Author Email │ your.email@example.com      │
-│ Description  │ My first FastAPI application│
-└──────────────┴─────────────────────────────┘
+⚡ Create a FastAPI project
 
-Available Stacks and Dependencies:
-           MINIMAL Stack
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ pydantic          │
-│ Dependency 4 │ pydantic-settings │
-└──────────────┴───────────────────┘
+Project name: my-first-app
 
-           STANDARD Stack
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ sqlalchemy        │
-│ Dependency 4 │ alembic           │
-│ Dependency 5 │ pytest            │
-│ Dependency 6 │ pydantic          │
-│ Dependency 7 │ pydantic-settings │
-└──────────────┴───────────────────┘
+🗄️  Database Selection
+Choose your database backend
 
-             FULL Stack
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ sqlalchemy        │
-│ Dependency 4 │ alembic           │
-│ Dependency 5 │ pytest            │
-│ Dependency 6 │ redis             │
-│ Dependency 7 │ celery            │
-│ Dependency 8 │ pydantic          │
-│ Dependency 9 │ pydantic-settings │
-└──────────────┴───────────────────┘
+                                Database Options
+┏━━━━━━━━┳━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Option ┃ Name       ┃ Description                                            ┃
+┡━━━━━━━━╇━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 1      │ PostgreSQL │ PostgreSQL through async SQLAlchemy (asyncpg)          │
+│ 2      │ MySQL      │ MySQL through async SQLAlchemy (aiomysql)              │
+│ 3      │ MongoDB    │ MongoDB through PyMongo's async client                 │
+│ 4      │ Redis      │ Redis as a key-value store (redis-py asyncio client)   │
+│ 5      │ SQLite     │ SQLite file through async SQLAlchemy (aiosqlite), no   │
+│        │            │ server needed                                          │
+│ 6      │ None       │ No database                                            │
+└────────┴────────────┴────────────────────────────────────────────────────────┘
 
-Select stack (minimal, standard, full): minimal
+Select database [6]:
 
-Available Package Managers:
-                   Package Managers
-┌────────┬────────────────────────────────────────────┐
-│ PIP    │ Standard Python package manager            │
-│ UV     │ Fast Python package manager                │
-│ PDM    │ Modern Python dependency management        │
-│ POETRY │ Python dependency management and packaging │
-└────────┴────────────────────────────────────────────┘
+Customise features? [y/N]:
 
-Select package manager (pip, uv, pdm, poetry) [uv]: uv
-Do you want to proceed with project creation? [y/N]: y
+                                Project summary
+┌─────────────────┬────────────────────────────────────────────────────────────┐
+│ Project name    │ my-first-app                                               │
+│ Level           │ layered: Separate layers: routes, CRUD, schemas, core      │
+│                 │ config.                                                    │
+│ Template        │ fastapi-default                                            │
+│ Database        │ None                                                       │
+│ Features        │ None added: the template's own code and tests              │
+│ Author          │ Jane Doe <jane@example.com> (from git config)              │
+│ Package manager │ uv                                                         │
+│ Location        │ /home/jane/work/my-first-app                               │
+│ Environment     │ .venv with dependencies installed                          │
+└─────────────────┴────────────────────────────────────────────────────────────┘
 
-✨ FastAPI project 'my-first-app' has been created successfully!
+Create the project? [Y/n]:
+Creating virtual environment with UV...
+Installing dependencies with UV...
+
+---> 100%
+
+✨ FastAPI project 'my-first-app' from 'fastapi-default' has been created.
 ```
 
 </div>
@@ -120,17 +105,15 @@ INFO:     Application startup complete.
 
 Open your browser and visit these URLs:
 
-### Main Endpoint
+### Health Endpoint
 
-Visit [http://127.0.0.1:8000](http://127.0.0.1:8000)
+Visit [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
 
-You'll see:
+`GET /health` returns:
 
 ```json
-{"message": "Welcome to my-first-app", "docs": "/docs"}
+{"status": "ok"}
 ```
-
-`GET /health` returns `{"status": "ok"}`.
 
 ### Interactive API Documentation
 
@@ -240,33 +223,29 @@ Your generated project has a clean, organized structure:
 my-first-app/
 ├── .venv/                    # Virtual environment
 ├── src/
-│   ├── __init__.py
 │   ├── main.py              # FastAPI app entry point
 │   ├── core/
-│   │   ├── __init__.py
-│   │   └── config.py        # App configuration
+│   │   ├── config.py        # App configuration (reads .env)
+│   │   ├── pagination.py    # Page envelope for list endpoints
+│   │   └── responses.py     # Documented error responses
 │   ├── api/
-│   │   ├── __init__.py
 │   │   ├── api.py          # API router collection
 │   │   └── routes/
-│   │       ├── __init__.py
 │   │       ├── items.py     # Default items route
 │   │       └── users.py     # Your new users route
 │   ├── crud/
-│   │   ├── __init__.py
-│   │   ├── items.py         # CRUD operations for items
-│   │   └── users.py         # CRUD operations for users
+│   │   ├── items.py         # Data operations for items
+│   │   └── users.py         # Data operations for users
 │   ├── schemas/
-│   │   ├── __init__.py
 │   │   ├── items.py         # Pydantic schemas for items
 │   │   └── users.py         # Pydantic schemas for users
 │   └── mocks/
-│       ├── __init__.py
-│       └── mock_items.json  # Test data
+│       └── mock_items.json  # Sample data
 ├── tests/                   # Test files
 ├── scripts/                 # Utility scripts
-├── requirements.txt         # Python dependencies
-├── setup.py                # Package configuration
+├── requirements.txt         # Runtime dependencies
+├── requirements-dev.txt     # Test and lint tools
+├── pyproject.toml           # Project metadata
 └── README.md               # Project documentation
 ```
 
@@ -287,39 +266,43 @@ FastAPI-fastkit supports multiple Python package managers to suit your preferenc
 
 You can specify your preferred package manager in several ways:
 
-#### 1. Interactive Selection (Default)
+#### 1. Guided Selection (Default)
 
-When you run `fastkit init` or `fastkit startdemo`, you'll be prompted to choose:
+Choose "Customise" in the guided setup and you'll be asked for the package manager. Without it, fastkit uses uv when it is installed, otherwise pip:
 
 <div class="termy">
 
 ```console
 $ fastkit init
-# ... after project details and stack selection ...
+# ... after the level question, answer yes to "Customise ..." ...
 
-Available Package Managers:
-                   Package Managers
-┌────────┬────────────────────────────────────────────┐
-│ PIP    │ Standard Python package manager            │
-│ UV     │ Fast Python package manager                │
-│ PDM    │ Modern Python dependency management        │
-│ POETRY │ Python dependency management and packaging │
-└────────┴────────────────────────────────────────────┘
+📦 Package Manager Selection
+Choose your preferred package manager
 
-Select package manager (pip, uv, pdm, poetry) [uv]: uv
+                        Package Managers
+┏━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Option ┃ Name   ┃ Description                                ┃
+┡━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 1      │ pip    │ Standard Python package manager            │
+│ 2      │ uv     │ Fast Python package manager                │
+│ 3      │ pdm    │ Modern Python dependency management        │
+│ 4      │ poetry │ Python dependency management and packaging │
+└────────┴────────┴────────────────────────────────────────────┘
+
+Select package manager [2]:
 ```
 
 </div>
 
 #### 2. Command Line Option
 
-Skip the interactive prompt by specifying the package manager directly:
+Skip the question by specifying the package manager directly:
 
 <div class="termy">
 
 ```console
 $ fastkit init --package-manager poetry
-$ fastkit startdemo --package-manager pdm
+$ fastkit init --template fastapi-default --package-manager pdm
 ```
 
 </div>
@@ -344,7 +327,7 @@ Congratulations! You've successfully:
 ### Continue Learning
 
 1. **[Your First Project](../tutorial/first-project.md)**: Build a more complex blog API
-2. **[Creating Projects](creating-projects.md)**: Learn about different stacks and options
+2. **[Creating Projects](creating-projects.md)**: Learn about the levels and options
 3. **[Adding Routes](adding-routes.md)**: Master the art of API development
 4. **[Using Templates](using-templates.md)**: Explore pre-built project templates
 
@@ -359,7 +342,7 @@ Try these commands to explore more features:
 $ fastkit list-templates
 
 # Create a project from a template
-$ fastkit startdemo
+$ fastkit init --template fastapi-default
 
 # Add more routes (route name first, project dir second)
 $ fastkit addroute products my-first-app

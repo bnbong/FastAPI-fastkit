@@ -16,6 +16,7 @@ from fastapi_fastkit.utils.textio import write_generated_text
 from .base import BasePackageManager
 from .pyproject import (
     render_dependency_array,
+    render_pep621_authors,
     replace_dev_declarations,
     toml_string,
     update_pep621_pyproject,
@@ -31,18 +32,16 @@ def _uv_pyproject(
     author: str,
     author_email: str,
 ) -> str:
-    """Render a standalone pyproject.toml for a UV project."""
-    author_entry = (
-        f"{{name = {toml_string(author)}, " f"email = {toml_string(author_email)}}}"
-    )
+    """Render a standalone pyproject.toml for a UV project.
+
+    Empty author fields are left out (:func:`render_pep621_authors`).
+    """
+    authors = render_pep621_authors(author, author_email)
     return f"""[project]
 name = {toml_string(project_name)}
 version = "0.1.0"
 description = {toml_string(description)}
-authors = [
-    {author_entry},
-]
-dependencies = {render_dependency_array(dependencies)}
+{authors}dependencies = {render_dependency_array(dependencies)}
 requires-python = {toml_string(DEFAULT_REQUIRES_PYTHON)}
 readme = "README.md"
 license = {{text = "MIT"}}
@@ -157,8 +156,8 @@ class UvManager(BasePackageManager):
                     dependencies,
                     project_name or "fastapi-project",
                     description or "A FastAPI project",
-                    author or "Author",
-                    author_email or "author@example.com",
+                    author,
+                    author_email,
                 )
             )
             self._write_pyproject(

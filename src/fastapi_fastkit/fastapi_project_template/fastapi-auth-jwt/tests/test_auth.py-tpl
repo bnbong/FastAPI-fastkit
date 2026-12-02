@@ -4,7 +4,7 @@
 # plus the rejection paths (bad credentials, bad / expired tokens).
 # --------------------------------------------------------------------------
 from datetime import timedelta
-from typing import Any, Dict
+from typing import Any
 
 import pytest
 from httpx import AsyncClient, Response
@@ -92,7 +92,7 @@ async def test_full_auth_flow(client: AsyncClient) -> None:
 
 @pytest.mark.asyncio
 async def test_register_rejects_duplicate_email(
-    client: AsyncClient, registered_user: Dict[str, Any]
+    client: AsyncClient, registered_user: dict[str, Any]
 ) -> None:
     response = await client.post(
         f"{API}/auth/register", json=registered_user["credentials"]
@@ -112,7 +112,7 @@ async def test_register_rejects_short_password(client: AsyncClient) -> None:
 
 @pytest.mark.asyncio
 async def test_login_with_wrong_password_is_rejected(
-    client: AsyncClient, registered_user: Dict[str, Any]
+    client: AsyncClient, registered_user: dict[str, Any]
 ) -> None:
     response = await client.post(
         f"{API}/auth/login",
@@ -146,7 +146,7 @@ async def test_malformed_token_is_rejected(client: AsyncClient) -> None:
 
 @pytest.mark.asyncio
 async def test_expired_access_token_is_rejected(
-    client: AsyncClient, registered_user: Dict[str, Any]
+    client: AsyncClient, registered_user: dict[str, Any]
 ) -> None:
     expired, _, _ = _create_token(
         str(registered_user["user"]["id"]),
@@ -164,7 +164,7 @@ async def test_expired_access_token_is_rejected(
 
 @pytest.mark.asyncio
 async def test_refresh_token_is_not_accepted_as_access_token(
-    client: AsyncClient, tokens: Dict[str, str]
+    client: AsyncClient, tokens: dict[str, str]
 ) -> None:
     response = await client.get(
         f"{API}/users/me",
@@ -176,7 +176,7 @@ async def test_refresh_token_is_not_accepted_as_access_token(
 
 @pytest.mark.asyncio
 async def test_access_token_is_not_accepted_for_refresh(
-    client: AsyncClient, tokens: Dict[str, str]
+    client: AsyncClient, tokens: dict[str, str]
 ) -> None:
     response = await client.post(
         f"{API}/auth/refresh", json={"refresh_token": tokens["access_token"]}
@@ -196,7 +196,7 @@ async def test_unknown_refresh_token_is_rejected(client: AsyncClient) -> None:
 
 @pytest.mark.asyncio
 async def test_logout_all_revokes_every_session(
-    client: AsyncClient, registered_user: Dict[str, Any]
+    client: AsyncClient, registered_user: dict[str, Any]
 ) -> None:
     credentials = registered_user["credentials"]
     form = {"username": credentials["email"], "password": credentials["password"]}

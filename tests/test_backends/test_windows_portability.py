@@ -11,7 +11,6 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import ntpath
-import os
 from pathlib import Path
 from typing import List
 from unittest.mock import patch
@@ -423,43 +422,3 @@ def test_posix_only_packages_are_excluded_on_windows(requirements: Path) -> None
 
 def test_uvloop_marker_shape() -> None:
     assert not Marker('sys_platform != "win32"').evaluate({"sys_platform": "win32"})
-
-
-# --------------------------------------------------------------------------
-# Template README decoding (audit #1, interactive part)
-# --------------------------------------------------------------------------
-
-
-def test_template_selection_reads_readmes_as_utf8(tmp_path: Path) -> None:
-    """A README with non-ASCII bytes must not depend on the locale codec."""
-    from fastapi_fastkit.backend.interactive import prompts
-
-    template = tmp_path / "fastapi-unicode"
-    template.mkdir()
-    (template / "README.md-tpl").write_bytes("# Ünïcode 템플릿\n".encode("utf-8"))
-
-    real_open = open
-    seen = {}
-
-    def strict_ascii_open(file, mode="r", *args, **kwargs):  # type: ignore[no-untyped-def]
-        # Behave like an ASCII locale: text mode without encoding= fails.
-        if "b" not in mode and kwargs.get("encoding") is None:
-            kwargs["encoding"] = "ascii"
-        seen[str(file)] = kwargs["encoding"]
-        return real_open(file, mode, *args, **kwargs)
-
-    settings = FastkitConfig()
-    settings.FASTKIT_TEMPLATE_ROOT = str(tmp_path)
-
-    with (
-        patch("builtins.open", strict_ascii_open),
-        patch.object(prompts.click, "prompt", return_value=2),
-        patch.object(prompts, "render_selection_table") as table,
-    ):
-        prompts.prompt_template_selection(settings)
-
-    options = table.call_args[0][1]
-    assert options["fastapi-unicode"] == "Ünïcode 템플릿"
-    assert seen[os.path.join(str(tmp_path), "fastapi-unicode", "README.md-tpl")] == (
-        "utf-8"
-    )

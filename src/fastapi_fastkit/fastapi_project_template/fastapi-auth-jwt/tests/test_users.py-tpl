@@ -1,7 +1,7 @@
 # --------------------------------------------------------------------------
 # /users endpoints: profile access, scope and role guards.
 # --------------------------------------------------------------------------
-from typing import Any, Dict
+from typing import Any
 
 import pytest
 from httpx import AsyncClient
@@ -22,7 +22,7 @@ async def test_me_requires_authentication(client: AsyncClient) -> None:
 
 
 @pytest.mark.asyncio
-async def test_update_current_user(client: AsyncClient, tokens: Dict[str, str]) -> None:
+async def test_update_current_user(client: AsyncClient, tokens: dict[str, str]) -> None:
     headers = {"Authorization": f"Bearer {tokens['access_token']}"}
 
     response = await client.patch(
@@ -35,7 +35,7 @@ async def test_update_current_user(client: AsyncClient, tokens: Dict[str, str]) 
 
 @pytest.mark.asyncio
 async def test_update_with_empty_body_changes_nothing(
-    client: AsyncClient, tokens: Dict[str, str]
+    client: AsyncClient, tokens: dict[str, str]
 ) -> None:
     headers = {"Authorization": f"Bearer {tokens['access_token']}"}
 
@@ -47,7 +47,7 @@ async def test_update_with_empty_body_changes_nothing(
 
 @pytest.mark.asyncio
 async def test_update_with_explicit_null_clears_full_name(
-    client: AsyncClient, tokens: Dict[str, str]
+    client: AsyncClient, tokens: dict[str, str]
 ) -> None:
     headers = {"Authorization": f"Bearer {tokens['access_token']}"}
 
@@ -62,7 +62,7 @@ async def test_update_with_explicit_null_clears_full_name(
 
 
 @pytest.mark.asyncio
-async def test_me_scopes_endpoint(client: AsyncClient, tokens: Dict[str, str]) -> None:
+async def test_me_scopes_endpoint(client: AsyncClient, tokens: dict[str, str]) -> None:
     headers = {"Authorization": f"Bearer {tokens['access_token']}"}
 
     response = await client.get(f"{API}/users/me/scopes", headers=headers)
@@ -73,7 +73,7 @@ async def test_me_scopes_endpoint(client: AsyncClient, tokens: Dict[str, str]) -
 
 @pytest.mark.asyncio
 async def test_listing_users_requires_superuser(
-    client: AsyncClient, tokens: Dict[str, str]
+    client: AsyncClient, tokens: dict[str, str]
 ) -> None:
     headers = {"Authorization": f"Bearer {tokens['access_token']}"}
 
@@ -82,7 +82,7 @@ async def test_listing_users_requires_superuser(
     assert response.status_code == 403
 
 
-async def _superuser_headers(client: AsyncClient, session: Session) -> Dict[str, str]:
+async def _superuser_headers(client: AsyncClient, session: Session) -> dict[str, str]:
     UserService(UserRepository(session)).register(
         UserCreate(
             email="root@example.com", password="root-password", full_name="Root"
@@ -99,7 +99,7 @@ async def _superuser_headers(client: AsyncClient, session: Session) -> Dict[str,
 
 @pytest.mark.asyncio
 async def test_superuser_can_list_users(
-    client: AsyncClient, session: Session, registered_user: Dict[str, Any]
+    client: AsyncClient, session: Session, registered_user: dict[str, Any]
 ) -> None:
     headers = await _superuser_headers(client, session)
 
@@ -120,7 +120,7 @@ async def test_superuser_can_list_users(
 
 @pytest.mark.asyncio
 async def test_user_listing_is_paginated(
-    client: AsyncClient, session: Session, registered_user: Dict[str, Any]
+    client: AsyncClient, session: Session, registered_user: dict[str, Any]
 ) -> None:
     headers = await _superuser_headers(client, session)
 
@@ -173,7 +173,7 @@ async def test_unknown_user_returns_404(client: AsyncClient, session: Session) -
 
 @pytest.mark.asyncio
 async def test_reading_a_user_requires_superuser(
-    client: AsyncClient, tokens: Dict[str, str], registered_user: Dict[str, Any]
+    client: AsyncClient, tokens: dict[str, str], registered_user: dict[str, Any]
 ) -> None:
     headers = {"Authorization": f"Bearer {tokens['access_token']}"}
 

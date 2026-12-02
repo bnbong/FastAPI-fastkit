@@ -24,9 +24,8 @@ from fastapi_fastkit.backend.project_builder.preset_layout import (
 class TestSupportedPresets:
     """Sanity checks for the canonical preset list."""
 
-    def test_all_four_presets_listed_in_order(self) -> None:
+    def test_the_three_presets_listed_in_order(self) -> None:
         assert PresetLayoutStrategist.supported_presets() == [
-            "minimal",
             "single-module",
             "classic-layered",
             "domain-starter",
@@ -39,7 +38,6 @@ class TestBaseTemplateMapping:
     @pytest.mark.parametrize(
         "preset_id, expected_base",
         [
-            ("minimal", "fastapi-empty"),
             ("single-module", "fastapi-single-module"),
             ("classic-layered", "fastapi-default"),
             ("domain-starter", "fastapi-domain-starter"),
@@ -51,22 +49,30 @@ class TestBaseTemplateMapping:
         strategist = PresetLayoutStrategist(preset_id)
         assert strategist.base_template == expected_base
 
-    def test_unknown_preset_falls_back_to_minimal(self) -> None:
+    def test_minimal_is_an_alias_of_single_module(self) -> None:
+        """fastkit 1.x configs and project metadata name ``minimal``."""
+        strategist = PresetLayoutStrategist("minimal")
+        assert strategist.preset_id == "single-module"
+        assert strategist.base_template == "fastapi-single-module"
+        assert PresetLayoutStrategist(" minimal ").preset_id == "single-module"
+
+    def test_unknown_preset_falls_back_to_single_module(self) -> None:
         strategist = PresetLayoutStrategist("not-a-real-preset")
-        assert strategist.preset_id == "minimal"
-        assert strategist.base_template == "fastapi-empty"
+        assert strategist.preset_id == "single-module"
+        assert strategist.base_template == "fastapi-single-module"
 
-    def test_none_preset_falls_back_to_minimal(self) -> None:
+    def test_none_preset_falls_back_to_single_module(self) -> None:
         strategist = PresetLayoutStrategist(None)
-        assert strategist.preset_id == "minimal"
+        assert strategist.preset_id == "single-module"
 
-    def test_empty_string_preset_falls_back_to_minimal(self) -> None:
-        strategist = PresetLayoutStrategist("")
-        assert strategist.preset_id == "minimal"
+    @pytest.mark.parametrize("preset_id", ["", "   "])
+    def test_empty_preset_falls_back_to_single_module(self, preset_id: str) -> None:
+        strategist = PresetLayoutStrategist(preset_id)
+        assert strategist.preset_id == "single-module"
 
 
 class TestRegenerationPolicy:
-    """Only minimal / single-module presets regenerate main.py."""
+    """Only the single-module preset (and its ``minimal`` alias) regenerates main.py."""
 
     @pytest.mark.parametrize(
         "preset_id, expected",

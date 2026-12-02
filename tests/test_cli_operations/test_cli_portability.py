@@ -13,13 +13,13 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, List
+from typing import Any, Dict, List
 from unittest.mock import MagicMock, patch
 
 import pytest
 from click.testing import CliRunner
 
-from fastapi_fastkit.cli import _offer_config_save, fastkit_cli
+from fastapi_fastkit.cli import fastkit_cli
 
 FASTKIT_PYPROJECT = """[project]
 name = "proj"
@@ -111,14 +111,19 @@ class TestNonUtf8Locale:
 class TestMissingStdin:
     """``sys.stdin is None`` (pythonw, some service runners) never prompts."""
 
-    def test_offer_config_save_skips_the_question(self, tmp_path: Path) -> None:
+    def test_init_asks_nothing(self, tmp_path: Path, monkeypatch: Any) -> None:
+        monkeypatch.chdir(tmp_path)
         with (
             patch("fastapi_fastkit.utils.platform.sys.stdin", None),
-            patch("fastapi_fastkit.cli.click.confirm") as confirm,
+            patch("click.prompt") as prompt,
+            patch("click.confirm") as confirm,
         ):
-            _offer_config_save({"project_name": "x"}, None)
+            result = CliRunner().invoke(fastkit_cli, ["init", "--level", "layered"])
 
+        prompt.assert_not_called()
         confirm.assert_not_called()
+        assert result.exit_code == 1
+        assert "Missing --project-name" in result.output
         assert list(tmp_path.iterdir()) == []
 
     def test_in_place_overwrite_refuses_without_asking(self, tmp_path: Path) -> None:
@@ -139,7 +144,7 @@ class TestMissingStdin:
             author_email="a@example.com",
             description="d",
             package_manager="pip",
-            template="fastapi-empty",
+            template="fastapi-single-module",
             create_project_folder=False,
             with_venv=False,
             with_install=False,
@@ -247,6 +252,7 @@ class TestInPlaceDeployExitStatus:
         "--package-manager",
         "pip",
         "--no-venv",
+        "--in-place",
     ]
 
     def test_declining_the_overwrite_prompt_exits_zero(self, tmp_path: Path) -> None:
@@ -254,14 +260,12 @@ class TestInPlaceDeployExitStatus:
         os.chdir(tmp_path)
         (tmp_path / "README.md").write_text("mine")
 
-        # when: stack, proceed, deploy in place (no folder), refuse overwrite
+        # when: deploy in place, refuse the overwrite
         with patch(
             "fastapi_fastkit.backend.scaffolder.stdin_is_interactive",
             return_value=True,
         ):
-            result = self.runner.invoke(
-                fastkit_cli, self.ARGS, input="minimal\ny\nn\nn\n"
-            )
+            result = self.runner.invoke(fastkit_cli, self.ARGS, input="n\n")
 
         # then
         assert result.exit_code == 0, result.output
@@ -276,10 +280,8 @@ class TestInPlaceDeployExitStatus:
         mock_inject.side_effect = RuntimeError("simulated failure")
         os.chdir(tmp_path)
 
-        # when: stack, proceed, deploy in place
-        result = self.runner.invoke(
-            fastkit_cli, [*self.ARGS, "--yes"], input="minimal\ny\nn\n"
-        )
+        # when: deploy in place
+        result = self.runner.invoke(fastkit_cli, [*self.ARGS, "--yes"])
 
         # then
         assert result.exit_code == 1, result.output
@@ -290,12 +292,12 @@ class TestInPlaceDeployExitStatus:
         os.chdir(tmp_path)
         (tmp_path / "README.md").write_text("mine", encoding="utf-8")
 
-        # when: stack, proceed, deploy in place; CliRunner's stdin is no tty
+        # when: deploy in place; CliRunner's stdin is no tty
         with patch(
             "fastapi_fastkit.backend.scaffolder.stdin_is_interactive",
             return_value=False,
         ):
-            result = self.runner.invoke(fastkit_cli, self.ARGS, input="minimal\ny\nn\n")
+            result = self.runner.invoke(fastkit_cli, self.ARGS)
 
         # then: refused with a pointer to --yes, and nothing was written
         assert result.exit_code == 1, result.output
@@ -314,9 +316,7 @@ class TestInPlaceDeployExitStatus:
             "fastapi_fastkit.backend.scaffolder.stdin_is_interactive",
             return_value=False,
         ):
-            result = self.runner.invoke(
-                fastkit_cli, [*self.ARGS, "--yes"], input="minimal\ny\nn\n"
-            )
+            result = self.runner.invoke(fastkit_cli, [*self.ARGS, "--yes"])
 
         # then
         assert result.exit_code == 0, result.output
@@ -332,7 +332,7 @@ class TestInPlaceDeployExitStatus:
             "fastapi_fastkit.backend.scaffolder.stdin_is_interactive",
             return_value=False,
         ):
-            result = self.runner.invoke(fastkit_cli, self.ARGS, input="minimal\ny\nn\n")
+            result = self.runner.invoke(fastkit_cli, self.ARGS)
 
         # then
         assert result.exit_code == 0, result.output
@@ -348,9 +348,7 @@ class TestInPlaceDeployExitStatus:
             "fastapi_fastkit.backend.scaffolder.stdin_is_interactive",
             return_value=False,
         ):
-            result = self.runner.invoke(
-                fastkit_cli, [*self.ARGS, "--dry-run"], input="minimal\ny\n"
-            )
+            result = self.runner.invoke(fastkit_cli, [*self.ARGS, "--dry-run"])
 
         # then
         assert result.exit_code == 0, result.output

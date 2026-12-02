@@ -1,0 +1,41 @@
+{
+  "template": "fastapi-single-module",
+  "preset": "single-module",
+  "features": [
+    "database:SQLite",
+    "authentication:JWT"
+  ],
+  "package_manager": "uv",
+  "app_module": "src.main:app",
+  "runtime": [
+    "aiosqlite",
+    "email-validator",
+    "fastapi",
+    "pwdlib[argon2]",
+    "pydantic",
+    "pydantic-settings",
+    "pyjwt[crypto]",
+    "python-multipart",
+    "sqlalchemy[asyncio]",
+    "uvicorn"
+  ],
+  "dev": [],
+  "overlay_files": [
+    "requirements-dev.txt",
+    "src/auth/__init__.py",
+    "src/auth/dependencies.py",
+    "src/auth/models.py",
+    "src/auth/repository.py",
+    "src/auth/router.py",
+    "src/auth/schemas.py",
+    "src/auth/security.py",
+    "src/auth/service.py",
+    "src/config/database.py",
+    "src/core/__init__.py",
+    "src/core/config.py",
+    "src/core/pagination.py",
+    "src/core/responses.py",
+    "src/features/__init__.py",
+    "src/features/readiness.py"
+  ]
+}

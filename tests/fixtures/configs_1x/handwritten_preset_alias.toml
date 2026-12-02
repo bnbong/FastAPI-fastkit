@@ -1,0 +1,10 @@
+# Written by hand from a generated project's [tool.fastapi-fastkit] table.
+project_name = "orders_api"
+author = "Jane Doe"
+author_email = "jane@example.com"
+description = "Orders service"
+preset = "classic-layered"
+base_template = "fastapi-empty"
+database = "PostgreSQL"
+testing = "Coverage"
+package_manager = "uv"

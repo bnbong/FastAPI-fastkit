@@ -155,20 +155,18 @@ class TestCoreSettings:
         assert template_dir is not None
         assert len(template_dir) > 0
 
-    def test_settings_project_stacks(self) -> None:
-        """Test PROJECT_STACKS configuration."""
-        # given & when
-        stacks = settings.PROJECT_STACKS
+    def test_settings_have_no_project_stacks(self) -> None:
+        """The stack question and its PROJECT_STACKS lists are gone (2.0)."""
+        assert not hasattr(settings, "PROJECT_STACKS")
+        assert not hasattr(FastkitConfig, "PROJECT_STACKS")
 
-        # then
-        assert isinstance(stacks, dict)
-        assert "minimal" in stacks
-        assert "standard" in stacks
-        assert "full" in stacks
-
-        # Check that each stack has FastAPI
-        for stack_name, stack_deps in stacks.items():
-            assert "fastapi" in stack_deps, f"FastAPI missing in {stack_name} stack"
+    def test_settings_preset_aliases_come_from_the_catalog(self) -> None:
+        """``minimal`` names the single-module preset; it is not a preset."""
+        assert settings.PRESET_ALIASES == {"minimal": "single-module"}
+        assert "minimal" not in settings.ARCHITECTURE_PRESETS
+        assert set(settings.PRESET_ALIASES.values()) <= set(
+            settings.ARCHITECTURE_PRESETS
+        )
 
     def test_settings_debug_mode_toggle(self) -> None:
         """Test debug mode toggle functionality."""
@@ -205,18 +203,6 @@ class TestCoreSettings:
         assert "src" in config_paths
         assert "" in config_paths
 
-    def test_settings_project_stacks_completeness(self) -> None:
-        """Test that all project stacks have required packages."""
-        # given
-        required_packages = ["fastapi", "uvicorn", "pydantic"]
-
-        # when & then
-        for stack_name, packages in settings.PROJECT_STACKS.items():
-            for required_pkg in required_packages:
-                assert any(
-                    required_pkg in pkg for pkg in packages
-                ), f"{required_pkg} missing in {stack_name}"
-
     def test_settings_sqlite_stack_includes_aiosqlite(self) -> None:
         """SQLite catalog entry must ship aiosqlite so async engines can be created."""
         # given
@@ -251,9 +237,7 @@ class TestCoreSettings:
         """Test that certain settings are properly defined as constants."""
         # given & when & then
         assert hasattr(settings, "TEMPLATE_PATHS")
-        assert hasattr(settings, "PROJECT_STACKS")
         assert isinstance(settings.TEMPLATE_PATHS, dict)
-        assert isinstance(settings.PROJECT_STACKS, dict)
 
     def test_settings_template_root_exists(self) -> None:
         """Test that template root directory exists and is valid."""

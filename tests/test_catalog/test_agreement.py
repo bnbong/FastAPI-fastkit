@@ -60,7 +60,7 @@ CHOICE_ENUMS: Dict[str, Any] = {
 # fmt: off
 GOLDEN_PACKAGE_CATALOG = {'database': {'PostgreSQL': ['asyncpg', 'sqlalchemy[asyncio]'], 'MySQL': ['aiomysql', 'sqlalchemy[asyncio]'], 'MongoDB': ['pymongo>=4.13'], 'Redis': ['redis[hiredis]'], 'SQLite': ['sqlalchemy[asyncio]', 'aiosqlite'], 'None': []}, 'authentication': {'JWT': ['pyjwt[crypto]', 'pwdlib[argon2]', 'email-validator', 'python-multipart'], 'OAuth2': ['authlib', 'itsdangerous', 'httpx2'], 'FastAPI-Users': ['fastapi-users[sqlalchemy]>=15.0.5,<16'], 'Session-based': ['itsdangerous', 'pwdlib[argon2]', 'email-validator'], 'None': []}, 'async_tasks': {'Celery': ['celery[redis]', 'redis[hiredis]'], 'Dramatiq': ['dramatiq[redis]', 'redis[hiredis]'], 'None': []}, 'testing': {'Basic': ['pytest', 'pytest-asyncio', 'httpx', 'httpx2'], 'Coverage': ['pytest', 'pytest-asyncio', 'pytest-cov', 'httpx', 'httpx2'], 'Advanced': ['pytest', 'pytest-asyncio', 'pytest-cov', 'httpx', 'httpx2', 'faker', 'factory-boy'], 'None': []}, 'caching': {'Redis': ['redis[hiredis]', 'fastapi-cache2', 'jinja2'], 'None': []}, 'monitoring': {'Loguru': ['loguru'], 'OpenTelemetry': ['opentelemetry-api', 'opentelemetry-sdk', 'opentelemetry-instrumentation-fastapi', 'opentelemetry-exporter-otlp-proto-http'], 'Prometheus': ['prometheus-client', 'prometheus-fastapi-instrumentator'], 'None': []}, 'utilities': {'CORS': [], 'Rate-Limiting': ['limits>=3.4'], 'Pagination': [], 'WebSocket': ['websockets'], 'None': []}, 'migrations': {'Alembic': ['alembic'], 'None': []}, 'tooling': {'ruff': ['ruff'], 'pre-commit': ['pre-commit'], 'github-actions': [], 'devcontainer': [], 'makefile': [], 'None': []}, 'logging': {'structured': [], 'None': []}}
 GOLDEN_FEATURE_DESCRIPTIONS = {'database': 'Database and ORM selection', 'authentication': 'User authentication and authorization', 'async_tasks': 'Background task processing', 'testing': 'Testing framework and tools', 'caching': 'Response and data caching', 'monitoring': 'Application monitoring and logging', 'utilities': 'Additional utilities and middleware', 'migrations': 'Database schema migrations', 'tooling': 'Developer tooling and CI configuration', 'logging': 'Application logging format'}
-GOLDEN_ARCHITECTURE_PRESETS = {'minimal': 'Smallest viable FastAPI app — a single app + a couple of files.', 'single-module': 'Everything in one module; ideal for tiny scripts and prototypes.', 'classic-layered': 'Layered split: api/routes, crud, schemas, core (a la fastapi-default).', 'domain-starter': 'Domain-oriented: src/app/domains/<concept>/ with router/service/repository (recommended).'}
+GOLDEN_ARCHITECTURE_PRESETS = {'single-module': 'Everything in one module; ideal for tiny scripts and prototypes.', 'classic-layered': 'Layered split: api/routes, crud, schemas, core (a la fastapi-default).', 'domain-starter': 'Domain-oriented: src/app/domains/<concept>/ with router/service/repository (recommended).'}
 GOLDEN_PACKAGE_MANAGER_CONFIG = {'pip': {'dependency_file': 'requirements.txt', 'executable': 'pip', 'description': 'Standard Python package manager'}, 'uv': {'dependency_file': 'pyproject.toml', 'executable': 'uv', 'description': 'Fast Python package manager'}, 'pdm': {'dependency_file': 'pyproject.toml', 'executable': 'pdm', 'description': 'Modern Python dependency management'}, 'poetry': {'dependency_file': 'pyproject.toml', 'executable': 'poetry', 'description': 'Python dependency management and packaging'}}
 GOLDEN_SUPPORTED_PACKAGE_MANAGERS = ['pip', 'uv', 'pdm', 'poetry']
 GOLDEN_DEFAULT_PACKAGE_MANAGER = 'uv'
@@ -152,10 +152,19 @@ class TestPresetsTemplatesManagersAgree:
             assert strategist.preset_id == preset.id
             assert strategist.base_template == preset.template
 
+    def test_preset_aliases_resolve_in_the_strategist(self) -> None:
+        for alias, target in CATALOG.preset_aliases.items():
+            strategist = PresetLayoutStrategist(alias)
+            assert strategist.preset_id == target
+            assert strategist.base_template == CATALOG.preset(target).template
+            assert alias not in PresetLayoutStrategist.supported_presets()
+
     def test_templates_match_the_directories_on_disk(self) -> None:
         on_disk = available_templates(FastkitConfig().FASTKIT_TEMPLATE_ROOT)
 
         assert [template.id for template in CATALOG.templates] == on_disk
+        # Four level templates and five examples (fastapi-empty is gone).
+        assert len(on_disk) == 9
         assert list(TEMPLATE_DISPLAY_ORDER) == on_disk
 
     @pytest.mark.parametrize("template", [t.id for t in CATALOG.templates])
