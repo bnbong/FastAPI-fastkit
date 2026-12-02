@@ -322,13 +322,11 @@ FastAPI-fastkit/
 │   │   ├── fastapi_project_template/
 │   │   │   ├── PROJECT_README_TEMPLATE.md   # fastkit template project base README file
 │   │   │   ├── README.md                    # fastkit template README
-│   │   │   ├── fastapi-async-crud/
 │   │   │   ├── fastapi-custom-response/
 │   │   │   ├── fastapi-default/
-│   │   │   ├── fastapi-dockerized/
 │   │   │   ├── fastapi-empty/
+│   │   │   ├── fastapi-hello/
 │   │   │   ├── fastapi-mcp/
-│   │   │   ├── fastapi-psql-orm/
 │   │   │   ├── fastapi-single-module/
 │   │   │   └── modules/
 │   │   │       ├── api/

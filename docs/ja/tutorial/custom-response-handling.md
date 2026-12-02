@@ -14,7 +14,7 @@ FastAPI の応用機能を使い、一貫したレスポンス形式、エラー
 
 ## 前提条件
 
-- [Docker でのデプロイチュートリアル](docker-deployment.md) を完了済み
+- [基本 API サーバー構築チュートリアル](basic-api-server.md) を完了済み
 - REST API 設計原則の理解
 - HTTP ステータスコードの知識
 - OpenAPI / Swagger の基本概念

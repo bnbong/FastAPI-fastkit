@@ -1,71 +1,75 @@
 # --------------------------------------------------------------------------
-# User endpoints — /users/me and a superuser-only listing.
+# User endpoints — /users/me and superuser-only user administration.
 # --------------------------------------------------------------------------
 from typing import List
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from src.app.api.deps import (
     CurrentUser,
-    SessionDep,
+    UserServiceDep,
     get_current_active_superuser,
     require_scopes,
 )
-from src.app.domains.users.models import User
-from src.app.domains.users.repository import UserRepository
+from src.app.core.pagination import DEFAULT_LIMIT, LimitParam, OffsetParam, Page
+from src.app.core.responses import error_responses
 from src.app.domains.users.schemas import UserRead, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])
 
-
-def _to_read(user: User) -> UserRead:
-    return UserRead(
-        id=user.id or 0,
-        email=user.email,
-        full_name=user.full_name,
-        is_active=user.is_active,
-        is_superuser=user.is_superuser,
-        scopes=user.scope_list,
-        created_at=user.created_at,
-    )
+superuser_only = [Depends(get_current_active_superuser)]
 
 
-@router.get("/me", response_model=UserRead)
+@router.get("/me", responses=error_responses(401, 403))
 def read_current_user(current_user: CurrentUser) -> UserRead:
     """Return the profile of the authenticated user."""
-    return _to_read(current_user)
+    return UserRead.model_validate(current_user)
 
 
-@router.patch("/me", response_model=UserRead)
+@router.patch("/me", responses=error_responses(401, 403))
 def update_current_user(
-    payload: UserUpdate, current_user: CurrentUser, session: SessionDep
+    payload: UserUpdate, current_user: CurrentUser, users: UserServiceDep
 ) -> UserRead:
-    if payload.full_name is not None:
-        current_user.full_name = payload.full_name
-    session.add(current_user)
-    session.commit()
-    session.refresh(current_user)
-    return _to_read(current_user)
-
-
-@router.get(
-    "",
-    response_model=List[UserRead],
-    dependencies=[Depends(get_current_active_superuser)],
-)
-def list_users(
-    session: SessionDep, offset: int = 0, limit: int = 100
-) -> List[UserRead]:
-    """Superuser-only listing — an example of a role-gated route."""
-    users = UserRepository(session).list(offset=offset, limit=limit)
-    return [_to_read(user) for user in users]
+    """Change only the fields sent; ``"full_name": null`` clears the name."""
+    return UserRead.model_validate(users.update(current_user, payload))
 
 
 @router.get(
     "/me/scopes",
-    response_model=List[str],
     dependencies=[Depends(require_scopes("me"))],
+    responses=error_responses(401, 403),
 )
 def read_current_user_scopes(current_user: CurrentUser) -> List[str]:
     """Example of a scope-gated route (requires the ``me`` scope)."""
     return current_user.scope_list
+
+
+@router.get("", dependencies=superuser_only, responses=error_responses(401, 403))
+def list_users(
+    users: UserServiceDep,
+    limit: LimitParam = DEFAULT_LIMIT,
+    offset: OffsetParam = 0,
+) -> Page[UserRead]:
+    """Superuser-only listing — an example of a role-gated route."""
+    page, total = users.list_page(offset=offset, limit=limit)
+    return Page[UserRead](
+        items=[UserRead.model_validate(user) for user in page],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/{user_id}",
+    dependencies=superuser_only,
+    responses=error_responses(401, 403, 404),
+)
+def read_user(user_id: int, users: UserServiceDep) -> UserRead:
+    """Superuser-only: one user by id (the ``Location`` of a registration)."""
+    user = users.get(user_id)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
+        )
+    return UserRead.model_validate(user)

@@ -13,10 +13,10 @@ Der Rest dieser Seite erklärt, warum das so ist und wann eine andere Wahl sinnv
 | Sie sind … | Beginnen Sie mit |
 |---|---|
 | Neu bei FastAPI und möchten eine geführte Tour | `fastkit init --interactive` (Preset: **`domain-starter`**) |
+| Möchten zuerst die kleinste App lesen | `fastkit startdemo fastapi-hello` |
 | Möchten eine funktionierende CRUD-Demo zum Lesen und Anpassen | `fastkit startdemo fastapi-default` |
 | Möchten das kleinstmögliche Gerüst | `fastkit init --interactive` (Preset: **`minimal`**) |
 | Schreiben einen schnellen Prototyp / ein Single-File-Skript | `fastkit init --interactive` (Preset: **`single-module`**) |
-| Brauchen eine echte Datenbank (PostgreSQL + SQLAlchemy + Alembic) | `fastkit startdemo fastapi-psql-orm` |
 | Möchten asynchrone Persistenz mit Migrationen und generischem CRUD | `fastkit startdemo fastapi-sqlmodel` |
 | Brauchen vom ersten Tag an Benutzerkonten, Login und geschützte Routen | `fastkit startdemo fastapi-auth-jwt` |
 | Bauen ein LLM-Chat-Backend mit Streaming und Tools | `fastkit startdemo fastapi-llm-agent` |
@@ -28,7 +28,7 @@ Dies sind die beiden Haupteinstiegspunkte. Sie decken unterschiedliche Bedürfni
 
 ### `fastkit startdemo <template>`
 
-Legt ein **vollständiges, funktionierendes Beispielprojekt** auf der Festplatte ab, basierend auf einer der mitgelieferten Vorlagen (`fastapi-default`, `fastapi-async-crud`, `fastapi-psql-orm`, `fastapi-domain-starter`, …). Der Quellcode der Vorlage wird unverändert übernommen, wobei Platzhalter für Metadaten (`<project_name>` usw.) gefüllt werden.
+Legt ein **vollständiges, funktionierendes Beispielprojekt** auf der Festplatte ab, basierend auf einer der mitgelieferten Vorlagen (`fastapi-hello`, `fastapi-default`, `fastapi-domain-starter`, …). Der Quellcode der Vorlage wird unverändert übernommen, wobei Platzhalter für Metadaten (`<project_name>` usw.) gefüllt werden.
 
 - ✅ Der schnellste Weg zu einer lauffähigen Demo.
 - ✅ Aller Code ist real und lesbar — ideal zum Lernen anhand von Beispielen.
@@ -111,18 +111,16 @@ Für den vollständigen Vertrag pro Funktion (Zielpfade von Datenbank-/Auth-Konf
 
 | Vorlage | Nächstes Preset | Wann auswählen |
 |---|---|---|
+| `fastapi-hello` | (kein direktes Preset) | Kleinste App: drei Endpunkte, ein pydantic-Modell, eine Testdatei. Am besten das Erste, das Sie erzeugen. |
 | `fastapi-default` | `classic-layered` | Funktionierende CRUD-Demo mit dem geschichteten Layout. Gute Anlaufstelle. |
 | `fastapi-empty` | `minimal` | Nacktes Gerüst; gleiche Form, die `minimal` produziert. |
 | `fastapi-single-module` | `single-module` | Single-File-Demo. |
 | `fastapi-domain-starter` | `domain-starter` | Empfohlener moderner Standard; bringt ein items-Domänenbeispiel mit. |
 | `fastapi-auth-jwt` | `domain-starter` | Ihre API braucht Konten. Access-/Refresh-Tokens, argon2id-Hashing, Rollen und Scopes, Alembic-Migrationen. |
-| `fastapi-sqlmodel` | `domain-starter` | Asynchrone Persistenz zuerst: SQLModel + asynchrones SQLAlchemy, Migrationen, eine generische CRUD-Basis und paginierte Listen. |
+| `fastapi-sqlmodel` | `domain-starter` | Asynchrone Persistenz zuerst: SQLModel + asynchrones SQLAlchemy, Migrationen, eine generische CRUD-Basis und paginierte Listen. Funktioniert mit SQLite, PostgreSQL oder MySQL über eine einzige `DATABASE_URL`. |
 | `fastapi-llm-agent` | `domain-starter` | Ein streamendes Claude-Chat-Backend mit einer echten Tool-Call-Schleife und Offline-Tests. |
 | `fastapi-custom-response` | `classic-layered` | Demonstriert benutzerdefinierte Response-Hüllen / Formatierung. |
-| `fastapi-psql-orm` | (kein direktes Preset) | PostgreSQL + SQLAlchemy + Alembic, synchron. Wählen Sie dies, wenn Sie einen Compose-Stack rund um eine echte Datenbank möchten. |
 | `fastapi-mcp` | (kein direktes Preset) | Integration des Model Context Protocol. |
-| `fastapi-async-crud` | `classic-layered` | ⚠️ **Veraltet.** Asynchrone Variante von `fastapi-default`; bevorzugen Sie `fastapi-sqlmodel`. |
-| `fastapi-dockerized` | `classic-layered` | ⚠️ **Veraltet.** Fügt dem Standard-Layout ein Dockerfile hinzu; jede aktuelle Vorlage liefert bereits eines mit. |
 
 ### Die drei neueren Starter
 
@@ -133,15 +131,6 @@ Alle drei wurden in v1.4.0 hinzugefügt und folgen der Form von `domain-starter`
 **`fastapi-sqlmodel` — eine Modelldefinition pro Konzept.** Eine SQLModel-Klasse ist zugleich die SQLAlchemy-Tabelle und das Pydantic-Schema, sodass eine neue Spalte nur einmal deklariert wird und jedes Request-/Response-Schema sie erbt. Durchgehend asynchron, asynchrone Alembic-Migrationen, eine `CRUDBase`, die create / read / list / count / update / delete bereitstellt, damit jede Domäne nur schreibt, was für sie spezifisch ist, und Listen-Endpunkte in einer Seitenhülle. Schritt-für-Schritt-Anleitung: [SQLModel-Persistenz](../tutorial/sqlmodel.md).
 
 **`fastapi-llm-agent` — ein Chat-Backend, kein `POST /completion`-Wrapper.** Tokens werden per SSE an den Client gestreamt, und eine Tool-Call-Schleife läuft, bis das Modell fertig ist oder die Iterationsobergrenze greift. Der Konversationsverlauf liegt hinter einer `ConversationStore`-Schnittstelle, sodass der Wechsel vom mitgelieferten Dict zu Redis nur eine Implementierung erfordert. Die Testsuite ersetzt den Anthropic-Client durch ein vorgeskriptetes Fake — deterministisch, offline, ohne API-Schlüssel. Schritt-für-Schritt-Anleitung: [LLM-Agent](../tutorial/llm-agent.md).
-
-### Zu den veralteten Vorlagen
-
-`fastapi-async-crud` und `fastapi-dockerized` werden weiterhin mitgeliefert und erzeugen weiterhin funktionierende Projekte — nichts geht kaputt, wenn Sie sie verwenden. Sie sind als veraltet markiert, weil der Grund, sie zu wählen, weggefallen ist:
-
-- `fastapi-dockerized` existierte, um ein Dockerfile hinzuzufügen. Jede aktuelle Vorlage liefert eines mit, und die interaktive Deployment-Auswahl erzeugt Docker-Dateien für jedes Preset.
-- `fastapi-async-crud` demonstrierte asynchrone Endpunkte über einem Mock-Speicher. `fastapi-sqlmodel` macht dasselbe gegen eine echte asynchrone Datenbank, mit Migrationen.
-
-Bestehende Projekte, die aus einer der beiden Vorlagen erzeugt wurden, erfordern keine Maßnahmen.
 
 `fastkit list-templates` zeigt die aktuelle Liste mit einzeiligen Beschreibungen.
 

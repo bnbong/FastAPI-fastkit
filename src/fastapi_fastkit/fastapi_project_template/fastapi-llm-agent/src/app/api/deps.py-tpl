@@ -4,8 +4,15 @@
 # The store is a process-wide singleton; the agent is built per request from
 # it. Both are plain functions so tests can override them through
 # ``app.dependency_overrides``.
+#
+# ``authorize_chat`` and ``limit_chat_rate`` are the hook points for access
+# control and rate limiting. They do nothing by default: as shipped, anyone
+# who can reach the server can spend your LLM credits. Fill them in (or
+# replace them through ``app.dependency_overrides``) before exposing the API.
 # --------------------------------------------------------------------------
-from fastapi import Depends
+from typing import Annotated
+
+from fastapi import Depends, Request
 
 from src.app.llm.agent import ChatAgent
 from src.app.llm.client import build_client
@@ -19,5 +26,34 @@ def get_store() -> ConversationStore:
     return _store
 
 
-def get_agent(store: ConversationStore = Depends(get_store)) -> ChatAgent:
+StoreDep = Annotated[ConversationStore, Depends(get_store)]
+
+
+def get_agent(store: StoreDep) -> ChatAgent:
     return ChatAgent(build_client(), store)
+
+
+AgentDep = Annotated[ChatAgent, Depends(get_agent)]
+
+
+async def authorize_chat(request: Request) -> None:
+    """Hook point: decide who may use the chat and conversation endpoints.
+
+    Runs before every route in ``src/app/api/chat.py``. The default lets
+    every request through; it is a placeholder, not a security control.
+    Typical implementations verify an API key or a bearer token here and
+    raise ``HTTPException(401, headers={"WWW-Authenticate": "Bearer"})`` when
+    it is missing or invalid (or 403 when the caller may not chat). Once
+    callers are identified, store their id with each conversation and check
+    it in ``read_conversation`` / ``delete_conversation`` as well.
+    """
+
+
+async def limit_chat_rate(request: Request) -> None:
+    """Hook point: rate limiting for ``POST /chat``, the endpoint that costs money.
+
+    The default does not limit anything. Count requests per caller (the
+    identity ``authorize_chat`` established, or ``request.client.host``) in
+    Redis or a gateway, and raise ``HTTPException(429)`` with a
+    ``Retry-After`` header once a caller exceeds its budget.
+    """

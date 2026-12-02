@@ -107,7 +107,7 @@ After installation, verify that FastAPI-fastkit is installed correctly:
 
 ```console
 $ fastkit --version
-FastAPI-fastkit version 1.0.0
+fastapi-fastkit, version 2.0.0
 ```
 
 </div>
@@ -118,18 +118,30 @@ FastAPI-fastkit version 1.0.0
 $ fastkit --help
 Usage: fastkit [OPTIONS] COMMAND [ARGS]...
 
-  FastAPI-fastkit CLI
+  Create FastAPI projects from templates, then run, extend and check them.
 
 Options:
-  --version  Show the version and exit.
-  --help     Show this message and exit.
+  --debug / --no-debug
+  --version             Show the version and exit.
+  --help                Show this message and exit.
 
 Commands:
-  addroute       Add a new route to FastAPI project
-  init           Create a new FastAPI project
-  list-templates List available FastAPI templates
-  runserver      Start FastAPI development server
-  startdemo      Create FastAPI project from template
+  addroute        Add a new route to the FastAPI project.
+  deleteproject   Delete a FastAPI project.
+  doctor          Check a generated project for known problems and fix...
+  echo            About FastAPI-fastkit
+  init            Start a FastAPI project setup.
+  list-features   Display the list of available features and packages in...
+  list-templates  Display the list of available templates.
+  runserver       Run the FastAPI server for the current project.
+  startdemo       Create a new FastAPI project from templates and inject...
+
+  Start here:
+    fastkit init                 create a project (guided)
+    cd <project>
+    fastkit runserver            run it at http://127.0.0.1:8000
+    fastkit addroute users       add a route
+    fastkit doctor               check it for known problems
 ```
 
 </div>

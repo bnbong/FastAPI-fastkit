@@ -1,1 +1,3 @@
-app.include_router(websocket_router)
+# The WebSocket endpoint stays at the root (/ws); its HTTP companion is versioned.
+app.include_router(websocket.router)
+app.include_router(websocket.api_router, prefix=settings.API_V1_PREFIX)

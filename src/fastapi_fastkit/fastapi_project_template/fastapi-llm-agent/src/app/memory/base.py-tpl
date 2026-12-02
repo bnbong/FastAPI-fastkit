@@ -16,7 +16,12 @@ class ConversationStore(ABC):
 
     @abstractmethod
     async def get(self, conversation_id: str) -> list[Message]:
-        """Return the stored messages, or an empty list for an unknown id."""
+        """Return the stored messages, or an empty list for an unknown id.
+
+        Implementations may bound their size and forget old conversations
+        (the bundled store evicts the least recently used one); a forgotten
+        id is then reported like an unknown one.
+        """
 
     @abstractmethod
     async def append(self, conversation_id: str, *messages: Message) -> None:

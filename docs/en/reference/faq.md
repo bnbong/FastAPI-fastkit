@@ -91,7 +91,7 @@ $ export PATH="$HOME/.local/bin:$PATH"
 - **FULL**: Adds Redis, Celery (background tasks)
 
 !!! tip "Default Package Manager"
-    The default package manager is `uv` for faster dependency installation. You can also choose `pip`, `pdm`, or `poetry`.
+    The default package manager is `uv` for faster dependency installation. You can also choose `pip`, `pdm`, or `poetry` (Poetry 2 or later is required for generated projects).
 
 <div class="termy">
 
@@ -204,7 +204,7 @@ Interactive mode lets you select from a comprehensive feature catalog:
 | **Testing** | Basic (pytest), Coverage, Advanced (with faker, factory-boy) |
 | **Caching** | Redis with fastapi-cache2 |
 | **Monitoring** | Loguru, OpenTelemetry, Prometheus |
-| **Utilities** | CORS, Rate-Limiting, Pagination, WebSocket |
+| **Utilities** | Rate-Limiting, WebSocket (CORS and pagination are built into every project) |
 | **Deployment** | Docker, docker-compose with auto-generated configs |
 
 The interactive mode automatically generates:
@@ -327,17 +327,21 @@ async def upload_file(file: UploadFile = File(...)):
 
 ```console
 $ fastkit list-templates
-                      Available Templates
-┌─────────────────────────┬───────────────────────────────────┐
-│ fastapi-default         │ Simple FastAPI Project            │
-│ fastapi-async-crud      │ Async Item Management API Server  │
-│ fastapi-custom-response │ Custom Response System            │
-│ fastapi-dockerized      │ Dockerized FastAPI API            │
-│ fastapi-empty           │ Minimal FastAPI Project           │
-│ fastapi-mcp             │ MCP (Model Context Protocol) API  │
-│ fastapi-psql-orm        │ PostgreSQL FastAPI API            │
-│ fastapi-single-module   │ Single-file FastAPI Project       │
-└─────────────────────────┴───────────────────────────────────┘
+                              Available Templates
+┌───────────────────────────┬──────────────────────────────────────────────────┐
+│fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
+│                           │ their tests                                      │
+│fastapi-empty              │ Minimal FastAPI Template                         │
+│fastapi-single-module      │ FastAPI Single Module Template                   │
+│fastapi-default            │ Simple FastAPI Project                           │
+│fastapi-domain-starter     │ FastAPI Domain Starter                           │
+│fastapi-custom-response    │ Async Item Management API with Custom Response   │
+│                           │ System                                           │
+│fastapi-auth-jwt           │ FastAPI JWT Authentication                       │
+│fastapi-sqlmodel           │ FastAPI SQLModel                                 │
+│fastapi-mcp                │ FastAPI MCP Project                              │
+│fastapi-llm-agent          │ FastAPI LLM Agent                                │
+└───────────────────────────┴──────────────────────────────────────────────────┘
 ```
 
 </div>
@@ -351,7 +355,7 @@ $ fastkit list-templates
 ```console
 $ fastkit startdemo
 Enter the project name: my-blog
-Select template: fastapi-psql-orm
+Select template: fastapi-hello
 ```
 
 </div>
@@ -454,8 +458,8 @@ $ fastkit runserver --reload
 $ pip install gunicorn
 $ gunicorn src.main:app -w 4 -k uvicorn.workers.UvicornWorker
 
-# Or use Docker with the fastapi-dockerized template
-$ fastkit startdemo  # Select fastapi-dockerized
+# Or use Docker with a template that ships a Dockerfile
+$ fastkit startdemo fastapi-sqlmodel
 $ docker build -t my-app .
 $ docker run -p 8000:8000 my-app
 ```

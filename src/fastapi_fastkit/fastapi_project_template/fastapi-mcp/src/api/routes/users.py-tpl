@@ -1,0 +1,47 @@
+"""
+User endpoints: the current user, and the user list for superusers.
+"""
+
+from fastapi import APIRouter
+
+from src.auth import users
+from src.auth.dependencies import CurrentSuperuser, CurrentUser
+from src.core.pagination import DEFAULT_LIMIT, LimitParam, OffsetParam, Page
+from src.core.responses import error_responses
+from src.schemas.users import UserRead
+
+router = APIRouter(prefix="/users", tags=["users"])
+
+
+@router.get(
+    "/me",
+    operation_id="read_current_user",
+    summary="Get the current user",
+    responses=error_responses(401, 403),
+)
+def read_current_user(current_user: CurrentUser) -> UserRead:
+    """The account the access token belongs to."""
+    return UserRead.model_validate(current_user)
+
+
+@router.get(
+    "",
+    operation_id="list_users",
+    summary="List users (superusers only)",
+    responses=error_responses(401, 403),
+)
+def list_users(
+    _superuser: CurrentSuperuser,
+    limit: LimitParam = DEFAULT_LIMIT,
+    offset: OffsetParam = 0,
+) -> Page[UserRead]:
+    """Every account, ordered by user id. Requires a superuser token."""
+    return Page[UserRead](
+        items=[
+            UserRead.model_validate(user)
+            for user in users.list_page(offset=offset, limit=limit)
+        ],
+        total=users.count(),
+        limit=limit,
+        offset=offset,
+    )

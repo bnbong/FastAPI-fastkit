@@ -1,66 +1,50 @@
 """
 Pydantic schemas for items endpoints.
 """
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 
 class ItemBase(BaseModel):
-    """Base item schema."""
+    """Fields shared by every item schema."""
+
     name: str = Field(..., min_length=1, max_length=100, description="Item name")
-    description: str | None = Field(None, max_length=500, description="Item description")
+    description: str | None = Field(
+        None, max_length=500, description="Item description"
+    )
     price: float = Field(..., gt=0, description="Item price")
     tax: float | None = Field(None, ge=0, description="Item tax")
 
 
 class ItemCreate(ItemBase):
-    """Schema for creating a new item."""
-    pass
+    """Body of POST /items and PUT /items/{item_id} (full replacement)."""
 
 
 class ItemUpdate(BaseModel):
-    """Schema for updating an item."""
+    """Body of PATCH /items/{item_id}: every field optional.
+
+    Omitted fields are left untouched. ``description`` and ``tax`` are
+    nullable, so an explicit ``null`` clears them; ``name`` and ``price`` are
+    required on an item, so an explicit ``null`` for them is rejected (422).
+    """
+
     name: str | None = Field(None, min_length=1, max_length=100)
     description: str | None = Field(None, max_length=500)
     price: float | None = Field(None, gt=0)
     tax: float | None = Field(None, ge=0)
 
+    @field_validator("name", "price")
+    @classmethod
+    def _reject_explicit_null(cls, value: object, info: ValidationInfo) -> object:
+        if value is None:
+            raise ValueError(f"{info.field_name} must not be null")
+        return value
 
-class ItemResponse(ItemBase):
-    """Schema for item response."""
+
+class ItemRead(ItemBase):
+    """An item as returned by the API."""
+
     id: int = Field(..., description="Item ID")
     owner_id: str = Field(..., description="Item owner ID")
 
-    class Config:
-        """Pydantic configuration."""
-        from_attributes = True
-
-
-class ItemListResponse(BaseModel):
-    """Schema for item list response."""
-    items: list[ItemResponse]
-    total: int
-    page: int
-    page_size: int
-
-    class Config:
-        """Pydantic configuration."""
-        from_attributes = True
-
-
-class AuthToken(BaseModel):
-    """Schema for authentication token."""
-    access_token: str
-    token_type: str
-
-
-class UserLogin(BaseModel):
-    """Schema for user login."""
-    username: str
-    password: str
-
-
-class UserInfo(BaseModel):
-    """Schema for user information."""
-    user_id: str
-    username: str
-    active: bool = True
+    model_config = ConfigDict(from_attributes=True)

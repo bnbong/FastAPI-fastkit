@@ -367,10 +367,9 @@ tests/test_items.py::test_update_item PASSED                   [100%]
 
 기본 API 서버 구축을 마쳤습니다! 다음으로 시도해 볼 만한 것들:
 
-1. **[비동기 CRUD API 구축](async-crud-api.md)** — 더 복잡한 비동기 처리 학습
-2. **[데이터베이스 통합](database-integration.md)** — PostgreSQL과 SQLAlchemy 사용
-3. **[Docker 컨테이너화](docker-deployment.md)** — 프로덕션 배포 준비
-4. **[커스텀 응답 처리](custom-response-handling.md)** — 고급 응답 형식 구성
+1. **[SQLModel로 비동기 영속화](sqlmodel.md)** - SQLite, PostgreSQL, MySQL에서 비동기 데이터 접근
+2. **[도메인 중심 프로젝트](domain-starter.md)** - 중규모 API의 구조 잡기
+3. **[커스텀 응답 처리](custom-response-handling.md)** — 고급 응답 형식 구성
 
 ## 문제 해결
 

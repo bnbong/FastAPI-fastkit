@@ -9,12 +9,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.app import domains
-from src.app.domains.items.repository import ItemRepository
 from src.app.main import app
 
 
 def reset_stores() -> None:
-    ItemRepository().reset()
+    """Call ``service.reset_store()`` of every domain package that has one.
+
+    Domains added later (``fastkit addroute <name>``) follow the same
+    convention, so each test starts from empty stores without edits here.
+    """
     for module in iter_modules(domains.__path__, prefix=f"{domains.__name__}."):
         if module.ispkg:
             domain = import_module(module.name)

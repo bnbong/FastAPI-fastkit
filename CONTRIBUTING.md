@@ -238,10 +238,10 @@ When adding a new FastAPI template project, follow these guidelines:
 template-name/
 ├── src/
 │ ├── main.py-tpl
-│ ├── config/
-│ ├── models/
-│ ├── routes/
-│ └── utils/
+│ ├── api/
+│ ├── core/            # config.py-tpl, pagination.py-tpl, responses.py-tpl
+│ ├── crud/
+│ └── schemas/
 ├── tests/
 ├── scripts/
 ├── pyproject.toml-tpl
@@ -249,7 +249,9 @@ template-name/
 ├── README.md-tpl
 ├── .env.example-tpl
 ├── .gitattributes-tpl
-└── .gitignore-tpl
+├── .gitignore-tpl
+├── Dockerfile-tpl       # optional
+└── .dockerignore-tpl    # required with a Dockerfile
 ```
 
 2. File Extensions:
@@ -258,11 +260,16 @@ template-name/
    - `.gitignore-tpl` must ignore `.env` and `.env.*` and keep `!.env.example`
 
 3. Dependencies:
-   - Declare dependencies in `pyproject.toml-tpl` (`requires-python = ">=3.12"`); no `setup.py-tpl`, no `FastAPI-fastkit` dependency
+   - Declare dependencies and tool settings in `pyproject.toml-tpl` (`requires-python = ">=3.12"`); no `setup.py-tpl` or `setup.cfg-tpl`, no `FastAPI-fastkit` dependency
    - Specify version numbers in requirements.txt
    - Use latest stable versions of dependencies
 
-See [Template Creation Guide](docs/en/contributing/template-creation-guide.md) for the full rules.
+4. API conventions:
+   - Business routes under `API_V1_PREFIX` (`/api/v1`), `GET /health` returning `{"status": "ok"}` at the root, paginated lists (`limit` / `offset`, `{"items", "total", "limit", "offset"}`), 201 with `Location`, 204 on delete, `XCreate` / `XUpdate` / `XRead` schemas
+   - `core/pagination.py-tpl` and `core/responses.py-tpl` identical to `fastapi_project_template/modules/core/`
+   - Every `ENVIRONMENT` except `development` (`staging`, `production`) refuses a missing, example, or shorter than 32-byte `SECRET_KEY`
+
+See [Template Creation Guide](docs/en/contributing/template-creation-guide.md) for the full rules and the conventions checklist.
 
 ### Security Requirements
 

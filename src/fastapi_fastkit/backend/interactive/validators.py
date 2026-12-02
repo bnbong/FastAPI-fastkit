@@ -94,22 +94,25 @@ def validate_feature_compatibility(
     Check compatibility between selected features.
 
     Validates that selected features don't have conflicting requirements.
+    Selections that cannot be generated together (FastAPI-Users without a
+    SQL database) make the configuration incompatible; the message says why.
 
     Args:
         config: Project configuration dictionary
 
     Returns:
-        Tuple of (is_compatible, warning_message)
+        Tuple of (is_compatible, warning_or_error_message)
     """
-    warnings = []
+    # Imported lazily: the project builder package imports this module.
+    from fastapi_fastkit.backend.project_builder.config_schema import (
+        combination_errors,
+    )
 
-    # Check if FastAPI-Users is selected with database
-    if config.get("authentication") == "FastAPI-Users":
-        db_type = config.get("database", {}).get("type", "None")
-        if db_type == "None":
-            warnings.append(
-                "FastAPI-Users requires a database. Consider selecting PostgreSQL or MySQL."
-            )
+    errors = combination_errors(config)
+    if errors:
+        return False, " | ".join(errors)
+
+    warnings = []
 
     # Check if Celery is selected with Redis
     if config.get("async_tasks") == "Celery" or config.get("async_tasks") == "Dramatiq":

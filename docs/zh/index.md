@@ -507,21 +507,20 @@ FastAPI template project will deploy at '~your-project-path~'
 ```console
 $ fastkit list-templates
                               Available Templates
-┌────────────────────────┬───────────────────────────────────────────────────────┐
-│ fastapi-custom-response│ Async Item Management API with Custom Response System │
-│ fastapi-mcp            │ FastAPI MCP Project                                   │
-│ fastapi-domain-starter │ FastAPI Domain Starter                                │
-│ fastapi-dockerized     │ Dockerized FastAPI Item Management API                │
-│ fastapi-empty          │ Minimal FastAPI Template                              │
-│ fastapi-async-crud     │ Async Item Management API Server                      │
-│ fastapi-psql-orm       │ Dockerized FastAPI Item Management API with           │
-│                        │ PostgreSQL                                            │
-│ fastapi-default        │ Simple FastAPI Project                                │
-│ fastapi-single-module  │ FastAPI Single Module Template                        │
-│ fastapi-auth-jwt       │ FastAPI JWT Authentication                            │
-│ fastapi-sqlmodel       │ FastAPI SQLModel                                      │
-│ fastapi-llm-agent      │ FastAPI LLM Agent                                     │
-└────────────────────────┴───────────────────────────────────────────────────────┘
+┌───────────────────────────┬──────────────────────────────────────────────────┐
+│fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
+│                           │ their tests                                      │
+│fastapi-empty              │ Minimal FastAPI Template                         │
+│fastapi-single-module      │ FastAPI Single Module Template                   │
+│fastapi-default            │ Simple FastAPI Project                           │
+│fastapi-domain-starter     │ FastAPI Domain Starter                           │
+│fastapi-custom-response    │ Async Item Management API with Custom Response   │
+│                           │ System                                           │
+│fastapi-auth-jwt           │ FastAPI JWT Authentication                       │
+│fastapi-sqlmodel           │ FastAPI SQLModel                                 │
+│fastapi-mcp                │ FastAPI MCP Project                              │
+│fastapi-llm-agent          │ FastAPI LLM Agent                                │
+└───────────────────────────┴──────────────────────────────────────────────────┘
 ```
 
 </div>
@@ -530,20 +529,18 @@ $ fastkit list-templates
 
 | 模板 | 描述 | 备注 |
 |---|---|---|
+| [`fastapi-hello`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-hello/README.md-tpl) | 最小的 FastAPI 应用:3 个端点、1 个 pydantic 模型、1 个测试文件 | 从这里开始 |
 | [`fastapi-default`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-default/README.md-tpl) | 采用经典分层布局的简单 FastAPI 项目 | 适合作为第一个选择 |
 | [`fastapi-empty`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-empty/README.md-tpl) | 最小化的 FastAPI 模板 | `minimal` 预设的基础 |
 | [`fastapi-single-module`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-single-module/README.md-tpl) | 单文件 FastAPI 应用 | `single-module` 预设的基础 |
 | [`fastapi-domain-starter`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-domain-starter/README.md-tpl) | 面向中型 API、以 pyproject 为先的面向领域 starter | `domain-starter` 预设的基础 |
 | [`fastapi-auth-jwt`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-auth-jwt/README.md-tpl) | 带刷新令牌轮换、argon2 哈希与作用域的 JWT 认证 | v1.4.0 新增 |
-| [`fastapi-sqlmodel`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-sqlmodel/README.md-tpl) | 异步 SQLModel + Alembic 迁移 + 带分页的通用 CRUD | v1.4.0 新增 |
+| [`fastapi-sqlmodel`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-sqlmodel/README.md-tpl) | 异步 SQLModel + Alembic 迁移 + 带分页的通用 CRUD,通过一个 `DATABASE_URL` 支持 SQLite、PostgreSQL 和 MySQL | v1.4.0 新增 |
 | [`fastapi-llm-agent`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-llm-agent/README.md-tpl) | 带工具调用循环的流式 Claude 聊天智能体(SSE) | v1.4.0 新增 |
 | [`fastapi-mcp`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-mcp/README.md-tpl) | 以 MCP 服务器形式暴露的 FastAPI 应用 | |
-| [`fastapi-psql-orm`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-psql-orm/README.md-tpl) | 基于 PostgreSQL、SQLModel、Alembic 和 docker-compose 的 item 管理 API | 需要 Docker |
 | [`fastapi-custom-response`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-custom-response/README.md-tpl) | 带自定义响应封装、错误处理和分页的 item 管理 API | |
-| [`fastapi-async-crud`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-async-crud/README.md-tpl) | 异步 item 管理 API | **已弃用** —— 请使用 `fastapi-sqlmodel` |
-| [`fastapi-dockerized`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-dockerized/README.md-tpl) | 已 Docker 化的 item 管理 API | **已弃用** —— 请使用 `fastapi-default` 并在 `init --interactive` 中选择 Docker 选项 |
 
-已弃用的模板仍然可用,但不再推荐作为起点。选型指南请参阅[应该选择哪个 starter?](user-guide/choosing-a-starter.md)。
+选型指南请参阅[应该选择哪个 starter?](user-guide/choosing-a-starter.md)。
 
 ## 文档
 
@@ -563,15 +560,12 @@ $ fastkit list-templates
 ### 📖 核心教程
 
 - **[构建基础 API 服务器](tutorial/basic-api-server.md)** —— 使用 `fastapi-default` 模板创建您的第一个 FastAPI 服务器
-- **[构建异步 CRUD API](tutorial/async-crud-api.md)** —— 使用 `fastapi-async-crud` 模板开发高性能异步 API
 - **[领域驱动项目(Domain Starter)](tutorial/domain-starter.md)** —— 使用 `fastapi-domain-starter` 模板构建中型规模的 API,这是推荐的现代默认选项
 - **[JWT 认证](tutorial/auth-jwt.md)** —— 借助 `fastapi-auth-jwt` 模板添加真实账户:轮换式刷新令牌、argon2id 哈希、角色与作用域守卫
 
 ### 🗄️ 数据库与基础设施
 
-- **[集成数据库](tutorial/database-integration.md)** —— 借助 `fastapi-psql-orm` 模板使用 PostgreSQL + SQLAlchemy
 - **[使用 SQLModel 实现异步持久化](tutorial/sqlmodel.md)** —— 借助 `fastapi-sqlmodel` 模板实现异步 SQLModel、Alembic 迁移、通用 CRUD 基类与分页列表
-- **[Docker 化与部署](tutorial/docker-deployment.md)** —— 借助 `fastapi-dockerized` 模板搭建生产部署环境 *(已弃用的模板 —— 为现有用户保留)*
 
 ### ⚡ 高级功能
 

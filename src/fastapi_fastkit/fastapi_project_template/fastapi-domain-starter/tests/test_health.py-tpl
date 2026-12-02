@@ -5,7 +5,13 @@ from src.app.core.config import settings
 
 
 def test_health_endpoint_returns_ok(client):
-    response = client.get(f"{settings.API_V1_PREFIX}/health")
+    response = client.get("/health")
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_health_endpoint_is_not_versioned(client):
+    response = client.get(f"{settings.API_V1_PREFIX}/health")
+
+    assert response.status_code == 404

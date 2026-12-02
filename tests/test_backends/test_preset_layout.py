@@ -6,12 +6,18 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+import ast
+import dataclasses
 from pathlib import Path
 
 import pytest
 
 from fastapi_fastkit.backend.project_builder.preset_layout import (
+    PAGINATION_NOTE,
     PresetLayoutStrategist,
+    auth_generation_notes,
+    generated_auth,
+    insert_before_cors,
 )
 
 
@@ -86,25 +92,25 @@ class TestFileTargets:
                 "minimal",
                 "src/main.py",
                 "src/config/database.py",
-                "src/config/auth.py",
+                "src/auth",
             ),
             (
                 "single-module",
                 "src/main.py",
                 "src/config/database.py",
-                "src/config/auth.py",
+                "src/auth",
             ),
             (
                 "classic-layered",
                 "src/main.py",
                 "src/core/database.py",
-                "src/core/auth.py",
+                "src/auth",
             ),
             (
                 "domain-starter",
                 "src/app/main.py",
                 "src/app/core/database.py",
-                "src/app/core/auth.py",
+                "src/app/domains/auth",
             ),
         ],
     )
@@ -120,7 +126,7 @@ class TestFileTargets:
 
         assert strategist.main_py_target(project) == Path(project) / expected_main
         assert strategist.db_config_target(project) == Path(project) / expected_db
-        assert strategist.auth_config_target(project) == Path(project) / expected_auth
+        assert strategist.profile.auth_package_relpath == expected_auth
 
 
 class TestAppModule:
@@ -188,15 +194,22 @@ class TestCompatibilityWarnings:
 
     def test_classic_layered_silent_when_no_overlay_features(self) -> None:
         strategist = PresetLayoutStrategist("classic-layered")
-        # Database / auth only — these don't trigger main.py overlay
-        # warnings (config files still get generated at the preset path).
+        # Database / auth only: mounting the readiness probe and the auth
+        # routes is all main.py needs, and the anchors take care of both.
         config = {
             "database": {"type": "PostgreSQL"},
             "authentication": "JWT",
             "utilities": [],
             "monitoring": "None",
         }
-        assert strategist.compatibility_warnings(config) == []
+        wired = ["Database lifespan", "Readiness probe", "Authentication routes"]
+        assert strategist.compatibility_warnings(config, wired=wired) == []
+        assert (
+            strategist.compatibility_warnings(
+                {"authentication": "JWT"}, wired=["Authentication routes"]
+            )
+            == []
+        )
 
     def test_domain_starter_collects_multiple_warnings(self) -> None:
         strategist = PresetLayoutStrategist("domain-starter")
@@ -233,8 +246,11 @@ class TestNewOverlayWarningTargets:
             ({"async_tasks": "Celery"}, "Background tasks"),
             ({"caching": "Redis"}, "Caching (Redis)"),
             ({"utilities": ["WebSocket"]}, "WebSocket"),
-            ({"utilities": ["Pagination"]}, "Pagination"),
-            ({"authentication": "OAuth2"}, "OAuth2 session middleware"),
+            ({"authentication": "OAuth2"}, "Session middleware"),
+            ({"authentication": "Session-based"}, "Authentication routes"),
+            ({"monitoring": "Loguru"}, "Loguru"),
+            ({"database": {"type": "SQLite"}}, "Readiness probe"),
+            ({"database": {"type": "MongoDB"}}, "Database lifespan"),
             ({"logging": "structured"}, "Structured logging"),
             ({"monitoring": "OpenTelemetry"}, "OpenTelemetry"),
         ],
@@ -310,14 +326,27 @@ class TestWireGeneratedRouters:
 
         # then
         content = main_py.read_text(encoding="utf-8")
-        assert set(wired) == {"WebSocket", "Pagination", "Background tasks"}
+        assert wired == ["Background tasks", "WebSocket"]
         assert "from src.features.tasks import router as tasks_router" in content
+        assert "from src.features import websocket" in content
+        assert "from src.core.config import settings" in content
+        # F10: business routers under the API prefix, the WebSocket at the root.
         assert (
-            "from src.features.websocket import router as websocket_router" in content
+            "app.include_router(tasks_router, prefix=settings.API_V1_PREFIX)" in content
         )
-        assert "from fastapi_pagination import add_pagination" in content
-        assert "app.include_router(tasks_router)" in content
-        assert "add_pagination(app)" in content
+        assert "app.include_router(websocket.router)\n" in content
+        assert (
+            "app.include_router(websocket.api_router, prefix=settings.API_V1_PREFIX)"
+            in content
+        )
+        assert "pagination" not in content
+        # Declared order is kept below the anchor, above the template's router.
+        assert (
+            content.index("tasks_router, prefix")
+            < content.index("websocket.router)")
+            < content.index("websocket.api_router")
+            < content.index("app.include_router(api_router)")
+        )
 
     def test_domain_starter_uses_nested_package_root(self, tmp_path: Path) -> None:
         # given
@@ -332,96 +361,410 @@ class TestWireGeneratedRouters:
         )
 
         # then
+        content = main_py.read_text(encoding="utf-8")
         assert wired == ["Background tasks"]
-        assert (
-            "from src.app.features.tasks import router as tasks_router"
-            in main_py.read_text(encoding="utf-8")
+        assert "from src.app.features.tasks import router as tasks_router" in content
+        assert "from src.app.core.config import settings" in content
+
+    def test_module_level_setup_is_wired_after_the_app_exists(
+        self, tmp_path: Path
+    ) -> None:
+        main_py = tmp_path / "src" / "main.py"
+        main_py.parent.mkdir(parents=True)
+        main_py.write_text(self.MAIN_PY, encoding="utf-8")
+        config = {
+            "caching": "Redis",
+            "monitoring": "Prometheus",
+            "logging": "structured",
+            "utilities": ["Rate-Limiting"],
+        }
+
+        wired = PresetLayoutStrategist("classic-layered").wire_generated_routers(
+            str(tmp_path), config
         )
 
-    def test_caching_is_never_auto_wired(self, tmp_path: Path) -> None:
+        content = main_py.read_text(encoding="utf-8")
+        assert wired == [
+            "Structured logging",
+            "Rate-Limiting",
+            "Prometheus",
+            "Caching (Redis)",
+            "Readiness probe",
+        ]
+        for statement in (
+            "setup_logging(app)",
+            "setup_rate_limiting(app)",
+            'Instrumentator().instrument(app).expose(app, tags=["monitoring"])',
+            "app.include_router(cache_router, prefix=settings.API_V1_PREFIX)",
+            "app.include_router(readiness_router)",
+        ):
+            assert content.index("app = FastAPI()") < content.index(statement)
+        assert "from prometheus_fastapi_instrumentator import Instrumentator" in content
+        ast.parse(content)
+        assert (
+            PresetLayoutStrategist("classic-layered").compatibility_warnings(
+                config, wired=wired
+            )
+            == []
+        )
+
+    def test_wiring_twice_changes_nothing_and_keeps_crlf(self, tmp_path: Path) -> None:
+        main_py = tmp_path / "src" / "main.py"
+        main_py.parent.mkdir(parents=True)
+        main_py.write_bytes(self.MAIN_PY.replace("\n", "\r\n").encode())
+        strategist = PresetLayoutStrategist("classic-layered")
+        config = {"utilities": ["WebSocket", "Rate-Limiting"]}
+
+        strategist.wire_generated_routers(str(tmp_path), config)
+        once = main_py.read_bytes()
+        strategist.wire_generated_routers(str(tmp_path), config)
+
+        assert main_py.read_bytes() == once
+        assert once.count(b"\n") == once.count(b"\r\n")
+        assert once.count(b"setup_rate_limiting(app)\r\n") == 1
+
+    def test_template_serving_ready_gets_no_generated_probe(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        strategist = PresetLayoutStrategist("classic-layered")
+        monkeypatch.setattr(
+            strategist,
+            "profile",
+            dataclasses.replace(
+                strategist.profile, shipped_paths=("/health", "/ready")
+            ),
+        )
+        main_py = tmp_path / "src" / "main.py"
+        main_py.parent.mkdir(parents=True)
+        main_py.write_text(self.MAIN_PY, encoding="utf-8")
+        config = {"database": {"type": "SQLite"}}
+
+        wired = strategist.wire_generated_routers(str(tmp_path), config)
+
+        assert wired == ["Database lifespan"]
+        assert strategist.compatibility_warnings(config, wired=wired) == []
+        assert "readiness" not in main_py.read_text(encoding="utf-8")
+
+
+class TestDatabaseLifespanWiring:
+    """The database module's lifespan router is included, nothing is manual."""
+
+    MAIN_PY = TestWireGeneratedRouters.MAIN_PY
+
+    @pytest.mark.parametrize(
+        ("preset", "main_relpath", "module"),
+        [
+            ("classic-layered", "src/main.py", "src.core.database"),
+            ("domain-starter", "src/app/main.py", "src.app.core.database"),
+        ],
+    )
+    @pytest.mark.parametrize("database", ["MongoDB", "SQLite", "PostgreSQL", "Redis"])
+    def test_lifespan_router_is_included_before_feature_routers(
+        self, tmp_path: Path, preset: str, main_relpath: str, module: str, database: str
+    ) -> None:
+        # given
+        main_py = tmp_path.joinpath(*main_relpath.split("/"))
+        main_py.parent.mkdir(parents=True)
+        main_py.write_text(self.MAIN_PY, encoding="utf-8")
+        strategist = PresetLayoutStrategist(preset)
+        config = {"database": {"type": database}, "authentication": "JWT"}
+
+        # when
+        wired = strategist.wire_generated_routers(str(tmp_path), config)
+
+        # then
+        content = main_py.read_text(encoding="utf-8")
+        assert wired[0] == "Database lifespan"
+        assert f"from {module} import lifespan_router as database_lifespan" in content
+        # First included: it starts before the auth router's table creation
+        # and shuts down after it.
+        assert (
+            content.index("app.include_router(database_lifespan)")
+            < content.index("app.include_router(readiness_router)")
+            < content.index("app.include_router(auth_router")
+        )
+        assert strategist.compatibility_warnings(config, wired=wired) == []
+        ast.parse(content)
+
+    def test_mongodb_leaves_no_manual_step(self) -> None:
+        config = {"database": {"type": "MongoDB"}, "authentication": "JWT"}
+        strategist = PresetLayoutStrategist("classic-layered")
+
+        notes = strategist.generation_notes(config)
+
+        assert not any("yourself" in note for note in notes)
+
+    def test_no_database_wires_no_lifespan(self, tmp_path: Path) -> None:
         main_py = tmp_path / "src" / "main.py"
         main_py.parent.mkdir(parents=True)
         main_py.write_text(self.MAIN_PY, encoding="utf-8")
 
         wired = PresetLayoutStrategist("classic-layered").wire_generated_routers(
-            str(tmp_path), {"caching": "Redis"}
+            str(tmp_path), {"authentication": "JWT"}
         )
 
-        assert wired == []
-        assert main_py.read_text(encoding="utf-8") == self.MAIN_PY
+        assert "Database lifespan" not in wired
+        assert "lifespan" not in main_py.read_text(encoding="utf-8")
 
 
-class TestSkippedExampleRouters:
-    """Demo routers are skipped where the base template ships the collection."""
-
-    PAGINATION = {"utilities": ["Pagination"]}
-
-    @pytest.mark.parametrize(
-        "preset,expected",
-        [
-            ("minimal", []),
-            ("single-module", []),
-            ("classic-layered", ["Pagination"]),
-            ("domain-starter", ["Pagination"]),
-        ],
-    )
-    def test_presets_with_an_items_api_skip_the_pagination_demo(
-        self, preset: str, expected: list
-    ) -> None:
+class TestGenerationNotes:
+    @pytest.mark.parametrize("preset", PresetLayoutStrategist.supported_presets())
+    def test_pagination_prints_one_info_line(self, preset: str) -> None:
         strategist = PresetLayoutStrategist(preset)
 
-        assert strategist.skipped_example_labels(self.PAGINATION) == expected
-        assert strategist.skipped_example_labels({"utilities": ["WebSocket"]}) == []
+        notes = strategist.generation_notes({"utilities": ["Pagination"]})
 
-    def test_note_names_the_shipped_endpoint_and_the_skipped_module(self) -> None:
-        notes = PresetLayoutStrategist("domain-starter").skipped_example_notes(
-            self.PAGINATION
+        assert notes == [PAGINATION_NOTE]
+        assert "core/pagination.py" in notes[0]
+        assert strategist.generation_notes({"utilities": ["CORS"]}) == []
+
+
+class TestProfiles:
+    @pytest.mark.parametrize(
+        ("preset", "settings", "pagination"),
+        [
+            ("minimal", "src/core/config.py", True),
+            ("single-module", "src/core/config.py", True),
+            ("classic-layered", "src/core/config.py", False),
+            ("domain-starter", "src/app/core/config.py", False),
+        ],
+    )
+    def test_settings_module_and_pagination(
+        self, preset: str, settings: str, pagination: bool
+    ) -> None:
+        profile = PresetLayoutStrategist(preset).profile
+
+        assert profile.settings_relpath == settings
+        assert profile.provide_pagination is pagination
+
+
+# --------------------------------------------------------------------------
+# Authentication wiring for presets that keep the template main.py
+# --------------------------------------------------------------------------
+
+CORS_MAIN_PY = (
+    "from fastapi import FastAPI\n"
+    "from starlette.middleware.cors import CORSMiddleware\n"
+    "\n"
+    "from src.core.config import settings\n"
+    "\n"
+    "# fastkit:imports\n"
+    "\n"
+    "app = FastAPI()\n"
+    "\n"
+    "# CORS comment that belongs to the block below.\n"
+    "if settings.all_cors_origins:\n"
+    "    app.add_middleware(CORSMiddleware, allow_origins=settings.all_cors_origins)\n"
+    "\n"
+    "# fastkit:routes\n"
+)
+
+
+def _wire(tmp_path: Path, preset: str, config: dict) -> str:
+    strategist = PresetLayoutStrategist(preset)
+    main_py = tmp_path / strategist.profile.main_py_relpath
+    main_py.parent.mkdir(parents=True, exist_ok=True)
+    main_py.write_text(CORS_MAIN_PY, encoding="utf-8")
+    strategist.wire_generated_routers(str(tmp_path), config)
+    return main_py.read_text(encoding="utf-8")
+
+
+class TestAuthWiring:
+    @pytest.mark.parametrize(
+        ("preset", "package"),
+        [("classic-layered", "src.auth"), ("domain-starter", "src.app.domains.auth")],
+    )
+    @pytest.mark.parametrize("auth", ["JWT", "Session-based", "OAuth2"])
+    def test_auth_router_is_mounted_under_the_api_prefix(
+        self, tmp_path: Path, preset: str, package: str, auth: str
+    ) -> None:
+        source = _wire(tmp_path, preset, {"authentication": auth})
+
+        assert f"from {package}.router import router as auth_router" in source
+        statements = [ast.unparse(node) for node in ast.parse(source).body]
+        assert (
+            "app.include_router(auth_router, prefix=settings.API_V1_PREFIX)"
+            in statements
         )
 
-        assert len(notes) == 1
-        assert "GET /api/v1/items" in notes[0]
-        assert "src/app/features/pagination.py was not generated" in notes[0]
+    @pytest.mark.parametrize("auth", ["Session-based", "OAuth2"])
+    def test_session_middleware_is_added_before_cors(
+        self, tmp_path: Path, auth: str
+    ) -> None:
+        source = _wire(
+            tmp_path,
+            "classic-layered",
+            {"authentication": auth, "utilities": ["Rate-Limiting"]},
+        )
 
-    def test_wiring_adds_only_add_pagination_after_the_template_routers(
+        lines = source.split("\n")
+        session = lines.index("add_session_middleware(app)")
+        rate_limit = lines.index("setup_rate_limiting(app)")
+        comment = lines.index("# CORS comment that belongs to the block below.")
+        # Added earlier = inner: CORS (added last) wraps both.
+        assert rate_limit < session < comment
+        assert "from src.auth.middleware import add_session_middleware" in source
+
+    def test_jwt_adds_no_session_middleware(self, tmp_path: Path) -> None:
+        source = _wire(tmp_path, "classic-layered", {"authentication": "JWT"})
+
+        assert "add_session_middleware" not in source
+
+    def test_wiring_is_idempotent(self, tmp_path: Path) -> None:
+        strategist = PresetLayoutStrategist("classic-layered")
+        config = {"authentication": "Session-based"}
+        once = _wire(tmp_path, "classic-layered", config)
+
+        strategist.wire_generated_routers(str(tmp_path), config)
+
+        assert (tmp_path / "src" / "main.py").read_text(encoding="utf-8") == once
+
+    def test_fastapi_users_without_sql_database_is_not_wired(
         self, tmp_path: Path
     ) -> None:
-        # given
-        main_py = tmp_path / "src" / "app" / "main.py"
-        main_py.parent.mkdir(parents=True)
-        main_py.write_text(TestWireGeneratedRouters.MAIN_PY, encoding="utf-8")
-        strategist = PresetLayoutStrategist("domain-starter")
+        config = {"authentication": "FastAPI-Users", "database": {"type": "MongoDB"}}
 
-        # when: wired twice, the second run must not duplicate anything
-        wired = strategist.wire_generated_routers(str(tmp_path), self.PAGINATION)
-        strategist.wire_generated_routers(str(tmp_path), self.PAGINATION)
+        source = _wire(tmp_path, "classic-layered", config)
 
-        # then
-        content = main_py.read_text(encoding="utf-8")
-        assert wired == ["Pagination"]
-        assert "from fastapi_pagination import add_pagination" in content
-        assert "pagination_router" not in content
-        assert content.count("add_pagination(app)") == 1
-        assert content.index("app.include_router(api_router)") < content.index(
-            "add_pagination(app)"
+        assert "auth_router" not in source
+        assert generated_auth(config) == "None"
+        assert generated_auth({**config, "database": {"type": "SQLite"}}) == (
+            "FastAPI-Users"
         )
-        assert content.rstrip().endswith("add_pagination(app)")
-        assert "response_model=Page[ItemRead]" in content
-        assert "src/app/domains/items/router.py" in content
-        assert all(len(line) <= 88 for line in content.splitlines())
-        assert strategist.compatibility_warnings(self.PAGINATION, wired=wired) == []
 
-    def test_wiring_without_example_keeps_crlf(self, tmp_path: Path) -> None:
+    def test_no_auth_option_needs_manual_wiring(self) -> None:
+        for auth in ("JWT", "Session-based", "OAuth2"):
+            warnings = PresetLayoutStrategist("domain-starter").compatibility_warnings(
+                {"authentication": auth},
+                wired=["Authentication routes", "Session middleware"],
+            )
+            assert warnings == [], auth
+
+
+class TestInsertBeforeCors:
+    def test_goes_above_the_comment_attached_to_the_cors_block(self) -> None:
+        updated = insert_before_cors(CORS_MAIN_PY, "setup(app)")
+
+        assert updated is not None
+        assert "app = FastAPI()\n\nsetup(app)\n# CORS comment" in updated
+
+    def test_unchanged_when_the_statement_is_present(self) -> None:
+        once = insert_before_cors(CORS_MAIN_PY, "setup(app)")
+
+        assert insert_before_cors(once or "", "setup(app)") == once
+
+    @pytest.mark.parametrize(
+        "content", ["app = FastAPI()\n", "def broken(:\n", "app.add_middleware()\n"]
+    )
+    def test_none_without_a_cors_block(self, content: str) -> None:
+        assert insert_before_cors(content, "setup(app)") is None
+
+    def test_falls_back_to_the_routes_anchor_without_cors(self, tmp_path: Path) -> None:
+        strategist = PresetLayoutStrategist("classic-layered")
         main_py = tmp_path / "src" / "main.py"
         main_py.parent.mkdir(parents=True)
-        main_py.write_bytes(
-            TestWireGeneratedRouters.MAIN_PY.replace("\n", "\r\n").encode()
+        main_py.write_text(
+            "from fastapi import FastAPI\n\n# fastkit:imports\n\napp = FastAPI()\n"
+            "\n# fastkit:routes\n",
+            encoding="utf-8",
         )
 
-        PresetLayoutStrategist("classic-layered").wire_generated_routers(
-            str(tmp_path), self.PAGINATION
+        strategist.wire_generated_routers(str(tmp_path), {"authentication": "OAuth2"})
+
+        source = main_py.read_text(encoding="utf-8")
+        assert source.index("# fastkit:routes") < source.index(
+            "add_session_middleware(app)"
         )
 
-        data = main_py.read_bytes()
-        assert data.count(b"\n") == data.count(b"\r\n")
-        assert b"add_pagination(app)\r\n" in data
-        assert b"Page[ItemResponse]" in data
+
+class TestAuthRouteConflicts:
+    def test_template_router_with_auth_prefix_is_reported(self, tmp_path: Path) -> None:
+        routes = tmp_path / "src" / "api" / "routes"
+        routes.mkdir(parents=True)
+        (routes / "users.py").write_text(
+            'from fastapi import APIRouter\nrouter = APIRouter(prefix="/users")\n',
+            encoding="utf-8",
+        )
+        (routes / "login.py").write_text(
+            "from fastapi import APIRouter\nrouter = APIRouter()\n"
+            '@router.post("/auth/login")\ndef login(): ...\n',
+            encoding="utf-8",
+        )
+        (routes / "broken.py").write_text("def (:\n", encoding="utf-8")
+        generated = tmp_path / "src" / "auth"
+        generated.mkdir()
+        (generated / "router.py").write_text(
+            'from fastapi import APIRouter\nrouter = APIRouter(prefix="/auth")\n',
+            encoding="utf-8",
+        )
+
+        warnings = PresetLayoutStrategist("classic-layered").auth_route_conflicts(
+            str(tmp_path), {"authentication": "JWT"}
+        )
+
+        assert len(warnings) == 2
+        assert warnings[0].startswith("src/api/routes/login.py already defines /auth")
+        assert warnings[1].startswith("src/api/routes/users.py already defines /users")
+
+    def test_nothing_is_scanned_without_auth(self, tmp_path: Path) -> None:
+        routes = tmp_path / "src"
+        routes.mkdir()
+        (routes / "users.py").write_text(
+            'router = APIRouter(prefix="/users")\n', encoding="utf-8"
+        )
+        strategist = PresetLayoutStrategist("classic-layered")
+
+        assert strategist.auth_route_conflicts(str(tmp_path), {}) == []
+        assert (
+            strategist.auth_route_conflicts(
+                str(tmp_path / "missing"), {"authentication": "JWT"}
+            )
+            == []
+        )
+
+
+class TestAuthGenerationNotes:
+    def test_in_memory_store_is_labelled_non_persistent(self) -> None:
+        notes = auth_generation_notes({"authentication": "JWT"}, "src/auth")
+
+        assert notes[0] == "Authentication (JWT): generated in src/auth/."
+        assert any("IN MEMORY" in note for note in notes)
+
+    def test_mongodb_store(self) -> None:
+        notes = auth_generation_notes(
+            {"authentication": "Session-based", "database": {"type": "MongoDB"}},
+            "src/auth",
+        )
+
+        assert any("'users' collection" in note for note in notes)
+        assert any("ENABLE_DEMO_USERS=true" in note for note in notes)
+
+    @pytest.mark.parametrize(
+        ("migrations", "expected"),
+        [("Alembic", "alembic upgrade head"), ("None", "created on startup")],
+    )
+    def test_sql_table_creation(self, migrations: str, expected: str) -> None:
+        notes = auth_generation_notes(
+            {
+                "authentication": "FastAPI-Users",
+                "database": {"type": "PostgreSQL"},
+                "migrations": migrations,
+            },
+            "src/auth",
+        )
+
+        assert any(expected in note for note in notes)
+        assert not any("IN MEMORY" in note for note in notes)
+
+    def test_oauth2_and_no_auth(self) -> None:
+        notes = auth_generation_notes({"authentication": "OAuth2"}, "src/auth")
+
+        assert any("GOOGLE_*" in note for note in notes)
+        assert auth_generation_notes({}, "src/auth") == []
+
+    def test_strategist_adds_them_to_the_summary(self) -> None:
+        notes = PresetLayoutStrategist("domain-starter").generation_notes(
+            {"authentication": "JWT"}
+        )
+
+        assert notes[0] == "Authentication (JWT): generated in src/app/domains/auth/."

@@ -1,0 +1,42 @@
+{% include "header.j2" %}
+"""Test-run isolation, loaded by pytest before ``tests/conftest.py``.
+
+The settings are read when the application is first imported, so these
+overrides are set before any test module imports it. The values in ``.env``
+are what the application uses outside of tests.
+"""
+
+import os
+{% if rate_limit %}
+from collections.abc import Iterator
+
+import pytest
+{% endif %}
+{% if sql %}
+
+# A private in-memory SQLite database instead of DATABASE_URL: starting the
+# app in a test never creates tables or files in the configured database.
+os.environ["DATABASE_URL"] = "sqlite+aiosqlite://"
+{% endif %}
+{% if otel %}
+
+# No collector during tests: spans are recorded but not exported, so the
+# run does not wait for export retries at exit.
+os.environ["OTEL_TRACES_EXPORTER"] = "none"
+{% endif %}
+{% if rate_limit %}
+
+# Rate-limit counters stay in this process, never in a shared store.
+os.environ["RATE_LIMIT_STORAGE_URI"] = "async+memory://"
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limits() -> Iterator[None]:
+    """Every test starts with empty rate-limit counters."""
+    # Imported here, after the overrides above are in place.
+    from {{ pkg }}.rate_limiting import limiter
+
+    limiter.reset()
+    yield
+    limiter.reset()
+{% endif %}

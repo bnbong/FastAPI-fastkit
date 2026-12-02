@@ -86,17 +86,27 @@ Do you want to proceed with project creation? [y/N]: y
     The generated `fastapi-mcp` project already applies these defaults
     (its `README.md` has the details):
 
-    - The MCP endpoint requires `Authorization: Bearer <MCP_API_KEY>` when
-      `MCP_API_KEY` is set, and a JWT access token from
-      `/api/v1/auth/login` otherwise. It is never open.
+    - The MCP endpoint requires the key in `X-MCP-API-Key` (or
+      `Authorization: Bearer <MCP_API_KEY>`) when `MCP_API_KEY` is set, and
+      a JWT access token from `POST /api/v1/auth/token` otherwise. It is
+      never open. Sending the key in `X-MCP-API-Key` keeps `Authorization`
+      free for a user's token, so write tools act as that user.
     - The demo users (`user1`, `user2`, `admin`) exist only with
       `ENABLE_DEMO_USERS=true`.
-    - With `ENVIRONMENT=production` the app refuses to start with a missing
-      or example `SECRET_KEY`, or with `ENABLE_DEMO_USERS=true`.
+    - With any `ENVIRONMENT` other than `development` (`staging`,
+      `production`) the app refuses to start with a missing,
+      example or shorter than 32-byte `SECRET_KEY`, or with
+      `ENABLE_DEMO_USERS=true`.
     - `MCP_MOUNT_PATH` (default `/mcp`) sets where the MCP server is mounted.
 
-    In `MCP_API_KEY` mode, tools that call JWT-protected endpoints return
-    `401`.
+    The REST API lives under `/api/v1` (`API_V1_PREFIX`): `POST /auth/token`
+    (OAuth2 password form), `GET /users/me`, `GET /users` (superusers only,
+    paginated), the public reads `GET /items` and `GET /items/{item_id}`, the
+    authenticated writes `POST`, `PUT`, `PATCH` and `DELETE` on items, and
+    `GET /mcp-server`, which describes the MCP server. Only the six item
+    operations are exposed as MCP tools. Lists take `limit` and `offset` and
+    return `{"items", "total", "limit", "offset"}`. `GET /health` returns
+    `{"status": "ok"}`, and the OpenAPI schema is at `/openapi.json`.
 
 ## Step 2: Project Structure Analysis
 
@@ -1479,9 +1489,9 @@ $ cd ai-integrated-api
 $ fastkit runserver
 Starting FastAPI server at 127.0.0.1:8000...
 
-# User login (in a generated fastapi-mcp project, admin/admin123 needs
-# ENABLE_DEMO_USERS=true)
-$ curl -X POST "http://localhost:8000/auth/login" \
+# User login (in a generated fastapi-mcp project the endpoint is
+# POST /api/v1/auth/token, and admin/admin123 needs ENABLE_DEMO_USERS=true)
+$ curl -X POST "http://localhost:8000/api/v1/auth/token" \
   -H "Content-Type: application/x-www-form-urlencoded" \
   -d "username=admin&password=admin123"
 

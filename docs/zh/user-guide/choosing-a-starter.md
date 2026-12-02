@@ -13,10 +13,10 @@ FastAPI-fastkit 提供了多种项目起步方式。本页是一份**面向新�
 | 您的情况 | 起点 |
 |---|---|
 | 刚接触 FastAPI,想要引导式上手 | `fastkit init --interactive`(预设:**`domain-starter`**) |
+| 想先读一个最小的应用 | `fastkit startdemo fastapi-hello` |
 | 想要一个可运行的 CRUD 示例来阅读与修改 | `fastkit startdemo fastapi-default` |
 | 想要尽可能小的骨架 | `fastkit init --interactive`(预设:**`minimal`**) |
 | 编写快速原型 / 单文件脚本 | `fastkit init --interactive`(预设:**`single-module`**) |
-| 需要真实的数据库(PostgreSQL + SQLAlchemy + Alembic) | `fastkit startdemo fastapi-psql-orm` |
 | 想要带迁移和通用 CRUD 的异步持久化 | `fastkit startdemo fastapi-sqlmodel` |
 | 第一天就需要用户账户、登录和受保护的路由 | `fastkit startdemo fastapi-auth-jwt` |
 | 要构建支持流式输出和工具调用的 LLM 聊天后端 | `fastkit startdemo fastapi-llm-agent` |
@@ -28,7 +28,7 @@ FastAPI-fastkit 提供了多种项目起步方式。本页是一份**面向新�
 
 ### `fastkit startdemo <template>`
 
-它会基于内置模板(`fastapi-default`、`fastapi-async-crud`、`fastapi-psql-orm`、`fastapi-domain-starter` 等)直接生成一个**完整、可运行的示例项目**。模板源码会原样复制,并自动填充 `<project_name>` 等元数据占位符。
+它会基于内置模板(`fastapi-hello`、`fastapi-default`、`fastapi-domain-starter` 等)直接生成一个**完整、可运行的示例项目**。模板源码会原样复制,并自动填充 `<project_name>` 等元数据占位符。
 
 - ✅ 这是拿到可运行 demo 的最快方式。
 - ✅ 代码完整可读,非常适合通过示例学习。
@@ -111,18 +111,16 @@ $ fastkit init --interactive
 
 | 模板 | 最接近的预设 | 何时选择 |
 |---|---|---|
+| `fastapi-hello` | (无直接对应预设) | 最小的应用:3 个端点、1 个 pydantic 模型、1 个测试文件。适合作为第一个生成的模板。 |
 | `fastapi-default` | `classic-layered` | 带分层布局的可运行 CRUD 示例。一个不错的起点。 |
 | `fastapi-empty` | `minimal` | 裸骨架;与 `minimal` 落地后的形态相同。 |
 | `fastapi-single-module` | `single-module` | 单文件示例。 |
 | `fastapi-domain-starter` | `domain-starter` | 推荐的现代默认选项;自带 items 示例领域。 |
 | `fastapi-auth-jwt` | `domain-starter` | 您的 API 需要账户体系。访问/刷新令牌、argon2id 哈希、角色与作用域、Alembic 迁移。 |
-| `fastapi-sqlmodel` | `domain-starter` | 异步持久化优先:SQLModel + 异步 SQLAlchemy、迁移、通用 CRUD 基类与分页列表。 |
+| `fastapi-sqlmodel` | `domain-starter` | 异步持久化优先:SQLModel + 异步 SQLAlchemy、迁移、通用 CRUD 基类与分页列表。 通过一个 `DATABASE_URL` 支持 SQLite、PostgreSQL 与 MySQL。 |
 | `fastapi-llm-agent` | `domain-starter` | 带有真正工具调用循环和离线测试的流式 Claude 聊天后端。 |
 | `fastapi-custom-response` | `classic-layered` | 演示自定义响应包装 / 格式化。 |
-| `fastapi-psql-orm` | (无直接对应预设) | PostgreSQL + SQLAlchemy + Alembic,同步方式。当您想要一个围绕真实数据库的 Compose 技术栈时选它。 |
 | `fastapi-mcp` | (无直接对应预设) | Model Context Protocol 集成。 |
-| `fastapi-async-crud` | `classic-layered` | ⚠️ **已弃用。**`fastapi-default` 的异步版本;建议改用 `fastapi-sqlmodel`。 |
-| `fastapi-dockerized` | `classic-layered` | ⚠️ **已弃用。**在默认布局之上加入 Dockerfile;当前每个模板都已附带 Dockerfile。 |
 
 ### 三个较新的 starter
 
@@ -136,15 +134,6 @@ SQLModel 类既是 SQLAlchemy 数据表又是 pydantic 模式,因此新列只需
 
 **`fastapi-llm-agent` —— 一个聊天后端,而不是 `POST /completion` 的包装。**
 令牌通过 SSE 流式发送给客户端,工具调用循环会一直运行,直到模型完成或触发迭代上限。对话历史位于 `ConversationStore` 接口之后,因此从内置的字典迁移到 Redis 只需提供一个实现。测试套件用一个编排好的假客户端替换 Anthropic 客户端 —— 确定性、可离线运行、无需 API 密钥。完整演练:[LLM 智能体](../tutorial/llm-agent.md)。
-
-### 关于已弃用的模板
-
-`fastapi-async-crud` 与 `fastapi-dockerized` 仍然随包提供,也仍然能生成可运行的项目 —— 使用它们不会出现任何问题。之所以标记为已弃用,是因为选择它们的理由已经不复存在:
-
-- `fastapi-dockerized` 的存在是为了添加 Dockerfile。当前每个模板都已附带 Dockerfile,而交互式部署选项也会为任意预设生成 Docker 文件。
-- `fastapi-async-crud` 演示的是基于 mock 存储的异步端点。`fastapi-sqlmodel` 做的是同样的事情,但面向真实的异步数据库,并且带有迁移。
-
-由这两个模板生成的现有项目无需任何处理。
 
 `fastkit list-templates` 会显示当前可用模板及其一行说明。
 

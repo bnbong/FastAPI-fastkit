@@ -1,45 +1,69 @@
 {% include "header.j2" %}
+"""Async SQLAlchemy engine, session factory and the request session dependency.
+
+Transactions are owned by the code that changes data: a service or
+repository calls ``await session.commit()`` once its unit of work succeeded.
+The request dependency below never commits on its own; it only rolls back
+when the request fails, so a failed commit can never be reported to the
+client as a success.
+
+The engine's pool is disposed on shutdown, by the application's own
+lifespan or by :data:`lifespan_router`. Configure the connection with
+``DATABASE_URL`` and SQL logging with ``DB_ECHO`` (environment or ``.env``).
+
+Statement parameters never appear in logs or exception messages
+(``hide_parameters=True``): an ``IntegrityError`` from an ``INSERT`` into
+``users`` would otherwise carry the email and the password hash into the
+server log.
+"""
+
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Annotated
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from fastapi import APIRouter, Depends, FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import declarative_base
+from sqlalchemy.orm import DeclarativeBase
 
+from {{ settings_module }} import settings
 
-class DatabaseSettings(BaseSettings):
-    """Database configuration settings."""
-
-    DATABASE_URL: str = {{ database_url | tojson }}
-
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-
-
-settings = DatabaseSettings()
-
-# Create async engine
 engine = create_async_engine(
     settings.DATABASE_URL,
-    echo=True,
-    future=True,
+    echo=settings.DB_ECHO,
+    hide_parameters=True,
+    pool_pre_ping=True,
 )
 
-# Create async session factory
-AsyncSessionLocal = async_sessionmaker(
-    engine,
-    class_=AsyncSession,
-    expire_on_commit=False,
-)
+SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
-# Create base class for models
-Base = declarative_base()
+
+class Base(DeclarativeBase):
+    """Declarative base class of every ORM model (``Base.metadata`` for Alembic)."""
 
 
 async def get_db() -> AsyncIterator[AsyncSession]:
-    """Dependency for getting async database session."""
-    async with AsyncSessionLocal() as session:
+    """Yield one session per request and roll it back if the request fails."""
+    async with SessionLocal() as session:
         try:
             yield session
-            await session.commit()
         except Exception:
             await session.rollback()
             raise
+
+
+#: ``session: SessionDep`` in an endpoint or service dependency signature.
+SessionDep = Annotated[AsyncSession, Depends(get_db)]
+
+
+@asynccontextmanager
+async def engine_lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Dispose of the connection pool when the application shuts down."""
+    try:
+        yield
+    finally:
+        await engine.dispose()
+
+
+#: Route-less router running :func:`engine_lifespan` with the application's
+#: lifespan. Include it before the routers that use the engine on startup.
+lifespan_router = APIRouter(lifespan=engine_lifespan)

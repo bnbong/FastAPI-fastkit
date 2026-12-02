@@ -1,61 +1,211 @@
 # --------------------------------------------------------------------------
 # Item endpoint testcases
 # --------------------------------------------------------------------------
+import asyncio
+from typing import Any
+
 import pytest
+from httpx import AsyncClient
+
+from src.api.deps import get_item_store
+from src.crud.items import MOCK_FILE, ItemStore
+from src.main import app
+from tests.conftest import ITEMS_URL
+
+NEW_ITEM = {"name": "New Item", "price": 30.0, "category": "new"}
+ENVELOPE_KEYS = {"timestamp", "status", "code", "path", "message"}
 
 
-@pytest.mark.asyncio
-async def test_read_all_items(client):
-    response = await client.get("/items/")
+def assert_envelope(body: dict[str, Any], status: int, code: str, path: str) -> None:
+    assert set(body) == ENVELOPE_KEYS
+    assert body["status"] == status
+    assert body["code"] == code
+    assert body["path"] == path
+    assert body["timestamp"].endswith("Z")
+
+
+async def test_list_items_returns_an_enveloped_page(client: AsyncClient) -> None:
+    response = await client.get(ITEMS_URL)
+
     assert response.status_code == 200
-    data = response.json()
-    assert data["status"] == 200
-    assert data["code"] == "HTTP-200"
-    assert isinstance(data["message"], list)
+    body = response.json()
+    assert_envelope(body, 200, "HTTP-200", ITEMS_URL)
+    page = body["message"]
+    assert set(page) == {"items", "total", "limit", "offset"}
+    assert page["total"] == 2
+    assert page["limit"] == 20
+    assert page["offset"] == 0
+    assert [item["id"] for item in page["items"]] == [1, 2]
 
 
-@pytest.mark.asyncio
-async def test_get_item_success(client):
-    response = await client.get("/items/1")
+async def test_list_items_limit_and_offset(client: AsyncClient) -> None:
+    response = await client.get(ITEMS_URL, params={"limit": 1, "offset": 1})
+
+    page = response.json()["message"]
+    assert [item["name"] for item in page["items"]] == ["Test Item 2"]
+    assert page["total"] == 2
+    assert page["limit"] == 1
+    assert page["offset"] == 1
+
+
+@pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 101}, {"offset": -1}])
+async def test_out_of_range_pagination_is_an_enveloped_422(
+    client: AsyncClient, params: dict[str, int]
+) -> None:
+    response = await client.get(ITEMS_URL, params=params)
+
+    assert response.status_code == 422
+    body = response.json()
+    assert_envelope(body, 422, "HTTP-006", ITEMS_URL)
+    assert body["message"][0]["loc"][0] == "query"
+
+
+async def test_collection_is_served_without_redirect(client: AsyncClient) -> None:
+    response = await client.get(ITEMS_URL, follow_redirects=False)
+
     assert response.status_code == 200
-    data = response.json()
-    assert data["message"]["id"] == 1
-    assert data["message"]["name"] == "Test Item 1"
 
 
-@pytest.mark.asyncio
-async def test_get_item_not_found(client):
-    response = await client.get("/items/999")
+async def test_get_item(client: AsyncClient) -> None:
+    response = await client.get(f"{ITEMS_URL}/1")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert_envelope(body, 200, "HTTP-200", f"{ITEMS_URL}/1")
+    assert body["message"]["name"] == "Test Item 1"
+
+
+async def test_get_item_not_found(client: AsyncClient) -> None:
+    response = await client.get(f"{ITEMS_URL}/999")
+
     assert response.status_code == 404
-    data = response.json()
-    assert data["code"] == "HTTP-002"
-    assert "Item not found" in data["message"]
+    body = response.json()
+    assert_envelope(body, 404, "DATA-002", f"{ITEMS_URL}/999")
+    assert body["message"] == "Item not found"
 
 
-@pytest.mark.asyncio
-async def test_create_item(client):
-    test_item = {"name": "New Item", "price": 30.0, "category": "test"}
-    response = await client.post("/items/", json=test_item)
+async def test_create_item_returns_201_and_location(client: AsyncClient) -> None:
+    response = await client.post(ITEMS_URL, json=NEW_ITEM)
+
     assert response.status_code == 201
-    data = response.json()
-    assert data["message"]["id"] == 2
+    body = response.json()
+    assert_envelope(body, 201, "HTTP-201", ITEMS_URL)
+    created = body["message"]
+    assert created["id"] not in (1, 2)
+    location = response.headers["location"]
+    assert location.endswith(f"{ITEMS_URL}/{created['id']}")
+    assert (await client.get(location)).json()["message"] == created
 
 
-@pytest.mark.asyncio
-async def test_update_item(client):
-    update_data = {"name": "Updated Item", "price": 25.0, "category": "test"}
-    response = await client.put("/items/1", json=update_data)
+async def test_invalid_body_is_an_enveloped_422(client: AsyncClient) -> None:
+    response = await client.post(ITEMS_URL, json={**NEW_ITEM, "price": -1})
+
+    assert response.status_code == 422
+    body = response.json()
+    assert_envelope(body, 422, "HTTP-006", ITEMS_URL)
+    assert body["message"][0]["loc"] == ["body", "price"]
+
+
+async def test_put_replaces_the_whole_item(client: AsyncClient) -> None:
+    await client.patch(f"{ITEMS_URL}/1", json={"description": "will be dropped"})
+
+    response = await client.put(
+        f"{ITEMS_URL}/1", json={"name": "Replaced", "price": 1.0, "category": "x"}
+    )
+
     assert response.status_code == 200
-    data = response.json()
-    assert data["message"]["name"] == "Updated Item"
+    assert response.json()["message"] == {
+        "id": 1,
+        "name": "Replaced",
+        "description": None,
+        "price": 1.0,
+        "category": "x",
+    }
 
 
-@pytest.mark.asyncio
-async def test_delete_item(client):
-    # First delete
-    response = await client.delete("/items/1")
+async def test_put_not_found(client: AsyncClient) -> None:
+    response = await client.put(f"{ITEMS_URL}/999", json=NEW_ITEM)
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "DATA-002"
+
+
+async def test_patch_changes_only_the_sent_fields(client: AsyncClient) -> None:
+    response = await client.patch(f"{ITEMS_URL}/1", json={"price": 99.0})
+
     assert response.status_code == 200
+    item = response.json()["message"]
+    assert item["price"] == 99.0
+    assert item["name"] == "Test Item 1"
 
-    # Verify deletion
-    verify_response = await client.get("/items/1")
-    assert verify_response.status_code == 404
+
+async def test_patch_rejects_null_for_required_fields(client: AsyncClient) -> None:
+    response = await client.patch(f"{ITEMS_URL}/1", json={"name": None})
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "HTTP-006"
+
+
+async def test_delete_item_returns_204_without_body(client: AsyncClient) -> None:
+    response = await client.delete(f"{ITEMS_URL}/1")
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert (await client.get(f"{ITEMS_URL}/1")).status_code == 404
+
+
+async def test_delete_item_not_found(client: AsyncClient) -> None:
+    response = await client.delete(f"{ITEMS_URL}/999")
+
+    assert response.status_code == 404
+    assert response.json()["message"] == "Item not found"
+
+
+async def test_unknown_route_is_an_enveloped_404(client: AsyncClient) -> None:
+    response = await client.get("/does-not-exist")
+
+    assert response.status_code == 404
+    assert_envelope(response.json(), 404, "HTTP-002", "/does-not-exist")
+
+
+async def test_wrong_method_is_an_enveloped_405(client: AsyncClient) -> None:
+    response = await client.post(f"{ITEMS_URL}/1", json=NEW_ITEM)
+
+    assert response.status_code == 405
+    assert_envelope(response.json(), 405, "HTTP-003", f"{ITEMS_URL}/1")
+    assert "allow" in response.headers
+
+
+class BrokenStore(ItemStore):
+    async def get(self, item_id: int) -> dict[str, Any] | None:
+        raise RuntimeError("database password=hunter2 leaked")
+
+
+async def test_unhandled_error_is_a_generic_enveloped_500(
+    client: AsyncClient, store: ItemStore
+) -> None:
+    app.dependency_overrides[get_item_store] = lambda: BrokenStore(store.path)
+
+    response = await client.get(f"{ITEMS_URL}/1")
+
+    assert response.status_code == 500
+    body = response.json()
+    assert_envelope(body, 500, "SEVR-001", f"{ITEMS_URL}/1")
+    assert body["message"] == "Internal server error"
+    assert "hunter2" not in response.text
+
+
+async def test_tests_do_not_modify_the_shipped_mock_file(client: AsyncClient) -> None:
+    before = MOCK_FILE.read_bytes()
+
+    await client.post(ITEMS_URL, json=NEW_ITEM)
+    await client.delete(f"{ITEMS_URL}/1")
+
+    assert MOCK_FILE.read_bytes() == before
+
+
+async def test_concurrent_creates_get_unique_ids(store: ItemStore) -> None:
+    created = await asyncio.gather(*(store.create(dict(NEW_ITEM)) for _ in range(20)))
+
+    ids = [item["id"] for item in created]
+    assert len(set(ids)) == 20

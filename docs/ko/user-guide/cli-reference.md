@@ -494,29 +494,23 @@ $ fastkit startdemo [OPTIONS]
 
 | 템플릿 | 설명 | 기능 |
 |----------|-------------|----------|
+| `fastapi-hello` | 가장 작은 FastAPI 앱 | 엔드포인트 3개, pydantic 모델 1개, 테스트 1개 |
 | `fastapi-default` | 간단한 FastAPI 프로젝트 | 기본 CRUD, Mock 데이터 |
 | `fastapi-domain-starter` | 도메인 지향 스타터 | 업무 개념별 폴더 분리, `/health` |
 | `fastapi-auth-jwt` | JWT 인증 | 액세스/리프레시 회전, argon2id, 역할·스코프, Alembic |
-| `fastapi-sqlmodel` | 비동기 SQLModel 영속성 | SQLModel + 비동기 SQLAlchemy, Alembic, 제네릭 CRUD, 페이지네이션 |
+| `fastapi-sqlmodel` | 비동기 SQLModel 영속성 | SQLModel + 비동기 SQLAlchemy, Alembic, 제네릭 CRUD, 페이지네이션, SQLite / PostgreSQL / MySQL |
 | `fastapi-llm-agent` | 스트리밍 Claude 에이전트 | SSE 스트리밍, 도구 호출 루프, 대화 기록 |
 | `fastapi-custom-response` | 맞춤형 응답 시스템 | 맞춤형 응답, 페이지네이션 |
-| `fastapi-psql-orm` | PostgreSQL용 FastAPI API | PostgreSQL, SQLAlchemy, Alembic |
 | `fastapi-mcp` | Model Context Protocol 서버 | MCP 통합 |
 | `fastapi-single-module` | 단일 파일 실습용 | 모듈 하나, 패키지 경계 없음 |
 | `fastapi-empty` | 최소 구성 FastAPI 프로젝트 | 최소 설정만 포함 |
-| `fastapi-async-crud` | *(deprecated)* 비동기 item 관리 API | `fastapi-sqlmodel` 로 대체 |
-| `fastapi-dockerized` | *(deprecated)* Docker 기반 FastAPI API | Docker 구성은 이제 모든 최신 템플릿에 포함 |
-
-deprecated 템플릿도 여전히 동작하는 프로젝트를 만들어 냅니다. 다만 새로
-시작하는 프로젝트에는 더 이상 권장하지 않습니다.
-[어떤 스타터를 고를까?](choosing-a-starter.md) 를 참고하세요.
 
 #### 예시
 
 <div class="termy">
 
 ```console
-$ fastkit startdemo fastapi-psql-orm
+$ fastkit startdemo fastapi-sqlmodel
 Enter the project name: my-blog
 Enter the author name: Jane Smith
 Enter the author email: jane@example.com
@@ -525,7 +519,7 @@ Enter the project description: Blog API with PostgreSQL
 Select package manager (pip, uv, pdm, poetry) [uv]: poetry
 Do you want to proceed with project creation? [y/N]: y
 
-✨ FastAPI project 'my-blog' from 'fastapi-psql-orm' has been created!
+✨ FastAPI project 'my-blog' from 'fastapi-sqlmodel' has been created!
 ```
 
 </div>
@@ -607,18 +601,21 @@ $ fastkit list-templates [OPTIONS]
 
 ```console
 $ fastkit list-templates
-                      Available Templates
-┌─────────────────────────┬───────────────────────────────────┐
-│ fastapi-custom-response │ Async Item Management API with    │
-│                         │ Custom Response System            │
-│ fastapi-dockerized      │ Dockerized FastAPI Item           │
-│                         │ Management API                    │
-│ fastapi-empty           │ No description                    │
-│ fastapi-async-crud      │ Async Item Management API Server  │
-│ fastapi-psql-orm        │ Dockerized FastAPI Item           │
-│                         │ Management API with PostgreSQL    │
-│ fastapi-default         │ Simple FastAPI Project            │
-└─────────────────────────┴───────────────────────────────────┘
+                              Available Templates
+┌───────────────────────────┬──────────────────────────────────────────────────┐
+│fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
+│                           │ their tests                                      │
+│fastapi-empty              │ Minimal FastAPI Template                         │
+│fastapi-single-module      │ FastAPI Single Module Template                   │
+│fastapi-default            │ Simple FastAPI Project                           │
+│fastapi-domain-starter     │ FastAPI Domain Starter                           │
+│fastapi-custom-response    │ Async Item Management API with Custom Response   │
+│                           │ System                                           │
+│fastapi-auth-jwt           │ FastAPI JWT Authentication                       │
+│fastapi-sqlmodel           │ FastAPI SQLModel                                 │
+│fastapi-mcp                │ FastAPI MCP Project                              │
+│fastapi-llm-agent          │ FastAPI LLM Agent                                │
+└───────────────────────────┴──────────────────────────────────────────────────┘
 ```
 
 </div>
@@ -790,11 +787,10 @@ $ fastkit list-templates
 
 # 템플릿으로부터 생성
 $ fastkit startdemo
-# 데이터베이스 프로젝트라면 fastapi-psql-orm 선택
+# 데이터베이스 프로젝트라면 fastapi-sqlmodel 선택
 
-# 데이터베이스 설정 (PostgreSQL 템플릿용)
+# 데이터베이스 설정 (기본값은 SQLite)
 $ cd my-project
-$ docker-compose up -d postgres
 $ source .venv/bin/activate
 $ alembic upgrade head
 $ fastkit runserver

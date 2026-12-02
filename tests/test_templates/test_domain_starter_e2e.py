@@ -12,7 +12,7 @@
 #   - exercise the full ``fastkit startdemo fastapi-domain-starter`` flow
 #     once and pin down what the generated artefact must contain;
 #   - import the generated app inside its own ``.venv`` and verify
-#     ``GET /api/v1/health`` actually responds 200.
+#     ``GET /health`` (application root) actually responds 200.
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
@@ -228,16 +228,15 @@ class TestStartdemoGeneratedAppRuns:
             f"startdemo did not provision a uv venv."
         )
 
-        # Tiny driver script: import the app, hit /api/v1/health, write
+        # Tiny driver script: import the app, hit /health, write
         # status code + body to stdout. Keep this to one process so we
         # don't have to bring up an HTTP server.
         driver = (
             "import sys\n"
             "from fastapi.testclient import TestClient\n"
             "from src.app.main import app\n"
-            "from src.app.core.config import settings\n"
             "client = TestClient(app)\n"
-            "r = client.get(f'{settings.API_V1_PREFIX}/health')\n"
+            "r = client.get('/health')\n"
             "sys.stdout.write(f'{r.status_code}|{r.text}')\n"
         )
 
@@ -255,10 +254,8 @@ class TestStartdemoGeneratedAppRuns:
         )
 
         status_str, _, body = completed.stdout.partition("|")
-        assert (
-            status_str == "200"
-        ), f"/api/v1/health returned {status_str!r}; body: {body!r}"
-        assert "ok" in body, f"/api/v1/health body must mention 'ok'; got: {body!r}"
+        assert status_str == "200", f"/health returned {status_str!r}; body: {body!r}"
+        assert body == '{"status":"ok"}', f"unexpected /health body: {body!r}"
 
 
 # --------------------------------------------------------------------------

@@ -237,3 +237,27 @@ class TestCleanupFailedProject:
 
         # then
         assert project.exists()
+
+
+def test_auth_route_conflicts_are_reported(tmp_path: Path) -> None:
+    """A template router claiming /auth or /users is warned about."""
+    config = {"authentication": "JWT"}
+    options = _options(
+        template="fastapi-default", preset_id="classic-layered", config=config
+    )
+    scaffolder = ProjectScaffolder(_settings(str(tmp_path)), options)
+    project = tmp_path / "project"
+    project.mkdir()
+
+    with (
+        patch.object(
+            scaffolder.strategist,
+            "auth_route_conflicts",
+            return_value=["src/api/routes/users.py already defines /users routes"],
+        ),
+        patch("fastapi_fastkit.backend.scaffolder.print_warning") as warn,
+    ):
+        scaffolder._generate_dynamic_config(str(project), config)
+
+    titles = [call.kwargs.get("title") for call in warn.call_args_list]
+    assert "Authentication routes" in titles

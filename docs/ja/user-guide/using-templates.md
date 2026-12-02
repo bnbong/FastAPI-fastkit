@@ -10,25 +10,36 @@ FastAPI-fastkit は、さまざまな技術スタックですばやく開発を�
 
 ```console
 $ fastkit list-templates
-                      Available Templates
-┌─────────────────────────┬───────────────────────────────────┐
-│ fastapi-custom-response │ Async Item Management API with    │
-│                         │ Custom Response System            │
-│ fastapi-dockerized      │ Dockerized FastAPI Item           │
-│                         │ Management API                    │
-│ fastapi-empty           │ No description                    │
-│ fastapi-async-crud      │ Async Item Management API Server  │
-│ fastapi-psql-orm        │ Dockerized FastAPI Item           │
-│                         │ Management API with PostgreSQL    │
-│ fastapi-default         │ Simple FastAPI Project            │
-└─────────────────────────┴───────────────────────────────────┘
+                              Available Templates
+┌───────────────────────────┬──────────────────────────────────────────────────┐
+│fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
+│                           │ their tests                                      │
+│fastapi-empty              │ Minimal FastAPI Template                         │
+│fastapi-single-module      │ FastAPI Single Module Template                   │
+│fastapi-default            │ Simple FastAPI Project                           │
+│fastapi-domain-starter     │ FastAPI Domain Starter                           │
+│fastapi-custom-response    │ Async Item Management API with Custom Response   │
+│                           │ System                                           │
+│fastapi-auth-jwt           │ FastAPI JWT Authentication                       │
+│fastapi-sqlmodel           │ FastAPI SQLModel                                 │
+│fastapi-mcp                │ FastAPI MCP Project                              │
+│fastapi-llm-agent          │ FastAPI LLM Agent                                │
+└───────────────────────────┴──────────────────────────────────────────────────┘
 ```
 
 </div>
 
 ## テンプレートの説明
 
-### 1. `fastapi-default`
+### 1. `fastapi-hello`
+
+**最小の FastAPI アプリ**
+
+- 1 つの `main.py` に 3 つのエンドポイント: `GET /` (任意のクエリパラメータ `name`)、`POST /items` (項目をメモリに保存し 201 を返す)、`GET /items/{item_id}` (存在しなければ 404)
+- pydantic モデル 1 つとテストファイル 1 つ、設定モジュールなし
+- FastAPI が初めてなら最初に生成するテンプレート
+
+### 2. `fastapi-default`
 
 **シンプルな FastAPI プロジェクト**
 
@@ -42,21 +53,6 @@ $ fastkit list-templates
 - FastAPI の初心者
 - シンプルな Web API
 - 学習やプロトタイピング
-
-### 2. `fastapi-async-crud`
-
-**非同期アイテム管理 API サーバー**
-
-- 完全に非同期な FastAPI アプリケーション
-- async / await を使った高度な CRUD 操作
-- I/O 操作のパフォーマンス向上
-- 非同期パターンを用いたモックデータストレージ
-
-**適した用途:**
-
-- 高パフォーマンスアプリケーション
-- I/O 集約的な処理
-- モダンな非同期 Python 開発
 
 ### 3. `fastapi-custom-response`
 
@@ -73,37 +69,7 @@ $ fastkit list-templates
 - 高度なエラーハンドリングが必要な場面
 - レスポンスにカスタムビジネスロジックを含める場合
 
-### 4. `fastapi-dockerized`
-
-**Docker 化された FastAPI アイテム管理 API**
-
-- 完全な Docker コンテナ化
-- 本番運用向けのデプロイ構成
-- マルチステージ Docker ビルド
-- 環境ベースの設定
-
-**適した用途:**
-
-- 本番デプロイ
-- コンテナ化された環境
-- DevOps と CI/CD パイプライン
-
-### 5. `fastapi-psql-orm`
-
-**PostgreSQL 対応の Docker 化された FastAPI アイテム管理 API**
-
-- PostgreSQL データベース統合
-- SQLAlchemy ORM と Alembic マイグレーション
-- ローカル開発のための Docker Compose
-- フル機能のデータベース CRUD 操作
-
-**適した用途:**
-
-- データベース駆動のアプリケーション
-- 本番品質のデータストレージ
-- 複雑なデータリレーションシップ
-
-### 6. `fastapi-empty`
+### 4. `fastapi-empty`
 
 **最小構成の FastAPI プロジェクト**
 
@@ -128,7 +94,7 @@ $ fastkit startdemo
 Enter the project name: my-blog-api
 Enter the author name: John Doe
 Enter the author email: john@example.com
-Enter the project description: Blog API with PostgreSQL
+Enter the project description: Blog API
 
 Available Templates:
            fastapi-default
@@ -140,37 +106,23 @@ Available Templates:
 │ Features    │ Basic CRUD           │
 └─────────────┴──────────────────────┘
 
-           fastapi-psql-orm
-┌─────────────┬──────────────────────┐
-│ Description │ Dockerized FastAPI   │
-│             │ Item Management API  │
-│             │ with PostgreSQL      │
-│ Stack       │ FastAPI, PostgreSQL, │
-│             │ SQLAlchemy, Docker   │
-│ Database    │ PostgreSQL           │
-│ Features    │ Full ORM, Migrations │
-└─────────────┴──────────────────────┘
-
-Select template (fastapi-default, fastapi-async-crud, fastapi-custom-response, fastapi-dockerized, fastapi-psql-orm, fastapi-empty): fastapi-psql-orm
+Select template (fastapi-hello, fastapi-default, fastapi-custom-response, fastapi-empty): fastapi-default
 
            Project Information
 ┌──────────────┬─────────────────────┐
 │ Project Name │ my-blog-api         │
 │ Author       │ John Doe            │
 │ Author Email │ john@example.com    │
-│ Description  │ Blog API with       │
-│              │ PostgreSQL          │
+│ Description  │ Blog API            │
 └──────────────┴─────────────────────┘
 
        Template Dependencies
 ┌──────────────┬───────────────────┐
 │ Dependency 1 │ fastapi           │
 │ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ sqlalchemy        │
-│ Dependency 4 │ alembic           │
-│ Dependency 5 │ psycopg2-binary   │
-│ Dependency 6 │ python-dotenv     │
-│ Dependency 7 │ pytest            │
+│ Dependency 3 │ pydantic          │
+│ Dependency 4 │ pydantic-settings │
+│ Dependency 5 │ python-dotenv     │
 └──────────────┴───────────────────┘
 
 Available Package Managers:
@@ -185,96 +137,31 @@ Available Package Managers:
 Select package manager (pip, uv, pdm, poetry) [uv]: uv
 Do you want to proceed with project creation? [y/N]: y
 
-✨ FastAPI project 'my-blog-api' from 'fastapi-psql-orm' has been created successfully!
+✨ FastAPI project 'my-blog-api' from 'fastapi-default' has been created successfully!
 ```
 
 </div>
 
 ## テンプレートの機能比較
 
-| 機能 | Default | Async CRUD | Custom Response | Dockerized | PostgreSQL ORM | Empty |
-|---|---|---|---|---|---|---|
-| **基本 FastAPI** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **モックデータ** | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| **非同期サポート** | 基本 | ✅ | ✅ | ✅ | ✅ | ❌ |
-| **カスタムレスポンス** | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
-| **Docker** | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ |
-| **データベース** | モック | モック | モック | モック | PostgreSQL | なし |
-| **ORM** | ❌ | ❌ | ❌ | ❌ | SQLAlchemy | ❌ |
-| **マイグレーション** | ❌ | ❌ | ❌ | ❌ | Alembic | ❌ |
-| **テスト** | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
-| **適した用途** | 学習 | パフォーマンス | カスタム API | 本番運用 | DB アプリ | カスタム |
+| 機能 | Hello | Default | Custom Response | Empty |
+| --------- | --------- | --------- | --------- | --------- |
+| **基本 FastAPI** | ✅ | ✅ | ✅ | ✅ |
+| **モックデータ** | ❌ | ✅ | ✅ | ❌ |
+| **非同期サポート** | 基本 | 基本 | ✅ | ❌ |
+| **カスタムレスポンス** | ❌ | ❌ | ✅ | ❌ |
+| **Docker** | ❌ | ❌ | ❌ | ❌ |
+| **データベース** | なし | モック | モック | なし |
+| **ORM** | ❌ | ❌ | ❌ | ❌ |
+| **マイグレーション** | ❌ | ❌ | ❌ | ❌ |
+| **テスト** | ✅ | ✅ | ✅ | ❌ |
+| **適した用途** | 最初の一歩 | 学習 | カスタム API | カスタム |
 
 ## テンプレートごとのセットアップ
 
-### `fastapi-psql-orm` を使う
+### `fastapi-sqlmodel` を使う
 
-このテンプレートは PostgreSQL のフルセットアップを含みます。作成後:
-
-1. **Docker で PostgreSQL を起動:**
-
-<div class="termy">
-
-```console
-$ cd my-blog-api
-$ docker-compose up -d postgres
-Starting my-blog-api_postgres_1 ... done
-```
-
-</div>
-
-2. **データベースマイグレーションを実行:**
-
-<div class="termy">
-
-```console
-$ source .venv/bin/activate
-$ alembic upgrade head
-INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
-INFO  [alembic.runtime.migration] Will assume transactional DDL.
-INFO  [alembic.runtime.migration] Running upgrade -> bedcdc35b64a, first alembic
-```
-
-</div>
-
-3. **API サーバーを起動:**
-
-<div class="termy">
-
-```console
-$ fastkit runserver
-INFO:     Uvicorn running on http://127.0.0.1:8000
-```
-
-</div>
-
-### `fastapi-dockerized` を使う
-
-このテンプレートは Docker のフル機能を提供します:
-
-1. **Docker イメージのビルド:**
-
-<div class="termy">
-
-```console
-$ cd my-dockerized-api
-$ docker build -t my-dockerized-api .
-Successfully built abc123def456
-Successfully tagged my-dockerized-api:latest
-```
-
-</div>
-
-2. **コンテナの起動:**
-
-<div class="termy">
-
-```console
-$ docker run -p 8000:8000 my-dockerized-api
-INFO:     Uvicorn running on http://0.0.0.0:8000
-```
-
-</div>
+`fastapi-sqlmodel` は、1 つの `DATABASE_URL` で SQLite、PostgreSQL、MySQL を利用できます。
 
 ### `fastapi-custom-response` を使う
 
@@ -346,32 +233,6 @@ my-project/
 └── requirements.txt
 ```
 
-### `fastapi-psql-orm` の構造
-```
-my-project/
-├── src/
-│   ├── main.py
-│   ├── core/
-│   │   ├── config.py
-│   │   └── db.py
-│   ├── api/
-│   │   ├── api.py
-│   │   ├── deps.py
-│   │   └── routes/items.py
-│   ├── crud/items.py
-│   ├── schemas/items.py
-│   ├── alembic/
-│   │   ├── env.py
-│   │   └── versions/
-│   └── utils/
-├── tests/
-├── scripts/
-├── docker-compose.yml
-├── Dockerfile
-├── alembic.ini
-└── requirements.txt
-```
-
 ## テンプレートのカスタマイズ
 
 テンプレートからプロジェクトを作成した後、必要に応じてカスタマイズできます:
@@ -424,10 +285,7 @@ VERSION=1.0.0
 DEBUG=True
 
 # Database (for PostgreSQL templates)
-DATABASE_URL=postgresql://user:password@localhost:5432/myblogdb
-POSTGRES_USER=user
-POSTGRES_PASSWORD=password
-POSTGRES_DB=myblogdb
+DATABASE_URL=postgresql+asyncpg://user:password@localhost:5432/myblogdb
 
 # Security
 SECRET_KEY=your-super-secret-key-here
@@ -460,11 +318,9 @@ tests/test_items.py::test_delete_item PASSED
 
 ### 1. 適切なテンプレートを選ぶ
 
-- **学習 / シンプルな API**: `fastapi-default`
-- **高パフォーマンス**: `fastapi-async-crud`
+- **学習 / シンプルな API**: `fastapi-hello`, `fastapi-default`
 - **カスタムレスポンス形式**: `fastapi-custom-response`
-- **本番デプロイ**: `fastapi-dockerized`
-- **データベースアプリケーション**: `fastapi-psql-orm`
+- **データベースアプリケーション**: `fastapi-sqlmodel`
 - **独自アーキテクチャ**: `fastapi-empty`
 
 ### 2. 作成とセットアップ
@@ -499,16 +355,13 @@ $ fastkit addroute new-resource your-project
 
 ### 4. デプロイ
 
-本番向けテンプレート (`fastapi-dockerized`、`fastapi-psql-orm`) の場合:
+本番向けテンプレート (`fastapi-sqlmodel`) の場合:
 
 <div class="termy">
 
 ```console
 # 本番ビルド
 $ docker build -t your-app .
-
-# Docker Compose でデプロイ
-$ docker-compose up -d
 ```
 
 </div>
@@ -519,7 +372,7 @@ $ docker-compose up -d
 
 - 学習にはシンプルなテンプレートから始める
 - データ駆動型アプリにはデータベース対応のテンプレート
-- 本番デプロイには Docker 対応テンプレート
+- 本番デプロイには `Dockerfile` 付きのテンプレート (`fastapi-sqlmodel`, `fastapi-auth-jwt`, `fastapi-llm-agent`) を使うか、`init` で Docker を選択してください
 
 ### 2. 環境管理
 
@@ -553,18 +406,10 @@ PostgreSQL に接続できない場合:
    ```
    </div>
 
-2. **PostgreSQL コンテナを確認:**
-
-   <div class="termy">
-   ```console
-   $ docker-compose logs postgres
-   ```
-   </div>
-
-3. **環境変数を確認:**
+2. **環境変数を確認:**
 
    ```env
-   DATABASE_URL=postgresql://user:password@localhost:5432/dbname
+   DATABASE_URL=postgresql+asyncpg://user:password@localhost:5432/dbname
    ```
 
 ### Docker ビルドの失敗

@@ -3,58 +3,91 @@ Authentication dependencies for API and MCP endpoints.
 """
 
 import secrets
+from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import Depends, HTTPException, Security, status
+from fastapi.security import (
+    APIKeyHeader,
+    HTTPAuthorizationCredentials,
+    HTTPBearer,
+    OAuth2PasswordBearer,
+)
 
+from src.auth.security import decode_access_token
+from src.auth.users import User, get_user
 from src.core.config import settings
 
-security = HTTPBearer(auto_error=False)
+# The API's user authentication: OAuth2 password flow. ``tokenUrl`` is the
+# login endpoint, so Swagger UI's "Authorize" button works out of the box.
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_PREFIX}/auth/token")
+
+# MCP transport credentials (see verify_mcp_access). Not part of the OpenAPI
+# schema: fastapi-mcp registers its transport routes with
+# include_in_schema=False.
+MCP_API_KEY_HEADER = "X-MCP-API-Key"
+mcp_bearer = HTTPBearer(auto_error=False)
+mcp_api_key_header = APIKeyHeader(name=MCP_API_KEY_HEADER, auto_error=False)
 
 
-def verify_token(token: str) -> dict:
-    """Verify JWT token and return payload."""
+def credentials_error(detail: str = "Could not validate credentials") -> HTTPException:
+    """A fresh 401 for every failure (never re-raise a shared instance)."""
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=detail,
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def user_from_token(token: str) -> User:
+    """Resolve a JWT access token to an existing user, or raise 401."""
     try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        return payload
-    except jwt.PyJWTError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Could not validate credentials",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-
-def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
-    """Get current authenticated user from JWT token."""
-    if not credentials:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Not authenticated",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    payload = verify_token(credentials.credentials)
+        payload = decode_access_token(token)
+    except jwt.InvalidTokenError as exc:
+        raise credentials_error() from exc
     user_id = payload.get("sub")
-    if user_id is None:
+    user = get_user(user_id) if isinstance(user_id, str) else None
+    if user is None:
+        raise credentials_error()
+    return user
+
+
+def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]) -> User:
+    """The user the bearer token belongs to (401 if missing or invalid)."""
+    return user_from_token(token)
+
+
+def get_current_active_user(
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> User:
+    """The current user, refused with 403 when the account is disabled."""
+    if not current_user.active:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Could not validate credentials",
-            headers={"WWW-Authenticate": "Bearer"},
+            status_code=status.HTTP_403_FORBIDDEN, detail="Inactive user"
         )
-
-    return {"user_id": user_id, "username": payload.get("username")}
-
-
-def get_current_active_user(current_user: dict = Depends(get_current_user)):
-    """Get current active user."""
-    if not current_user.get("active", True):
-        raise HTTPException(status_code=400, detail="Inactive user")
     return current_user
 
 
-def verify_mcp_access(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
+CurrentUser = Annotated[User, Depends(get_current_active_user)]
+
+
+def get_current_superuser(current_user: CurrentUser) -> User:
+    if not current_user.is_superuser:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Not enough privileges"
+        )
+    return current_user
+
+
+CurrentSuperuser = Annotated[User, Depends(get_current_superuser)]
+
+
+def verify_mcp_access(
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None, Security(mcp_bearer)
+    ] = None,
+    api_key: Annotated[str | None, Security(mcp_api_key_header)] = None,
+) -> None:
     """Verify access to the MCP transport endpoints.
 
     Wired into the MCP server through ``AuthConfig(dependencies=[...])`` in
@@ -62,42 +95,31 @@ def verify_mcp_access(credentials: HTTPAuthorizationCredentials | None = Depends
     endpoint (``GET {MCP_MOUNT_PATH}``) and the message endpoint
     (``POST {MCP_MOUNT_PATH}/messages/``).
 
-    - ``MCP_API_KEY`` set: require ``Authorization: Bearer <MCP_API_KEY>``.
-    - ``MCP_API_KEY`` unset: require a valid JWT access token instead.
+    - ``MCP_API_KEY`` set: require the key, sent as ``X-MCP-API-Key: <key>``
+      or as ``Authorization: Bearer <key>``. A JWT alone is not enough.
+    - ``MCP_API_KEY`` unset: require ``Authorization: Bearer <JWT>`` of an
+      existing, active user.
 
     The MCP endpoint is never open without credentials.
+
+    fastapi-mcp forwards the ``Authorization`` header (only that header) to
+    the API endpoints it calls as tools. Sending the key in ``X-MCP-API-Key``
+    keeps ``Authorization`` free for a user's JWT, so write tools act as that
+    user even in API-key mode.
     """
     if settings.MCP_API_KEY:
-        # Use API key authentication for MCP (constant-time comparison)
-        if not credentials or not secrets.compare_digest(
-            credentials.credentials.encode("utf-8"),
-            settings.MCP_API_KEY.encode("utf-8"),
+        presented = api_key or (credentials.credentials if credentials else None)
+        # Constant-time comparison.
+        if presented is None or not secrets.compare_digest(
+            presented.encode("utf-8"), settings.MCP_API_KEY.encode("utf-8")
         ):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid MCP API key",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-    else:
-        # Use JWT authentication for MCP
-        if not credentials:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="MCP authentication required",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-        verify_token(credentials.credentials)
+            raise credentials_error("Invalid MCP API key")
+        return
 
-    return True
-
-
-def optional_auth(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
-    """Optional authentication for endpoints that work with or without auth."""
-    if not credentials:
-        return None
-
-    try:
-        payload = verify_token(credentials.credentials)
-        return {"user_id": payload.get("sub"), "username": payload.get("username")}
-    except HTTPException:
-        return None
+    if credentials is None:
+        raise credentials_error("MCP authentication required")
+    user = user_from_token(credentials.credentials)
+    if not user.active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Inactive user"
+        )

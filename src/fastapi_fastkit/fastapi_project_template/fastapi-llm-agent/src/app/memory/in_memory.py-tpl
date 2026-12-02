@@ -4,28 +4,53 @@
 # Good enough for a single-process dev server and for tests. It does not
 # survive a restart and is not shared between workers — swap in a Redis or
 # database implementation of ``ConversationStore`` before scaling out.
+#
+# Memory is bounded by conversation count: the store holds at most
+# ``MAX_CONVERSATIONS`` conversations and, when a new one would exceed that,
+# evicts the least recently used one (the conversation read or appended to
+# longest ago). An evicted id behaves like an unknown one, so the API
+# answers 404 for it. The length of each conversation is capped by the chat
+# route (``MAX_MESSAGES_PER_CONVERSATION``, answered with 409).
 # --------------------------------------------------------------------------
 import asyncio
-from collections import defaultdict
+from collections import OrderedDict
 
+from src.app.core.config import settings
 from src.app.memory.base import ConversationStore, Message
 
 
 class InMemoryConversationStore(ConversationStore):
-    """Conversation history held in a dict, guarded by a lock."""
+    """Conversation history in an LRU-ordered dict, guarded by a lock."""
 
-    def __init__(self) -> None:
-        self._conversations: dict[str, list[Message]] = defaultdict(list)
+    def __init__(self, *, max_conversations: int | None = None) -> None:
+        limit = (
+            settings.MAX_CONVERSATIONS
+            if max_conversations is None
+            else max_conversations
+        )
+        if limit < 1:
+            raise ValueError("max_conversations must be at least 1")
+        self._max_conversations = limit
+        # Oldest use first: the first key is the next one to be evicted.
+        self._conversations: OrderedDict[str, list[Message]] = OrderedDict()
         self._lock = asyncio.Lock()
 
     async def get(self, conversation_id: str) -> list[Message]:
         async with self._lock:
+            messages = self._conversations.get(conversation_id)
+            if messages is None:
+                return []
+            self._conversations.move_to_end(conversation_id)
             # Copy so callers cannot mutate stored history by accident.
-            return list(self._conversations.get(conversation_id, []))
+            return list(messages)
 
     async def append(self, conversation_id: str, *messages: Message) -> None:
         async with self._lock:
-            self._conversations[conversation_id].extend(messages)
+            stored = self._conversations.setdefault(conversation_id, [])
+            stored.extend(messages)
+            self._conversations.move_to_end(conversation_id)
+            while len(self._conversations) > self._max_conversations:
+                self._conversations.popitem(last=False)
 
     async def delete(self, conversation_id: str) -> None:
         async with self._lock:

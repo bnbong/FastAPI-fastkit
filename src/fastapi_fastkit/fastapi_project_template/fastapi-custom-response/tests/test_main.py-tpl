@@ -1,0 +1,68 @@
+# --------------------------------------------------------------------------
+# Application-level testcases (health, OpenAPI, settings)
+# --------------------------------------------------------------------------
+import pytest
+from httpx import AsyncClient
+
+from src.core.config import Settings
+from tests.conftest import ITEMS_URL
+
+
+async def test_health(client: AsyncClient) -> None:
+    response = await client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+async def test_openapi_documents_envelopes_tags_and_errors(
+    client: AsyncClient,
+) -> None:
+    schema = (await client.get("/openapi.json")).json()
+    paths = schema["paths"]
+    components = schema["components"]["schemas"]
+
+    assert set(paths[ITEMS_URL]) == {"get", "post"}
+    item_routes = paths[f"{ITEMS_URL}/{{item_id}}"]
+    assert set(item_routes) == {"get", "put", "patch", "delete"}
+    for operation in [*paths[ITEMS_URL].values(), *item_routes.values()]:
+        assert operation["tags"] == ["items"]
+        assert "500" in operation["responses"]
+        validation = operation["responses"]["422"]["content"]["application/json"]
+        assert validation["schema"]["$ref"].endswith("/ValidationErrorResponse")
+    for operation in item_routes.values():
+        not_found = operation["responses"]["404"]["content"]["application/json"]
+        assert not_found["schema"]["$ref"].endswith("/ErrorResponse")
+    assert "HTTPValidationError" not in components
+    assert components["ErrorResponse"]["examples"][0]["status"] == 404
+    assert components["ItemRead"]["examples"][0]["name"] == "Test Item 1"
+    assert "password" not in str(components)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            "http://localhost:3000, ,https://example.com/",
+            ["http://localhost:3000", "https://example.com"],
+        ),
+        ('["http://localhost:3000", ""]', ["http://localhost:3000"]),
+        ("", []),
+    ],
+)
+def test_cors_origins_never_contain_an_empty_origin(
+    monkeypatch: pytest.MonkeyPatch, raw: str, expected: list[str]
+) -> None:
+    # _env_file=None: a developer's .env must not change the result.
+    monkeypatch.setenv("BACKEND_CORS_ORIGINS", raw)
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+
+    assert settings.all_cors_origins == expected
+
+
+def test_business_routes_default_to_the_v1_prefix(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("API_V1_PREFIX", raising=False)
+
+    assert Settings(_env_file=None).API_V1_PREFIX == "/api/v1"  # type: ignore[call-arg]

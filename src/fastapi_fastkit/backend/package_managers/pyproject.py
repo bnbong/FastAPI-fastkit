@@ -23,13 +23,18 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import copy
+import os
 import re
 import tomllib
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
 
 from fastapi_fastkit.core.settings import DEFAULT_REQUIRES_PYTHON
 from fastapi_fastkit.utils.logging import debug_log
+from fastapi_fastkit.utils.textio import (
+    read_text_preserving_newlines,
+    write_text_preserving_newlines,
+)
 
 #: Fallback for a header line ``tomllib`` cannot parse on its own.
 _TABLE_HEADER_PATTERN = re.compile(
@@ -789,8 +794,132 @@ def update_pep621_pyproject(
     return ensure_requires_python(updated)
 
 
+def append_tool_table(
+    content: str,
+    tool: str,
+    statements: Sequence[str],
+    only_without_build_system: bool = False,
+) -> Optional[str]:
+    """
+    Add a ``[tool.<tool>]`` table to a pyproject.toml text.
+
+    Nothing already in the file changes. Without any ``[tool.<tool>*]``
+    table the new table goes at the end, after one blank line. When the
+    file has only sub-tables (``[tool.poetry.group.dev.dependencies]``,
+    ``[tool.pdm.scripts]``, ...), ``[tool.<tool>]`` itself is still
+    undefined and the statements are still missing, so the table is
+    inserted just before the first sub-table (and the comment lines
+    directly above it).
+
+    A ``[tool.<tool>]`` table the file defines itself, as a header or
+    through dotted keys, is the owner's configuration and is left alone,
+    whether or not it sets the keys of ``statements``.
+
+    :param content: Current pyproject text (LF line endings)
+    :param tool: Tool name (``poetry``, ``pdm``)
+    :param statements: ``key = value`` lines of the new table
+    :param only_without_build_system: Add only when the file declares no
+        ``[build-system]`` (a project with nothing to install)
+    :return: The new text, or None when the file already defines
+        ``[tool.<tool>]`` (or has a ``[build-system]`` with
+        ``only_without_build_system``)
+    :raises PyprojectMergeError: if ``content`` is not valid TOML, or the
+        table cannot be added without changing anything else
+    """
+    data = parse_toml(content)
+    if only_without_build_system and "build-system" in data:
+        return None
+    tool_tables = data.get("tool")
+    existing = tool_tables.get(tool) if isinstance(tool_tables, dict) else None
+    header = f"[tool.{_key_repr(tool)}]"
+    if existing is None:
+        separator = "\n" if not content or content.endswith("\n") else "\n\n"
+        table = "\n".join([header, *statements]) + "\n"
+        updated = content + separator + table if content else table
+        parse_toml(updated)
+        return updated
+
+    blocks = _split_blocks(content)
+    parent = ("tool", tool)
+    if not isinstance(existing, dict) or any(
+        not isinstance(value, dict) for value in existing.values()
+    ):
+        return None
+    if any(block.parts == parent for block in blocks):
+        return None
+    first = next(
+        (
+            index
+            for index, block in enumerate(blocks)
+            if block.parts is not None and block.parts[: len(parent)] == parent
+        ),
+        None,
+    )
+    if first is None:
+        # Only dotted keys (``[tool]`` with ``poetry.x.y = ...``) define it.
+        return None
+
+    table = "\n".join([header, *statements]) + "\n\n"
+    # The comment lines right above the sub-table header describe it: keep
+    # them with it. The previous block's own header line never moves.
+    previous = blocks[first - 1]
+    lines = previous.text.splitlines(keepends=True)
+    floor = 0 if previous.name is None else 1
+    split_at = len(lines)
+    while split_at > floor and lines[split_at - 1].lstrip().startswith("#"):
+        split_at -= 1
+    head = "".join(lines[:split_at])
+    if head.strip() and not head.endswith("\n\n"):
+        head += "\n"
+    previous.text = head + table + "".join(lines[split_at:])
+    updated = "".join(block.text for block in blocks)
+    statement_keys = [
+        tuple(tomllib.loads(statement)) for statement in statements if statement
+    ]
+    _check_preserved(
+        content,
+        updated,
+        owned_keys=[parent + key for key in statement_keys],
+    )
+    return updated
+
+
+def append_tool_table_to_file(
+    path: Union[str, "os.PathLike[str]"],
+    tool: str,
+    statements: Sequence[str],
+    only_without_build_system: bool = False,
+) -> bool:
+    """
+    :func:`append_tool_table` on a file, keeping its line endings.
+
+    A missing file or one that is not valid TOML is left alone.
+
+    :return: Whether the file was changed
+    :raises OSError: if the file cannot be read or written
+    :raises UnicodeDecodeError: if the file is not UTF-8
+    """
+    if not os.path.isfile(path):
+        return False
+    text, newline = read_text_preserving_newlines(path)
+    try:
+        updated = append_tool_table(
+            text.removeprefix("\ufeff"), tool, statements, only_without_build_system
+        )
+    except PyprojectMergeError as e:
+        debug_log(f"Not adding [tool.{tool}] to {path}: {e}", "warning")
+        return False
+    if updated is None:
+        return False
+    write_text_preserving_newlines(path, updated, newline)
+    debug_log(f"Added [tool.{tool}] to {path}", "info")
+    return True
+
+
 __all__ = [
     "PyprojectMergeError",
+    "append_tool_table",
+    "append_tool_table_to_file",
     "declared_requires_python",
     "ensure_requires_python",
     "merge_pyproject_tables",

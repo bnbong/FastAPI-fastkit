@@ -1,0 +1,47 @@
+{% include "header.j2" %}
+"""Tests for the readiness probe.
+
+The checks are swapped for stubs, so the outcome does not depend on whether
+a database or cache happens to run on this machine.
+"""
+
+import pytest
+from fastapi import Request
+from fastapi.testclient import TestClient
+
+from {{ pkg }}.features import readiness
+
+
+async def _passing(_request: Request) -> None:
+    return None
+
+
+async def _failing(_request: Request) -> None:
+    raise ConnectionError("dependency is down")
+
+
+def test_ready_when_every_check_passes(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(readiness, "CHECKS", [_passing, _passing])
+
+    response = client.get("/ready")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_unavailable_when_a_check_fails(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(readiness, "CHECKS", [_passing, _failing])
+
+    response = client.get("/ready")
+
+    assert response.status_code == 503
+    assert response.json() == {"status": "unavailable"}
+    assert "dependency is down" not in response.text
+
+
+def test_ready_is_served_at_the_root(client: TestClient) -> None:
+    assert "/ready" in client.get("/openapi.json").json()["paths"]

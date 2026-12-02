@@ -1,10 +1,16 @@
 # --------------------------------------------------------------------------
 # User data access.
+#
+# Write methods only stage changes on the session; they never commit on
+# their own. ``UserService`` groups them inside ``atomic()``.
 # --------------------------------------------------------------------------
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import List, Optional, Sequence
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, func, select
 
+from src.app.db.session import atomic
 from src.app.domains.users.models import User
 
 
@@ -14,6 +20,12 @@ class UserRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
 
+    @contextmanager
+    def atomic(self) -> Iterator[None]:
+        """Commit everything staged inside the block once, or roll it all back."""
+        with atomic(self.session):
+            yield
+
     def get(self, user_id: int) -> Optional[User]:
         return self.session.get(User, user_id)
 
@@ -21,13 +33,17 @@ class UserRepository:
         statement = select(User).where(User.email == email)
         return self.session.exec(statement).first()
 
-    def list(self, offset: int = 0, limit: int = 100) -> List[User]:
-        statement = select(User).offset(offset).limit(limit)
+    def list_page(self, *, offset: int, limit: int) -> List[User]:
+        """One page of users ordered by id, so pages never overlap."""
+        statement = select(User).order_by(col(User.id)).offset(offset).limit(limit)
         rows: Sequence[User] = self.session.exec(statement).all()
         return list(rows)
 
+    def count(self) -> int:
+        return self.session.exec(select(func.count()).select_from(User)).one()
+
     def add(self, user: User) -> User:
+        """Stage a new user (flushed so its id is assigned, not committed)."""
         self.session.add(user)
-        self.session.commit()
-        self.session.refresh(user)
+        self.session.flush()
         return user

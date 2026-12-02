@@ -1,0 +1,85 @@
+{% include "header.j2" %}
+"""Readiness probe: ``GET /ready`` checks the services the app depends on.
+
+Each check is cheap ({{ check_summary }}). The probe answers
+``200 {"status": "ok"}`` when every check passes and
+``503 {"status": "unavailable"}`` when any fails or takes longer than
+:data:`READY_TIMEOUT_SECONDS`. The failure is logged, never returned. Point an
+orchestrator's readiness probe here and its liveness probe at ``/health``.
+"""
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
+
+{% for line in third_party_imports %}
+{{ line }}
+{% endfor %}
+{% if first_party_imports %}
+
+{% for line in first_party_imports %}
+{{ line }}
+{% endfor %}
+{% endif %}
+
+logger = logging.getLogger(__name__)
+
+READY_TIMEOUT_SECONDS = 2.0
+
+router = APIRouter(tags=["health"])
+
+Check = Callable[[Request], Awaitable[None]]
+{% if check_sql %}
+
+
+async def check_database(_request: Request) -> None:
+    """Run ``SELECT 1`` on a pooled connection."""
+    async with engine.connect() as connection:
+        await connection.execute(text("SELECT 1"))
+{% endif %}
+{% if check_mongo %}
+
+
+async def check_mongodb(request: Request) -> None:
+    """Ping MongoDB through the client the lifespan created."""
+    await request.app.state.mongo_client.admin.command("ping")
+{% endif %}
+{% if check_redis_db %}
+
+
+async def check_redis(_request: Request) -> None:
+    """Ping the Redis database."""
+    await redis_client.ping()
+{% endif %}
+{% if check_cache %}
+
+
+async def check_cache(_request: Request) -> None:
+    """Ping the Redis cache with a short-lived connection."""
+    client = aioredis.from_url(settings.REDIS_URL)
+    try:
+        await client.ping()
+    finally:
+        await client.aclose()
+{% endif %}
+
+
+#: The checks ``/ready`` runs, in order. Tests replace this list.
+CHECKS: list[Check] = [{{ check_names | join(", ") }}]
+
+
+@router.get(
+    "/ready",
+    responses={503: {"description": "A dependency is unavailable"}},
+)
+async def readiness_check(request: Request, response: Response) -> dict[str, str]:
+    """Report whether every dependency answers."""
+    try:
+        async with asyncio.timeout(READY_TIMEOUT_SECONDS):
+            for check in CHECKS:
+                await check(request)
+    except Exception:
+        logger.warning("readiness check failed", exc_info=True)
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "unavailable"}
+    return {"status": "ok"}

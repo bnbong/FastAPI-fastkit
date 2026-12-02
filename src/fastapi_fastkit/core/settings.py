@@ -265,7 +265,11 @@ class FastkitConfig:
             # ``asyncio`` extra, and 2.0 skipped it on some platforms (macOS arm64).
             DatabaseChoice.POSTGRESQL: ["asyncpg", "sqlalchemy[asyncio]"],
             DatabaseChoice.MYSQL: ["aiomysql", "sqlalchemy[asyncio]"],
-            DatabaseChoice.MONGODB: ["motor"],
+            # PyMongo's native asyncio client (AsyncMongoClient, PyMongo 4.13+)
+            # replaces Motor, which MongoDB deprecated on 2026-05-14. The
+            # floor keeps an older environment or constraint file from
+            # resolving to a release without it (or with the beta API).
+            DatabaseChoice.MONGODB: ["pymongo>=4.13"],
             # ``aioredis`` is abandoned (merged into redis-py) and does not
             # install on Python 3.12 — redis[hiredis] ships the asyncio client.
             DatabaseChoice.REDIS: ["redis[hiredis]"],
@@ -273,15 +277,23 @@ class FastkitConfig:
             DatabaseChoice.NONE: [],
         },
         FeatureAxis.AUTHENTICATION: {
-            AuthChoice.JWT: ["pyjwt[crypto]", "pwdlib[argon2]"],
-            # SessionMiddleware (used by the OAuth2 login flow) needs itsdangerous.
-            AuthChoice.OAUTH2: ["authlib", "itsdangerous", "httpx"],
-            AuthChoice.FASTAPI_USERS: [
-                "fastapi-users[sqlalchemy]",
+            # OAuth2PasswordRequestForm needs python-multipart; EmailStr needs
+            # email-validator. PyJWT signs the tokens, pwdlib hashes (argon2).
+            AuthChoice.JWT: [
                 "pyjwt[crypto]",
                 "pwdlib[argon2]",
+                "email-validator",
+                "python-multipart",
             ],
-            AuthChoice.SESSION: ["itsdangerous"],
+            # SessionMiddleware (used by the OAuth2 login flow) needs itsdangerous.
+            # Authlib talks to the providers through httpx2 (it falls back to
+            # httpx with an AuthlibDeprecationWarning), and the generated router
+            # catches httpx2's errors, so httpx2 is what gets installed.
+            AuthChoice.OAUTH2: ["authlib", "itsdangerous", "httpx2"],
+            # The generated module targets the FastAPI-Users 15 API (it pins
+            # pwdlib, PyJWT and python-multipart itself). SQL databases only.
+            AuthChoice.FASTAPI_USERS: ["fastapi-users[sqlalchemy]>=15.0.5,<16"],
+            AuthChoice.SESSION: ["itsdangerous", "pwdlib[argon2]", "email-validator"],
             AuthChoice.NONE: [],
         },
         FeatureAxis.ASYNC_TASKS: {
@@ -290,18 +302,23 @@ class FastkitConfig:
             AsyncTaskChoice.NONE: [],
         },
         FeatureAxis.TESTING: {
-            TestingChoice.BASIC: ["pytest", "pytest-asyncio", "httpx"],
+            # Starlette's TestClient is built on httpx2 and warns when it has to
+            # fall back to httpx; httpx stays for tests that use its
+            # AsyncClient / ASGITransport directly.
+            TestingChoice.BASIC: ["pytest", "pytest-asyncio", "httpx", "httpx2"],
             TestingChoice.COVERAGE: [
                 "pytest",
                 "pytest-asyncio",
                 "pytest-cov",
                 "httpx",
+                "httpx2",
             ],
             TestingChoice.ADVANCED: [
                 "pytest",
                 "pytest-asyncio",
                 "pytest-cov",
                 "httpx",
+                "httpx2",
                 "faker",
                 "factory-boy",
             ],
@@ -329,8 +346,15 @@ class FastkitConfig:
         },
         FeatureAxis.UTILITIES: {
             UtilityChoice.CORS: [],  # Built-in to FastAPI
-            UtilityChoice.RATE_LIMITING: ["slowapi"],
-            UtilityChoice.PAGINATION: ["fastapi-pagination"],
+            # The generated middleware uses ``limits`` directly: slowapi's
+            # SlowAPIMiddleware skips routes added with include_router. It
+            # needs ``limits.aio`` and ``WindowStats.reset_time``; 3.4 is the
+            # first release where that works on Python 3.12 (older ones
+            # import ``pkg_resources``).
+            UtilityChoice.RATE_LIMITING: ["limits>=3.4"],
+            # Pagination is built into the generated list endpoints
+            # (core/pagination.py); kept selectable for saved configs.
+            UtilityChoice.PAGINATION: [],
             UtilityChoice.WEBSOCKET: ["websockets"],
             UtilityChoice.NONE: [],
         },

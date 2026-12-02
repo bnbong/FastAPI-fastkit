@@ -1,13 +1,19 @@
 # --------------------------------------------------------------------------
 # Items domain — HTTP transport (FastAPI router).
+#
+# The router carries only the resource prefix; ``src/app/main.py`` mounts the
+# aggregated API router under ``settings.API_V1_PREFIX``.
 # --------------------------------------------------------------------------
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
-from src.app.domains.items.schemas import ItemCreate, ItemRead
+from src.app.core.pagination import DEFAULT_LIMIT, LimitParam, OffsetParam, Page
+from src.app.core.responses import error_responses
+from src.app.domains.items.schemas import ItemCreate, ItemRead, ItemUpdate
 from src.app.domains.items.service import ItemNotFoundError, ItemService
 
-router = APIRouter()
+router = APIRouter(prefix="/items", tags=["items"])
 
 
 def get_item_service() -> ItemService:
@@ -15,52 +21,73 @@ def get_item_service() -> ItemService:
     return ItemService()
 
 
-@router.get("", response_model=list[ItemRead])
-def list_items(service: ItemService = Depends(get_item_service)) -> list[ItemRead]:
-    return [ItemRead.model_validate(item) for item in service.list_items()]
+ItemServiceDep = Annotated[ItemService, Depends(get_item_service)]
 
 
-@router.get("/{item_id}", response_model=ItemRead)
-def get_item(
-    item_id: int, service: ItemService = Depends(get_item_service)
-) -> ItemRead:
+def _not_found(exc: ItemNotFoundError) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+
+
+@router.get("")
+def list_items(
+    service: ItemServiceDep,
+    limit: LimitParam = DEFAULT_LIMIT,
+    offset: OffsetParam = 0,
+) -> Page[ItemRead]:
+    items = service.list_page(offset=offset, limit=limit)
+    return Page[ItemRead](
+        items=[ItemRead.model_validate(item) for item in items],
+        total=service.count(),
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/{item_id}", responses=error_responses(404))
+def get_item(item_id: int, service: ItemServiceDep) -> ItemRead:
     try:
         return ItemRead.model_validate(service.get_item(item_id))
     except ItemNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
+        raise _not_found(exc) from exc
 
 
-@router.post("", response_model=ItemRead, status_code=status.HTTP_201_CREATED)
+@router.post("", status_code=status.HTTP_201_CREATED)
 def create_item(
-    payload: ItemCreate, service: ItemService = Depends(get_item_service)
-) -> ItemRead:
-    return ItemRead.model_validate(service.create_item(payload))
-
-
-@router.put("/{item_id}", response_model=ItemRead)
-def replace_item(
-    item_id: int,
     payload: ItemCreate,
-    service: ItemService = Depends(get_item_service),
+    service: ItemServiceDep,
+    request: Request,
+    response: Response,
+) -> ItemRead:
+    item = service.create_item(payload)
+    response.headers["Location"] = str(request.url_for("get_item", item_id=item.id))
+    return ItemRead.model_validate(item)
+
+
+@router.put("/{item_id}", responses=error_responses(404))
+def replace_item(
+    item_id: int, payload: ItemCreate, service: ItemServiceDep
 ) -> ItemRead:
     try:
         return ItemRead.model_validate(service.replace_item(item_id, payload))
     except ItemNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
+        raise _not_found(exc) from exc
 
 
-@router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_item(
-    item_id: int, service: ItemService = Depends(get_item_service)
-) -> Response:
+@router.patch("/{item_id}", responses=error_responses(404))
+def update_item(item_id: int, payload: ItemUpdate, service: ItemServiceDep) -> ItemRead:
+    try:
+        return ItemRead.model_validate(service.update_item(item_id, payload))
+    except ItemNotFoundError as exc:
+        raise _not_found(exc) from exc
+
+
+@router.delete(
+    "/{item_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(404),
+)
+def delete_item(item_id: int, service: ItemServiceDep) -> None:
     try:
         service.delete_item(item_id)
     except ItemNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+        raise _not_found(exc) from exc

@@ -363,7 +363,7 @@ Relancer `addroute` conserve les fichiers de domaine existants, crée les fichie
 
 - La [Matrice des préréglages d'architecture](../reference/preset-feature-matrix.md) montre ce que `fastkit init --interactive` génère pour chaque préréglage, y compris les sélections de fonctionnalités qui demandent encore un peu de câblage manuel avec `domain-starter`.
 - Le [tutoriel `fastapi-default`](basic-api-server.md) couvre l'alternative en couches si vous souhaitez comparer les dispositions avant de vous engager.
-- Pour l'intégration de base de données, le [tutoriel Intégration de base de données](database-integration.md) présente le motif PostgreSQL + SQLAlchemy + Alembic. On retrouve les mêmes idées dans `src/app/db/` et dans les fichiers `repository.py` de chaque domaine.
+- Pour l'intégration de base de données, le [tutoriel SQLModel](sqlmodel.md) présente le motif SQLModel asynchrone + Alembic. On retrouve les mêmes idées dans `src/app/db/` et dans les fichiers `repository.py` de chaque domaine.
 
 ## Récapitulatif
 

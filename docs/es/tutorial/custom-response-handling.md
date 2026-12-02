@@ -14,7 +14,7 @@ Aprende a implementar formatos de respuesta consistentes, manejo de errores, pag
 
 ## Requisitos previos
 
-- Haber completado el [tutorial de contenedorización con Docker](docker-deployment.md)
+- Haber completado el [tutorial de servidor API básico](basic-api-server.md)
 - Conocer los principios de diseño REST
 - Conocer los códigos de estado HTTP
 - Conceptos básicos de OpenAPI / Swagger

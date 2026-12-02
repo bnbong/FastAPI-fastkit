@@ -1,0 +1,85 @@
+# --------------------------------------------------------------------------
+# Item store persistence testcases
+# --------------------------------------------------------------------------
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from src.crud.items import ItemStore
+
+NEW_ITEM = {"name": "New Item", "price": 30.0, "category": "new"}
+
+
+def make_store(tmp_path: Path, data: Any) -> ItemStore:
+    path = tmp_path / "items.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return ItemStore(path)
+
+
+def seed(*ids: int) -> list[dict[str, Any]]:
+    return [{**NEW_ITEM, "id": item_id} for item_id in ids]
+
+
+async def test_deleted_id_is_not_reused(tmp_path: Path) -> None:
+    store = make_store(tmp_path, seed(1, 2))
+
+    first = await store.create(dict(NEW_ITEM))
+    assert await store.delete(first["id"])
+    second = await store.create(dict(NEW_ITEM))
+
+    assert first["id"] == 3
+    assert second["id"] == 4
+
+
+async def test_restart_does_not_reuse_the_deleted_highest_id(
+    tmp_path: Path,
+) -> None:
+    store = make_store(tmp_path, seed(1, 2))
+    created = await store.create(dict(NEW_ITEM))
+    assert await store.delete(created["id"])
+
+    restarted = ItemStore(store.path)
+    after_restart = await restarted.create(dict(NEW_ITEM))
+
+    assert after_restart["id"] == created["id"] + 1
+    saved = json.loads(store.path.read_text(encoding="utf-8"))
+    assert saved["next_id"] == after_restart["id"] + 1
+
+
+async def test_old_list_format_file_still_loads(tmp_path: Path) -> None:
+    store = make_store(tmp_path, seed(5, 2))
+
+    items, total = await store.list_page(offset=0, limit=10)
+
+    assert [item["id"] for item in items] == [2, 5]
+    assert total == 2
+    assert await store.get(5) is not None
+    assert (await store.create(dict(NEW_ITEM)))["id"] == 6
+
+
+async def test_next_id_never_goes_below_the_highest_stored_id(
+    tmp_path: Path,
+) -> None:
+    store = make_store(tmp_path, {"next_id": 2, "items": seed(1, 7)})
+
+    assert (await store.create(dict(NEW_ITEM)))["id"] == 8
+
+
+async def test_failed_write_keeps_the_file_and_leaves_no_temp_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = make_store(tmp_path, seed(1, 2))
+    before = store.path.read_bytes()
+
+    def fail_replace(*args: Any, **kwargs: Any) -> None:
+        raise OSError("simulated crash while replacing the file")
+
+    monkeypatch.setattr("src.crud.items.os.replace", fail_replace)
+
+    with pytest.raises(OSError, match="simulated crash"):
+        await store.create(dict(NEW_ITEM))
+
+    assert store.path.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [store.path]

@@ -1,19 +1,63 @@
 {% include "header.j2" %}
-from motor.motor_asyncio import AsyncIOMotorClient
-from pydantic_settings import BaseSettings, SettingsConfigDict
+"""MongoDB access through PyMongo's native asyncio client.
+
+``AsyncMongoClient`` replaces Motor, which MongoDB deprecated in favour of
+it. The client is created on startup (:func:`create_mongo_client`), kept on
+``app.state.mongo_client`` and closed on shutdown, either by the
+application's own lifespan or by :data:`lifespan_router`, which carries
+:func:`mongo_lifespan` into the application that includes it. Endpoints
+receive the database through :data:`MongoDatabaseDep`.
+
+Configure with ``MONGODB_URL``, ``MONGODB_DB_NAME`` and
+``MONGODB_TIMEOUT_MS`` (environment or ``.env``).
+"""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, FastAPI, Request
+from pymongo import AsyncMongoClient
+from pymongo.asynchronous.database import AsyncDatabase
+
+from {{ settings_module }} import settings
+
+Document = dict[str, Any]
 
 
-class DatabaseSettings(BaseSettings):
-    """MongoDB configuration settings."""
+def create_mongo_client() -> AsyncMongoClient[Document]:
+    """Build the client; it connects lazily on the first operation."""
+    return AsyncMongoClient(
+        settings.MONGODB_URL,
+        serverSelectionTimeoutMS=settings.MONGODB_TIMEOUT_MS,
+    )
 
-    MONGODB_URL: str = "mongodb://localhost:27017"
-    MONGODB_DB_NAME: str = "fastapi_db"
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+@asynccontextmanager
+async def mongo_lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Create the client on startup and close it on shutdown."""
+    app.state.mongo_client = create_mongo_client()
+    try:
+        yield
+    finally:
+        await app.state.mongo_client.close()
 
 
-settings = DatabaseSettings()
+#: Route-less router running :func:`mongo_lifespan` with the application's
+#: lifespan. Include it before the routers that use the client on startup.
+lifespan_router = APIRouter(lifespan=mongo_lifespan)
 
-# MongoDB client
-client = AsyncIOMotorClient(settings.MONGODB_URL)
-database = client[settings.MONGODB_DB_NAME]
+
+def get_mongo_client(request: Request) -> AsyncMongoClient[Document]:
+    """The client the lifespan stored on the application."""
+    client: AsyncMongoClient[Document] = request.app.state.mongo_client
+    return client
+
+
+def get_mongo_database(request: Request) -> AsyncDatabase[Document]:
+    """Dependency returning the configured database."""
+    return get_mongo_client(request)[settings.MONGODB_DB_NAME]
+
+
+#: ``db: MongoDatabaseDep`` in an endpoint signature.
+MongoDatabaseDep = Annotated[AsyncDatabase[Document], Depends(get_mongo_database)]

@@ -42,6 +42,26 @@ class TestPromptBasicInfo:
 class TestPromptArchitecturePreset:
     """Test cases for prompt_architecture_preset function."""
 
+    @patch("fastapi_fastkit.backend.interactive.prompts.console")
+    @patch("fastapi_fastkit.backend.interactive.prompts.click.prompt")
+    @patch("fastapi_fastkit.backend.interactive.prompts.render_selection_table")
+    def test_prompt_architecture_preset_has_no_roadmap_text(
+        self, mock_render, mock_prompt, mock_console
+    ) -> None:
+        """The intro describes the choice, not the release plan."""
+        # given
+        mock_prompt.return_value = 1
+
+        # when
+        prompts.prompt_architecture_preset(FastkitConfig())
+
+        # then
+        printed = " ".join(str(c.args[0]) for c in mock_console.print.call_args_list)
+        assert "laid out" in printed
+        assert "rolled out" not in printed
+        assert "incrementally" not in printed
+        assert "recorded in the config" not in printed
+
     @patch("fastapi_fastkit.backend.interactive.prompts.click.prompt")
     @patch("fastapi_fastkit.backend.interactive.prompts.render_selection_table")
     def test_prompt_architecture_preset_default_is_domain_starter(
@@ -391,6 +411,88 @@ class TestPromptToolingSelection:
         # then
         assert "None" not in result
         assert len(result) == 5
+
+
+class TestPromptUtilitiesSelection:
+    """Test cases for prompt_utilities_selection function."""
+
+    @patch("fastapi_fastkit.backend.interactive.prompts.console")
+    def test_descriptions_name_what_is_generated(self, mock_console) -> None:
+        """Rate-Limiting uses ``limits``; built-in behaviour is not a choice."""
+        # given
+        settings = FastkitConfig()
+        mock_console.input.return_value = ""
+
+        # when
+        result = prompts.prompt_utilities_selection(settings)
+
+        # then
+        assert result == []
+        printed = " ".join(str(c.args[0]) for c in mock_console.print.call_args_list)
+        assert "Rate-Limiting Per-client API rate limits (limits)" in printed
+        assert "WebSocket Example WebSocket endpoint (websockets)" in printed
+        assert "slowapi" not in printed
+        # CORS and pagination are always generated: described, not numbered.
+        assert "CORS support" in printed and "paginated" in printed
+        assert "Built-in" not in printed
+        numbered = [
+            str(c.args[0])
+            for c in mock_console.print.call_args_list
+            if str(c.args[0]).lstrip().startswith("[cyan]")
+        ]
+        assert not any("CORS" in line or "Pagination" in line for line in numbered)
+
+    @patch("fastapi_fastkit.backend.interactive.prompts.console")
+    def test_numbers_follow_the_offered_options(self, mock_console) -> None:
+        """Option 1 is the first offered utility, not a built-in one."""
+        # given
+        settings = FastkitConfig()
+        mock_console.input.return_value = "1,2"
+
+        # when
+        result = prompts.prompt_utilities_selection(settings)
+
+        # then
+        assert result == ["Rate-Limiting", "WebSocket"]
+
+
+class TestFastapiUsersNeedsASqlDatabase:
+    """The auth prompt is asked again until the pair can be generated."""
+
+    @patch("fastapi_fastkit.backend.interactive.prompts.print_error")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_custom_packages")
+    @patch(
+        "fastapi_fastkit.backend.interactive.prompts.prompt_package_manager_selection"
+    )
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_deployment_options")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_tooling_selection")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_utilities_selection")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_migrations_selection")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_testing_selection")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_logging_selection")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_monitoring_selection")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_caching_selection")
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_async_tasks_selection")
+    @patch(
+        "fastapi_fastkit.backend.interactive.prompts.prompt_authentication_selection"
+    )
+    @patch("fastapi_fastkit.backend.interactive.prompts.prompt_database_selection")
+    def test_fastapi_users_on_mongodb_is_asked_again(
+        self, mock_database, mock_auth, *others
+    ) -> None:
+        # given
+        mock_error = others[-1]
+        mock_database.return_value = {"type": "MongoDB", "packages": []}
+        mock_auth.side_effect = ["FastAPI-Users", "JWT"]
+
+        # when
+        features = prompts.prompt_additional_features(FastkitConfig())
+
+        # then
+        assert features["authentication"] == "JWT"
+        assert mock_auth.call_count == 2
+        (message,), _ = mock_error.call_args
+        assert "'FastAPI-Users' needs a SQL database" in message
 
 
 class TestPromptAdditionalFeaturesCoversEveryAxis:

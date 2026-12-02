@@ -16,28 +16,32 @@ A FastAPI-based REST API demonstrating asynchronous processing and standardized 
 ```
 .
 ├── src/
-│   ├── core
-│   │   └── config.py
-│   └── api
-│   │   ├── api.py
-│   │   └── routes
-│   │       └── items.py
+│   ├── main.py
+│   ├── core
+│   │   ├── config.py
+│   │   └── pagination.py # Page[T] and limit/offset parameters
+│   ├── api
+│   │   ├── api.py
+│   │   ├── deps.py
+│   │   └── routes
+│   │       └── items.py
 │   ├── schemas
-│   │   ├── base.py # Base response schema
+│   │   ├── base.py # Response envelopes
 │   │   └── items.py
 │   ├── helper
-│   │   ├── exceptions.py # Exception handlers
-│   │   └── pagination.py # Paginator
-│   ├── crud
-│   │   └── items.py
-│   ├── mocks
-│   │   └── mock_items.json
+│   │   ├── exceptions.py # Error codes and exception handlers
+│   │   └── responses.py # Success envelope builder
+│   ├── crud
+│   │   └── items.py
+│   ├── mocks
+│   │   └── mock_items.json
 │   └── utils
 │       └── documents.py # custom OpenAPI docs generator
 └── tests
     ├── __init__.py
+    ├── conftest.py
     ├── test_items.py
-    └── conftest.py
+    └── test_main.py
 ```
 
 ## How to Run
@@ -71,46 +75,52 @@ http://127.0.0.1:8000/docs
 
 ## API Endpoints
 
-| Method | Endpoint         | Description                |
-|--------|------------------|----------------------------|
-| GET    | `/items/`        | List all items             |
-| GET    | `/items/{id}`    | Get single item            |
-| POST   | `/items/`        | Create new item            |
-| PUT    | `/items/{id}`    | Update existing item       |
-| DELETE | `/items/{id}`    | Delete item                |
+Business routes are mounted under `API_V1_PREFIX` (default `/api/v1`).
+
+| Method | Endpoint             | Status | Description                                     |
+|--------|----------------------|--------|-------------------------------------------------|
+| GET    | `/health`            | 200    | Liveness probe, `{"status": "ok"}` (no envelope) |
+| GET    | `/api/v1/items`      | 200    | List items (`limit` 1-100, default 20; `offset`) |
+| POST   | `/api/v1/items`      | 201    | Create an item (`Location` header points to it) |
+| GET    | `/api/v1/items/{id}` | 200    | Get one item                                    |
+| PUT    | `/api/v1/items/{id}` | 200    | Replace an item (all fields required)           |
+| PATCH  | `/api/v1/items/{id}` | 200    | Update only the fields sent                     |
+| DELETE | `/api/v1/items/{id}` | 204    | Delete an item (empty body, no envelope)        |
 
 ## Key Features
 
 ### 1. Custom Response System
-- **Standardized Response Format** (`schemas/base.py`):
+- **One envelope for every JSON response** (`schemas/base.py`):
   ```python
   class ResponseSchema(BaseModel, Generic[T]):
       timestamp: str  # ISO 8601 format
       status: int     # HTTP status code
-      code: str       # Custom error code
-      path: str       # Request endpoint
-      message: T      # Response payload/error
+      code: str       # Custom code (HTTP-200, DATA-002, ...)
+      path: str       # Request path (no host, no query string)
+      message: T      # Payload, error text, or list of invalid fields
   ```
 - **Exception Handling** (`helper/exceptions.py`):
-  - `InternalException` class with error code mapping
-  - Automatic error response formatting
-  - Custom error codes with HTTP status mapping
+  - `InternalException` with error code mapping for your own errors
+  - Handlers wrap `HTTPException` (also the 404 for unknown routes and 405), validation errors (422) and unhandled exceptions (500) in the same envelope
+  - A 500 answers `"Internal server error"`; the exception itself is only logged
 
 #### Response Examples
 
-##### Success Response
+##### List (a page inside the envelope)
 
 ```json
 {
     "timestamp": "2024-02-15T09:30:00.000Z",
     "status": 200,
     "code": "HTTP-200",
-    "path": "/items/1",
+    "path": "/api/v1/items",
     "message": {
-        "id": 1,
-        "name": "Test Item 1",
-        "price": 20.0,
-        "category": "test"
+        "items": [
+            {"id": 1, "name": "Test Item 1", "description": null, "price": 20.0, "category": "test"}
+        ],
+        "total": 1,
+        "limit": 20,
+        "offset": 0
     }
 }
 ```
@@ -122,15 +132,29 @@ http://127.0.0.1:8000/docs
     "timestamp": "2024-02-15T09:30:00.000Z",
     "status": 404,
     "code": "DATA-002",
-    "path": "/items/999",
-    "message": "ERROR: Item not found"
+    "path": "/api/v1/items/999",
+    "message": "Item not found"
+}
+```
+
+##### Validation Error (422)
+
+```json
+{
+    "timestamp": "2024-02-15T09:30:00.000Z",
+    "status": 422,
+    "code": "HTTP-006",
+    "path": "/api/v1/items",
+    "message": [
+        {"loc": ["query", "limit"], "msg": "Input should be less than or equal to 100", "type": "less_than_equal"}
+    ]
 }
 ```
 
 ### 2. Async Operations
-- Asynchronous CRUD operations with aiofiles
-- Non-blocking I/O for JSON data management
-- Async test client with pytest-asyncio
+- Asynchronous CRUD operations with aiofiles (file calls run in a worker thread)
+- An `asyncio.Lock` guards every read-modify-write of the JSON file
+- Async test client with pytest-asyncio; tests use a temporary data file, never `src/mocks`
 
 ### 3. Enhanced Documentation
 - Custom OpenAPI tags and descriptions (`utils/documents.py`)

@@ -1,0 +1,110 @@
+"""
+In-memory item store, a placeholder for a real database.
+
+Sync route handlers run in a thread pool, so every read-modify-write happens
+under a lock. Data lives in this process only: it is lost on restart and not
+shared between workers.
+"""
+
+from dataclasses import dataclass, replace
+from threading import Lock
+from typing import Any
+
+
+@dataclass(frozen=True)
+class Item:
+    """An item as stored."""
+
+    id: int
+    name: str
+    price: float
+    owner_id: str
+    description: str | None = None
+    tax: float | None = None
+
+
+SEED_ITEMS: tuple[Item, ...] = (
+    Item(
+        id=1,
+        name="Laptop",
+        description="High-performance laptop",
+        price=999.99,
+        tax=99.99,
+        owner_id="user1",
+    ),
+    Item(
+        id=2,
+        name="Mouse",
+        description="Wireless mouse",
+        price=29.99,
+        tax=2.99,
+        owner_id="user1",
+    ),
+    Item(
+        id=3,
+        name="Keyboard",
+        description="Mechanical keyboard",
+        price=79.99,
+        tax=7.99,
+        owner_id="user2",
+    ),
+)
+
+
+class ItemStore:
+    """ID-keyed item collection; ``reset()`` restores the seed data."""
+
+    def __init__(self, seed: tuple[Item, ...] = SEED_ITEMS) -> None:
+        self._seed = seed
+        self._lock = Lock()
+        self._data: dict[int, Item] = {}
+        self._next_id = 1
+        self.reset()
+
+    def reset(self) -> None:
+        with self._lock:
+            self._data = {item.id: item for item in self._seed}
+            self._next_id = max(self._data, default=0) + 1
+
+    def list_page(self, offset: int, limit: int) -> list[Item]:
+        """Up to ``limit`` items after skipping ``offset``, ordered by id."""
+        with self._lock:
+            ids = sorted(self._data)[offset : offset + limit]
+            return [self._data[item_id] for item_id in ids]
+
+    def count(self) -> int:
+        with self._lock:
+            return len(self._data)
+
+    def get(self, item_id: int) -> Item | None:
+        with self._lock:
+            return self._data.get(item_id)
+
+    def add(self, owner_id: str, fields: dict[str, Any]) -> Item:
+        with self._lock:
+            item = Item(id=self._next_id, owner_id=owner_id, **fields)
+            self._data[item.id] = item
+            self._next_id += 1
+            return item
+
+    def update(self, item_id: int, changes: dict[str, Any]) -> Item | None:
+        """Apply already-validated ``changes``; ``None`` if the item is gone."""
+        with self._lock:
+            current = self._data.get(item_id)
+            if current is None:
+                return None
+            updated = replace(current, **changes)
+            self._data[item_id] = updated
+            return updated
+
+    def delete(self, item_id: int) -> bool:
+        with self._lock:
+            return self._data.pop(item_id, None) is not None
+
+
+item_store = ItemStore()
+
+
+def get_item_store() -> ItemStore:
+    """Dependency returning the shared store (override it in tests)."""
+    return item_store

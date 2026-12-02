@@ -1,0 +1,113 @@
+# --------------------------------------------------------------------------
+# Rate limiting for the unauthenticated auth endpoints.
+#
+# ``/auth/register``, ``/auth/login`` and ``/auth/refresh`` accept anonymous
+# requests and two of them run argon2 (64 MiB of memory per hash), so each
+# client address gets ``AUTH_RATE_LIMIT_REQUESTS`` requests per endpoint
+# every ``AUTH_RATE_LIMIT_WINDOW_SECONDS``. Over the budget the client gets
+# ``429 Too Many Requests`` with a ``Retry-After`` header.
+#
+# The counters live in this process (fixed windows, no dependency). With
+# several workers or replicas every process counts on its own, so the real
+# budget is multiplied by their number: replace ``RateLimiter`` with one
+# backed by a shared store (Redis, or the ``limits`` package) and keep the
+# ``auth_rate_limit`` dependency as the hook.
+#
+# Proxies: the client address is ``request.client.host``. Behind a reverse
+# proxy that is the proxy's address, so every client would share one budget.
+# Start uvicorn with ``--proxy-headers --forwarded-allow-ips=<proxy address>``
+# and only trust ``X-Forwarded-For`` from your own proxy.
+# --------------------------------------------------------------------------
+import math
+import threading
+import time
+from typing import Callable
+
+from fastapi import HTTPException, Request, status
+
+from src.app.core.config import settings
+
+TOO_MANY_REQUESTS = "Too many requests"
+
+
+class RateLimiter:
+    """Counts hits per key in fixed windows; safe to share between threads."""
+
+    #: Keys kept before expired windows are pruned (bounds memory use when
+    #: many different addresses call in).
+    MAX_KEYS = 10_000
+
+    def __init__(
+        self,
+        requests: int,
+        window_seconds: float,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        if requests < 1 or window_seconds <= 0:
+            raise ValueError("a rate limit needs at least 1 request per window")
+        self.requests = requests
+        self.window_seconds = window_seconds
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._windows: dict[str, tuple[float, int]] = {}
+
+    def hit(self, key: str) -> float | None:
+        """Count one request for ``key``.
+
+        Returns ``None`` while the key is within its budget, otherwise the
+        number of seconds until its window resets.
+        """
+        now = self._clock()
+        with self._lock:
+            start, count = self._windows.get(key, (now, 0))
+            if now - start >= self.window_seconds:
+                start, count = now, 0
+            if count >= self.requests:
+                return self.window_seconds - (now - start)
+            if key not in self._windows and len(self._windows) >= self.MAX_KEYS:
+                self._prune(now)
+            self._windows[key] = (start, count + 1)
+            return None
+
+    def reset(self) -> None:
+        """Forget every counter (used by the tests)."""
+        with self._lock:
+            self._windows.clear()
+
+    def _prune(self, now: float) -> None:
+        expired = [
+            key
+            for key, (start, _) in self._windows.items()
+            if now - start >= self.window_seconds
+        ]
+        for key in expired:
+            del self._windows[key]
+        # Still full: drop the oldest windows rather than grow without bound.
+        overflow = len(self._windows) - self.MAX_KEYS + 1
+        if overflow > 0:
+            oldest = sorted(self._windows, key=lambda key: self._windows[key][0])
+            for key in oldest[:overflow]:
+                del self._windows[key]
+
+
+auth_limiter = RateLimiter(
+    settings.AUTH_RATE_LIMIT_REQUESTS, settings.AUTH_RATE_LIMIT_WINDOW_SECONDS
+)
+
+
+def auth_rate_limit(request: Request) -> None:
+    """Dependency: refuse a client that went over its budget for this route."""
+    if not settings.AUTH_RATE_LIMIT_ENABLED:
+        return
+    address = request.client.host if request.client else "unknown"
+    # The route's path template, so every request to one endpoint shares a
+    # budget however its URL is spelled.
+    route = request.scope.get("route")
+    endpoint = getattr(route, "path", request.url.path)
+    retry_after = auth_limiter.hit(f"{endpoint}|{address}")
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=TOO_MANY_REQUESTS,
+            headers={"Retry-After": str(max(math.ceil(retry_after), 1))},
+        )

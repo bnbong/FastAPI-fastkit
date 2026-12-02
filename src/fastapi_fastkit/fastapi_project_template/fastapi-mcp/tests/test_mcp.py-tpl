@@ -1,42 +1,108 @@
 """
 Tests for MCP (Model Context Protocol) functionality.
 """
+
 import json
 import uuid
 
 import anyio
 from fastapi.testclient import TestClient
+from fastapi_mcp.types import HTTPRequestInfo
 
 from src.core.config import settings
-from src.main import app
+from src.main import app, mcp_server
 
 MCP_PATH = settings.MCP_MOUNT_PATH
 MCP_MESSAGES_PATH = f"{MCP_PATH}/messages/"
 UNKNOWN_SESSION = "?session_id=" + uuid.uuid4().hex
 
 
-def test_mcp_hello_endpoint(client: TestClient):
-    """Test MCP hello world endpoint."""
-    response = client.get("/mcp-routes/hello")
+def test_mcp_server_resource(client: TestClient):
+    """The MCP server is described by a resource under the API prefix."""
+    response = client.get(f"{settings.API_V1_PREFIX}/mcp-server")
     assert response.status_code == 200
-    data = response.json()
+    assert response.json() == {
+        "enabled": settings.MCP_ENABLED,
+        "mount_path": settings.MCP_MOUNT_PATH,
+        "title": settings.MCP_TITLE,
+        "description": settings.MCP_DESCRIPTION,
+        "tool_tags": ["items"],
+    }
 
-    assert "message" in data
-    assert data["message"] == "Hello from MCP!"
-    assert data["status"] == "success"
-    assert "mcp_enabled" in data
+
+def test_old_mcp_helper_routes_are_gone(client: TestClient):
+    assert client.get("/mcp-routes/hello").status_code == 404
+    assert client.get("/mcp-routes/status").status_code == 404
 
 
-def test_mcp_status_endpoint(client: TestClient):
-    """Test MCP status endpoint."""
-    response = client.get("/mcp-routes/status")
-    assert response.status_code == 200
-    data = response.json()
+# --- which operations become MCP tools ---------------------------------------
 
-    assert "mcp_enabled" in data
-    assert "mcp_mount_path" in data
-    assert "mcp_title" in data
-    assert "mcp_description" in data
+
+def test_only_item_operations_are_exposed_as_tools():
+    assert mcp_server is not None
+    assert {tool.name for tool in mcp_server.tools} == {
+        "list_items",
+        "get_item",
+        "create_item",
+        "replace_item",
+        "update_item",
+        "delete_item",
+    }
+
+
+def test_auth_and_user_operations_are_never_tools():
+    assert mcp_server is not None
+    exposed = {tool.name for tool in mcp_server.tools}
+    hidden = {
+        operation["operationId"]
+        for path in app.openapi()["paths"].values()
+        for operation in path.values()
+        if {"auth", "users"} & set(operation.get("tags", []))
+    }
+    assert hidden >= {"login_for_access_token", "read_current_user", "list_users"}
+    assert not exposed & hidden
+    # Hidden operations cannot be called by name either.
+    assert set(mcp_server.operation_map) == exposed
+
+
+def _run_tool(name: str, arguments: dict, headers: dict[str, str]):
+    """Run one tool the way fastapi-mcp does for a ``tools/call`` request."""
+    assert mcp_server is not None
+    request_info = HTTPRequestInfo(
+        method="POST",
+        path=MCP_MESSAGES_PATH,
+        headers={key.lower(): value for key, value in headers.items()},
+        cookies={},
+        query_params={},
+        body=None,
+    )
+
+    async def call():
+        return await mcp_server._execute_api_tool(
+            client=mcp_server._http_client,
+            tool_name=name,
+            arguments=arguments,
+            operation_map=mcp_server.operation_map,
+            http_request_info=request_info,
+        )
+
+    return anyio.run(call)
+
+
+def test_tools_forward_only_the_authorization_header(auth_token):
+    """A write tool acts as the JWT's user; X-MCP-API-Key never reaches the API."""
+    result = _run_tool(
+        "create_item",
+        {"name": "From MCP", "price": 5.0},
+        {"Authorization": f"Bearer {auth_token}", "X-MCP-API-Key": "secret"},
+    )
+    created = json.loads(result[0].text)
+    assert created["owner_id"] == "test_user"
+
+
+def test_read_tools_work_with_any_forwarded_credential():
+    result = _run_tool("list_items", {}, {"Authorization": "Bearer test-mcp-api-key"})
+    assert json.loads(result[0].text)["total"] == 3
 
 
 def _bearer(token: str) -> dict[str, str]:
@@ -142,6 +208,24 @@ def test_mcp_messages_endpoint_requires_api_key(client: TestClient, mcp_api_key:
     assert response.status_code == 404
 
 
+def test_mcp_api_key_in_dedicated_header_is_accepted(
+    client: TestClient, mcp_api_key: str, auth_token
+):
+    """X-MCP-API-Key opens the stream and leaves Authorization for a user JWT."""
+    status_code, first_chunk = _open_sse_stream(
+        client, {"X-MCP-API-Key": mcp_api_key, **_bearer(auth_token)}
+    )
+    assert status_code == 200
+    assert "event: endpoint" in first_chunk
+
+
+def test_mcp_api_key_wrong_dedicated_header_is_rejected(
+    client: TestClient, mcp_api_key: str
+):
+    status_code, _ = _open_sse_stream(client, {"X-MCP-API-Key": "wrong-key"})
+    assert status_code == 401
+
+
 # --- default mode (no MCP_API_KEY): JWT required ----------------------------
 
 
@@ -165,19 +249,24 @@ def test_mcp_without_api_key_accepts_jwt(
     assert "event: endpoint" in first_chunk
 
 
+def test_mcp_without_api_key_rejects_inactive_user(
+    client: TestClient, no_mcp_api_key, headers_for
+):
+    status_code, _ = _open_sse_stream(client, headers_for("inactive_user"))
+    assert status_code == 403
+
+
 def test_mcp_with_demo_user_login(client: TestClient, no_mcp_api_key, demo_users):
     """A token from the demo login opens the MCP endpoint."""
     login_data = {"username": "user1", "password": "password123"}
-    login_response = client.post("/api/v1/auth/login", json=login_data)
+    login_response = client.post(
+        f"{settings.API_V1_PREFIX}/auth/token", data=login_data
+    )
     assert login_response.status_code == 200
     token = login_response.json()["access_token"]
 
     status_code, _ = _open_sse_stream(client, _bearer(token))
     assert status_code == 200
-
-    # Plain MCP helper routes stay public
-    assert client.get("/mcp-routes/hello", headers=_bearer(token)).status_code == 200
-    assert client.get("/mcp-routes/status", headers=_bearer(token)).status_code == 200
 
 
 def test_root_endpoint_shows_mcp_info(client: TestClient):
@@ -199,6 +288,4 @@ def test_health_check_endpoint(client: TestClient):
     """Test health check endpoint."""
     response = client.get("/health")
     assert response.status_code == 200
-    data = response.json()
-    assert data["status"] == "healthy"
-    assert "version" in data
+    assert response.json() == {"status": "ok"}

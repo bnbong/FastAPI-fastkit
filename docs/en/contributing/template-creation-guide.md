@@ -72,13 +72,15 @@ fastapi-{template-name}/
 │   ├── __init__.py-tpl
 │   ├── api/                     # API routers
 │   │   ├── __init__.py-tpl
-│   │   ├── api.py-tpl           # Main API router
+│   │   ├── api.py-tpl           # Main API router (mounted under API_V1_PREFIX)
 │   │   └── routes/              # Individual routes
 │   │       ├── __init__.py-tpl
 │   │       └── items.py-tpl     # Example route
 │   ├── core/                    # Core configuration
 │   │   ├── __init__.py-tpl
-│   │   └── config.py-tpl        # Settings management
+│   │   ├── config.py-tpl        # The only settings module (reads .env)
+│   │   ├── pagination.py-tpl    # Page envelope (copy of modules/core/pagination.py-tpl)
+│   │   └── responses.py-tpl     # error_responses() (copy of modules/core/responses.py-tpl)
 │   ├── crud/                    # CRUD logic
 │   │   ├── __init__.py-tpl
 │   │   └── items.py-tpl
@@ -99,11 +101,12 @@ fastapi-{template-name}/
 │   └── test.sh-tpl             # Test execution
 ├── pyproject.toml-tpl           # ✅ Primary metadata (PEP 621, required)
 ├── requirements.txt-tpl         # 🟡 Optional when pyproject declares deps
-├── setup.cfg-tpl               # Development tools configuration
 ├── README.md-tpl               # ✅ Project documentation (required)
 ├── .env.example-tpl            # Shareable environment variables (fastkit creates .env from it)
 ├── .gitattributes-tpl          # Line-ending policy (LF for scripts, Docker, env files)
-└── .gitignore-tpl              # Git ignore file (must ignore .env)
+├── .gitignore-tpl              # Git ignore file (must ignore .env)
+├── Dockerfile-tpl              # Optional: non-root user, no .env in the image
+└── .dockerignore-tpl           # Required with a Dockerfile (excludes .env, .git, .venv)
 ```
 
 **Minimum required files.** A template must provide:
@@ -137,10 +140,52 @@ generated project.
   `[Ss]cripts` rule hides `scripts/`).
 - Ship a `.gitattributes-tpl` that pins LF for shell scripts, Docker files,
   `Makefile` and env files; copy one from an existing template.
-- If the settings read `SECRET_KEY`, refuse to start with
-  `ENVIRONMENT=production` and an example key (see
-  `KNOWN_EXAMPLE_SECRET_KEYS` in `fastapi-auth-jwt`'s
-  `src/app/core/config.py-tpl`).
+- Every template's settings define `SECRET_KEY` and refuse to start with any
+  `ENVIRONMENT` other than `development` (`staging`, `production`) when it is
+  missing, an example value, or shorter than 32 bytes; in `development` an
+  example value only warns. Copy the
+  validator and `KNOWN_EXAMPLE_SECRET_KEYS` from `fastapi-default`'s
+  `src/core/config.py-tpl`.
+- Development tool settings (black, isort, mypy, pytest) live in
+  `pyproject.toml-tpl`; templates do not ship `setup.cfg-tpl`.
+- A Dockerfile runs the app as a non-root user, copies only what the app
+  needs (never `.env`), and comes with a `.dockerignore-tpl`.
+
+**API conventions.** Every template, `fastkit init` feature module and
+`addroute` output follows the same HTTP contract, and the template's tests
+check the parts it implements:
+
+- [ ] Business routers are mounted under `settings.API_V1_PREFIX`
+      (`/api/v1`); routers carry only their resource prefix
+      (`APIRouter(prefix="/items", tags=["items"])`) and no trailing slash
+      (collection route `""`, item route `"/{item_id}"`).
+- [ ] `GET /health` at the root returns `{"status": "ok"}` without auth or
+      I/O; with a database or cache, `GET /ready` returns 200
+      `{"status": "ok"}` or 503 `{"status": "unavailable"}`.
+- [ ] List endpoints take `limit` (1-100, default 20) and `offset` and
+      return `Page[XRead]` (`{"items", "total", "limit", "offset"}`) from
+      `core/pagination.py`.
+- [ ] POST returns 201 with a `Location` header; DELETE returns 204 with no
+      body; PUT replaces (takes `XCreate`), PATCH applies `XUpdate` with
+      `exclude_unset=True`.
+- [ ] 404 body is `{"detail": "<Resource> not found"}`, 409 for conflicts,
+      every 401 has `WWW-Authenticate`, and 5xx bodies never contain
+      exception text. Error responses are documented with
+      `error_responses(...)` from `core/responses.py`.
+- [ ] Schemas are named `XCreate`, `XUpdate`, `XRead` (pydantic v2,
+      `model_config`), and dependencies use `Annotated` aliases.
+- [ ] Request-scoped session dependencies never commit after `yield`;
+      services or repositories commit.
+- [ ] CORS origins come only from `BACKEND_CORS_ORIGINS`, and `*` turns
+      credentials off.
+- [ ] Shipped tests never modify shipped data files or the developer's
+      database.
+
+A template with list endpoints ships `core/pagination.py-tpl`, and one that
+documents errors with `error_responses(...)` ships `core/responses.py-tpl`.
+Both must be identical to the canonical files in
+`fastapi_project_template/modules/core/`; a repository test compares every
+copy.
 
 **Never declare `FastAPI-fastkit` as a runtime dependency** of a generated
 project. The CLI is a development tool; a template's dependency list should
@@ -159,41 +204,32 @@ This file is the main application for the <project_name> project created with Fa
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.api import api_router
-from core.config import settings
+from src.api.api import api_router
+from src.core.config import settings
+
+# fastkit:imports
 
 # Create FastAPI app (required for inspector validation)
-app = FastAPI(
-    title="<project_name>",
-    description="Project created with FastAPI-fastkit",
-    version="1.0.0",
-)
+app = FastAPI(title=settings.PROJECT_NAME)
 
-# CORS middleware configuration
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS only for the configured origins; "*" never with credentials
+if settings.all_cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.all_cors_origins,
+        allow_credentials="*" not in settings.all_cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
-# Register API router
-app.include_router(api_router, prefix="/api/v1")
+# fastkit:routes
+app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
-@app.get("/")
-async def root():
-    """Root endpoint"""
-    return {"message": "Hello from <project_name>!"}
 
-@app.get("/health")
-async def health_check():
-    """Health check endpoint"""
-    return {"status": "healthy"}
-
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+@app.get("/health", tags=["health"])
+async def health_check() -> dict[str, str]:
+    """Liveness probe: no authentication and no I/O."""
+    return {"status": "ok"}
 ```
 
 #### 2. Writing pyproject.toml-tpl (preferred)
@@ -310,7 +346,7 @@ Items API test module
 """
 import pytest
 from fastapi.testclient import TestClient
-from main import app
+from src.main import app
 
 client = TestClient(app)
 
@@ -324,7 +360,7 @@ def test_health_check():
     """Test health check"""
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "healthy"}
+    assert response.json() == {"status": "ok"}
 
 def test_create_item():
     """Test item creation"""
@@ -332,17 +368,16 @@ def test_create_item():
         "name": "Test Item",
         "description": "Test Description"
     }
-    response = client.post("/api/v1/items/", json=item_data)
-    assert response.status_code == 200
-    data = response.json()
-    assert data["name"] == item_data["name"]
-    assert data["description"] == item_data["description"]
+    response = client.post("/api/v1/items", json=item_data)
+    assert response.status_code == 201
+    assert response.headers["location"].endswith(f"/api/v1/items/{response.json()['id']}")
+    assert response.json()["name"] == item_data["name"]
 
 def test_read_items():
     """Test reading items list"""
-    response = client.get("/api/v1/items/")
+    response = client.get("/api/v1/items", params={"limit": 20, "offset": 0})
     assert response.status_code == 200
-    assert isinstance(response.json(), list)
+    assert set(response.json()) == {"items", "total", "limit", "offset"}
 ```
 
 ## 🔍 Step 3: Local Validation

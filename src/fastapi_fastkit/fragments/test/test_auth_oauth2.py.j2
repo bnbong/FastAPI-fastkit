@@ -1,0 +1,232 @@
+{% include "header.j2" %}
+"""OAuth2 social login: session handling, provider selection, CSRF state.
+
+No request leaves the machine: GitHub's authorize URL is static, a callback
+with a forged state is rejected before any token exchange, and the token
+exchange itself is replaced by a stand-in provider.
+"""
+
+import logging
+import secrets
+import time
+from collections.abc import Iterator
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+import httpx2
+import pytest
+from authlib.integrations.starlette_client import OAuthError
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+{{ format_imports([
+    "from " ~ main_module ~ " import app",
+    "from " ~ settings_module ~ " import Settings, settings",
+    "from " ~ auth_module ~ " import router as oauth_routes",
+]) }}
+
+AUTH_URL = f"{settings.API_V1_PREFIX}/auth"
+ME_URL = f"{settings.API_V1_PREFIX}/users/me"
+
+
+@pytest.fixture
+def api() -> Iterator[TestClient]:
+    with TestClient(app) as client:
+        yield client
+
+
+@pytest.fixture
+def github(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Configure GitHub credentials for one test."""
+    monkeypatch.setattr(settings, "GITHUB_CLIENT_ID", "test-client-id")
+    monkeypatch.setattr(settings, "GITHUB_CLIENT_SECRET", "test-client-secret")
+
+
+def test_profile_requires_a_session(api: TestClient) -> None:
+    response = api.get(ME_URL)
+
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Cookie"
+
+
+def test_logout_returns_204(api: TestClient) -> None:
+    response = api.post(f"{AUTH_URL}/logout")
+
+    assert response.status_code == 204
+    assert response.content == b""
+
+
+@pytest.mark.parametrize("provider", ["unknown", "github"])
+def test_unknown_or_unconfigured_provider_is_404(
+    api: TestClient, monkeypatch: pytest.MonkeyPatch, provider: str
+) -> None:
+    monkeypatch.setattr(settings, "GITHUB_CLIENT_ID", "")
+
+    response = api.get(f"{AUTH_URL}/login/{provider}", follow_redirects=False)
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "OAuth provider not found"}
+
+
+@pytest.mark.usefixtures("github")
+def test_login_redirects_to_the_provider_with_a_state(api: TestClient) -> None:
+    response = api.get(f"{AUTH_URL}/login/github", follow_redirects=False)
+
+    assert response.status_code == 302
+    location = response.headers["location"]
+    assert location.startswith("https://github.com/login/oauth/authorize?")
+    assert "state=" in location
+    assert "client_id=test-client-id" in location
+
+
+@pytest.mark.usefixtures("github")
+def test_callback_with_a_forged_state_is_rejected(api: TestClient) -> None:
+    api.get(f"{AUTH_URL}/login/github", follow_redirects=False)
+
+    response = api.get(f"{AUTH_URL}/callback/github?code=abc&state=forged")
+
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Cookie"
+    assert response.json() == {"detail": "OAuth login failed"}
+    assert api.get(ME_URL).status_code == 401
+
+
+def _state(api: TestClient) -> str:
+    response = api.get(f"{AUTH_URL}/login/github", follow_redirects=False)
+    return parse_qs(urlparse(response.headers["location"]).query)["state"][0]
+
+
+def _redirect_uri(response: Any) -> str:
+    query = parse_qs(urlparse(response.headers["location"]).query)
+    return query["redirect_uri"][0]
+
+
+class StubResponse:
+    """What ``client.get("user")`` returns for the stand-in GitHub."""
+
+    def __init__(self, payload: Any) -> None:
+        self.payload = payload
+
+    def raise_for_status(self) -> None:
+        return None
+
+    def json(self) -> Any:
+        return self.payload
+
+
+@pytest.fixture
+def provider(github: None, monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, Any]]:
+    """Stand-in for the GitHub token exchange and profile API.
+
+    Put an exception under ``"error"`` to make the exchange fail with it.
+    """
+    behaviour: dict[str, Any] = {"error": None, "profile": {"id": 42, "login": "o"}}
+    client = oauth_routes.get_oauth_client("github")
+
+    async def authorize_access_token(request: Any, **kwargs: Any) -> dict[str, str]:
+        if behaviour["error"] is not None:
+            raise behaviour["error"]
+        return {"access_token": "token"}
+
+    async def get(url: str, **kwargs: Any) -> StubResponse:
+        return StubResponse(behaviour["profile"])
+
+    monkeypatch.setattr(client, "authorize_access_token", authorize_access_token)
+    monkeypatch.setattr(client, "get", get)
+    yield behaviour
+
+
+def test_successful_login_stores_the_profile(
+    api: TestClient, provider: dict[str, Any]
+) -> None:
+    response = api.get(f"{AUTH_URL}/callback/github?code=abc&state={_state(api)}")
+
+    assert response.status_code == 200
+    assert api.get(ME_URL).json()["subject"] == "42"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        httpx2.ConnectError("connection refused"),
+        httpx2.ReadTimeout("timed out"),
+        OAuthError(error="invalid_grant", description="bad code"),
+        ValueError("not JSON"),
+    ],
+    ids=["connect", "timeout", "oauth", "malformed"],
+)
+def test_provider_failures_are_a_logged_401(
+    api: TestClient,
+    provider: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+    error: Exception,
+) -> None:
+    provider["error"] = error
+
+    with caplog.at_level(logging.WARNING):
+        response = api.get(f"{AUTH_URL}/callback/github?code=abc&state={_state(api)}")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "OAuth login failed"}
+    assert response.headers["WWW-Authenticate"] == "Cookie"
+    assert type(error).__name__ in caplog.text
+
+
+def test_sessions_end_after_the_absolute_lifetime(
+    api: TestClient, provider: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    login_time = time.time()
+    monkeypatch.setattr(oauth_routes, "session_clock", lambda: login_time)
+    api.get(f"{AUTH_URL}/callback/github?code=abc&state={_state(api)}")
+    assert api.get(ME_URL).status_code == 200
+
+    monkeypatch.setattr(
+        oauth_routes,
+        "session_clock",
+        lambda: login_time + settings.SESSION_ABSOLUTE_MAX_AGE + 1,
+    )
+
+    assert api.get(ME_URL).status_code == 401
+
+
+@pytest.mark.usefixtures("github")
+def test_redirect_uri_comes_from_the_configured_base_url(
+    api: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "OAUTH_REDIRECT_BASE_URL", "https://api.example.com/")
+
+    response = api.get(
+        f"{AUTH_URL}/login/github",
+        headers={"Host": "evil.example"},
+        follow_redirects=False,
+    )
+
+    assert _redirect_uri(response) == (
+        f"https://api.example.com{AUTH_URL}/callback/github"
+    )
+
+
+@pytest.mark.usefixtures("github")
+def test_development_falls_back_to_the_request_url(
+    api: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "OAUTH_REDIRECT_BASE_URL", "")
+    monkeypatch.setattr(settings, "ENVIRONMENT", "development")
+
+    response = api.get(f"{AUTH_URL}/login/github", follow_redirects=False)
+
+    assert _redirect_uri(response) == f"http://testserver{AUTH_URL}/callback/github"
+
+
+@pytest.mark.usefixtures("github")
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_outside_development_a_base_url_is_required(
+    api: TestClient, monkeypatch: pytest.MonkeyPatch, environment: str
+) -> None:
+    monkeypatch.setattr(settings, "OAUTH_REDIRECT_BASE_URL", "")
+    monkeypatch.setattr(settings, "ENVIRONMENT", environment)
+
+    response = api.get(f"{AUTH_URL}/login/github", follow_redirects=False)
+
+    assert response.status_code == 404
+{% include "test/_auth_settings_tests.j2" %}

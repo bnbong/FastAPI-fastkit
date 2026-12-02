@@ -1,15 +1,34 @@
 # --------------------------------------------------------------------------
 # Items domain — API I/O schemas (pydantic).
 # --------------------------------------------------------------------------
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 
 class ItemCreate(BaseModel):
-    """Payload accepted on POST /items."""
+    """Payload accepted on POST /items and PUT /items/{item_id}."""
 
     name: str = Field(min_length=1, max_length=120)
     price: float = Field(ge=0)
     in_stock: bool = True
+
+
+class ItemUpdate(BaseModel):
+    """Payload accepted on PATCH /items/{item_id}: every field optional.
+
+    Omitted fields are left untouched. None of the fields is nullable, so an
+    explicit ``null`` is rejected with a 422 instead of being stored.
+    """
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    price: float | None = Field(default=None, ge=0)
+    in_stock: bool | None = None
+
+    @field_validator("name", "price", "in_stock")
+    @classmethod
+    def _reject_explicit_null(cls, value: object, info: ValidationInfo) -> object:
+        if value is None:
+            raise ValueError(f"{info.field_name} must not be null")
+        return value
 
 
 class ItemRead(BaseModel):

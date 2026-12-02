@@ -367,10 +367,9 @@ tests/test_items.py::test_update_item PASSED                   [100%]
 
 Sie haben den Bau eines einfachen API-Servers abgeschlossen! Nächste Schritte zum Ausprobieren:
 
-1. **[Asynchrone CRUD-APIs bauen](async-crud-api.md)** — lernen Sie komplexere asynchrone Verarbeitung
-2. **[Datenbankintegration](database-integration.md)** — PostgreSQL und SQLAlchemy nutzen
-3. **[Docker-Containerisierung](docker-deployment.md)** — auf ein Produktionsdeployment vorbereiten
-4. **[Benutzerdefinierte Antwortbehandlung](custom-response-handling.md)** — erweiterte Konfiguration der Antwortformate
+1. **[Asynchrone Persistenz mit SQLModel](sqlmodel.md)** — asynchroner Datenzugriff mit SQLite, PostgreSQL oder MySQL
+2. **[Domänenorientiertes Projekt](domain-starter.md)** — eine mittelgroße API strukturieren
+3. **[Benutzerdefinierte Antwortbehandlung](custom-response-handling.md)** — erweiterte Konfiguration der Antwortformate
 
 ## Fehlerbehebung
 

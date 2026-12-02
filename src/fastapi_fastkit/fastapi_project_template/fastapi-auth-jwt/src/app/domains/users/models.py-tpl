@@ -6,6 +6,8 @@ from typing import List, Optional
 
 from sqlmodel import Field, SQLModel
 
+from src.app.db.types import UTCDateTime
+
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -28,7 +30,8 @@ class User(SQLModel, table=True):
     is_active: bool = Field(default=True)
     is_superuser: bool = Field(default=False)
     scopes: str = Field(default="me")
-    created_at: datetime = Field(default_factory=_utcnow)
+    # Aware UTC in and out, on SQLite and PostgreSQL alike (see db/types.py).
+    created_at: datetime = Field(default_factory=_utcnow, sa_type=UTCDateTime)
 
     @property
     def scope_list(self) -> List[str]:

@@ -443,27 +443,23 @@ $ fastkit startdemo [OPTIONS]
 
 | 模板 | 描述 | 特性 |
 |----------|-------------|----------|
+| `fastapi-hello` | 最小的 FastAPI 应用 | 3 个端点、1 个 pydantic 模型、1 个测试 |
 | `fastapi-default` | 简单的 FastAPI 项目 | 基础 CRUD、mock 数据 |
 | `fastapi-domain-starter` | 面向领域的 starter | 每个业务概念一个文件夹、`/health` |
 | `fastapi-auth-jwt` | JWT 认证 | 访问/刷新令牌轮换、argon2id、角色与作用域、Alembic |
-| `fastapi-sqlmodel` | 异步 SQLModel 持久化 | SQLModel + 异步 SQLAlchemy、Alembic、通用 CRUD、分页 |
+| `fastapi-sqlmodel` | 异步 SQLModel 持久化 | SQLModel + 异步 SQLAlchemy、Alembic、通用 CRUD、分页, SQLite / PostgreSQL / MySQL |
 | `fastapi-llm-agent` | 流式 Claude 智能体 | SSE 流式输出、工具调用循环、对话记忆 |
 | `fastapi-custom-response` | 自定义响应系统 | 自定义响应、分页 |
-| `fastapi-psql-orm` | 基于 PostgreSQL 的 FastAPI | PostgreSQL、SQLAlchemy、Alembic |
 | `fastapi-mcp` | Model Context Protocol 服务器 | MCP 集成 |
 | `fastapi-single-module` | 单文件沙盒 | 单个模块,没有包边界 |
 | `fastapi-empty` | 最小化的 FastAPI 项目 | 极简骨架 |
-| `fastapi-async-crud` | *(已弃用)* 异步 item 管理 API | 已被 `fastapi-sqlmodel` 取代 |
-| `fastapi-dockerized` | *(已弃用)* 已 Docker 化的 FastAPI | Docker 工具链现已随较新的模板一同提供 |
-
-已弃用的模板仍然可以生成可运行的项目;只是不再推荐作为起点。请参阅[应该选择哪个 starter?](choosing-a-starter.md)。
 
 #### 示例
 
 <div class="termy">
 
 ```console
-$ fastkit startdemo fastapi-psql-orm
+$ fastkit startdemo fastapi-sqlmodel
 Enter the project name: my-blog
 Enter the author name: Jane Smith
 Enter the author email: jane@example.com
@@ -472,7 +468,7 @@ Enter the project description: Blog API with PostgreSQL
 Select package manager (pip, uv, pdm, poetry) [uv]: poetry
 Do you want to proceed with project creation? [y/N]: y
 
-✨ FastAPI project 'my-blog' from 'fastapi-psql-orm' has been created!
+✨ FastAPI project 'my-blog' from 'fastapi-sqlmodel' has been created!
 ```
 
 </div>
@@ -551,18 +547,21 @@ $ fastkit list-templates [OPTIONS]
 
 ```console
 $ fastkit list-templates
-                      Available Templates
-┌─────────────────────────┬───────────────────────────────────┐
-│ fastapi-custom-response │ Async Item Management API with    │
-│                         │ Custom Response System            │
-│ fastapi-dockerized      │ Dockerized FastAPI Item           │
-│                         │ Management API                    │
-│ fastapi-empty           │ No description                    │
-│ fastapi-async-crud      │ Async Item Management API Server  │
-│ fastapi-psql-orm        │ Dockerized FastAPI Item           │
-│                         │ Management API with PostgreSQL    │
-│ fastapi-default         │ Simple FastAPI Project            │
-└─────────────────────────┴───────────────────────────────────┘
+                              Available Templates
+┌───────────────────────────┬──────────────────────────────────────────────────┐
+│fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
+│                           │ their tests                                      │
+│fastapi-empty              │ Minimal FastAPI Template                         │
+│fastapi-single-module      │ FastAPI Single Module Template                   │
+│fastapi-default            │ Simple FastAPI Project                           │
+│fastapi-domain-starter     │ FastAPI Domain Starter                           │
+│fastapi-custom-response    │ Async Item Management API with Custom Response   │
+│                           │ System                                           │
+│fastapi-auth-jwt           │ FastAPI JWT Authentication                       │
+│fastapi-sqlmodel           │ FastAPI SQLModel                                 │
+│fastapi-mcp                │ FastAPI MCP Project                              │
+│fastapi-llm-agent          │ FastAPI LLM Agent                                │
+└───────────────────────────┴──────────────────────────────────────────────────┘
 ```
 
 </div>
@@ -721,11 +720,10 @@ $ fastkit list-templates
 
 # 基于模板创建项目
 $ fastkit startdemo
-# 如果是数据库项目,可选择 fastapi-psql-orm
+# 如果是数据库项目,可选择 fastapi-sqlmodel
 
-# 初始化数据库（适用于 PostgreSQL 模板）
+# 设置数据库(默认使用 SQLite)
 $ cd my-project
-$ docker-compose up -d postgres
 $ source .venv/bin/activate
 $ alembic upgrade head
 $ fastkit runserver

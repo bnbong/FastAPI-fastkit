@@ -1,17 +1,19 @@
 """
 Main API router configuration.
+
+``src/main.py`` mounts ``api_router`` under ``settings.API_V1_PREFIX``; each
+router below carries only its resource prefix.
 """
+
 from fastapi import APIRouter
 
-from src.api.routes import auth, items
+from src.api.routes import auth, items, mcp_server, users
 
 # fastkit:imports
 
 api_router = APIRouter()
-
-# Include authentication routes
-api_router.include_router(auth.router, prefix="/auth", tags=["authentication"])
-
-# Include items routes
-api_router.include_router(items.router, prefix="/items", tags=["items"])
+api_router.include_router(auth.router)
+api_router.include_router(users.router)
+api_router.include_router(items.router)
+api_router.include_router(mcp_server.router)
 # fastkit:routes

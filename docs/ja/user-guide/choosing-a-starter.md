@@ -13,10 +13,10 @@ FastAPI-fastkit には、プロジェクトを始めるための方法がいく�
 | あなたが... | 出発点 |
 |---|---|
 | FastAPI が初めてで、ガイド付きで進めたい | `fastkit init --interactive` (preset: **`domain-starter`**) |
+| まず最小のアプリを読んでみたい | `fastkit startdemo fastapi-hello` |
 | 動作する CRUD デモを読み・書き換えながら学びたい | `fastkit startdemo fastapi-default` |
 | 可能な限り小さいスキャフォールドが欲しい | `fastkit init --interactive` (preset: **`minimal`**) |
 | 簡単なプロトタイプ / 単一ファイルのスクリプトを書く | `fastkit init --interactive` (preset: **`single-module`**) |
-| 実際のデータベースが必要 (PostgreSQL + SQLAlchemy + Alembic) | `fastkit startdemo fastapi-psql-orm` |
 | マイグレーションと汎用 CRUD を備えた非同期の永続化が欲しい | `fastkit startdemo fastapi-sqlmodel` |
 | 初日からユーザーアカウント、ログイン、保護されたルートが必要 | `fastkit startdemo fastapi-auth-jwt` |
 | ストリーミングとツールを備えた LLM チャットバックエンドを作る | `fastkit startdemo fastapi-llm-agent` |
@@ -28,7 +28,7 @@ FastAPI-fastkit には、プロジェクトを始めるための方法がいく�
 
 ### `fastkit startdemo <template>`
 
-同梱テンプレート (`fastapi-default`、`fastapi-async-crud`、`fastapi-psql-orm`、`fastapi-domain-starter`、...) のいずれかをもとに、**完成済みで動作する例題プロジェクト** をディスクに展開します。テンプレートのソースコードはほぼそのままコピーされ、メタデータのプレースホルダ (`<project_name>` など) のみが埋め込まれます。
+同梱テンプレート (`fastapi-hello`、`fastapi-default`、`fastapi-domain-starter`、...) のいずれかをもとに、**完成済みで動作する例題プロジェクト** をディスクに展開します。テンプレートのソースコードはほぼそのままコピーされ、メタデータのプレースホルダ (`<project_name>` など) のみが埋め込まれます。
 
 - ✅ 動作するデモまでの最短ルート。
 - ✅ コードはすべて実際に動き、読みやすい — 例題による学習に最適。
@@ -111,18 +111,16 @@ $ fastkit init --interactive
 
 | テンプレート | 最も近いプリセット | 選ぶ場面 |
 |---|---|---|
+| `fastapi-hello` | (直接対応するプリセットなし) | 最小のアプリ: エンドポイント 3 つ、pydantic モデル 1 つ、テストファイル 1 つ。最初に生成するのに最適。 |
 | `fastapi-default` | `classic-layered` | レイヤー型レイアウトで動く CRUD デモ。最初の出発点として手堅い。 |
 | `fastapi-empty` | `minimal` | 素のスキャフォールド。`minimal` と同じ形になります。 |
 | `fastapi-single-module` | `single-module` | 単一ファイルのデモ。 |
 | `fastapi-domain-starter` | `domain-starter` | 推奨される現代的デフォルト。items ドメインの例を同梱。 |
 | `fastapi-auth-jwt` | `domain-starter` | API にアカウントが必要な場合。アクセス/リフレッシュトークン、argon2id ハッシュ化、ロールとスコープ、Alembic マイグレーション。 |
-| `fastapi-sqlmodel` | `domain-starter` | 非同期の永続化を第一に: SQLModel + 非同期 SQLAlchemy、マイグレーション、汎用 CRUD ベース、ページネーションされたリスト。 |
+| `fastapi-sqlmodel` | `domain-starter` | 非同期の永続化を第一に: SQLModel + 非同期 SQLAlchemy、マイグレーション、汎用 CRUD ベース、ページネーションされたリスト。 SQLite、PostgreSQL、MySQL を 1 つの `DATABASE_URL` で利用可能。 |
 | `fastapi-llm-agent` | `domain-starter` | 本物のツール呼び出しループとオフラインのテストを備えた、ストリーミング Claude チャットバックエンド。 |
 | `fastapi-custom-response` | `classic-layered` | カスタムレスポンスエンベロープ / フォーマットのデモ。 |
-| `fastapi-psql-orm` | (直接対応するプリセットなし) | PostgreSQL + SQLAlchemy + Alembic、同期型。実際のデータベースを中心にした Compose スタックが欲しいときに選択。 |
 | `fastapi-mcp` | (直接対応するプリセットなし) | Model Context Protocol 連携。 |
-| `fastapi-async-crud` | `classic-layered` | ⚠️ **非推奨。** `fastapi-default` の非同期版。`fastapi-sqlmodel` を推奨。 |
-| `fastapi-dockerized` | `classic-layered` | ⚠️ **非推奨。** デフォルトレイアウトに Dockerfile を追加。現在のテンプレートにはすべて Dockerfile が含まれています。 |
 
 ### 3 つの新しいスターター
 
@@ -150,18 +148,6 @@ SQLModel のクラスは SQLAlchemy のテーブルであると同時に pydanti
 Redis への移行は実装を 1 つ用意するだけで済みます。テストスイートは Anthropic クライアントをスクリプト化された
 偽物に置き換えます — 決定的で、オフラインで動作し、API キーも不要です。
 ウォークスルー: [LLM エージェント](../tutorial/llm-agent.md)。
-
-### 非推奨テンプレートについて
-
-`fastapi-async-crud` と `fastapi-dockerized` は引き続き同梱されており、動作するプロジェクトを生成します —
-使っても何も壊れません。非推奨とされているのは、それらを選ぶ理由がなくなったからです:
-
-- `fastapi-dockerized` は Dockerfile を追加するために存在していました。現在のテンプレートにはすべて
-  Dockerfile が含まれており、対話型のデプロイ選択はどのプリセットに対しても Docker ファイルを生成します。
-- `fastapi-async-crud` はモックストアに対する非同期エンドポイントのデモでした。`fastapi-sqlmodel` は同じことを
-  本物の非同期データベースに対して、マイグレーション付きで行います。
-
-どちらかのテンプレートから生成された既存のプロジェクトについて、対応は必要ありません。
 
 `fastkit list-templates` で 1 行説明付きの最新リストを確認できます。
 

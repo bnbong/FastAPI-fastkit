@@ -2,3 +2,7 @@
 pythonpath = src
 testpaths = tests
 python_files = test_*.py
+filterwarnings =
+    # starlette's TestClient now prefers `httpx2`; this project pins httpx, so only
+    # that advisory notice (a UserWarning subclass) is silenced.
+    ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning

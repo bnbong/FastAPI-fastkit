@@ -14,7 +14,7 @@ Apprenez à implémenter des formats de réponse cohérents, la gestion des erre
 
 ## Prérequis
 
-- Tutoriel [Conteneurisation Docker](docker-deployment.md) terminé
+- Tutoriel [Serveur API de base](basic-api-server.md) terminé
 - Compréhension des principes de conception d'API REST
 - Connaissance des codes d'état HTTP
 - Concepts de base d'OpenAPI / Swagger

@@ -6,6 +6,8 @@ Every log record emitted while handling a request carries the same
 header so a client can quote it in a bug report.
 
 Implemented on the standard library alone — no logging dependency needed.
+:func:`setup_logging` applies both to the app at ``LOG_LEVEL`` (environment
+or ``.env``).
 """
 
 import contextvars
@@ -16,9 +18,12 @@ import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from fastapi import FastAPI
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
+
+from {{ settings_module }} import settings
 
 REQUEST_ID_HEADER = "X-Request-ID"
 
@@ -86,3 +91,9 @@ def configure_logging(level: str = "INFO") -> None:
         uvicorn_logger = logging.getLogger(name)
         uvicorn_logger.handlers = [handler]
         uvicorn_logger.propagate = False
+
+
+def setup_logging(app: FastAPI) -> None:
+    """JSON logs at ``settings.LOG_LEVEL`` plus the request-id middleware."""
+    configure_logging(settings.LOG_LEVEL.upper())
+    app.add_middleware(RequestIDMiddleware)

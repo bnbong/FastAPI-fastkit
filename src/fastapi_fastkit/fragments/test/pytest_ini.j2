@@ -5,6 +5,12 @@ python_files = test_*.py
 python_classes = Test*
 python_functions = test_*
 asyncio_mode = auto
+asyncio_default_fixture_loop_scope = function
+# Starlette's TestClient prefers httpx2 (installed with the test tools) and
+# warns when it falls back to httpx; only that advisory notice (a UserWarning
+# subclass) is silenced, as in the templates' own pytest configuration.
+filterwarnings =
+    ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning
 {% if with_coverage %}
 
 [coverage:run]

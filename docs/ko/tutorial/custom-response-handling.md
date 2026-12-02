@@ -14,7 +14,7 @@ FastAPI의 고급 기능을 활용해 일관된 응답 형식, 에러 처리, �
 
 ## 사전 요구 사항
 
-- [Docker 컨테이너화 튜토리얼](docker-deployment.md) 완료
+- [기본 API 서버 구축 튜토리얼](basic-api-server.md) 완료
 - REST API 설계 원칙에 대한 이해
 - HTTP 상태 코드 지식
 - OpenAPI / Swagger의 기본 개념

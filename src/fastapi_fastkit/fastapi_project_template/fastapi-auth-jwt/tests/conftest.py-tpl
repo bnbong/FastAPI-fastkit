@@ -12,13 +12,23 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
+
 from src.app.core.config import settings
+from src.app.core.rate_limit import auth_limiter
 from src.app.db.session import get_session
 from src.app.domains.auth import models as auth_models  # noqa: F401
 from src.app.domains.users import models as user_models  # noqa: F401
 from src.app.main import app
 
 API = settings.API_V1_PREFIX
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limits() -> Generator[None, None, None]:
+    """Every test starts with fresh auth rate-limit counters."""
+    auth_limiter.reset()
+    yield
+    auth_limiter.reset()
 
 
 @pytest.fixture(name="session")

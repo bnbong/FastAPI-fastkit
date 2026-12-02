@@ -45,7 +45,7 @@ inspect-templates-verbose: ## Run template inspection with verbose output
 inspect-template: ## Inspect specific template(s) - Usage: make inspect-template TEMPLATES="template-name"
 	@if [ -z "$(TEMPLATES)" ]; then \
 		echo "Usage: make inspect-template TEMPLATES=\"template-name1,template-name2\""; \
-		echo "Example: make inspect-template TEMPLATES=\"fastapi-default,fastapi-async-crud\""; \
+		echo "Example: make inspect-template TEMPLATES=\"fastapi-default,fastapi-hello\""; \
 		exit 1; \
 	fi
 	python scripts/inspect-templates.py --templates "$(TEMPLATES)"

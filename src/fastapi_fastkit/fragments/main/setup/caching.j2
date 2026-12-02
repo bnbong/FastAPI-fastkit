@@ -1,1 +1,2 @@
-app.include_router(cache_router)
+# The cache router's lifespan initialises fastapi-cache2 (see features/cache.py).
+app.include_router(cache_router, prefix=settings.API_V1_PREFIX)

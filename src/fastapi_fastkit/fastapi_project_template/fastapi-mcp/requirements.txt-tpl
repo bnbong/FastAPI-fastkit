@@ -1,6 +1,6 @@
 annotated-doc==0.0.5
 annotated-types==0.8.0
-anyio==4.15.0
+anyio==4.16.0
 argon2-cffi==25.1.0
 argon2-cffi-bindings==26.1.0
 ast-serialize==0.9.0
@@ -52,9 +52,8 @@ requests==2.34.2
 rich==15.0.0
 rpds-py==2026.6.3
 shellingham==1.5.4
-SQLAlchemy==2.0.52
 sse-starlette==3.4.10
-starlette==1.6.0
+starlette==1.10.0
 tomli==2.4.1
 typer==0.27.2
 typing-extensions==4.16.0

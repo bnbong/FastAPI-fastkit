@@ -106,12 +106,16 @@ class TemplateTestConfig:
 
         # Template-specific customizations
         template_configs = {
-            "fastapi-dockerized": {
-                "expected_files": list(metadata["expected_files"]) + ["Dockerfile"],
-            },
-            "fastapi-psql-orm": {
-                "expected_files": list(metadata["expected_files"]) + ["alembic.ini"],
-                "required_dirs": list(metadata["required_dirs"]) + ["src/alembic"],
+            # First rung of the ladder: one root-level main.py and its tests,
+            # with no src/ package, settings module or .gitattributes.
+            "fastapi-hello": {
+                "expected_files": [
+                    "pyproject.toml",
+                    "README.md",
+                    "main.py",
+                    "tests/test_main.py",
+                ],
+                "required_dirs": ["tests"],
             },
             "fastapi-mcp": {
                 "expected_files": list(metadata["expected_files"]),

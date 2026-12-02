@@ -1,5 +1,6 @@
 # --------------------------------------------------------------------------
-# Shared FastAPI dependencies: DB session, current user, role/scope guards.
+# Shared FastAPI dependencies: DB session, services, current user, role and
+# scope guards.
 # --------------------------------------------------------------------------
 from typing import Annotated, Callable, List
 
@@ -21,11 +22,14 @@ reusable_oauth2 = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_PREFIX}/auth/
 SessionDep = Annotated[Session, Depends(get_session)]
 TokenDep = Annotated[str, Depends(reusable_oauth2)]
 
-CREDENTIALS_EXCEPTION = HTTPException(
-    status_code=status.HTTP_401_UNAUTHORIZED,
-    detail="Could not validate credentials",
-    headers={"WWW-Authenticate": "Bearer"},
-)
+
+def credentials_error() -> HTTPException:
+    """A fresh 401 for a missing, invalid or expired access token."""
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
 
 
 def get_user_service(session: SessionDep) -> UserService:
@@ -36,21 +40,25 @@ def get_auth_service(session: SessionDep) -> AuthService:
     return AuthService(UserRepository(session), RefreshTokenRepository(session))
 
 
-def get_current_user(session: SessionDep, token: TokenDep) -> User:
+UserServiceDep = Annotated[UserService, Depends(get_user_service)]
+AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+
+
+def get_current_user(users: UserServiceDep, token: TokenDep) -> User:
     """Resolve the bearer access token into a live, active user."""
     try:
         payload = decode_token(token, ACCESS_TOKEN_TYPE)
-    except TokenError:
-        raise CREDENTIALS_EXCEPTION
+    except TokenError as exc:
+        raise credentials_error() from exc
 
     try:
         user_id = int(payload["sub"])
-    except (KeyError, TypeError, ValueError):
-        raise CREDENTIALS_EXCEPTION
+    except (KeyError, TypeError, ValueError) as exc:
+        raise credentials_error() from exc
 
-    user = UserRepository(session).get(user_id)
+    user = users.get(user_id)
     if user is None:
-        raise CREDENTIALS_EXCEPTION
+        raise credentials_error()
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Inactive user"
@@ -68,6 +76,9 @@ def get_current_active_superuser(current_user: CurrentUser) -> User:
             detail="The user does not have enough privileges",
         )
     return current_user
+
+
+CurrentSuperuser = Annotated[User, Depends(get_current_active_superuser)]
 
 
 def require_scopes(*required: str) -> Callable[..., User]:

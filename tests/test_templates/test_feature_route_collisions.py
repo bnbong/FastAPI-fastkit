@@ -11,8 +11,10 @@
 # template serves. This guards against feature fragments shadowing an API
 # the base template already ships, such as the pagination demo on
 # ``GET /api/v1/items`` that used to be mounted in front of the
-# domain-starter items domain. Presets whose base template ships an items
-# collection now get ``add_pagination(app)`` without the demo router.
+# domain-starter items domain. It also pins the v2.0.0 layout: feature
+# routers carry only their resource prefix and are mounted under the
+# preset's ``API_V1_PREFIX``; probes, ``/metrics`` and ``/ws`` stay at the
+# root.
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
@@ -43,9 +45,7 @@ _ROUTE_METHODS = {
     "websocket": "WS",
 }
 
-_PAGINATION_PATH = "/api/v1/items"
-
-#: Presets whose base template ships an items collection (no pagination demo).
+#: Presets whose base template ships an items collection.
 _SHIPS_ITEMS = {"classic-layered", "domain-starter"}
 
 #: ``(module, attribute)`` naming one router (or the ``FastAPI`` app).
@@ -290,10 +290,28 @@ def _overlaps(left: str, right: str) -> bool:
     )
 
 
+def _more_specific(first: str, later: str) -> bool:
+    """``first`` has a literal wherever ``later`` differs (``/me`` vs ``/{id}``).
+
+    FastAPI tries routes in the order they were added, so a literal route
+    added before a parametrised one is answered first and the parametrised
+    route still serves every other value: the documented ``/users/me``
+    pattern, not a collision.
+    """
+    first_parts = first.rstrip("/").split("/")
+    later_parts = later.rstrip("/").split("/")
+    return first != later and all(
+        a == b or (not _PARAM.match(a) and _PARAM.match(b))
+        for a, b in zip(first_parts, later_parts)
+    )
+
+
 def _collisions(routes: List[Tuple[str, str, str]]) -> List[str]:
     found = []
     for index, (method, path, owner) in enumerate(routes):
         for other_method, other_path, other_owner in routes[index + 1 :]:
+            if _more_specific(path, other_path):
+                continue
             if method == other_method and _overlaps(path, other_path):
                 found.append(
                     f"{method} {path} ({owner}) vs {other_path} ({other_owner})"
@@ -304,6 +322,7 @@ def _collisions(routes: List[Tuple[str, str, str]]) -> List[str]:
 def _base_config(preset: str) -> Dict[str, object]:
     """The preset with nothing that registers a route of its own."""
     config = _route_config(preset, "JWT")
+    config["authentication"] = {"type": "None"}
     config["utilities"] = []
     config["async_tasks"] = {"type": "None"}
     config["caching"] = {"type": "None"}
@@ -314,10 +333,10 @@ def _base_config(preset: str) -> Dict[str, object]:
 def _is_generated_feature(owner: str) -> bool:
     """Routers fastkit generates for a feature (not the template, not main)."""
     module = owner.split(":", 1)[0]
-    return ".features." in module or module.endswith((".auth", ".main"))
+    return ".features." in module or module.endswith((".auth.router", ".main"))
 
 
-@pytest.mark.parametrize("auth", ["Session-based", "OAuth2"])
+@pytest.mark.parametrize("auth", ["JWT", "Session-based", "OAuth2"])
 @pytest.mark.parametrize("preset", PresetLayoutStrategist.supported_presets())
 def test_generated_routes_do_not_collide(
     preset: str, auth: str, tmp_path: Path
@@ -328,23 +347,29 @@ def test_generated_routes_do_not_collide(
     # when
     routes = _mounted_routes(project)
 
-    # then: the resolver actually reached the generated feature routers
+    # then: the resolver actually reached the generated feature routers,
+    # business routes are versioned and infrastructure stays at the root
     pairs = {(method, path) for method, path, _ in routes}
-    assert ("POST", "/api/v1/tasks") in pairs, sorted(pairs)
-    assert ("WS", "/ws") in pairs, sorted(pairs)
-    pagination_owners = [
-        owner for _, _, owner in routes if owner.endswith("features.pagination:router")
-    ]
+    for expected in (
+        ("POST", "/api/v1/tasks"),
+        ("GET", "/api/v1/tasks/{task_id}"),
+        ("GET", "/api/v1/cache/expensive"),
+        ("GET", "/api/v1/connections"),
+        ("WS", "/ws"),
+        ("GET", "/health"),
+        ("GET", "/ready"),
+        ("GET", "/metrics"),
+        ("GET", "/api/v1/users/me"),
+        ("POST", "/api/v1/auth/logout" if auth != "JWT" else "/api/v1/auth/token"),
+    ):
+        assert expected in pairs, (expected, sorted(pairs))
+    generated = [path for _, path, owner in routes if ".features." in owner]
+    assert all(
+        path.startswith("/api/v1/") or path in ("/ws", "/ready") for path in generated
+    ), generated
+    assert not any("pagination" in owner for _, _, owner in routes)
     if preset in _SHIPS_ITEMS:
-        # the template's own items list is served, no demo router is mounted
-        assert pagination_owners == []
-    else:
-        assert len(pagination_owners) == 1
-    if preset == "classic-layered":
-        assert ("GET", "/items") in pairs, sorted(pairs)
-    else:
-        # the demo (minimal, single-module) or the domain-starter items list
-        assert ("GET", _PAGINATION_PATH) in pairs, sorted(pairs)
+        assert ("GET", "/api/v1/items") in pairs, sorted(pairs)
 
     # and no two mounted routes compete for the same request
     assert _collisions(routes) == []
@@ -378,10 +403,8 @@ def test_no_generated_router_claims_a_base_template_route(
 
 
 @pytest.mark.parametrize("preset", PresetLayoutStrategist.supported_presets())
-def test_pagination_demo_only_for_presets_without_an_items_api(
-    preset: str, tmp_path: Path
-) -> None:
-    # given
+def test_pagination_selection_generates_no_router(preset: str, tmp_path: Path) -> None:
+    # given: a saved config that still selects Pagination
     config = _route_config(preset, "JWT")
     config["utilities"] = ["Pagination"]
     config_path = tmp_path / "fastkit.config.json"
@@ -395,25 +418,24 @@ def test_pagination_demo_only_for_presets_without_an_items_api(
             fastkit_cli,
             ["init", "--config", str(config_path), "--no-venv", "--dry-run"],
         )
+        real = CliRunner().invoke(
+            fastkit_cli, ["init", "--config", str(config_path), "--no-venv"]
+        )
     finally:
         os.chdir(previous)
-    project = _generate(config, tmp_path)
+    project = tmp_path / str(config["project_name"])
 
-    # then: the plan and the generated files agree
+    # then: it is accepted, explained once, and generates no demo router
     assert dry.exit_code == 0, dry.output
-    demo_files = list(project.rglob("features/pagination.py"))
+    assert real.exit_code == 0, real.output
+    assert " ".join(real.output.split()).count("paginated by default") == 1
     main_text = (
         project / PresetLayoutStrategist(preset).profile.main_py_relpath
     ).read_text(encoding="utf-8")
-    assert "add_pagination(app)" in main_text
-    if preset in _SHIPS_ITEMS:
-        assert demo_files == []
-        assert "pagination.py" not in dry.output
-        assert "pagination_router" not in main_text
-        # the hint follows the template's own routers, which it applies to
-        assert main_text.rstrip().endswith("add_pagination(app)")
-        assert "Page[" in main_text
-    else:
-        assert len(demo_files) == 1
-        assert "pagination.py" in dry.output
-        assert "app.include_router(pagination_router)" in main_text
+    assert "pagination" not in main_text
+    assert list(project.rglob("features/pagination.py")) == []
+    assert "fastapi-pagination" not in (project / "pyproject.toml").read_text(
+        encoding="utf-8"
+    )
+    # every preset has the shared Page model for list endpoints
+    assert list(project.rglob("core/pagination.py"))

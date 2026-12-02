@@ -1,0 +1,108 @@
+{% include "header.j2" %}
+"""The FastAPI-Users routers, mounted under ``settings.API_V1_PREFIX``.
+
+``POST /auth/jwt/login`` (form: ``username`` = email, ``password``),
+``POST /auth/jwt/logout``, ``POST /auth/register`` and ``/users/me`` (plus
+the superuser-only ``/users/{id}`` routes). Status codes follow the library:
+bad credentials and an already registered email (also when two requests
+race for it) answer ``400`` with an error code in ``detail``; a missing
+token or an inactive account answers ``401``.
+
+Where the library differs from the conventions the rest of the project
+follows:
+
+* its ``401`` responses carry no ``WWW-Authenticate`` header;
+* ``POST /auth/register`` answers ``201`` without a ``Location`` header;
+* the login response has no ``Cache-Control: no-store`` header.
+"""
+
+{% if create_tables %}
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+{% endif %}
+from fastapi import APIRouter{% if rate_limit %}, Depends{% endif %}{% if create_tables %}, FastAPI{% endif %}
+
+{% if create_tables %}
+from sqlalchemy.exc import SQLAlchemyError
+{% endif %}
+
+{% set first_party = [
+    "from " ~ auth_module ~ ".schemas import UserCreate, UserRead, UserUpdate",
+    "from " ~ auth_module ~ ".users import auth_backend, fastapi_users",
+] %}
+{% if create_tables %}
+{% set first_party = first_party + [
+    "from " ~ auth_module ~ ".models import User",
+    "from " ~ db_module ~ " import Base, engine",
+] %}
+{% endif %}
+{% if rate_limit %}
+{% set first_party = first_party + [
+    "from " ~ pkg ~ ".rate_limiting import RateLimit",
+    "from " ~ settings_module ~ " import settings",
+] %}
+{% endif %}
+{{ format_imports(first_party) }}
+{% if create_tables %}
+
+logger = logging.getLogger(__name__)
+
+
+async def create_user_table() -> None:
+    """Create the ``users`` table if it does not exist yet.
+
+    The project has no migration tool, so the table is created on startup.
+    Existing tables and rows are never touched. Once you add Alembic, remove
+    this and create the table in a revision instead.
+    """
+    async with engine.begin() as connection:
+        await connection.run_sync(
+            Base.metadata.create_all,
+            tables=[Base.metadata.tables[User.__tablename__]],
+            checkfirst=True,
+        )
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Create the users table on startup; an unreachable database is logged.
+
+    The app still starts without its database (``GET /ready`` reports it),
+    and the table is created on the next start.
+    """
+    try:
+        await create_user_table()
+    except (OSError, SQLAlchemyError):
+        logger.warning("Could not create the users table", exc_info=True)
+    yield
+{% endif %}
+
+{% if create_tables %}
+
+{% endif %}
+router = APIRouter({% if create_tables %}lifespan=lifespan{% endif %})
+router.include_router(
+    fastapi_users.get_auth_router(auth_backend),
+    prefix="/auth/jwt",
+    tags=["auth"],
+{% if rate_limit %}
+    # Stricter budget for the credential check (RATE_LIMIT_AUTH per client).
+    dependencies=[Depends(RateLimit(settings.RATE_LIMIT_AUTH))],
+{% endif %}
+)
+router.include_router(
+    fastapi_users.get_register_router(UserRead, UserCreate),
+    prefix="/auth",
+    tags=["auth"],
+{% if rate_limit %}
+    # Registration hashes a password too (argon2, 64 MiB): same budget.
+    dependencies=[Depends(RateLimit(settings.RATE_LIMIT_AUTH))],
+{% endif %}
+)
+router.include_router(
+    fastapi_users.get_users_router(UserRead, UserUpdate),
+    prefix="/users",
+    tags=["users"],
+)

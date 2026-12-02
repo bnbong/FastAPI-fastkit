@@ -178,7 +178,7 @@ class TestCollectAllDependencies:
         dependencies = builder._collect_all_dependencies()
 
         # then
-        assert "slowapi" in dependencies
+        assert "limits>=3.4" in dependencies
 
 
 class TestBuildFinalConfig:
@@ -422,7 +422,7 @@ class TestRunInteractiveFlow:
         mock_template.return_value = None
         mock_features.return_value = {
             "database": {"type": "None"},
-            "authentication": "FastAPI-Users",  # Requires database
+            "authentication": "JWT",
             "async_tasks": "None",
             "caching": "None",
             "monitoring": "None",
@@ -440,7 +440,48 @@ class TestRunInteractiveFlow:
 
         # then
         assert config is not None
-        assert config["authentication"] == "FastAPI-Users"
+        assert config["authentication"] == "JWT"
+
+    @patch("fastapi_fastkit.backend.interactive.config_builder.print_error")
+    @patch("fastapi_fastkit.backend.interactive.config_builder.confirm_selections")
+    @patch(
+        "fastapi_fastkit.backend.interactive.config_builder.validate_feature_compatibility"
+    )
+    @patch(
+        "fastapi_fastkit.backend.interactive.config_builder.prompt_additional_features"
+    )
+    @patch(
+        "fastapi_fastkit.backend.interactive.config_builder.prompt_architecture_preset"
+    )
+    @patch("fastapi_fastkit.backend.interactive.config_builder.prompt_basic_info")
+    def test_incompatible_selection_stops_before_confirmation(
+        self,
+        mock_basic_info,
+        mock_preset,
+        mock_features,
+        mock_validate,
+        mock_confirm,
+        mock_error,
+    ) -> None:
+        # given
+        builder = InteractiveConfigBuilder(FastkitConfig())
+        mock_basic_info.return_value = {
+            "project_name": "test-project",
+            "author": "Test",
+            "author_email": "test@example.com",
+            "description": "Test",
+        }
+        mock_preset.return_value = "minimal"
+        mock_features.return_value = {"database": {"type": "SQLite"}}
+        mock_validate.return_value = (False, "FastAPI-Users needs a SQL database")
+
+        # when
+        config = builder.run_interactive_flow()
+
+        # then
+        assert config == {}
+        mock_error.assert_called_once_with("FastAPI-Users needs a SQL database")
+        mock_confirm.assert_not_called()
 
 
 class TestGetConfig:

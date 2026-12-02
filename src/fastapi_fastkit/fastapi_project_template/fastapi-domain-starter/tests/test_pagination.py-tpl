@@ -1,0 +1,23 @@
+# --------------------------------------------------------------------------
+# Pagination primitives shared by list endpoints.
+# --------------------------------------------------------------------------
+from src.app.core.pagination import Page
+from src.app.db.memory import InMemoryStore
+
+
+def test_page_serializes_the_envelope_keys():
+    page = Page[int](items=[1, 2], total=5, limit=2, offset=0)
+
+    assert page.model_dump() == {"items": [1, 2], "total": 5, "limit": 2, "offset": 0}
+
+
+def test_store_pages_in_id_order_and_counts():
+    store: InMemoryStore[str] = InMemoryStore()
+    for name in ("a", "b", "c", "d"):
+        store.add(lambda new_id, name=name: f"{new_id}:{name}")
+    store.delete(2)
+
+    assert store.count() == 3
+    assert store.list_page(offset=0, limit=2) == ["1:a", "3:c"]
+    assert store.list_page(offset=2, limit=2) == ["4:d"]
+    assert store.list_page(offset=5, limit=2) == []

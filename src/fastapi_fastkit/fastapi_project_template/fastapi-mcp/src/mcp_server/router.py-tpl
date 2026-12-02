@@ -1,105 +1,50 @@
 """
-MCP router configuration and setup.
+MCP server configuration and setup.
+
+fastapi-mcp turns FastAPI operations into MCP tools, named after each
+route's ``operation_id``. Only operations tagged with one of
+``MCP_TOOL_TAGS`` become tools. Authentication endpoints (``/auth/token``
+takes a password) and user administration are never exposed; add a tag here
+to expose another resource deliberately.
 """
 
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import Depends, FastAPI
 from fastapi_mcp import AuthConfig, FastApiMCP
 
 from src.auth.dependencies import verify_mcp_access
 from src.core.config import settings
 
-# Create MCP specific router
-mcp_router = APIRouter()
+MCP_TOOL_TAGS: tuple[str, ...] = ("items",)
 
 
-@mcp_router.get("/hello")
-async def mcp_hello() -> dict[str, str | bool]:
-    """Simple MCP hello world endpoint.
+def create_mcp_server(app: FastAPI) -> FastApiMCP:
+    """Build the MCP server from the routes registered on ``app`` so far.
 
-    Returns:
-        Dict with hello world message
+    The auth dependencies are attached by fastapi-mcp to the transport
+    routes it registers on mount(): the SSE connection endpoint and the
+    messages endpoint. See verify_mcp_access for the API key / JWT
+    semantics. Only the ``Authorization`` header is forwarded to the API
+    when a tool runs (fastapi-mcp's default), never ``X-MCP-API-Key``.
     """
-    return {
-        "message": "Hello from MCP!",
-        "status": "success",
-        "mcp_enabled": settings.MCP_ENABLED
-    }
-
-
-@mcp_router.get("/status")
-async def mcp_status() -> dict[str, str | bool]:
-    """MCP status endpoint.
-
-    Returns:
-        Dict with MCP status information
-    """
-    return {
-        "mcp_enabled": settings.MCP_ENABLED,
-        "mcp_mount_path": settings.MCP_MOUNT_PATH,
-        "mcp_title": settings.MCP_TITLE,
-        "mcp_description": settings.MCP_DESCRIPTION
-    }
-
-
-def create_mcp_router(app: FastAPI) -> FastApiMCP:
-    """Create and configure MCP router for the FastAPI application.
-
-    Args:
-        app: FastAPI application instance
-
-    Returns:
-        FastApiMCP instance configured
-    """
-    # Include MCP specific routes in the main app
-    app.include_router(mcp_router, prefix="/mcp-routes", tags=["mcp"])
-
-    # Create MCP instance with app. The auth dependencies are attached by
-    # fastapi-mcp to the transport routes it registers on mount(): the SSE
-    # connection endpoint and the messages endpoint. See verify_mcp_access
-    # for the API key / JWT semantics.
-    mcp = FastApiMCP(
+    return FastApiMCP(
         app,
+        name=settings.MCP_TITLE,
+        description=settings.MCP_DESCRIPTION,
+        include_tags=list(MCP_TOOL_TAGS),
         auth_config=AuthConfig(dependencies=[Depends(verify_mcp_access)]),
+        headers=["authorization"],
     )
-
-    return mcp
-
-
-def configure_mcp_tools(mcp: FastApiMCP) -> None:
-    """Configure specific MCP tools and their permissions.
-
-    Args:
-        mcp: FastApiMCP instance to configure
-    """
-    # Example: Configure specific endpoints for MCP exposure
-    # This can be used to customize which endpoints are exposed via MCP
-    # and with what permissions
-
-    # Include all API endpoints by default
-    # You can add filters or custom tool configurations here
-
-    pass
 
 
 def setup_mcp_server(app: FastAPI) -> FastApiMCP | None:
-    """Setup MCP server for the FastAPI application.
+    """Create the MCP server and mount it at ``settings.MCP_MOUNT_PATH``.
 
-    Args:
-        app: FastAPI application instance
-
-    Returns:
-        FastApiMCP instance if MCP is enabled, None otherwise
+    Call it after every API router is included: tools are built from the
+    routes that exist at that point.
     """
     if not settings.MCP_ENABLED:
         return None
 
-    # Create MCP router
-    mcp = create_mcp_router(app)
-
-    # Configure MCP tools
-    configure_mcp_tools(mcp)
-
-    # Mount MCP server at the configured path
+    mcp = create_mcp_server(app)
     mcp.mount(mount_path=settings.MCP_MOUNT_PATH)
-
     return mcp

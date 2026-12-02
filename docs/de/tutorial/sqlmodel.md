@@ -16,7 +16,7 @@ Bauen Sie eine datenbankgestützte API, in der jedes Konzept **einmal** definier
 - FastAPI-fastkit installiert (`pip install fastapi-fastkit`)
 - Vertrautheit mit `async`/`await` und grundlegenden SQL-Konzepten
 
-Wenn Sie stattdessen den synchronen, Compose-basierten PostgreSQL-Stack möchten, lesen Sie [Datenbankintegration](database-integration.md), das `fastapi-psql-orm` verwendet.
+`fastapi-sqlmodel` funktioniert mit SQLite, PostgreSQL oder MySQL über eine einzige `DATABASE_URL`.
 
 ## Schritt 1: Generieren und ausführen
 

@@ -158,6 +158,26 @@ class TestCLIConfigOptions:
         assert "Invalid author email" in result.output
         assert not (tmp_path / "config-driven").exists()
 
+    @pytest.mark.parametrize("database", ["None", "MongoDB", "Redis"])
+    def test_init_from_config_rejects_fastapi_users_without_sql(
+        self, tmp_path: Path, database: str
+    ) -> None:
+        # given
+        config_path = self._write_config(
+            tmp_path, authentication="FastAPI-Users", database={"type": database}
+        )
+        os.chdir(tmp_path)
+
+        # when
+        result = self.runner.invoke(
+            fastkit_cli, ["init", "--config", config_path, "--no-venv"]
+        )
+
+        # then
+        assert result.exit_code == 1
+        assert "'FastAPI-Users' needs a SQL database" in result.output
+        assert not (tmp_path / "config-driven").exists()
+
     def test_init_from_config_reports_missing_file(self, tmp_path: Path) -> None:
         # given
         os.chdir(tmp_path)
@@ -324,10 +344,7 @@ class TestLayoutAwareCommands:
         assert (
             "from src.app.domains.user import router as user_router" in router_content
         )
-        assert (
-            'api_router.include_router(user_router.router, prefix="/user", tags=["user"])'
-            in router_content
-        )
+        assert "api_router.include_router(user_router.router)" in router_content
 
     @pytest.mark.parametrize("route_layout", ["domain", "classic-layer"])
     def test_addroute_imports_resolve_for_the_domain_starter_layout(
@@ -353,20 +370,16 @@ class TestLayoutAwareCommands:
             route_content = (package / "domains" / "user" / "router.py").read_text(
                 encoding="utf-8"
             )
-            assert (
-                "from src.app.domains.user.schemas import UserCreate, UserRead"
-                in route_content
-            )
-            assert (
-                "from src.app.domains.user.service import UserNotFoundError, UserService"
-                in route_content
-            )
+            assert "from src.app.domains.user.schemas import (" in route_content
+            assert "from src.app.domains.user.service import (" in route_content
+            assert "    UserNotFoundError,\n    UserService,\n" in route_content
         else:
             route_content = (package / "api" / "routes" / "user.py").read_text(
                 encoding="utf-8"
             )
-            assert "from src.app.crud.user import *" in route_content
-            assert "from src.app.schemas.user import *" in route_content
+            assert "from src.app.crud.user import (" in route_content
+            assert "from src.app.schemas.user import (" in route_content
+            assert "import *" not in route_content
         assert "<package_root>" not in route_content
         assert "<domain_module>" not in route_content
         assert _unresolved_project_imports(project_path) == []
@@ -386,8 +399,9 @@ class TestLayoutAwareCommands:
         route_content = (project_path / "src" / "api" / "routes" / "user.py").read_text(
             encoding="utf-8"
         )
-        assert "from src.crud.user import *" in route_content
-        assert "from src.schemas.user import *" in route_content
+        assert "from src.crud.user import (" in route_content
+        assert "from src.schemas.user import (" in route_content
+        assert "import *" not in route_content
         assert _unresolved_project_imports(project_path) == []
 
     def test_runserver_prefers_the_recorded_app_module(self, tmp_path: Path) -> None:

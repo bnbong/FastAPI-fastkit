@@ -1,0 +1,61 @@
+# Smallest FastAPI app: three endpoints, one model, their tests
+
+**<project_name>**: <description>
+
+The smallest complete FastAPI application: one `main.py` with three endpoints and a test for each.
+Read `main.py` from top to bottom first; every new idea has a short comment and a link to the
+FastAPI tutorial page that explains it.
+
+| Method | Path                | What it shows                                              |
+|--------|---------------------|------------------------------------------------------------|
+| GET    | `/`                 | JSON greeting; an optional `name` query parameter          |
+| POST   | `/items`            | A body validated by a pydantic model; 201 with the new id  |
+| GET    | `/items/{item_id}`  | A path parameter; 404 when no item has that id             |
+
+Items are kept in memory, so they disappear when the server restarts.
+
+## Structure
+```
+.
+├── main.py           # the application
+├── tests/
+│   └── test_main.py  # tests for every endpoint, including invalid input
+├── pyproject.toml
+└── requirements.txt
+```
+
+## Run
+With fastkit, from the project directory:
+```bash
+fastkit runserver
+```
+
+Or with uvicorn directly, inside the project's virtual environment:
+```bash
+uvicorn main:app --reload
+```
+
+Open http://127.0.0.1:8000/docs for the interactive API documentation. Every endpoint has a
+"Try it out" button that sends a real request. http://127.0.0.1:8000/redoc shows the same API as
+a reference page.
+
+## Test
+```bash
+pytest
+```
+
+## Next steps
+1. Add a resource by imitation: copy the item models, the `items` store, `create_item` and
+   `read_item` in `main.py`, rename them for users (`/users`, `/users/{user_id}`), and copy
+   their tests in `tests/test_main.py`. Run `pytest` and open `/docs` to see them.
+2. When one file starts to feel crowded, generate a larger starter with `fastkit list-templates`
+   and `fastkit startdemo <template>`. `fastapi-single-module` adds settings read from `.env`;
+   `fastapi-default` splits the code into routers, schemas and a data layer.
+
+## Requirements
+- Python >= 3.12
+- FastAPI, Uvicorn
+
+# Project Origin
+
+This project was created based on the template from the [FastAPI-fastkit](https://github.com/bnbong/FastAPI-fastkit) project.

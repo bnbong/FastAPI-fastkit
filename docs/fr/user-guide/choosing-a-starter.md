@@ -13,10 +13,10 @@ Le reste de cette page explique pourquoi, et quand opter pour autre chose.
 | Vous êtes... | Commencez avec |
 |---|---|
 | Nouveau sur FastAPI, vous voulez une démonstration guidée | `fastkit init --interactive` (préréglage : **`domain-starter`**) |
+| Vous voulez lire d'abord la plus petite application | `fastkit startdemo fastapi-hello` |
 | Vous voulez une démo CRUD fonctionnelle à lire et modifier | `fastkit startdemo fastapi-default` |
 | Vous voulez le squelette le plus minimal possible | `fastkit init --interactive` (préréglage : **`minimal`**) |
 | Vous écrivez un prototype rapide ou un script monofichier | `fastkit init --interactive` (préréglage : **`single-module`**) |
-| Vous avez besoin d'une vraie base de données (PostgreSQL + SQLAlchemy + Alembic) | `fastkit startdemo fastapi-psql-orm` |
 | Vous voulez une persistance asynchrone avec migrations et CRUD générique | `fastkit startdemo fastapi-sqlmodel` |
 | Vous avez besoin de comptes utilisateurs, de connexion et de routes protégées dès le premier jour | `fastkit startdemo fastapi-auth-jwt` |
 | Vous construisez un backend de chat LLM avec streaming et outils | `fastkit startdemo fastapi-llm-agent` |
@@ -28,7 +28,7 @@ Ce sont les deux points d'entrée principaux. Ils répondent à des besoins diff
 
 ### `fastkit startdemo <template>`
 
-Dépose sur disque un projet d'**exemple complet et fonctionnel** basé sur l'un des modèles livrés (`fastapi-default`, `fastapi-async-crud`, `fastapi-psql-orm`, `fastapi-domain-starter`, …). Le code source du modèle est copié tel quel, avec les emplacements de métadonnées (`<project_name>`, etc.) remplis.
+Dépose sur disque un projet d'**exemple complet et fonctionnel** basé sur l'un des modèles livrés (`fastapi-hello`, `fastapi-default`, `fastapi-domain-starter`, …). Le code source du modèle est copié tel quel, avec les emplacements de métadonnées (`<project_name>`, etc.) remplis.
 
 - ✅ Le chemin le plus rapide vers une démo exécutable.
 - ✅ Tout le code est réel et lisible — idéal pour apprendre par l'exemple.
@@ -111,18 +111,16 @@ Pour le contrat complet par fonctionnalité (chemins cibles de configuration bas
 
 | Modèle | Préréglage le plus proche | Quand le choisir |
 |---|---|---|
+| `fastapi-hello` | (aucun préréglage direct) | La plus petite application : trois endpoints, un modèle pydantic et un fichier de tests. À générer en premier. |
 | `fastapi-default` | `classic-layered` | Démo CRUD fonctionnelle avec la disposition en couches. Bon point de départ. |
 | `fastapi-empty` | `minimal` | Squelette nu ; même forme que celle obtenue par `minimal`. |
 | `fastapi-single-module` | `single-module` | Démo monofichier. |
 | `fastapi-domain-starter` | `domain-starter` | Valeur par défaut moderne recommandée ; livré avec un exemple de domaine items. |
 | `fastapi-auth-jwt` | `domain-starter` | Votre API a besoin de comptes. Jetons d'accès / de rafraîchissement, hachage argon2id, rôles et portées (scopes), migrations Alembic. |
-| `fastapi-sqlmodel` | `domain-starter` | La persistance asynchrone avant tout : SQLModel + SQLAlchemy asynchrone, migrations, une base CRUD générique et des listes paginées. |
+| `fastapi-sqlmodel` | `domain-starter` | La persistance asynchrone avant tout : SQLModel + SQLAlchemy asynchrone, migrations, une base CRUD générique et des listes paginées. Fonctionne avec SQLite, PostgreSQL ou MySQL via une seule `DATABASE_URL`. |
 | `fastapi-llm-agent` | `domain-starter` | Un backend de chat Claude en streaming, avec une véritable boucle d'appels d'outils et des tests hors ligne. |
 | `fastapi-custom-response` | `classic-layered` | Illustre les enveloppes / formats de réponses personnalisés. |
-| `fastapi-psql-orm` | (aucun préréglage direct) | PostgreSQL + SQLAlchemy + Alembic, en mode synchrone. À choisir lorsque vous voulez une pile Compose autour d'une vraie base de données. |
 | `fastapi-mcp` | (aucun préréglage direct) | Intégration du Model Context Protocol. |
-| `fastapi-async-crud` | `classic-layered` | ⚠️ **Obsolète.** Équivalent asynchrone de `fastapi-default` ; préférez `fastapi-sqlmodel`. |
-| `fastapi-dockerized` | `classic-layered` | ⚠️ **Obsolète.** Ajoute un Dockerfile à la disposition par défaut ; tous les modèles actuels en fournissent un. |
 
 ### Les trois nouveaux starters
 
@@ -133,15 +131,6 @@ Ajoutés dans v1.4.0, ces trois modèles suivent tous la forme de `domain-starte
 **`fastapi-sqlmodel` — une seule définition de modèle par concept.** Une classe SQLModel est à la fois la table SQLAlchemy et le schéma pydantic : une nouvelle colonne est donc déclarée une seule fois, et chaque schéma de requête / réponse en hérite. Asynchrone de bout en bout, migrations Alembic asynchrones, un `CRUDBase` qui fournit create / read / list / count / update / delete afin que chaque domaine n'écrive que ce qui lui est propre, et des points d'extrémité de liste enveloppés dans une enveloppe de page. Tutoriel : [Persistance asynchrone avec SQLModel](../tutorial/sqlmodel.md).
 
 **`fastapi-llm-agent` — un backend de chat, pas un simple wrapper `POST /completion`.** Les jetons sont diffusés au client via SSE, et une boucle d'appels d'outils s'exécute jusqu'à ce que le modèle ait terminé ou que le plafond d'itérations soit atteint. L'historique des conversations se trouve derrière une interface `ConversationStore` : passer du dictionnaire fourni à Redis ne demande donc qu'une implémentation. La suite de tests remplace le client Anthropic par une imitation scénarisée — déterministe, hors ligne, sans clé d'API. Tutoriel : [Agent LLM en streaming](../tutorial/llm-agent.md).
-
-### À propos des modèles obsolètes
-
-`fastapi-async-crud` et `fastapi-dockerized` sont toujours livrés et génèrent toujours des projets fonctionnels — rien ne casse si vous les utilisez. Ils sont marqués obsolètes parce que la raison de les choisir a disparu :
-
-- `fastapi-dockerized` existait pour ajouter un Dockerfile. Tous les modèles actuels en fournissent un, et la sélection interactive du déploiement génère les fichiers Docker pour n'importe quel préréglage.
-- `fastapi-async-crud` illustrait des points d'extrémité asynchrones au-dessus d'un magasin factice. `fastapi-sqlmodel` fait la même chose avec une vraie base de données asynchrone, migrations comprises.
-
-Les projets existants générés à partir de l'un ou l'autre de ces modèles ne nécessitent aucune action.
 
 `fastkit list-templates` affiche la liste à jour avec une description en une ligne.
 

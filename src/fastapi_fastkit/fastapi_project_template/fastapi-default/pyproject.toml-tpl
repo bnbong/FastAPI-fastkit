@@ -13,7 +13,6 @@ dependencies = [
     "uvicorn[standard]>=0.52.4",
     "pydantic>=2.13.5",
     "pydantic-settings>=2.15.0",
-    "SQLAlchemy>=2.0.52",
     "python-dotenv>=1.2.3",
 ]
 
@@ -24,7 +23,6 @@ dev = [
     "black>=26.10.1",
     "isort>=9.0.1",
     "mypy>=2.3.1",
-    "PyYAML>=6.0.3",
 ]
 
 [dependency-groups]
@@ -34,7 +32,6 @@ dev = [
     "black>=26.10.1",
     "isort>=9.0.1",
     "mypy>=2.3.1",
-    "PyYAML>=6.0.3",
 ]
 
 [tool.fastapi-fastkit]
@@ -82,3 +79,8 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "-v --tb=short"
+filterwarnings = [
+    # starlette's TestClient now prefers `httpx2`; this project pins httpx, so only
+    # that advisory notice (a UserWarning subclass) is silenced.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning",
+]

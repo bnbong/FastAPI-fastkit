@@ -20,8 +20,7 @@ SQLAlchemy のテーブルであると同時に pydantic のスキーマでも�
 - FastAPI-fastkit がインストール済み (`pip install fastapi-fastkit`)
 - `async`/`await` と基本的な SQL の概念に慣れていること
 
-同期型で Compose ベースの PostgreSQL スタックが必要な場合は、`fastapi-psql-orm` を使う
-[データベース統合](database-integration.md) を参照してください。
+`fastapi-sqlmodel` は、1 つの `DATABASE_URL` で SQLite、PostgreSQL、MySQL を利用できます。
 
 ## ステップ 1: 生成と実行
 

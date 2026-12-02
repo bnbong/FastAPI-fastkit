@@ -8,6 +8,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Dict
 from unittest.mock import MagicMock, patch
@@ -243,7 +244,9 @@ class TestStartdemoRejectionPaths(TestCLIBase):
         )
 
         # then
+        assert result.exit_code == 1
         assert "Invalid project name" in result.output
+        assert not (tmp_path / "1bad-name").exists()
 
     def test_existing_project_directory_is_rejected(self, tmp_path: Path) -> None:
         # given
@@ -268,6 +271,7 @@ class TestStartdemoRejectionPaths(TestCLIBase):
         )
 
         # then
+        assert result.exit_code == 1
         assert "already exists" in result.output
 
 
@@ -280,6 +284,7 @@ class TestAddrouteRejectionPaths(TestCLIBase):
         result = self.runner.invoke(fastkit_cli, ["addroute", "user", "does-not-exist"])
 
         # then
+        assert result.exit_code == 1
         assert "does not exist" in result.output
 
     def test_named_project_not_a_fastkit_project_is_reported(
@@ -293,6 +298,7 @@ class TestAddrouteRejectionPaths(TestCLIBase):
         result = self.runner.invoke(fastkit_cli, ["addroute", "user", "plain-dir"])
 
         # then
+        assert result.exit_code == 1
         assert "is not a FastAPI-fastkit project" in result.output
 
     def test_non_identifier_route_name_is_rejected(self, tmp_path: Path) -> None:
@@ -307,6 +313,7 @@ class TestAddrouteRejectionPaths(TestCLIBase):
         result = self.runner.invoke(fastkit_cli, ["addroute", "1-bad", "proj"])
 
         # then
+        assert result.exit_code == 1
         assert "not a valid Python identifier" in result.output
 
     def test_keyword_route_name_is_rejected(self, tmp_path: Path) -> None:
@@ -321,6 +328,7 @@ class TestAddrouteRejectionPaths(TestCLIBase):
         result = self.runner.invoke(fastkit_cli, ["addroute", "class", "proj"])
 
         # then
+        assert result.exit_code == 1
         assert "Python keyword" in result.output
 
     def test_add_new_route_exception_is_reported(self, tmp_path: Path) -> None:
@@ -340,6 +348,7 @@ class TestAddrouteRejectionPaths(TestCLIBase):
             )
 
         # then
+        assert result.exit_code == 1
         assert "Error during route addition" in result.output
 
 
@@ -423,13 +432,14 @@ class TestRunserverBranches(TestCLIBase):
                 str(tmp_path),
             ),
             patch("fastapi_fastkit.cli.subprocess.run") as mock_run,
+            patch("fastapi_fastkit.cli._current_python_has_uvicorn", return_value=True),
         ):
             result = self.runner.invoke(fastkit_cli, ["runserver"], input="Y\n")
 
-        # then
+        # then: uvicorn of the Python running fastkit, not the first on PATH
         assert "Starting FastAPI server" in result.output
         mock_run.assert_called_once()
-        assert mock_run.call_args[0][0][0] == "uvicorn"
+        assert mock_run.call_args[0][0][:3] == [sys.executable, "-m", "uvicorn"]
 
     def test_missing_interpreter_in_venv_declined_returns(self, tmp_path: Path) -> None:
         # given: a .venv directory exists, but has no python interpreter
@@ -463,15 +473,16 @@ class TestRunserverBranches(TestCLIBase):
                 str(tmp_path),
             ),
             patch("fastapi_fastkit.cli.subprocess.run") as mock_run,
+            patch("fastapi_fastkit.cli._current_python_has_uvicorn", return_value=True),
         ):
             result = self.runner.invoke(fastkit_cli, ["runserver"], input="Y\n")
 
-        # then: the server starts with the system ``uvicorn``, and the venv's
-        # missing interpreter is not put on the command line
+        # then: the server starts with the current Python's uvicorn, and the
+        # venv's missing interpreter is not put on the command line
         assert "Python interpreter not found" in result.output
         assert "Starting FastAPI server" in result.output
         command = mock_run.call_args[0][0]
-        assert command[:2] == ["uvicorn", "src.main:app"]
+        assert command[:4] == [sys.executable, "-m", "uvicorn", "src.main:app"]
         env = mock_run.call_args.kwargs["env"]
         assert env.get("PYTHONPATH") == os.environ.get("PYTHONPATH")
 
@@ -588,6 +599,7 @@ class TestRunserverBranches(TestCLIBase):
                 "fastapi_fastkit.cli.subprocess.run",
                 side_effect=subprocess.CalledProcessError(1, ["uvicorn"]),
             ),
+            patch("fastapi_fastkit.cli._current_python_has_uvicorn", return_value=True),
         ):
             result = self.runner.invoke(fastkit_cli, ["runserver"], input="Y\n")
 
@@ -641,8 +653,9 @@ class TestRunserverBranches(TestCLIBase):
                 "fastapi_fastkit.cli.subprocess.run",
                 side_effect=FileNotFoundError("no such file"),
             ),
+            patch("fastapi_fastkit.cli._current_python_has_uvicorn", return_value=True),
         ):
             result = self.runner.invoke(fastkit_cli, ["runserver"], input="Y\n")
 
         # then
-        assert "uvicorn not found" in result.output
+        assert "Failed to run the current Python to start uvicorn" in result.output

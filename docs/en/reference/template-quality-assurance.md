@@ -96,9 +96,7 @@ $ pytest tests/test_templates/test_all_templates.py -v
 
 # Results show all discovered templates
 PASSED tests/test_templates/test_all_templates.py::TestAllTemplates::test_template_creation[fastapi-default]
-PASSED tests/test_templates/test_all_templates.py::TestAllTemplates::test_template_creation[fastapi-async-crud]
-PASSED tests/test_templates/test_all_templates.py::TestAllTemplates::test_template_creation[fastapi-dockerized]
-PASSED tests/test_templates/test_all_templates.py::TestAllTemplates::test_template_creation[fastapi-psql-orm]
+PASSED tests/test_templates/test_all_templates.py::TestAllTemplates::test_template_creation[fastapi-hello]
 ```
 
 ### Comprehensive Test Coverage
@@ -191,7 +189,7 @@ For development and debugging purposes, you can manually inspect templates using
 $ python scripts/inspect-templates.py
 
 # Inspect specific templates
-$ python scripts/inspect-templates.py --templates fastapi-default,fastapi-async-crud
+$ python scripts/inspect-templates.py --templates fastapi-default,fastapi-hello
 
 # Verbose output with detailed information
 $ python scripts/inspect-templates.py --verbose
@@ -234,7 +232,7 @@ $ make inspect-templates
 $ make inspect-templates-verbose
 
 # Inspect specific templates
-$ make inspect-template TEMPLATES="fastapi-default,fastapi-async-crud"
+$ make inspect-template TEMPLATES="fastapi-default,fastapi-hello"
 ```
 
 ## Inspection Results
@@ -248,12 +246,8 @@ $ make inspect-template TEMPLATES="fastapi-default,fastapi-async-crud"
 When running template inspection, you'll see output like this:
 
 ```console
-📋 Found 6 templates to inspect: fastapi-async-crud, fastapi-custom-response, fastapi-default, fastapi-dockerized, fastapi-empty, fastapi-psql-orm
+📋 Found 4 templates to inspect: fastapi-custom-response, fastapi-default, fastapi-empty, fastapi-hello
 ============================================================
-🔍 Inspecting template: fastapi-async-crud
-   Path: /path/to/src/fastapi_fastkit/fastapi_project_template/fastapi-async-crud
-✅ fastapi-async-crud: PASSED
-----------------------------------------
 🔍 Inspecting template: fastapi-custom-response
    Path: /path/to/src/fastapi_fastkit/fastapi_project_template/fastapi-custom-response
 ✅ fastapi-custom-response: PASSED
@@ -261,8 +255,8 @@ When running template inspection, you'll see output like this:
 ...
 ============================================================
 📊 INSPECTION SUMMARY
-   Total templates: 6
-   ✅ Passed: 6
+   Total templates: 4
+   ✅ Passed: 4
    ❌ Failed: 0
 🎉 All templates passed inspection!
 📄 Results saved to: template_inspection_results.json
@@ -309,6 +303,25 @@ are distinguishable from unrelated FastAPI projects in the user's workspace:
 setup.py is the legacy fallback; matching is case-insensitive). Metadata
 injection ensures the markers end up in generated projects even if a template
 forgets them.
+
+### Conventions
+These are checked by the repository's test suite and in review rather than
+by the inspector:
+
+- Follow the API conventions checklist in the
+  [Template Creation Guide](../contributing/template-creation-guide.md#required-directory-structure):
+  business routes under `API_V1_PREFIX`, `GET /health` returning
+  `{"status": "ok"}`, paginated lists (`limit` / `offset`, `{"items",
+  "total", "limit", "offset"}`), 201 with `Location`, 204 on delete, and the
+  `XCreate` / `XUpdate` / `XRead` schema names.
+- Every shipped `core/pagination.py-tpl` and `core/responses.py-tpl` is
+  identical to the canonical file in `fastapi_project_template/modules/core/`.
+- Settings refuse to start with any `ENVIRONMENT` other than `development`
+  (`staging`, `production`) and a missing, example, or shorter than 32-byte
+  `SECRET_KEY`.
+- No `setup.cfg-tpl`: tool settings live in `pyproject.toml-tpl`.
+- A template with a `Dockerfile-tpl` also ships `.dockerignore-tpl`, and the
+  image runs as a non-root user without `.env`.
 
 ### Quality Standards
 - All template files must be syntactically correct

@@ -1,6 +1,9 @@
 # --------------------------------------------------------------------------
 # In-memory conversation store.
 # --------------------------------------------------------------------------
+import pytest
+
+from src.app.core.config import settings
 from src.app.memory.in_memory import InMemoryConversationStore
 
 
@@ -36,3 +39,49 @@ async def test_delete_forgets_the_conversation() -> None:
     await store.delete("c1")  # deleting twice is not an error
 
     assert await store.get("c1") == []
+
+
+async def test_least_recently_used_conversation_is_evicted() -> None:
+    store = InMemoryConversationStore(max_conversations=2)
+    await store.append("c1", {"role": "user", "content": "one"})
+    await store.append("c2", {"role": "user", "content": "two"})
+
+    # Reading c1 makes c2 the least recently used conversation.
+    assert await store.get("c1")
+    await store.append("c3", {"role": "user", "content": "three"})
+
+    assert await store.get("c2") == []
+    assert [m["content"] for m in await store.get("c1")] == ["one"]
+    assert [m["content"] for m in await store.get("c3")] == ["three"]
+
+
+async def test_appending_refreshes_a_conversation() -> None:
+    store = InMemoryConversationStore(max_conversations=2)
+    await store.append("c1", {"role": "user", "content": "one"})
+    await store.append("c2", {"role": "user", "content": "two"})
+
+    await store.append("c1", {"role": "assistant", "content": "again"})
+    await store.append("c3", {"role": "user", "content": "three"})
+
+    assert await store.get("c2") == []
+    assert len(await store.get("c1")) == 2
+
+
+async def test_reading_an_unknown_id_does_not_create_it() -> None:
+    store = InMemoryConversationStore(max_conversations=1)
+    await store.append("c1", {"role": "user", "content": "one"})
+
+    assert await store.get("missing") == []
+
+    assert len(await store.get("c1")) == 1
+
+
+def test_default_limit_comes_from_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "MAX_CONVERSATIONS", 7)
+
+    assert InMemoryConversationStore()._max_conversations == 7
+
+
+def test_limit_must_be_positive() -> None:
+    with pytest.raises(ValueError):
+        InMemoryConversationStore(max_conversations=0)

@@ -10,25 +10,36 @@ FastAPI-fastkit은 다양한 기술 스택으로 빠르게 시작할 수 있도�
 
 ```console
 $ fastkit list-templates
-                      Available Templates
-┌─────────────────────────┬───────────────────────────────────┐
-│ fastapi-custom-response │ Async Item Management API with    │
-│                         │ Custom Response System            │
-│ fastapi-dockerized      │ Dockerized FastAPI Item           │
-│                         │ Management API                    │
-│ fastapi-empty           │ No description                    │
-│ fastapi-async-crud      │ Async Item Management API Server  │
-│ fastapi-psql-orm        │ Dockerized FastAPI Item           │
-│                         │ Management API with PostgreSQL    │
-│ fastapi-default         │ Simple FastAPI Project            │
-└─────────────────────────┴───────────────────────────────────┘
+                              Available Templates
+┌───────────────────────────┬──────────────────────────────────────────────────┐
+│fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
+│                           │ their tests                                      │
+│fastapi-empty              │ Minimal FastAPI Template                         │
+│fastapi-single-module      │ FastAPI Single Module Template                   │
+│fastapi-default            │ Simple FastAPI Project                           │
+│fastapi-domain-starter     │ FastAPI Domain Starter                           │
+│fastapi-custom-response    │ Async Item Management API with Custom Response   │
+│                           │ System                                           │
+│fastapi-auth-jwt           │ FastAPI JWT Authentication                       │
+│fastapi-sqlmodel           │ FastAPI SQLModel                                 │
+│fastapi-mcp                │ FastAPI MCP Project                              │
+│fastapi-llm-agent          │ FastAPI LLM Agent                                │
+└───────────────────────────┴──────────────────────────────────────────────────┘
 ```
 
 </div>
 
 ## 템플릿 설명
 
-### 1. `fastapi-default`
+### 1. `fastapi-hello`
+
+**가장 작은 FastAPI 앱**
+
+- `main.py` 하나에 엔드포인트 3개: `GET /`(선택 쿼리 매개변수 `name`), `POST /items`(항목을 메모리에 저장하고 201 반환), `GET /items/{item_id}`(없으면 404)
+- pydantic 모델 1개와 테스트 파일 1개이며 설정 모듈은 없음
+- FastAPI가 처음이라면 가장 먼저 생성해 볼 템플릿
+
+### 2. `fastapi-default`
 
 **단순한 FastAPI 프로젝트**
 
@@ -42,21 +53,6 @@ $ fastkit list-templates
 - FastAPI 초보자
 - 단순한 웹 API
 - 학습 및 프로토타이핑
-
-### 2. `fastapi-async-crud`
-
-**비동기 item 관리용 API 서버**
-
-- 완전 비동기 FastAPI 애플리케이션
-- async/await 기반의 고급 CRUD 작업
-- I/O 작업에서 더 좋은 성능
-- 비동기 패턴의 목 데이터 저장
-
-**적합한 경우:**
-
-- 고성능 애플리케이션
-- I/O 집약적 작업
-- 모던 비동기 Python 개발
 
 ### 3. `fastapi-custom-response`
 
@@ -73,37 +69,7 @@ $ fastkit list-templates
 - 고급 에러 처리가 필요한 경우
 - 응답에 커스텀 비즈니스 로직이 필요한 경우
 
-### 4. `fastapi-dockerized`
-
-**Docker 기반 FastAPI item 관리 API**
-
-- 완전한 Docker 컨테이너화
-- 실서비스 배포에 가까운 구성
-- 멀티 스테이지 Docker 빌드
-- 환경 기반 설정
-
-**적합한 경우:**
-
-- 프로덕션 배포
-- 컨테이너화된 환경
-- DevOps 및 CI/CD 파이프라인
-
-### 5. `fastapi-psql-orm`
-
-**PostgreSQL을 사용하는 Docker 기반 FastAPI item 관리 API**
-
-- PostgreSQL 데이터베이스 통합
-- SQLAlchemy ORM 과 Alembic 마이그레이션
-- 로컬 개발용 Docker Compose
-- 완전한 데이터베이스 CRUD 작업
-
-**적합한 경우:**
-
-- 데이터베이스 기반 애플리케이션
-- 프로덕션 수준의 데이터 저장
-- 복잡한 데이터 관계
-
-### 6. `fastapi-empty`
+### 4. `fastapi-empty`
 
 **최소 FastAPI 프로젝트**
 
@@ -128,7 +94,7 @@ $ fastkit startdemo
 Enter the project name: my-blog-api
 Enter the author name: John Doe
 Enter the author email: john@example.com
-Enter the project description: Blog API with PostgreSQL
+Enter the project description: Blog API
 
 Available Templates:
            fastapi-default
@@ -140,37 +106,23 @@ Available Templates:
 │ Features    │ Basic CRUD           │
 └─────────────┴──────────────────────┘
 
-           fastapi-psql-orm
-┌─────────────┬──────────────────────┐
-│ Description │ Dockerized FastAPI   │
-│             │ Item Management API  │
-│             │ with PostgreSQL      │
-│ Stack       │ FastAPI, PostgreSQL, │
-│             │ SQLAlchemy, Docker   │
-│ Database    │ PostgreSQL           │
-│ Features    │ Full ORM, Migrations │
-└─────────────┴──────────────────────┘
-
-Select template (fastapi-default, fastapi-async-crud, fastapi-custom-response, fastapi-dockerized, fastapi-psql-orm, fastapi-empty): fastapi-psql-orm
+Select template (fastapi-hello, fastapi-default, fastapi-custom-response, fastapi-empty): fastapi-default
 
            Project Information
 ┌──────────────┬─────────────────────┐
 │ Project Name │ my-blog-api         │
 │ Author       │ John Doe            │
 │ Author Email │ john@example.com    │
-│ Description  │ Blog API with       │
-│              │ PostgreSQL          │
+│ Description  │ Blog API            │
 └──────────────┴─────────────────────┘
 
        Template Dependencies
 ┌──────────────┬───────────────────┐
 │ Dependency 1 │ fastapi           │
 │ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ sqlalchemy        │
-│ Dependency 4 │ alembic           │
-│ Dependency 5 │ psycopg2-binary   │
-│ Dependency 6 │ python-dotenv     │
-│ Dependency 7 │ pytest            │
+│ Dependency 3 │ pydantic          │
+│ Dependency 4 │ pydantic-settings │
+│ Dependency 5 │ python-dotenv     │
 └──────────────┴───────────────────┘
 
 Available Package Managers:
@@ -185,96 +137,31 @@ Available Package Managers:
 Select package manager (pip, uv, pdm, poetry) [uv]: uv
 Do you want to proceed with project creation? [y/N]: y
 
-✨ FastAPI project 'my-blog-api' from 'fastapi-psql-orm' has been created successfully!
+✨ FastAPI project 'my-blog-api' from 'fastapi-default' has been created successfully!
 ```
 
 </div>
 
 ## 템플릿 기능 비교
 
-| 기능 | Default | Async CRUD | Custom Response | Dockerized | PostgreSQL ORM | Empty |
-|---|---|---|---|---|---|---|
-| **기본 FastAPI** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **목 데이터** | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| **비동기 지원** | 기본 | ✅ | ✅ | ✅ | ✅ | ❌ |
-| **커스텀 응답** | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
-| **Docker** | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ |
-| **데이터베이스** | Mock | Mock | Mock | Mock | PostgreSQL | None |
-| **ORM** | ❌ | ❌ | ❌ | ❌ | SQLAlchemy | ❌ |
-| **마이그레이션** | ❌ | ❌ | ❌ | ❌ | Alembic | ❌ |
-| **테스트** | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
-| **적합한 경우** | 학습 | 성능 | 커스텀 API | 프로덕션 | DB 앱 | 커스텀 |
+| 기능 | Hello | Default | Custom Response | Empty |
+| --------- | --------- | --------- | --------- | --------- |
+| **기본 FastAPI** | ✅ | ✅ | ✅ | ✅ |
+| **목 데이터** | ❌ | ✅ | ✅ | ❌ |
+| **비동기 지원** | 기본 | 기본 | ✅ | ❌ |
+| **커스텀 응답** | ❌ | ❌ | ✅ | ❌ |
+| **Docker** | ❌ | ❌ | ❌ | ❌ |
+| **데이터베이스** | None | Mock | Mock | None |
+| **ORM** | ❌ | ❌ | ❌ | ❌ |
+| **마이그레이션** | ❌ | ❌ | ❌ | ❌ |
+| **테스트** | ✅ | ✅ | ✅ | ❌ |
+| **적합한 경우** | 첫 실행 | 학습 | 커스텀 API | 커스텀 |
 
 ## 템플릿별 셋업
 
-### `fastapi-psql-orm` 사용
+### `fastapi-sqlmodel` 사용
 
-이 템플릿은 완전한 PostgreSQL 셋업을 포함합니다. 생성 후:
-
-1. **Docker로 PostgreSQL 시작:**
-
-<div class="termy">
-
-```console
-$ cd my-blog-api
-$ docker-compose up -d postgres
-Starting my-blog-api_postgres_1 ... done
-```
-
-</div>
-
-2. **데이터베이스 마이그레이션 실행:**
-
-<div class="termy">
-
-```console
-$ source .venv/bin/activate
-$ alembic upgrade head
-INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
-INFO  [alembic.runtime.migration] Will assume transactional DDL.
-INFO  [alembic.runtime.migration] Running upgrade -> bedcdc35b64a, first alembic
-```
-
-</div>
-
-3. **API 서버 시작:**
-
-<div class="termy">
-
-```console
-$ fastkit runserver
-INFO:     Uvicorn running on http://127.0.0.1:8000
-```
-
-</div>
-
-### `fastapi-dockerized` 사용
-
-이 템플릿은 완전한 Docker 지원을 제공합니다:
-
-1. **Docker 이미지 빌드:**
-
-<div class="termy">
-
-```console
-$ cd my-dockerized-api
-$ docker build -t my-dockerized-api .
-Successfully built abc123def456
-Successfully tagged my-dockerized-api:latest
-```
-
-</div>
-
-2. **컨테이너 실행:**
-
-<div class="termy">
-
-```console
-$ docker run -p 8000:8000 my-dockerized-api
-INFO:     Uvicorn running on http://0.0.0.0:8000
-```
-
-</div>
+`fastapi-sqlmodel` 템플릿은 하나의 `DATABASE_URL`로 SQLite, PostgreSQL, MySQL을 사용할 수 있습니다.
 
 ### `fastapi-custom-response` 사용
 
@@ -346,32 +233,6 @@ my-project/
 └── requirements.txt
 ```
 
-### `fastapi-psql-orm` 구조
-```
-my-project/
-├── src/
-│   ├── main.py
-│   ├── core/
-│   │   ├── config.py
-│   │   └── db.py
-│   ├── api/
-│   │   ├── api.py
-│   │   ├── deps.py
-│   │   └── routes/items.py
-│   ├── crud/items.py
-│   ├── schemas/items.py
-│   ├── alembic/
-│   │   ├── env.py
-│   │   └── versions/
-│   └── utils/
-├── tests/
-├── scripts/
-├── docker-compose.yml
-├── Dockerfile
-├── alembic.ini
-└── requirements.txt
-```
-
 ## 템플릿 커스터마이즈
 
 템플릿으로 프로젝트를 생성한 후, 자유롭게 커스터마이즈할 수 있습니다:
@@ -424,10 +285,7 @@ VERSION=1.0.0
 DEBUG=True
 
 # 데이터베이스 (PostgreSQL 템플릿용)
-DATABASE_URL=postgresql://user:password@localhost:5432/myblogdb
-POSTGRES_USER=user
-POSTGRES_PASSWORD=password
-POSTGRES_DB=myblogdb
+DATABASE_URL=postgresql+asyncpg://user:password@localhost:5432/myblogdb
 
 # 보안
 SECRET_KEY=your-super-secret-key-here
@@ -460,11 +318,9 @@ tests/test_items.py::test_delete_item PASSED
 
 ### 1. 적합한 템플릿 선택
 
-- **학습 / 단순 API**: `fastapi-default`
-- **고성능**: `fastapi-async-crud`
+- **학습 / 단순 API**: `fastapi-hello`, `fastapi-default`
 - **커스텀 응답 형식**: `fastapi-custom-response`
-- **프로덕션 배포**: `fastapi-dockerized`
-- **데이터베이스 애플리케이션**: `fastapi-psql-orm`
+- **데이터베이스 애플리케이션**: `fastapi-sqlmodel`
 - **커스텀 아키텍처**: `fastapi-empty`
 
 ### 2. 생성 및 셋업
@@ -499,16 +355,13 @@ $ fastkit addroute new-resource your-project
 
 ### 4. 배포
 
-프로덕션 템플릿(`fastapi-dockerized`, `fastapi-psql-orm`) 의 경우:
+프로덕션 템플릿(`fastapi-sqlmodel`) 의 경우:
 
 <div class="termy">
 
 ```console
 # 프로덕션용 빌드
 $ docker build -t your-app .
-
-# Docker Compose 로 배포
-$ docker-compose up -d
 ```
 
 </div>
@@ -519,7 +372,7 @@ $ docker-compose up -d
 
 - 학습용으로는 더 간단한 템플릿부터 시작하세요
 - 데이터 기반 앱에는 데이터베이스 템플릿을 사용하세요
-- 프로덕션 배포에는 Docker 템플릿을 사용하세요
+- 프로덕션 배포에는 `Dockerfile`이 포함된 템플릿(`fastapi-sqlmodel`, `fastapi-auth-jwt`, `fastapi-llm-agent`)을 사용하거나 `init`에서 Docker를 선택하세요
 
 ### 2. 환경 관리
 
@@ -553,18 +406,10 @@ PostgreSQL에 연결할 수 없는 경우:
    ```
    </div>
 
-2. **PostgreSQL 컨테이너 상태 확인:**
-
-   <div class="termy">
-   ```console
-   $ docker-compose logs postgres
-   ```
-   </div>
-
-3. **환경 변수 확인:**
+2. **환경 변수 확인:**
 
    ```env
-   DATABASE_URL=postgresql://user:password@localhost:5432/dbname
+   DATABASE_URL=postgresql+asyncpg://user:password@localhost:5432/dbname
    ```
 
 ### Docker 빌드 실패

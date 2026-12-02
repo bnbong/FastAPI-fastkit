@@ -1238,7 +1238,7 @@ tests/test_blog_api.py::TestCommentAPI::test_get_comments_by_post PASSED
 
 ### 학습 이어가기
 
-1. **[템플릿 사용하기](../user-guide/using-templates.md)**: 데이터베이스 통합을 위한 `fastapi-psql-orm` 템플릿 살펴보기
+1. **[템플릿 사용하기](../user-guide/using-templates.md)**: 데이터베이스 통합을 위한 `fastapi-sqlmodel` 템플릿 살펴보기
 2. **[라우트 추가](../user-guide/adding-routes.md)**: 더 고급 라우팅 패턴 학습
 3. **[기여 안내](../contributing/development-setup.md)**: FastAPI-fastkit에 기여하기
 

@@ -37,6 +37,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi_fastkit.core.settings import (
     MULTI_SELECT_AXES,
     NONE_CHOICE,
+    AuthChoice,
+    DatabaseChoice,
     FastkitConfig,
     FeatureAxis,
 )
@@ -66,6 +68,40 @@ KNOWN_METADATA_KEYS: Tuple[str, ...] = (
 #: project's own ``[tool.fastapi-fastkit]`` metadata uses, so a config
 #: written from a previous project's metadata still loads.
 _PRESET_ALIAS = "preset"
+
+
+#: Databases FastAPI-Users' SQLAlchemy backend (the generated one) supports.
+FASTAPI_USERS_DATABASES: Tuple[str, ...] = (
+    DatabaseChoice.POSTGRESQL,
+    DatabaseChoice.MYSQL,
+    DatabaseChoice.SQLITE,
+)
+
+
+def combination_errors(config: Dict[str, Any]) -> List[str]:
+    """
+    Report feature selections that cannot be generated together.
+
+    Expects the canonical shape (see :func:`normalize_project_config`), but
+    also accepts the interactive builder's.
+
+    :param config: Configuration mapping
+    :return: Human-readable error messages, empty when every pair works
+    """
+    errors: List[str] = []
+    database = config.get(str(FeatureAxis.DATABASE)) or {}
+    db_type = database.get("type") if isinstance(database, dict) else database
+    db_type = str(db_type or NONE_CHOICE)
+    auth = config.get(str(FeatureAxis.AUTHENTICATION))
+    if auth == AuthChoice.FASTAPI_USERS and db_type not in FASTAPI_USERS_DATABASES:
+        selected = "no database" if db_type == NONE_CHOICE else f"database '{db_type}'"
+        errors.append(
+            "Authentication 'FastAPI-Users' needs a SQL database "
+            f"({', '.join(FASTAPI_USERS_DATABASES)}), but {selected} is selected. "
+            "Choose one of those databases, or the 'JWT' option, which works "
+            "with every database."
+        )
+    return errors
 
 
 class ConfigSchemaError(Exception):
@@ -154,6 +190,7 @@ def _normalize(
     errors.extend(_normalize_deployment(config, normalized))
     errors.extend(_normalize_string_list(config, normalized, "custom_packages"))
     errors.extend(_normalize_string_list(config, normalized, "all_dependencies"))
+    errors.extend(combination_errors(normalized))
 
     return normalized, errors
 

@@ -2,13 +2,22 @@
 # Chat endpoint — the SSE streaming path and the tool-call loop, driven by a
 # scripted fake Anthropic client (no network, no API key).
 # --------------------------------------------------------------------------
+import logging
 from typing import Any
 
-from src.app.core.config import settings
+import pytest
+from fastapi import HTTPException
 
+from src.app.api.chat import CONVERSATION_FULL_DETAIL, STREAM_ERROR_DETAIL
+from src.app.api.deps import authorize_chat, get_agent, get_store, limit_chat_rate
+from src.app.core.config import settings
+from src.app.llm.agent import ChatAgent
+from src.app.main import app
+from src.app.memory.in_memory import InMemoryConversationStore
 from tests.conftest import FakeAnthropic, parse_sse, text_turn, tool_turn
 
 CHAT_URL = f"{settings.API_V1_PREFIX}/chat"
+CONVERSATIONS_URL = f"{settings.API_V1_PREFIX}/conversations"
 
 
 async def test_chat_streams_tokens_then_done(make_client: Any) -> None:
@@ -86,14 +95,20 @@ async def test_tool_loop_stops_at_the_iteration_cap(make_client: Any) -> None:
     assert len(fake.calls) == settings.MAX_TOOL_ITERATIONS
 
 
-async def test_client_failure_becomes_an_error_event(make_client: Any) -> None:
-    fake = FakeAnthropic(error=RuntimeError("upstream is down"))
+async def test_client_failure_becomes_a_generic_error_event(
+    make_client: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    fake = FakeAnthropic(error=RuntimeError("upstream is down: key sk-123"))
 
-    async with make_client(fake) as client:
-        response = await client.post(CHAT_URL, json={"message": "hi"})
+    with caplog.at_level(logging.ERROR, logger="app.chat"):
+        async with make_client(fake) as client:
+            response = await client.post(CHAT_URL, json={"message": "hi"})
 
     events = parse_sse(response.text)
-    assert events == [{**events[0], "type": "error", "detail": "upstream is down"}]
+    assert events == [{**events[0], "type": "error", "detail": STREAM_ERROR_DETAIL}]
+    assert "sk-123" not in response.text
+    # The real cause is logged for the operator.
+    assert "upstream is down" in caplog.text
 
 
 async def test_history_is_stored_and_replayed(make_client: Any) -> None:
@@ -127,11 +142,47 @@ async def test_history_is_stored_and_replayed(make_client: Any) -> None:
 
 async def test_unknown_conversation_returns_404(make_client: Any) -> None:
     async with make_client(FakeAnthropic()) as client:
-        response = await client.get(
-            f"{settings.API_V1_PREFIX}/conversations/does-not-exist"
-        )
+        response = await client.get(f"{CONVERSATIONS_URL}/does-not-exist")
 
     assert response.status_code == 404
+    assert response.json() == {"detail": "Conversation not found"}
+
+
+async def test_conversation_ids_are_issued_by_the_server(make_client: Any) -> None:
+    fake = FakeAnthropic([text_turn("a"), text_turn("b")])
+
+    async with make_client(fake) as client:
+        first = await client.post(CHAT_URL, json={"message": "one"})
+        second = await client.post(CHAT_URL, json={"message": "two"})
+
+    ids = [parse_sse(r.text)[-1]["conversation_id"] for r in (first, second)]
+    assert ids[0] != ids[1]
+    assert all(len(conversation_id) >= 43 for conversation_id in ids)
+
+
+async def test_client_chosen_conversation_id_is_rejected(make_client: Any) -> None:
+    """A client cannot open a conversation under a name another client might use."""
+    fake = FakeAnthropic([text_turn("never sent")])
+
+    async with make_client(fake) as client:
+        response = await client.post(
+            CHAT_URL, json={"message": "hi", "conversation_id": "shared-name"}
+        )
+        history = await client.get(f"{CONVERSATIONS_URL}/shared-name")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Conversation not found"}
+    assert history.status_code == 404
+    assert fake.calls == []
+
+
+async def test_overlong_conversation_id_is_rejected(make_client: Any) -> None:
+    async with make_client(FakeAnthropic()) as client:
+        response = await client.post(
+            CHAT_URL, json={"message": "hi", "conversation_id": "x" * 129}
+        )
+
+    assert response.status_code == 422
 
 
 async def test_delete_conversation(make_client: Any) -> None:
@@ -141,10 +192,9 @@ async def test_delete_conversation(make_client: Any) -> None:
         first = await client.post(CHAT_URL, json={"message": "one"})
         conversation_id = parse_sse(first.text)[-1]["conversation_id"]
 
-        deleted = await client.delete(
-            f"{settings.API_V1_PREFIX}/conversations/{conversation_id}"
-        )
+        deleted = await client.delete(f"{CONVERSATIONS_URL}/{conversation_id}")
         assert deleted.status_code == 204
+        assert deleted.content == b""
 
         follow_up = await client.get(
             f"{settings.API_V1_PREFIX}/conversations/{conversation_id}"
@@ -153,8 +203,108 @@ async def test_delete_conversation(make_client: Any) -> None:
     assert follow_up.status_code == 404
 
 
+async def test_delete_unknown_conversation_returns_404(make_client: Any) -> None:
+    async with make_client(FakeAnthropic()) as client:
+        response = await client.delete(f"{CONVERSATIONS_URL}/does-not-exist")
+
+    assert response.status_code == 404
+
+
+async def test_openapi_declares_the_event_stream(make_client: Any) -> None:
+    async with make_client(FakeAnthropic()) as client:
+        schema = (await client.get("/openapi.json")).json()
+
+    chat = schema["paths"][CHAT_URL]["post"]
+    assert list(chat["responses"]["200"]["content"]) == ["text/event-stream"]
+    assert "404" in chat["responses"]
+    assert "409" in chat["responses"]
+    conversation = schema["paths"][f"{CONVERSATIONS_URL}/{{conversation_id}}"]
+    assert "404" in conversation["get"]["responses"]
+    assert "404" in conversation["delete"]["responses"]
+
+
+async def test_authorize_chat_hook_guards_every_chat_route(make_client: Any) -> None:
+    def deny() -> None:
+        raise HTTPException(401, "Not authenticated", {"WWW-Authenticate": "Bearer"})
+
+    fake = FakeAnthropic([text_turn("never sent")])
+    async with make_client(fake) as client:
+        app.dependency_overrides[authorize_chat] = deny
+        chat = await client.post(CHAT_URL, json={"message": "hi"})
+        history = await client.get(f"{CONVERSATIONS_URL}/any")
+        deleted = await client.delete(f"{CONVERSATIONS_URL}/any")
+        health = await client.get("/health")
+
+    assert [chat.status_code, history.status_code, deleted.status_code] == [401] * 3
+    assert health.status_code == 200
+    assert fake.calls == []
+
+
+async def test_rate_limit_hook_guards_chat_only(make_client: Any) -> None:
+    def too_many() -> None:
+        raise HTTPException(429, "Too many requests", {"Retry-After": "60"})
+
+    fake = FakeAnthropic([text_turn("never sent")])
+    async with make_client(fake) as client:
+        app.dependency_overrides[limit_chat_rate] = too_many
+        chat = await client.post(CHAT_URL, json={"message": "hi"})
+        history = await client.get(f"{CONVERSATIONS_URL}/any")
+
+    assert chat.status_code == 429
+    assert history.status_code == 404
+    assert fake.calls == []
+
+
 async def test_empty_message_is_rejected(make_client: Any) -> None:
     async with make_client(FakeAnthropic()) as client:
         response = await client.post(CHAT_URL, json={"message": ""})
 
     assert response.status_code == 422
+
+
+async def test_full_conversation_is_closed_with_409(
+    make_client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "MAX_MESSAGES_PER_CONVERSATION", 4)
+    fake = FakeAnthropic([text_turn("first"), text_turn("second"), text_turn("x")])
+
+    async with make_client(fake) as client:
+        first = await client.post(CHAT_URL, json={"message": "one"})
+        conversation_id = parse_sse(first.text)[-1]["conversation_id"]
+        body = {"message": "more", "conversation_id": conversation_id}
+
+        # Two stored messages: still under the limit of four.
+        second = await client.post(CHAT_URL, json=body)
+        # Four stored messages: the conversation is full.
+        third = await client.post(CHAT_URL, json=body)
+        history = await client.get(f"{CONVERSATIONS_URL}/{conversation_id}")
+        fresh = await client.post(CHAT_URL, json={"message": "new start"})
+
+    assert second.status_code == 200
+    assert third.status_code == 409
+    assert third.json() == {"detail": CONVERSATION_FULL_DETAIL}
+    # The rejected request never reached the model and stored nothing.
+    assert len(fake.calls) == 3
+    assert len(history.json()["messages"]) == 4
+    # Starting a new conversation still works.
+    assert fresh.status_code == 200
+    assert parse_sse(fresh.text)[-1]["type"] == "done"
+
+
+async def test_evicted_conversation_returns_404(make_client: Any) -> None:
+    small = InMemoryConversationStore(max_conversations=1)
+    fake = FakeAnthropic([text_turn("a"), text_turn("b")])
+
+    async with make_client(fake) as client:
+        app.dependency_overrides[get_store] = lambda: small
+        agent = ChatAgent(fake, small)  # type: ignore[arg-type]
+        app.dependency_overrides[get_agent] = lambda: agent
+        first = await client.post(CHAT_URL, json={"message": "one"})
+        old_id = parse_sse(first.text)[-1]["conversation_id"]
+        await client.post(CHAT_URL, json={"message": "two"})
+        response = await client.post(
+            CHAT_URL, json={"message": "back", "conversation_id": old_id}
+        )
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Conversation not found"}

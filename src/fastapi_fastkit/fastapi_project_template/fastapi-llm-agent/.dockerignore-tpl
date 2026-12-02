@@ -1,0 +1,47 @@
+# Files Docker never sends to the build, so they cannot end up in the image.
+
+# Secrets: settings come from the environment at run time (docker run -e /
+# --env-file, compose env_file), never from a file baked into the image.
+.env
+.env.*
+
+# VCS and editor state
+.git
+.gitignore
+.gitattributes
+.idea
+.vscode
+**/.DS_Store
+
+# Virtual environments
+.venv
+venv
+env
+
+# Python, test and tool caches
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+.coverage.*
+coverage.xml
+htmlcov
+dist
+build
+*.egg-info
+
+# Local SQLite databases
+**/*.db
+**/*.db-journal
+**/*.db-wal
+**/*.db-shm
+
+# The application image does not run the test suite
+tests
+
+# Docker files themselves
+Dockerfile
+docker-compose*.yml
+.dockerignore

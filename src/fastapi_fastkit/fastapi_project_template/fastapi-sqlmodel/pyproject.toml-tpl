@@ -22,8 +22,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Database drivers beyond the default SQLite, one per DATABASE_URL backend:
+# `uv sync --extra postgresql` or `uv sync --extra mysql`.
 postgresql = [
     "asyncpg>=0.31.0",
+]
+mysql = [
+    "asyncmy>=0.2.18",
+    # MySQL 8's default caching_sha2_password login needs it.
+    "cryptography>=50.0.2",
 ]
 dev = [
     "pytest>=9.1.1",
@@ -60,11 +67,13 @@ packages = ["src"]
 [tool.black]
 line-length = 88
 target-version = ["py312"]
+extend-exclude = "src/app/alembic/versions"
 
 [tool.isort]
 profile = "black"
 line_length = 88
 known_first_party = ["src"]
+skip_glob = ["src/app/alembic/versions/*"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -72,6 +81,7 @@ strict = true
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
+exclude = "src/app/alembic/versions"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -79,4 +89,5 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 addopts = "-v --tb=short"

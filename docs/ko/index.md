@@ -474,18 +474,20 @@ FastAPI template project will deploy at '~your-project-path~'
 ```console
 $ fastkit list-templates
                               Available Templates
-┌────────────────────────┬───────────────────────────────────────────────────────┐
-│ fastapi-custom-response│ Async Item Management API with Custom Response System │
-│ fastapi-mcp            │ FastAPI MCP Project                                   │
-│ fastapi-domain-starter │ FastAPI Domain Starter                                │
-│ fastapi-dockerized     │ Dockerized FastAPI Item Management API                │
-│ fastapi-empty          │ Minimal FastAPI Template                              │
-│ fastapi-async-crud     │ Async Item Management API Server                      │
-│ fastapi-psql-orm       │ Dockerized FastAPI Item Management API with           │
-│                        │ PostgreSQL                                            │
-│ fastapi-default        │ Simple FastAPI Project                                │
-│ fastapi-single-module  │ FastAPI Single Module Template                        │
-└────────────────────────┴───────────────────────────────────────────────────────┘
+┌───────────────────────────┬──────────────────────────────────────────────────┐
+│fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
+│                           │ their tests                                      │
+│fastapi-empty              │ Minimal FastAPI Template                         │
+│fastapi-single-module      │ FastAPI Single Module Template                   │
+│fastapi-default            │ Simple FastAPI Project                           │
+│fastapi-domain-starter     │ FastAPI Domain Starter                           │
+│fastapi-custom-response    │ Async Item Management API with Custom Response   │
+│                           │ System                                           │
+│fastapi-auth-jwt           │ FastAPI JWT Authentication                       │
+│fastapi-sqlmodel           │ FastAPI SQLModel                                 │
+│fastapi-mcp                │ FastAPI MCP Project                              │
+│fastapi-llm-agent          │ FastAPI LLM Agent                                │
+└───────────────────────────┴──────────────────────────────────────────────────┘
 ```
 
 </div>
@@ -507,15 +509,12 @@ $ fastkit list-templates
 ### 📖 핵심 튜토리얼
 
 - **[기본 API 서버 만들기](tutorial/basic-api-server.md)** - `fastapi-default` 템플릿으로 첫 FastAPI 서버 만들기
-- **[비동기 CRUD API 만들기](tutorial/async-crud-api.md)** - `fastapi-async-crud` 템플릿으로 고성능 비동기 API 개발
 - **[도메인 지향 프로젝트](tutorial/domain-starter.md)** - 현재 권장 기본값인 `fastapi-domain-starter` 템플릿으로 중간 규모 API 구축
 - **[JWT 인증](https://bnbong.github.io/FastAPI-fastkit/tutorial/auth-jwt/)** - `fastapi-auth-jwt` 템플릿으로 실제 계정 도입: 회전하는 리프레시 토큰, argon2id 해싱, 역할·스코프 가드 (영문 페이지)
 
 ### 🗄️ 데이터베이스 및 인프라
 
-- **[데이터베이스 통합](tutorial/database-integration.md)** - `fastapi-psql-orm` 템플릿으로 PostgreSQL + SQLAlchemy 활용
 - **[SQLModel 비동기 영속성](https://bnbong.github.io/FastAPI-fastkit/tutorial/sqlmodel/)** - `fastapi-sqlmodel` 템플릿으로 비동기 SQLModel, Alembic 마이그레이션, 제네릭 CRUD, 페이지네이션 구성 (영문 페이지)
-- **[Docker 기반 배포](tutorial/docker-deployment.md)** - `fastapi-dockerized` 템플릿으로 프로덕션 배포 환경 구성 *(해당 템플릿은 deprecated — 기존 사용자를 위해 유지)*
 
 ### ⚡ 고급 기능
 

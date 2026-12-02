@@ -17,16 +17,18 @@ from typing import Any, Dict, List, Optional, cast
 import click
 
 from fastapi_fastkit.backend.project_builder.config_generator import SQL_DATABASES
+from fastapi_fastkit.backend.project_builder.config_schema import combination_errors
 from fastapi_fastkit.core.settings import (
     NONE_CHOICE,
     FeatureAxis,
     LoggingChoice,
     MigrationsChoice,
     ToolingChoice,
+    UtilityChoice,
 )
 from fastapi_fastkit.utils.main import console, print_error
 
-from .selectors import render_selection_table
+from .selectors import BUILT_IN_UTILITIES, render_selection_table
 from .validators import validate_email_format, validate_project_name
 
 
@@ -91,11 +93,7 @@ def prompt_architecture_preset(settings: Any) -> str:
         Preset id, e.g. ``"domain-starter"``.
     """
     console.print("\n[bold cyan]🧱 Architecture Preset[/bold cyan]")
-    console.print(
-        "[dim]Pick a project layout. Generation logic for each preset is "
-        "rolled out incrementally — your choice is recorded in the "
-        "config either way.[/dim]\n"
-    )
+    console.print("[dim]Pick how the project's code is laid out.[/dim]\n")
 
     presets: Dict[str, str] = settings.ARCHITECTURE_PRESETS
     default_id: str = settings.DEFAULT_ARCHITECTURE_PRESET
@@ -233,11 +231,11 @@ def prompt_authentication_selection(settings: Any) -> str:
         if name == "None":
             options[name] = "No authentication"
         elif name == "JWT":
-            options[name] = "JSON Web Tokens (recommended for APIs)"
+            options[name] = "OAuth2 password flow with JWT (recommended for APIs)"
         elif name == "OAuth2":
             options[name] = "OAuth2 with authlib"
         elif name == "FastAPI-Users":
-            options[name] = "Complete user management system (includes JWT)"
+            options[name] = "Complete user management (JWT; SQL databases only)"
         elif name == "Session-based":
             options[name] = "Traditional session-based authentication"
         else:
@@ -404,7 +402,12 @@ def prompt_utilities_selection(settings: Any) -> List[str]:
     """
     console.print("\n[bold cyan]🛠️  Additional Utilities[/bold cyan]")
     console.print(
-        "[dim]Select additional utilities (comma-separated numbers, e.g., 1,3,4)[/dim]\n"
+        "[dim]Every project already includes CORS support (set "
+        "BACKEND_CORS_ORIGINS in .env to allow browser origins) and paginated "
+        "list endpoints.[/dim]"
+    )
+    console.print(
+        "[dim]Select additional utilities (comma-separated numbers, e.g., 1,2)[/dim]\n"
     )
 
     utilities_catalog = settings.PACKAGE_CATALOG["utilities"]
@@ -412,17 +415,15 @@ def prompt_utilities_selection(settings: Any) -> List[str]:
     descriptions = {}
 
     for name, pkgs in utilities_catalog.items():
-        if name == "None":
+        # Built-in behaviour is described above rather than offered as a
+        # choice; the catalog keeps the values so saved configs still load.
+        if name in BUILT_IN_UTILITIES or name == NONE_CHOICE:
             continue
         options.append(name)
-        if name == "CORS":
-            descriptions[name] = "(Built-in, will configure in settings)"
-        elif name == "Rate-Limiting":
-            descriptions[name] = "API rate limiting with slowapi"
-        elif name == "Pagination":
-            descriptions[name] = "Response pagination utilities"
-        elif name == "WebSocket":
-            descriptions[name] = "(Built-in, will configure routes)"
+        if name == UtilityChoice.RATE_LIMITING:
+            descriptions[name] = "Per-client API rate limits (limits)"
+        elif name == UtilityChoice.WEBSOCKET:
+            descriptions[name] = "Example WebSocket endpoint (websockets)"
         else:
             descriptions[name] = f"({', '.join(pkgs)})"
 
@@ -690,8 +691,15 @@ def prompt_additional_features(settings: Any) -> Dict[str, Any]:
     # Database
     features["database"] = prompt_database_selection(settings)
 
-    # Authentication
-    features["authentication"] = prompt_authentication_selection(settings)
+    # Authentication — FastAPI-Users is generated on a SQL database only.
+    database_type = features["database"].get("type", NONE_CHOICE)
+    while True:
+        features["authentication"] = prompt_authentication_selection(settings)
+        errors = combination_errors(features)
+        if not errors:
+            break
+        for error in errors:
+            print_error(error)
 
     # Async tasks
     features["async_tasks"] = prompt_async_tasks_selection(settings)
@@ -709,7 +717,6 @@ def prompt_additional_features(settings: Any) -> Dict[str, Any]:
     features["testing"] = prompt_testing_selection(settings)
 
     # Migrations — the database choice decides the recommended default.
-    database_type = features["database"].get("type", NONE_CHOICE)
     features["migrations"] = prompt_migrations_selection(settings, database_type)
 
     # Utilities

@@ -9,8 +9,14 @@ alembic==1.19.1
 aiosqlite==0.22.1
 greenlet==3.5.5
 
-# PostgreSQL driver — needed only when DATABASE_URL points at PostgreSQL.
+# Database drivers beyond the default SQLite: uncomment the one DATABASE_URL
+# needs, then run `pip install -r requirements.txt` (the Docker image builds
+# from this file too).
+# PostgreSQL (postgresql+asyncpg://...)
 # asyncpg==0.31.0
+# MySQL (mysql+asyncmy://...); cryptography for MySQL 8's default login
+# asyncmy==0.2.18
+# cryptography==50.0.2
 
 # Development / test tooling
 pytest==9.1.1

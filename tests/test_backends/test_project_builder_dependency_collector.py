@@ -25,6 +25,7 @@ from fastapi_fastkit.backend.project_builder.dependency_collector import (
     merge_requirements,
 )
 from fastapi_fastkit.core.settings import (
+    AuthChoice,
     FastkitConfig,
     FeatureAxis,
     MigrationsChoice,
@@ -132,7 +133,8 @@ class TestCollectFromConfig:
         dependencies = collector.collect_from_config(config)
 
         # then
-        assert "motor" in dependencies
+        assert "pymongo>=4.13" in dependencies  # AsyncMongoClient GA
+        assert "motor" not in dependencies
         assert "fastapi" in dependencies
 
     def test_collect_with_jwt_authentication(self) -> None:
@@ -456,7 +458,7 @@ class TestIndividualDependencyMethods:
         collector.add_utility_dependencies("Rate-Limiting")
 
         # then
-        assert "slowapi" in collector.dependencies
+        assert "limits>=3.4" in collector.dependencies
 
 
 class TestGetFinalDependencies:
@@ -520,7 +522,7 @@ class TestGetFinalDependencies:
 
         # then
         # Should have MongoDB dependencies, not PostgreSQL
-        assert "motor" in deps2
+        assert "pymongo>=4.13" in deps2
         assert "asyncpg" not in deps2
         # But PostgreSQL was in first collection
         assert "asyncpg" in deps1
@@ -613,12 +615,14 @@ class TestNewFeatureAxes:
             "loguru",
             "factory-boy",
             "alembic",
-            "slowapi",
-            "fastapi-pagination",
+            "limits>=3.4",
             "ruff",
             "pre-commit",
         ):
             assert expected in dependencies, expected
+        # Pagination is built in: selecting it installs nothing.
+        assert "fastapi-pagination" not in dependencies
+        assert "slowapi" not in dependencies
 
     def test_add_feature_dependencies_replays_metadata_strings(self) -> None:
         """Project metadata records ``"<axis>:<choice>"`` — replay it back."""
@@ -748,6 +752,8 @@ def _sql_asyncio_cases() -> List[Any]:
             catalog[FeatureAxis.MIGRATIONS],
         )
         if migrations != MigrationsChoice.ALEMBIC or database in SQL_DATABASES
+        # FastAPI-Users without a SQL database is rejected by validation.
+        if auth != AuthChoice.FASTAPI_USERS or database in SQL_DATABASES
     ]
 
 
@@ -780,7 +786,7 @@ class TestAsyncSqlalchemyDependencies:
             app_module=strategist.app_module,
             main_py_relpath=strategist.profile.main_py_relpath,
             db_config_relpath=strategist.profile.db_config_relpath,
-            auth_config_relpath=strategist.profile.auth_config_relpath,
+            auth_package_relpath=strategist.profile.auth_package_relpath,
         )
 
         # when
@@ -811,3 +817,41 @@ class TestAsyncSqlalchemyDependencies:
             if any("sqlalchemy.ext.asyncio" in c for c in artifacts.values()):
                 checked.append(database)
         assert set(checked) >= {"PostgreSQL", "MySQL", "SQLite"}
+
+
+class TestCombinationDependencies:
+    """Packages one selection needs only together with another."""
+
+    @pytest.mark.parametrize(
+        ("database", "auth", "testing", "expected"),
+        [
+            ("PostgreSQL", "JWT", "Basic", True),
+            ("MySQL", "Session-based", "Coverage", True),
+            ("PostgreSQL", "FastAPI-Users", "Advanced", True),
+            ("SQLite", "JWT", "Basic", True),
+            ("PostgreSQL", "JWT", "None", False),
+            ("PostgreSQL", "OAuth2", "Basic", True),
+            ("MySQL", "None", "Basic", True),
+            ("MongoDB", "JWT", "Basic", False),
+            ("None", "JWT", "Basic", False),
+        ],
+    )
+    def test_sql_database_tests_get_aiosqlite(
+        self, database: str, auth: str, testing: str, expected: bool
+    ) -> None:
+        config = {
+            "database": {"type": database},
+            "authentication": auth,
+            "testing": testing,
+        }
+
+        dependencies = DependencyCollector(FastkitConfig()).collect_from_config(config)
+
+        assert ("aiosqlite" in dependencies) is expected
+
+    def test_fastapi_users_is_pinned_to_the_generated_api(self) -> None:
+        dependencies = DependencyCollector(FastkitConfig()).collect_from_config(
+            {"database": {"type": "SQLite"}, "authentication": "FastAPI-Users"}
+        )
+
+        assert "fastapi-users[sqlalchemy]>=15.0.5,<16" in dependencies

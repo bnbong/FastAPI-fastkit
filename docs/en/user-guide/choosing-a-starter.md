@@ -17,10 +17,10 @@ The rest of this page explains why, and when to pick something else.
 | You are... | Start with |
 |---|---|
 | New to FastAPI, want a guided walkthrough | `fastkit init --interactive` (preset: **`domain-starter`**) |
+| Want the smallest possible app to read first | `fastkit startdemo fastapi-hello` |
 | Want a working CRUD demo to read and modify | `fastkit startdemo fastapi-default` |
 | Want the smallest possible scaffold | `fastkit init --interactive` (preset: **`minimal`**) |
 | Writing a quick prototype / single-file script | `fastkit init --interactive` (preset: **`single-module`**) |
-| Need a real database (PostgreSQL + SQLAlchemy + Alembic) | `fastkit startdemo fastapi-psql-orm` |
 | Want async persistence with migrations and generic CRUD | `fastkit startdemo fastapi-sqlmodel` |
 | Need user accounts, login and protected routes on day one | `fastkit startdemo fastapi-auth-jwt` |
 | Building an LLM chat backend with streaming and tools | `fastkit startdemo fastapi-llm-agent` |
@@ -33,14 +33,13 @@ These are the two main entry points. They serve different needs.
 ### `fastkit startdemo <template>`
 
 Drops a **complete, working example** project onto disk based on one of the
-shipped templates (`fastapi-default`, `fastapi-async-crud`,
-`fastapi-psql-orm`, `fastapi-domain-starter`, ...). The template's source
+shipped templates (`fastapi-hello`, `fastapi-default`, `fastapi-domain-starter`, ...). The template's source
 code is pasted as-is, with metadata placeholders (`<project_name>`, etc.)
 filled in.
 
 - ✅ Fastest path to a runnable demo.
 - ✅ All code is real and readable — great for learning by example.
-- ❌ The template's stack and structure are fixed; you can't pick CORS but
+- ❌ The template's stack and structure are fixed; you can't pick rate limiting but
   drop authentication on the way in.
 
 ```console
@@ -76,7 +75,7 @@ prompts. Use this section to decide which one to pick.
 ### `minimal` — start simplest, grow later
 
 Smallest viable FastAPI app. Empty scaffold + a single
-`src/main.py` regenerated from your feature flags. CORS, rate limiting,
+`src/main.py` regenerated from your feature flags. CORS (env-driven), rate limiting,
 and Prometheus instrumentation are auto-wired into `main.py` if selected.
 
 - 👤 **Who**: people who want to add structure themselves as the project
@@ -133,9 +132,9 @@ A side-by-side at a glance.
 | Project entry | `src/main.py` | `src/main.py` | `src/main.py` | `src/app/main.py` |
 | Routers location | (you add) | (inside `main.py`) | `src/api/routes/` | `src/app/domains/<concept>/router.py` |
 | Per-domain folders | ❌ | ❌ | ❌ | ✅ |
-| Built-in `/health` endpoint | ✅ | ✅ | ❌ | ✅ |
+| Built-in `/health` endpoint | ✅ | ✅ | ✅ | ✅ |
 | `main.py` regenerated from features | ✅ | ✅ | ❌ | ❌ |
-| CORS pre-wired in `main.py` | added when selected | added when selected | yes (env-driven) | yes (env-driven) |
+| CORS pre-wired in `main.py` | yes (env-driven) | yes (env-driven) | yes (env-driven) | yes (env-driven) |
 | pyproject-first | optional | optional | optional | ✅ |
 | Best for | "I'll grow my own structure" | "one-file prototype" | "split by concern" | "split by business concept" |
 
@@ -149,22 +148,20 @@ see the [Architecture Preset Matrix](../reference/preset-feature-matrix.md).
 runnable example** rather than a guided assembly. Most templates roughly
 correspond to one of the four presets above, but they ship with extra
 example code (CRUD endpoints over a mock store, custom response handling,
-Docker tooling, etc.).
+etc.). Only `fastapi-sqlmodel`, `fastapi-auth-jwt` and `fastapi-llm-agent` ship a `Dockerfile`.
 
 | Template | Closest preset | When to pick it |
 |---|---|---|
+| `fastapi-hello` | (no direct preset) | Smallest app: three endpoints, one pydantic model, one test file. The first template to generate. |
 | `fastapi-default` | `classic-layered` | Working CRUD demo with the layered layout. Good first stop. |
 | `fastapi-empty` | `minimal` | Bare scaffold; same shape `minimal` lands on. |
 | `fastapi-single-module` | `single-module` | Single-file demo. |
 | `fastapi-domain-starter` | `domain-starter` | Recommended modern default; ships with an items domain example. |
 | `fastapi-auth-jwt` | `domain-starter` | Your API needs accounts. Access/refresh tokens, argon2id hashing, roles and scopes, Alembic migrations. |
-| `fastapi-sqlmodel` | `domain-starter` | Async persistence first: SQLModel + async SQLAlchemy, migrations, a generic CRUD base and paginated lists. |
+| `fastapi-sqlmodel` | `domain-starter` | Async persistence first: SQLModel + async SQLAlchemy, migrations, a generic CRUD base and paginated lists. Works with SQLite, PostgreSQL or MySQL through one `DATABASE_URL`. |
 | `fastapi-llm-agent` | `domain-starter` | A streaming Claude chat backend with a real tool-call loop and offline tests. |
 | `fastapi-custom-response` | `classic-layered` | Demonstrates custom response envelopes / formatting. |
-| `fastapi-psql-orm` | (no direct preset) | PostgreSQL + SQLAlchemy + Alembic, synchronous. Pick this when you want a Compose stack around a real database. |
 | `fastapi-mcp` | (no direct preset) | Model Context Protocol integration. |
-| `fastapi-async-crud` | `classic-layered` | ⚠️ **Deprecated.** Async-flavoured equivalent of `fastapi-default`; prefer `fastapi-sqlmodel`. |
-| `fastapi-dockerized` | `classic-layered` | ⚠️ **Deprecated.** Adds a Dockerfile to the default layout; every current template ships one. |
 
 ### The three newer starters
 
@@ -198,21 +195,6 @@ one implementation. The test suite replaces the Anthropic client with a
 scripted fake — deterministic, offline, no API key.
 Walkthrough: [LLM Agent](../tutorial/llm-agent.md).
 
-### About the deprecated templates
-
-`fastapi-async-crud` and `fastapi-dockerized` are still shipped and still
-generate working projects — nothing breaks if you use them. They are marked
-deprecated because the reason to pick them has gone away:
-
-- `fastapi-dockerized` existed to add a Dockerfile. Every current template
-  ships one, and interactive deployment selection generates Docker files for
-  any preset.
-- `fastapi-async-crud` demonstrated async endpoints over a mock store.
-  `fastapi-sqlmodel` does the same thing against a real async database, with
-  migrations.
-
-Existing projects generated from either template need no action.
-
 `fastkit list-templates` shows the live list with one-line descriptions.
 
 ## Common questions
@@ -229,8 +211,13 @@ and uses the layout most well-run mid-sized FastAPI projects converge on.
 Yes, but it's a manual refactor — there's no migration command. If you
 think your project will grow enough to need domain folders, start there.
 
+**Q. I have never written a FastAPI app. Where do I start?**
+`fastkit startdemo fastapi-hello`. It is one `main.py` with three endpoints
+and their tests, and no settings. Read it, run it with `fastkit runserver`,
+change an endpoint, then move on to `fastapi-default`.
+
 **Q. What if I just want to learn FastAPI?**
-Start with `fastkit startdemo fastapi-default` — read the code, run the
+Start with `fastkit startdemo fastapi-hello` or `fastapi-default` — read the code, run the
 tests, change a few endpoints. Once you're comfortable, `fastkit init
 --interactive` with the `domain-starter` preset is the natural next step.
 

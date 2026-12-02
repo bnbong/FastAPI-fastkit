@@ -1,172 +1,94 @@
 # --------------------------------------------------------------------------
 # Item CRUD Endpoint
+#
+# Successful responses are wrapped in ``ResponseSchema``; errors are wrapped
+# by the handlers in ``src/helper/exceptions.py``. DELETE answers 204 with
+# no body, so it has no envelope.
 # --------------------------------------------------------------------------
-from datetime import datetime, timezone
-from typing import Any
+from fastapi import APIRouter, Request, Response, status
 
-from fastapi import APIRouter, Request
-
-from src.crud.items import read_items, write_items
-from src.helper.exceptions import ErrorCode, InternalException
+from src.api.deps import ItemStoreDep
+from src.core.pagination import DEFAULT_LIMIT, LimitParam, OffsetParam, Page
+from src.helper.exceptions import ErrorCode, InternalException, error_responses
+from src.helper.responses import success_response
 from src.schemas.base import ResponseSchema
-from src.schemas.items import ItemCreate, ItemResponse
+from src.schemas.items import ItemCreate, ItemRead, ItemUpdate
 
-router = APIRouter(tags=["items"])
-
-error_responses: dict[int | str, dict[str, Any]] = {
-    404: {"model": ResponseSchema[str], "description": "Item not found"},
-    500: {"model": ResponseSchema[str], "description": "Server error"},
-}
-
-
-@router.get(
-    "/",
-    summary="Get all items",
-    response_model=ResponseSchema[list[ItemResponse]],
-    responses=error_responses,
+router = APIRouter(
+    prefix="/items",
+    tags=["items"],
+    responses=error_responses(422, 500),
 )
-async def read_all_items(request: Request):
-    try:
-        items = await read_items()
-        return ResponseSchema(
-            timestamp=datetime.now(timezone.utc)
-            .isoformat(timespec="milliseconds")
-            .replace("+00:00", "Z"),
-            status=200,
-            code="HTTP-200",
-            path=str(request.url),
-            message=items,
-        )
-    except Exception as e:
-        # You can raise any custom exception you want here
-        raise InternalException(
-            message=f"Error retrieving items: {str(e)}",
-            error_code=ErrorCode.UNKNOWN_ERROR,  # Put your custom error code here
-        )
 
 
-@router.get(
-    "/{item_id}",
-    summary="Get item by ID",
-    response_model=ResponseSchema[ItemResponse],
-    responses=error_responses,
-)
-async def read_item(item_id: int, request: Request):
-    try:
-        items = await read_items()
-        item = next((i for i in items if i["id"] == item_id), None)
-        if not item:
-            raise InternalException(
-                message="Item not found", error_code=ErrorCode.NOT_FOUND
-            )
-        return ResponseSchema(
-            timestamp=datetime.now(timezone.utc)
-            .isoformat(timespec="milliseconds")
-            .replace("+00:00", "Z"),
-            status=200,
-            code="HTTP-200",
-            path=str(request.url),
-            message=item,
-        )
-    except InternalException as e:
-        raise e
-    except Exception as e:
-        raise InternalException(
-            message=f"Error retrieving item: {str(e)}",
-            error_code=ErrorCode.UNKNOWN_ERROR,
-        )
+def item_not_found() -> InternalException:
+    return InternalException(
+        message="Item not found", error_code=ErrorCode.ITEM_NOT_FOUND
+    )
 
 
-@router.post(
-    "/",
-    summary="Create new item",
-    response_model=ResponseSchema[ItemResponse],
-    status_code=201,
-    responses=error_responses,
-)
-async def create_item(item: ItemCreate, request: Request):
-    try:
-        items = await read_items()
-        new_id = max(i["id"] for i in items) + 1 if items else 1
-        new_item = {**item.model_dump(), "id": new_id}
-        items.append(new_item)
-        await write_items(items)
-        return ResponseSchema(
-            timestamp=datetime.now(timezone.utc)
-            .isoformat(timespec="milliseconds")
-            .replace("+00:00", "Z"),
-            status=201,
-            code="HTTP-201",
-            path=str(request.url),
-            message=new_item,
-        )
-    except Exception as e:
-        raise InternalException(
-            message=f"Error creating item: {str(e)}", error_code=ErrorCode.UNKNOWN_ERROR
-        )
+@router.get("", summary="List items")
+async def list_items(
+    request: Request,
+    store: ItemStoreDep,
+    limit: LimitParam = DEFAULT_LIMIT,
+    offset: OffsetParam = 0,
+) -> ResponseSchema[Page[ItemRead]]:
+    items, total = await store.list_page(offset=offset, limit=limit)
+    page = Page[ItemRead](
+        items=[ItemRead.model_validate(item) for item in items],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+    return success_response(request, page)
 
 
-@router.put(
-    "/{item_id}",
-    summary="Update item",
-    response_model=ResponseSchema[ItemResponse],
-    responses=error_responses,
-)
-async def update_item(item_id: int, item: ItemCreate, request: Request):
-    try:
-        items = await read_items()
-        index = next((i for i, v in enumerate(items) if v["id"] == item_id), None)
-        if index is None:
-            raise InternalException(
-                message="Item not found", error_code=ErrorCode.NOT_FOUND
-            )
-        updated_item = {**item.model_dump(), "id": item_id}
-        items[index] = updated_item
-        await write_items(items)
-        return ResponseSchema(
-            timestamp=datetime.now(timezone.utc)
-            .isoformat(timespec="milliseconds")
-            .replace("+00:00", "Z"),
-            status=200,
-            code="HTTP-200",
-            path=str(request.url),
-            message=updated_item,
-        )
-    except InternalException as e:
-        raise e
-    except Exception as e:
-        raise InternalException(
-            message=f"Error updating item: {str(e)}", error_code=ErrorCode.UNKNOWN_ERROR
-        )
+@router.get("/{item_id}", summary="Get item by ID", responses=error_responses(404))
+async def get_item(
+    item_id: int, request: Request, store: ItemStoreDep
+) -> ResponseSchema[ItemRead]:
+    item = await store.get(item_id)
+    if item is None:
+        raise item_not_found()
+    return success_response(request, ItemRead.model_validate(item))
+
+
+@router.post("", summary="Create item", status_code=status.HTTP_201_CREATED)
+async def create_item(
+    payload: ItemCreate, request: Request, response: Response, store: ItemStoreDep
+) -> ResponseSchema[ItemRead]:
+    item = await store.create(payload.model_dump())
+    response.headers["Location"] = str(request.url_for("get_item", item_id=item["id"]))
+    return success_response(request, ItemRead.model_validate(item), status_code=201)
+
+
+@router.put("/{item_id}", summary="Replace item", responses=error_responses(404))
+async def replace_item(
+    item_id: int, payload: ItemCreate, request: Request, store: ItemStoreDep
+) -> ResponseSchema[ItemRead]:
+    item = await store.replace(item_id, payload.model_dump())
+    if item is None:
+        raise item_not_found()
+    return success_response(request, ItemRead.model_validate(item))
+
+
+@router.patch("/{item_id}", summary="Update item", responses=error_responses(404))
+async def update_item(
+    item_id: int, payload: ItemUpdate, request: Request, store: ItemStoreDep
+) -> ResponseSchema[ItemRead]:
+    item = await store.update(item_id, payload.model_dump(exclude_unset=True))
+    if item is None:
+        raise item_not_found()
+    return success_response(request, ItemRead.model_validate(item))
 
 
 @router.delete(
     "/{item_id}",
     summary="Delete item",
-    response_model=ResponseSchema[str],
-    responses=error_responses,
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(404),
 )
-async def delete_item(item_id: int, request: Request):
-    try:
-        items = await read_items()
-        new_items = [i for i in items if i["id"] != item_id]
-        if len(new_items) == len(items):
-            raise InternalException(
-                message="Item not found", error_code=ErrorCode.NOT_FOUND
-            )
-        await write_items(new_items)
-        return ResponseSchema(
-            timestamp=datetime.now(timezone.utc)
-            .isoformat(timespec="milliseconds")
-            .replace("+00:00", "Z"),
-            status=200,
-            code="HTTP-200",
-            path=str(request.url),
-            message="Item deleted successfully",
-        )
-    except InternalException as e:
-        raise e
-    except Exception as e:
-        raise InternalException(
-            message=f"Error deleting item: {str(e)}", error_code=ErrorCode.UNKNOWN_ERROR
-        )
+async def delete_item(item_id: int, store: ItemStoreDep) -> None:
+    if not await store.delete(item_id):
+        raise item_not_found()

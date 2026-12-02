@@ -1,0 +1,23 @@
+{% include "header.j2" %}
+"""Request and response bodies of the FastAPI-Users routers."""
+
+import uuid
+
+from fastapi_users import schemas
+from pydantic import Field
+
+
+class UserRead(schemas.BaseUser[uuid.UUID]):
+    """Public profile; never carries the password hash."""
+
+
+class UserCreate(schemas.BaseUserCreate):
+    """Registration body (``is_superuser`` and friends are ignored on register)."""
+
+    password: str = Field(min_length=8, max_length=128)
+
+
+class UserUpdate(schemas.BaseUserUpdate):
+    """PATCH body of ``/users/me``: only the fields sent are changed."""
+
+    password: str | None = Field(default=None, min_length=8, max_length=128)

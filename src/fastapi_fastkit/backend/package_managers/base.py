@@ -8,7 +8,7 @@ import shutil
 import subprocess
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Mapping, Optional
 
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import settings
@@ -70,6 +70,17 @@ class BasePackageManager(ABC):
         :return: True if package manager is installed and available
         """
         pass
+
+    def check_supported(self) -> None:
+        """
+        Check that the installed tool can handle the projects fastkit generates.
+
+        Called once before generation creates anything, so an unusable tool
+        stops the run with a clear message instead of failing half-way. The
+        default accepts every version.
+
+        :raises BackendExceptions: if the installed tool cannot be used
+        """
 
     @abstractmethod
     def get_dependency_file_name(self) -> str:
@@ -204,6 +215,7 @@ class BasePackageManager(ABC):
         cwd: Optional[str] = None,
         timeout: Optional[int] = None,
         summarize_output: bool = False,
+        env: Optional[Mapping[str, str]] = None,
     ) -> subprocess.CompletedProcess[str]:
         """
         Run a command with a status spinner and uniform error handling.
@@ -214,10 +226,12 @@ class BasePackageManager(ABC):
         :param cwd: Working directory (defaults to the project directory)
         :param timeout: Timeout in seconds (defaults to the general timeout)
         :param summarize_output: Print the tail of the command output on success
+        :param env: Environment of the command (defaults to fastkit's own)
         :return: CompletedProcess instance
         :raises BackendExceptions: if the command fails, times out or cannot run
         """
         timeout = timeout if timeout is not None else settings.get_subprocess_timeout()
+        extra: Dict[str, Any] = {} if env is None else {"env": dict(env)}
 
         try:
             with console.status(f"[bold green]{status_msg}"):
@@ -230,6 +244,7 @@ class BasePackageManager(ABC):
                     encoding="utf-8",
                     errors="replace",
                     timeout=timeout,
+                    **extra,
                 )
 
             if summarize_output:

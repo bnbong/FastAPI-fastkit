@@ -1238,7 +1238,7 @@ Glückwunsch! Sie haben erfolgreich eine vollständige Blog-API gebaut mit:
 
 ### Weiter lernen
 
-1. **[Vorlagen verwenden](../user-guide/using-templates.md)**: erkunden Sie die Vorlage `fastapi-psql-orm` für Datenbankintegration
+1. **[Vorlagen verwenden](../user-guide/using-templates.md)**: erkunden Sie die Vorlage `fastapi-sqlmodel` für Datenbankintegration
 2. **[Routen hinzufügen](../user-guide/adding-routes.md)**: lernen Sie fortgeschrittenere Routenmuster
 3. **[Mitwirken](../contributing/development-setup.md)**: tragen Sie zu FastAPI-fastkit bei
 
