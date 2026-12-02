@@ -31,13 +31,13 @@ This project was inspired by the `SpringBoot initializer` & Python Django's `dja
 ## Key Features
 
 - **⚡ Immediate FastAPI project creation** : Super-fast FastAPI workspace & project creation via CLI, inspired by `django-admin` feature of [Python Django](https://github.com/django/django)
-- **✨ Interactive project builder**: Guided step-by-step feature selection for databases, authentication, caching, monitoring, and more with auto-generated code
+- **✨ Guided project builder**: Pick a level from one `main.py` to a production layout, then customise databases, authentication, caching, monitoring, and more with auto-generated code
 - **🎨 Prettier CLI outputs** : Beautiful CLI experience powered by [rich library](https://github.com/Textualize/rich)
 - **📋 Standards-based FastAPI project templates** : All FastAPI-fastkit templates are based on Python standards and FastAPI's common use patterns
 - **🔍 Automated template quality assurance** : Weekly automated testing ensures all templates remain functional and up-to-date
 - **🚀 Multiple project templates** : Choose from various pre-configured templates for different use cases (async CRUD, Docker, PostgreSQL, etc.)
 - **📦 Multiple package manager support** : Choose your preferred Python package manager (pip, uv, pdm, poetry) for dependency management
-- **🧾 Reproducible project configs** : Save an interactive session with `--save-config` and replay it later with `fastkit init --config` — no prompts, same project
+- **🧾 Reproducible project configs** : Save a project's choices with `--save-config` and replay them later with `fastkit init --config` — no prompts, same project
 - **🏷️ Self-describing projects** : Every generated project records its template, preset, package manager, entrypoint and selected features in a `[tool.fastapi-fastkit]` block that `runserver` and `addroute` read back
 
 ## Installation
@@ -60,114 +60,55 @@ $ pip install FastAPI-fastkit
 
 You can now start new FastAPI project really fast with FastAPI-fastkit!
 
-Create a new FastAPI project workspace immediately with:
+Create a new FastAPI project immediately with:
 
 <div class="termy">
 
 ```console
 $ fastkit init
-Enter the project name: my-awesome-project
-Enter the author name: John Doe
-Enter the author email: john@example.com
-Enter the project description: My awesome FastAPI project
 
-           Project Information
-┌──────────────┬────────────────────────────┐
-│ Project Name │ my-awesome-project         │
-│ Author       │ John Doe                   │
-│ Author Email │ john@example.com           │
-│ Description  │ My awesome FastAPI project │
-└──────────────┴────────────────────────────┘
+⚡ Create a FastAPI project
 
-Available Stacks and Dependencies:
-           MINIMAL Stack
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ pydantic          │
-│ Dependency 4 │ pydantic-settings │
-└──────────────┴───────────────────┘
+Project name: hello_api
+                                     Levels
+┏━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ # ┃ Level       ┃ What you get                                                ┃
+┡━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 1 │ hello       │ One main.py: 3 endpoints, in-memory data, tests. (default)  │
+│ 2 │ single-file │ The whole app in one module, with settings and tests.       │
+│ 3 │ layered     │ Separate layers: routes, CRUD, schemas, core config.        │
+│ 4 │ domain      │ One package per domain: router, service, repository.        │
+│ 5 │ production  │ domain plus PostgreSQL, Alembic, JWT, CI and Docker.        │
+└───┴─────────────┴─────────────────────────────────────────────────────────────┘
+Each level adds structure to the one above it. New to FastAPI? Start with hello.
 
-           STANDARD Stack
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ sqlalchemy        │
-│ Dependency 4 │ alembic           │
-│ Dependency 5 │ pytest            │
-│ Dependency 6 │ pydantic          │
-│ Dependency 7 │ pydantic-settings │
-└──────────────┴───────────────────┘
+Select a level [1]:
 
-             FULL Stack
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ sqlalchemy        │
-│ Dependency 4 │ alembic           │
-│ Dependency 5 │ pytest            │
-│ Dependency 6 │ redis             │
-│ Dependency 7 │ celery            │
-│ Dependency 8 │ pydantic          │
-│ Dependency 9 │ pydantic-settings │
-└──────────────┴───────────────────┘
+Customise package manager and project details? [y/N]:
 
-Select stack (minimal, standard, full): minimal
+                                Project summary
+┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Setting         ┃ Value                                                      ┃
+┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ Project name    │ hello_api                                                  │
+│ Level           │ hello: One main.py: 3 endpoints, in-memory data, tests.    │
+│ Template        │ fastapi-hello                                              │
+│ Features        │ None added: the template's own code and tests              │
+│ Author          │ Jane Doe <jane@example.com> (from git config)              │
+│ Package manager │ uv                                                         │
+│ Location        │ /home/jane/work/hello_api                                  │
+│ Environment     │ .venv with dependencies installed                          │
+└─────────────────┴────────────────────────────────────────────────────────────┘
 
-Available Package Managers:
-                   Package Managers
-┌────────┬────────────────────────────────────────────┐
-│ PIP    │ Standard Python package manager            │
-│ UV     │ Fast Python package manager                │
-│ PDM    │ Modern Python dependency management        │
-│ POETRY │ Python dependency management and packaging │
-└────────┴────────────────────────────────────────────┘
-
-Select package manager (pip, uv, pdm, poetry) [uv]: uv
-Do you want to proceed with project creation? [y/N]: y
-FastAPI project will deploy at '~your-project-path~'
-
-╭──────────────────────── Info ────────────────────────╮
-│ ℹ Injected metadata into pyproject.toml              │
-╰──────────────────────────────────────────────────────╯
-╭──────────────────────── Info ────────────────────────╮
-│ ℹ Injected metadata into config file                 │
-╰──────────────────────────────────────────────────────╯
-
-        Creating Project:
-       my-awesome-project
-┌───────────────────┬───────────┐
-│ Component         │ Collected │
-│ fastapi           │ ✓         │
-│ uvicorn           │ ✓         │
-│ pydantic          │ ✓         │
-│ pydantic-settings │ ✓         │
-└───────────────────┴───────────┘
-
-Creating virtual environment...
-
-╭──────────────────────── Info ────────────────────────╮
-│ ℹ venv created at                                    │
-│ ~your-project-path~/my-awesome-project/.venv         │
-│ To activate the virtual environment, run:            │
-│                                                      │
-│     source                                           │
-│ ~your-project-path~/my-awesome-project/.venv/bin/act │
-│ ivate                                                │
-╰──────────────────────────────────────────────────────╯
-
-Installing dependencies...
-⠙ Setting up project environment...Collecting <packages~>
+Create the project? [Y/n]:
+Creating virtual environment with UV...
+Installing dependencies with UV...
 
 ---> 100%
 
 ╭─────────────────────── Success ───────────────────────╮
-│ ✨ Dependencies installed successfully                │
-╰───────────────────────────────────────────────────────╯
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ FastAPI project 'my-awesome-project' has been      │
-│ created successfully and saved to                     │
-│ ~your-project-path~!                                  │
+│ ✨ FastAPI project 'hello_api' from 'fastapi-hello'   │
+│ has been created and saved to /home/jane/work!        │
 ╰───────────────────────────────────────────────────────╯
 ╭──────────────────────── Info ────────────────────────╮
 │ ℹ To start your project, run 'fastkit runserver' at  │
@@ -177,102 +118,65 @@ Installing dependencies...
 
 </div>
 
-This command will create a new FastAPI project workspace environment with Python virtual environment.
+This command creates the project in a new folder with a Python virtual environment. It asks only what you did not pass as an option, and every question has a default, so pressing Enter all the way creates a `hello` project.
+
+The levels, from the smallest to the largest:
+
+| Level | What you get | Template |
+|---|---|---|
+| `hello` (default) | One `main.py`: 3 endpoints, in-memory data, tests | `fastapi-hello` |
+| `single-file` | The whole app in one module, with settings and tests | `fastapi-single-module` |
+| `layered` | Separate layers: routes, CRUD, schemas, core config | `fastapi-default` |
+| `domain` | One package per domain: router, service, repository | `fastapi-domain-starter` |
+| `production` | `domain` plus PostgreSQL, Alembic, JWT, CI and Docker | `fastapi-domain-starter` |
 
 - Key options:
-  - `--project-name`, `--author`, `--author-email`, `--description`
-  - `--package-manager` [pip|uv|pdm|poetry]
+  - `--project-name` (`--name`), `--level`, `--database` [PostgreSQL|MySQL|MongoDB|Redis|SQLite|None]
+  - `--feature AXIS=VALUE` (repeatable) and `--extra-package`, for levels after `hello`
+  - `--template <name>`: copy a bundled template as it is instead of choosing a level
+  - `--author`, `--author-email` (default to `git config user.name` / `user.email`), `--description`
+  - `--package-manager` [pip|uv|pdm|poetry]: defaults to uv when installed, otherwise pip
   - `--config <path>`: create the project from a saved config file (`.json` / `.toml`, and `.yaml` when PyYAML is installed) with no prompts
-  - `--save-config <path>`: with `--interactive`, record the answers for later reuse
+  - `--save-config <path>`: write the project's configuration to a file for reuse with `--config`
+  - `--in-place`: write into the current directory instead of a new folder
   - `--dry-run`: print the files and packages that would be created, write nothing
   - `--no-venv`: skip virtual environment creation (implies `--no-install`)
   - `--no-install`: skip dependency installation
-  - `--yes` / `-y`: skip the "Overwrite these files?" confirmation when deploying in place
+  - `--yes` / `-y`: use the defaults for every question that has one and create the project without asking; with `--in-place`, also allow overwriting files
 
-### Create a project with interactive mode ✨ NEW!
+Without a terminal (CI, a pipe, `</dev/null`) nothing is asked: pass `--project-name` (or `--config`) and everything else takes its default.
 
-For more complex projects, use the **interactive mode** to build your FastAPI application step-by-step with intelligent feature selection:
+```console
+$ fastkit init --project-name api --level domain --database SQLite \
+    --feature authentication=JWT --no-venv -y
+```
+
+### Customise a level
+
+Levels after `hello` ask for a database and then "Customise features?". Answer yes to choose authentication, background tasks, caching, monitoring, logging, testing, migrations, utilities, developer tooling, deployment, package manager and custom packages. `production` starts with PostgreSQL, Alembic, JWT, coverage, structured logs, ruff, GitHub Actions and Docker preselected, and every question shows what pressing Enter keeps:
 
 <div class="termy">
 
 ```console
-$ fastkit init --interactive
+$ fastkit init --level production --project-name shop
 
-⚡ FastAPI-fastkit Interactive Project Setup ⚡
+🗄️  Database Selection
+...
+Select database [1]:
 
-📋 Basic Project Information
-Enter the project name: my-fullstack-project
-Enter the author name: John Doe
-Enter the author email: john@example.com
-Enter the project description: Full-stack FastAPI project with PostgreSQL and JWT
-
-🧱 Architecture Preset
-Pick a project layout. Press Enter to accept the recommended default.
-  1. minimal           - Smallest viable FastAPI app
-  2. single-module     - Everything in one module (prototypes / scripts)
-  3. classic-layered   - api/routes + crud + schemas + core (à la fastapi-default)
-  4. domain-starter    - Domain-oriented src/app/domains/<concept>/ (recommended)
-
-Select architecture preset: [4]
-
-🗄️ Database Selection
-Select database (PostgreSQL, MySQL, MongoDB, Redis, SQLite, None):
-  1. PostgreSQL - PostgreSQL database with SQLAlchemy
-  2. MySQL - MySQL database with SQLAlchemy
-  3. MongoDB - MongoDB with PyMongo's async client
-  4. Redis - Redis for caching and session storage
-  5. SQLite - SQLite database for development
-  6. None - No database
-
-Select database: 1
+Customise features? [y/N]: y
 
 🔐 Authentication Selection
-Select authentication (JWT, OAuth2, FastAPI-Users, Session-based, None):
-  1. JWT - JSON Web Token authentication
-  2. OAuth2 - OAuth2 with password flow
-  3. FastAPI-Users - Full featured user management
-  4. Session-based - Cookie-based sessions
-  5. None - No authentication
+...
+Select authentication method [1]:
+...
+🧬 Database Migrations
+...
+Select migration tool [1]:
 
-Select authentication: 1
-
-⚙️ Background Tasks Selection
-Select background tasks (Celery, Dramatiq, None):
-  1. Celery - Distributed task queue
-  2. Dramatiq - Fast and reliable task processing
-  3. None - No background tasks
-
-Select background tasks: 1
-
-💾 Caching Selection
-Select caching (Redis, fastapi-cache2, None):
-  1. Redis - Redis caching
-  2. fastapi-cache2 - Simple caching for FastAPI
-  3. None - No caching
-
-Select caching: 1
-
-📊 Monitoring Selection
-Select monitoring (Loguru, OpenTelemetry, Prometheus, None):
-  1. Loguru - Simple and powerful logging
-  2. OpenTelemetry - Observability framework
-  3. Prometheus - Metrics and monitoring
-  4. None - No monitoring
-
-Select monitoring: 3
-
-🧪 Testing Framework Selection
-Select testing framework (Basic, Coverage, Advanced, None):
-  1. Basic - pytest + httpx for API testing
-  2. Coverage - Basic + code coverage
-  3. Advanced - Coverage + faker + factory-boy for fixtures
-  4. None - No testing framework
-
-Select testing framework: 2
-
-🛠️ Additional Utilities
-Every project already includes CORS support (set BACKEND_CORS_ORIGINS in
-.env to allow browser origins) and paginated list endpoints.
+🛠️  Additional Utilities
+Every project already includes CORS support (set BACKEND_CORS_ORIGINS in .env to
+allow browser origins) and paginated list endpoints.
 Select additional utilities (comma-separated numbers, e.g., 1,2)
 
   1. Rate-Limiting Per-client API rate limits (limits)
@@ -280,117 +184,52 @@ Select additional utilities (comma-separated numbers, e.g., 1,2)
 
 Your choice (or press Enter to skip): 1
 
-🪵 Logging Format
-Select logging format:
-  1. structured - JSON logs + X-Request-ID correlation middleware (stdlib only)
-  2. None - Uvicorn's default plain-text logging
-
-Select logging format [2]: 1
-
-🧬 Database Migrations
-Select migration tool:
-  1. Alembic - alembic.ini + async alembic/env.py + scripts/migrate.sh (recommended for SQL databases)
-  2. None - No migration tooling
-
-Select migration tool [1]: 1
-
 🧰 Developer Tooling
-Select tooling to generate (comma-separated numbers, e.g., 1,3)
-  1. ruff ruff + ruff-format config in pyproject.toml (replaces black/isort)
-  2. pre-commit .pre-commit-config.yaml
-  3. github-actions .github/workflows/test.yml (Python 3.12)
-  4. devcontainer .devcontainer/devcontainer.json
-  5. makefile Makefile with install/test/lint/format/run
-
-Your choice (or press Enter to skip): 1,2
-
-🚀 Deployment Configuration
-Select deployment option:
-  1. Docker - Generate Dockerfile
-  2. docker-compose - Generate docker-compose.yml (includes Docker)
-  3. None - No deployment configuration
-
-Select deployment option: 2
-
+...
+Your choice (Enter keeps 1,3; 0 for none): 1,2,3
+...
 📦 Package Manager Selection
-Select package manager (pip, uv, pdm, poetry): uv
+...
+Select package manager [2]:
+Author name [Jane Doe]:
+Author email [jane@example.com]:
+Project description: Online shop API
+Create the project in a new folder 'shop'? [Y/n]:
 
-📝 Custom Packages (optional)
-Enter custom package names (comma-separated, press Enter to skip):
+                                Project summary
+┌─────────────────┬────────────────────────────────────────────────────────────┐
+│ Project name    │ shop                                                       │
+│ Level           │ production: domain plus PostgreSQL, Alembic, JWT, CI and   │
+│                 │ Docker.                                                    │
+│ Template        │ fastapi-domain-starter                                     │
+│ Database        │ PostgreSQL                                                 │
+│ Features        │ Authentication: JWT; Testing: Coverage; Utilities:         │
+│                 │ Rate-Limiting; Migrations: Alembic; Developer tooling:     │
+│                 │ ruff, pre-commit, github-actions; Logging: structured;     │
+│                 │ Deployment: Docker, docker-compose                         │
+│ Author          │ Jane Doe <jane@example.com> (from git config)              │
+│ Package manager │ uv                                                         │
+│ Location        │ /home/jane/work/shop                                       │
+│ Environment     │ .venv with dependencies installed                          │
+└─────────────────┴────────────────────────────────────────────────────────────┘
 
-📋 Project Configuration Summary
-┌─────────────────────┬───────────────────────────────────────────────────────────────────────────┐
-│ Setting             │ Value                                                                     │
-├─────────────────────┼───────────────────────────────────────────────────────────────────────────┤
-│ Project Name        │ my-fullstack-project                                                      │
-│ Author              │ John Doe                                                                  │
-│ Email               │ john@example.com                                                          │
-│ Description         │ Full-stack FastAPI project with PostgreSQL and JWT                        │
-│ Architecture Preset │ domain-starter — Domain-oriented: src/app/domains/<concept>/ (recommended)│
-│ Database            │ PostgreSQL                                                                │
-│ Authentication      │ JWT                                                                       │
-│ Async Tasks         │ Celery                                                                    │
-│ Caching             │ Redis                                                                     │
-│ Monitoring          │ Prometheus                                                                │
-│ Testing             │ Coverage                                                                  │
-│ Utilities           │ Rate-Limiting                                                             │
-│ Logging             │ structured                                                                │
-│ Migrations          │ Alembic                                                                   │
-│ Tooling             │ ruff, pre-commit                                                          │
-│ Package Manager     │ uv                                                                        │
-└─────────────────────┴───────────────────────────────────────────────────────────────────────────┘
-
-Total dependencies to install: 18
-
-Proceed with project creation? [Y/n]: y
-
-╭──────────────────────── Info ────────────────────────╮
-│ ℹ Injected metadata into pyproject.toml              │
-╰──────────────────────────────────────────────────────╯
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ Generated dependency file with 18 packages         │
-╰───────────────────────────────────────────────────────╯
-╭──────────────────────── Info ────────────────────────╮
-│ ℹ Preserving template-shipped main.py for preset     │
-│ 'domain-starter'.                                    │
-╰──────────────────────────────────────────────────────╯
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ Generated Docker deployment files                  │
-╰───────────────────────────────────────────────────────╯
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ Wired generated features into src/app/main.py:     │
-│ Structured logging, Prometheus, Database lifespan,    │
-│ Background tasks, Caching (Redis), Readiness probe,   │
-│ Authentication routes                                 │
-╰───────────────────────────────────────────────────────╯
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ Generated configuration files for selected stack   │
-╰───────────────────────────────────────────────────────╯
-
-Creating virtual environment...
-Installing dependencies...
-
-----> 100%
-
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ FastAPI project 'my-fullstack-project' from        │
-│ 'fastapi-domain-starter' has been created!            │
-╰───────────────────────────────────────────────────────╯
+Create the project? [Y/n]:
 ```
 
 </div>
 
-The interactive mode provides:
+The same choices work as options (`--feature authentication=JWT --feature tooling=ruff,pre-commit`); `fastkit list-features` shows every axis and value.
 
-- **Architecture preset selection** (`minimal` / `single-module` / `classic-layered` / `domain-starter`) that picks the right base template and project layout
-- **Guided selection** for databases, authentication, background tasks, caching, monitoring, and more
-- **Auto-generated code** for selected features — varies by preset (regenerated `main.py` for `minimal` / `single-module`; for `classic-layered` / `domain-starter` the template-shipped `main.py` is kept and every feature is wired into it)
-- **Preset-aware Docker generation** — the generated `Dockerfile` `CMD` targets the preset's actual entrypoint (`src.main:app` or `src.app.main:app`)
+The guided setup provides:
+
+- **Levels** that pick the base template and project layout (`single-file`, `layered`, `domain` and `production` map to `single-module`, `classic-layered` and `domain-starter` presets)
+- **Auto-generated code** for selected features — varies by level (regenerated `main.py` for `single-file`; for `layered`, `domain` and `production` the template-shipped `main.py` is kept and every feature is wired into it)
+- **Level-aware Docker generation** — the generated `Dockerfile` `CMD` targets the actual entrypoint (`src.main:app` or `src.app.main:app`)
 - **Smart dependency management** with automatic pip compatibility
 - **Feature validation**: combinations that cannot be generated (FastAPI-Users without a SQL database) are rejected before anything is written
 - **Identity markers** in the generated `pyproject.toml` (description marker + `[tool.fastapi-fastkit]` table) so `is_fastkit_project()` can recognize generated projects later
 - **Project metadata** recorded in `[tool.fastapi-fastkit]` — template, preset, package manager, `app_module` and the selected `features` — which `fastkit runserver` and `fastkit addroute` read back
-- **Reproducible runs**: `--save-config <path>` records the answers, `--config <path>` replays them without a single prompt, and `--dry-run` previews the result without writing anything
+- **Reproducible runs**: `--save-config <path>` records the project, `--config <path>` replays it without a single prompt, and `--dry-run` previews the result without writing anything
 
 Every catalog selection generates real, working code with tests rather than
 just installing a package — background tasks (Celery/Dramatiq), Redis
@@ -407,7 +246,7 @@ Every generated project serves `GET /health` at the root and mounts its API
 under `/api/v1`; with a database or cache it also serves `GET /ready`.
 `--dry-run` lists the exact same file set a real run would write. See the
 [preset / feature matrix](reference/preset-feature-matrix.md) for where each
-feature lands per preset.
+feature lands per level.
 
 ### Add a new route to the FastAPI project
 
@@ -471,65 +310,45 @@ $ fastkit doctor my-awesome-project --fix
 See the [CLI reference](user-guide/cli-reference.md#doctor) for every check
 and option.
 
-### Place a structured FastAPI demo project immediately
+### Create a project from a template
 
-You can also start with a structured FastAPI demo project.
+You can also start from a bundled template: a working app with simple item CRUD endpoints.
 
-Demo projects are consist of various tech stacks with simple item CRUD endpoints implemented.
-
-Place a structured FastAPI demo project immediately with:
+Create a project from a template with:
 
 <div class="termy">
 
 ```console
-$ fastkit startdemo
-Enter the project name: my-awesome-demo
-Enter the author name: John Doe
-Enter the author email: john@example.com
-Enter the project description: My awesome FastAPI demo
-Deploying FastAPI project using 'fastapi-default' template
-Template path:
-/~fastapi_fastkit-package-path~/fastapi_project_template/fastapi-default
+$ fastkit init --template fastapi-default
 
-           Project Information
-┌──────────────┬─────────────────────────┐
-│ Project Name │ my-awesome-demo         │
-│ Author       │ John Doe                │
-│ Author Email │ john@example.com        │
-│ Description  │ My awesome FastAPI demo │
-└──────────────┴─────────────────────────┘
+⚡ Create a FastAPI project
 
-       Template Dependencies
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ pydantic          │
-│ Dependency 4 │ pydantic-settings │
-│ Dependency 5 │ python-dotenv     │
-└──────────────┴───────────────────┘
+Project name: my-awesome-demo
 
-Available Package Managers:
-                   Package Managers
-┌────────┬────────────────────────────────────────────┐
-│ PIP    │ Standard Python package manager            │
-│ UV     │ Fast Python package manager                │
-│ PDM    │ Modern Python dependency management        │
-│ POETRY │ Python dependency management and packaging │
-└────────┴────────────────────────────────────────────┘
+Customise package manager and project details? [y/N]:
 
-Select package manager (pip, uv, pdm, poetry) [uv]: uv
-Do you want to proceed with project creation? [y/N]: y
-FastAPI template project will deploy at '~your-project-path~'
+                                Project summary
+┌─────────────────┬────────────────────────────────────────────────────────────┐
+│ Project name    │ my-awesome-demo                                            │
+│ Template        │ fastapi-default (Simple FastAPI Project)                   │
+│ Dependencies    │ fastapi, uvicorn, pydantic, pydantic-settings,             │
+│                 │ python-dotenv                                              │
+│ Author          │ Jane Doe <jane@example.com> (from git config)              │
+│ Package manager │ uv                                                         │
+│ Location        │ /home/jane/work/my-awesome-demo                            │
+│ Environment     │ .venv with dependencies installed                          │
+└─────────────────┴────────────────────────────────────────────────────────────┘
+
+Create the project? [Y/n]:
+Creating virtual environment with UV...
+Installing dependencies with UV...
 
 ---> 100%
 
 ╭─────────────────────── Success ───────────────────────╮
-│ ✨ Dependencies installed successfully                │
-╰───────────────────────────────────────────────────────╯
-╭─────────────────────── Success ───────────────────────╮
 │ ✨ FastAPI project 'my-awesome-demo' from             │
 │ 'fastapi-default' has been created and saved to       │
-│ ~your-project-path~!                                  │
+│ /home/jane/work!                                      │
 ╰───────────────────────────────────────────────────────╯
 ```
 
@@ -538,10 +357,12 @@ FastAPI template project will deploy at '~your-project-path~'
 - Key options:
   - `--project-name`, `--author`, `--author-email`, `--description`
   - `--package-manager` [pip|uv|pdm|poetry]
-  - `--dry-run`, `--no-venv`, `--no-install`, `--yes`/`-y` — same meaning as on `init`
+  - `--dry-run`, `--no-venv`, `--no-install`, `--yes`/`-y`, `--in-place`, `--save-config` — same meaning as on a level
+  - `--level`, `--database`, `--feature`, `--extra-package` and `--config` are refused together with `--template`
   - Refuses to run if the target project directory already exists (`--dry-run` excepted), and then exits with status 1
+- `fastkit startdemo [TEMPLATE]` is an alias of `init --template`, kept for scripts written for 1.x. It prints a one-line note and still asks for author, email and description.
 
-To view the list of available FastAPI demos, check with:
+To view the list of available templates, check with:
 
 <div class="termy">
 
@@ -551,7 +372,6 @@ $ fastkit list-templates
 ┌───────────────────────────┬──────────────────────────────────────────────────┐
 │fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
 │                           │ their tests                                      │
-│fastapi-empty              │ Minimal FastAPI Template                         │
 │fastapi-single-module      │ FastAPI Single Module Template                   │
 │fastapi-default            │ Simple FastAPI Project                           │
 │fastapi-domain-starter     │ FastAPI Domain Starter                           │
@@ -570,11 +390,10 @@ Available templates:
 
 | Template | Description | Notes |
 |---|---|---|
-| [`fastapi-hello`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-hello/README.md-tpl) | Smallest FastAPI app: three endpoints, one pydantic model, one test file | Start here |
-| [`fastapi-default`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-default/README.md-tpl) | Simple FastAPI project with a classic layered layout | Good first choice |
-| [`fastapi-empty`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-empty/README.md-tpl) | Minimal FastAPI template | Base for `minimal` preset |
-| [`fastapi-single-module`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-single-module/README.md-tpl) | Single-file FastAPI app | Base for `single-module` preset |
-| [`fastapi-domain-starter`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-domain-starter/README.md-tpl) | Domain-oriented, pyproject-first starter for medium-sized APIs | Base for `domain-starter` preset |
+| [`fastapi-hello`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-hello/README.md-tpl) | Smallest FastAPI app: three endpoints, one pydantic model, one test file | Level `hello`; start here |
+| [`fastapi-default`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-default/README.md-tpl) | Simple FastAPI project with a classic layered layout | Level `layered`; good first choice |
+| [`fastapi-single-module`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-single-module/README.md-tpl) | Single-file FastAPI app | Level `single-file` |
+| [`fastapi-domain-starter`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-domain-starter/README.md-tpl) | Domain-oriented, pyproject-first starter for medium-sized APIs | Levels `domain` and `production` |
 | [`fastapi-auth-jwt`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-auth-jwt/README.md-tpl) | JWT authentication with refresh-token rotation, argon2 hashing and scopes | New in v1.4.0 |
 | [`fastapi-sqlmodel`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-sqlmodel/README.md-tpl) | Async SQLModel + Alembic migrations + generic CRUD with pagination; SQLite, PostgreSQL or MySQL through one `DATABASE_URL` | New in v1.4.0 |
 | [`fastapi-llm-agent`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-llm-agent/README.md-tpl) | Streaming Claude chat agent (SSE) with a tool-call loop | New in v1.4.0 |
@@ -587,11 +406,11 @@ See [Which starter should I choose?](user-guide/choosing-a-starter.md) for a dec
 
 For comprehensive guides and detailed usage instructions, explore our documentation:
 
-- 🧭 **[Which starter should I choose?](user-guide/choosing-a-starter.md)** - Beginner decision guide for `startdemo` templates and interactive presets
+- 🧭 **[Which starter should I choose?](user-guide/choosing-a-starter.md)** - Beginner decision guide for levels and templates
 - 📚 **[User Guide](user-guide/quick-start.md)** - Detailed installation and usage guides
 - 🎯 **[Tutorial](tutorial/getting-started.md)** - Step-by-step tutorials for beginners
 - 📖 **[CLI Reference](user-guide/cli-reference.md)** - Complete command reference
-- 🧱 **[Architecture Preset Matrix](reference/preset-feature-matrix.md)** - Per-preset / per-feature contract for interactive generation
+- 🧱 **[Architecture Preset Matrix](reference/preset-feature-matrix.md)** - Per-preset / per-feature contract for guided generation
 - 🔍 **[Template Quality Assurance](reference/template-quality-assurance.md)** - Automated testing and quality standards
 
 ## 🚀 Template-based Tutorials

@@ -4,9 +4,8 @@
 # Write methods only stage changes on the session; they never commit on
 # their own. ``UserService`` groups them inside ``atomic()``.
 # --------------------------------------------------------------------------
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from typing import List, Optional, Sequence
 
 from sqlmodel import Session, col, func, select
 
@@ -26,14 +25,14 @@ class UserRepository:
         with atomic(self.session):
             yield
 
-    def get(self, user_id: int) -> Optional[User]:
+    def get(self, user_id: int) -> User | None:
         return self.session.get(User, user_id)
 
-    def get_by_email(self, email: str) -> Optional[User]:
+    def get_by_email(self, email: str) -> User | None:
         statement = select(User).where(User.email == email)
         return self.session.exec(statement).first()
 
-    def list_page(self, *, offset: int, limit: int) -> List[User]:
+    def list_page(self, *, offset: int, limit: int) -> list[User]:
         """One page of users ordered by id, so pages never overlap."""
         statement = select(User).order_by(col(User.id)).offset(offset).limit(limit)
         rows: Sequence[User] = self.session.exec(statement).all()

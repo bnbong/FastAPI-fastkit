@@ -81,6 +81,11 @@ $ pip install -r requirements-dev.txt
 
 </div>
 
+The dev tools are pinned to the same versions in `pyproject.toml`, the
+pre-commit hooks and both lock files: black 26.10.1, isort 9.0.1, mypy 2.3.1
+and ruff 0.17.6. After pulling, bring your environment in line with
+`pdm sync -G dev --clean` (or `uv sync --extra dev`).
+
 ### 4. Set Up Pre-commit Hooks
 
 <div class="termy">
@@ -225,7 +230,7 @@ $ python scripts/inspect-templates.py --templates fastapi-sqlmodel --offline --n
 
 ### Generated code lives in Jinja2 fragments
 
-Everything `fastkit init --interactive` writes into a project — `main.py`,
+Everything `fastkit init` writes into a project — `main.py`,
 database and auth modules, Docker files, pytest configuration — is rendered
 from templates under `src/fastapi_fastkit/fragments/`, not assembled from
 strings in Python. `main.py.j2` hard-codes no feature: it iterates over the
@@ -337,10 +342,11 @@ FastAPI-fastkit/
 │   │   ├── backend/
 │   │   │   ├── inspector.py                 # FastAPI-fastkit template inspector
 │   │   │   ├── interactive/
-│   │   │   │   ├── config_builder.py        # Configuration builder for interactive mode
-│   │   │   │   ├── prompts.py               # Prompts for interactive mode
-│   │   │   │   ├── selectors.py             # Selectors logic for interactive mode
-│   │   │   │   └── validators.py            # User input validators for interactive mode
+│   │   │   │   ├── guided.py                # The guided dialogue of init
+│   │   │   │   ├── prompts.py               # Prompts for the guided setup
+│   │   │   │   ├── selectors.py             # Selectors logic for the guided setup
+│   │   │   │   ├── summary.py               # Project summary table
+│   │   │   │   └── validators.py            # User input validators
 │   │   │   ├── main.py                      # Backend's logic entry point
 │   │   │   ├── package_managers/
 │   │   │   │   ├── base.py                  # Base class for package managers
@@ -354,6 +360,11 @@ FastAPI-fastkit/
 │   │   │   │   └── dependency_collector.py  # Dependency collector for project builder
 │   │   │   └── transducer.py                # Transducer for project builder
 │   │   ├── cli.py                           # FastAPI-fastkit main CLI entry point
+│   │   ├── commands/
+│   │   │   ├── common.py                    # Helpers shared by init and startdemo
+│   │   │   ├── defaults.py                  # git identity and package manager defaults
+│   │   │   ├── init.py                      # The init command
+│   │   │   └── startdemo.py                 # startdemo, an alias of init --template
 │   │   ├── core/
 │   │   │   ├── exceptions.py                # Exception handling
 │   │   │   └── settings.py                  # Settings configuration
@@ -362,7 +373,6 @@ FastAPI-fastkit/
 │   │   │   ├── README.md                    # fastkit template README
 │   │   │   ├── fastapi-custom-response/
 │   │   │   ├── fastapi-default/
-│   │   │   ├── fastapi-empty/
 │   │   │   ├── fastapi-hello/
 │   │   │   ├── fastapi-mcp/
 │   │   │   ├── fastapi-single-module/
@@ -409,13 +419,14 @@ FastAPI-fastkit/
 
 - **`src/fastapi_fastkit/`** - Main package source code
     - **`cli.py`** - Main CLI entry point
+    - **`commands/`** - The `init` and `startdemo` commands
     - **`backend/`** - Core backend logic
         - **`inspection/`** - Template inspection pipeline (context, checks, consistency, freshness, smoke, lint, report)
         - **`inspector.py`** - Facade over `inspection/`, kept for the historical import path
-        - **`interactive/`** - Interactive mode components (prompts, selectors, validators)
+        - **`interactive/`** - Guided setup components (dialogue, prompts, selectors, summary, validators)
         - **`package_managers/`** - Package manager implementations (pip, uv, pdm, poetry)
         - **`project_builder/`** - Project building utilities, including the fragment-driven config generator
-        - **`scaffolder.py`** - The generation pipeline shared by `init` and `startdemo`
+        - **`scaffolder.py`** - The generation pipeline shared by `init` and its `startdemo` alias
         - **`transducer.py`** - Template transducer
     - **`core/`** - Core configuration and exceptions
     - **`fragments/`** - Jinja2 fragments rendered into generated projects (see above)

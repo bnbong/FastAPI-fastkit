@@ -11,12 +11,18 @@ schema_version = 1
 level = "hello"
 preset = "domain-starter"
 package_manager = "uv"
-# Added by every feature-based project (``init --interactive`` / ``--config``).
+# Added by every features-mode project (a customised level, production, a
+# 1.x config file).
 base_dependencies = ["fastapi", "uvicorn", "pydantic", "pydantic-settings"]
 
 # ---------------------------------------------------------------- concepts
 # Concept id -> official FastAPI documentation page. Stage 4 writes at most one
 # concept comment per concept per project, ending with this URL.
+[[concepts]]
+id = "first-steps"
+title = "First steps"
+url = "https://fastapi.tiangolo.com/tutorial/first-steps/"
+
 [[concepts]]
 id = "path-parameters"
 title = "Path parameters"
@@ -119,15 +125,15 @@ url = "https://fastapi.tiangolo.com/async/"
 [[levels]]
 id = "hello"
 label = "Hello"
-description = "One main.py with three async endpoints, an in-memory store and tests."
+description = "One main.py: 3 endpoints, in-memory data, tests."
 template = "fastapi-hello"
 asks_database = false
-concepts = ["path-parameters", "query-parameters", "request-body", "status-codes", "testing"]
+concepts = ["first-steps", "path-parameters", "query-parameters", "request-body", "status-codes", "testing"]
 
 [[levels]]
 id = "single-file"
 label = "Single file"
-description = "The whole application in one module, with settings and tests next to it."
+description = "The whole app in one module, with settings and tests."
 preset = "single-module"
 asks_database = true
 concepts = ["response-model", "handling-errors", "settings", "testing"]
@@ -135,7 +141,7 @@ concepts = ["response-model", "handling-errors", "settings", "testing"]
 [[levels]]
 id = "layered"
 label = "Layered"
-description = "A layered split into routes, CRUD, schemas and core configuration."
+description = "Separate layers: routes, CRUD, schemas, core config."
 preset = "classic-layered"
 asks_database = true
 concepts = ["bigger-applications", "dependencies", "response-model", "settings"]
@@ -143,7 +149,7 @@ concepts = ["bigger-applications", "dependencies", "response-model", "settings"]
 [[levels]]
 id = "domain"
 label = "Domain"
-description = "One package per domain concept with router, service and repository."
+description = "One package per domain: router, service, repository."
 preset = "domain-starter"
 asks_database = true
 concepts = ["bigger-applications", "dependencies", "lifespan", "settings"]
@@ -151,7 +157,7 @@ concepts = ["bigger-applications", "dependencies", "lifespan", "settings"]
 [[levels]]
 id = "production"
 label = "Production"
-description = "The domain layout with PostgreSQL, Alembic, JWT login, coverage, structured logs, ruff, CI and Docker."
+description = "domain plus PostgreSQL, Alembic, JWT, CI and Docker."
 preset = "domain-starter"
 asks_database = true
 concepts = ["bigger-applications", "dependencies", "sql-databases", "security-jwt", "deployment-docker"]
@@ -167,11 +173,6 @@ deployment = ["Docker", "docker-compose"]
 
 # ----------------------------------------------------------------- presets
 [[presets]]
-id = "minimal"
-template = "fastapi-empty"
-summary = "Smallest viable FastAPI app — a single app + a couple of files."
-
-[[presets]]
 id = "single-module"
 template = "fastapi-single-module"
 summary = "Everything in one module; ideal for tiny scripts and prototypes."
@@ -186,21 +187,20 @@ id = "domain-starter"
 template = "fastapi-domain-starter"
 summary = "Domain-oriented: src/app/domains/<concept>/ with router/service/repository (recommended)."
 
+# Retired preset id -> the preset it now means. Configs and project metadata
+# written by fastkit 1.x keep working; an alias is never a preset id.
+[preset_aliases]
+minimal = "single-module"
+
 # --------------------------------------------------------------- templates
 # kind: "level" (reachable through a level), "example" (``--template`` only),
-# "internal" (still listed in stage 2; ``fastapi-empty`` is removed in stage 3).
+# "internal" (bundled but not offered; no template uses it at the moment).
 # ``description`` equals the template README's first heading (tested).
 [[templates]]
 id = "fastapi-hello"
 kind = "level"
 description = "Smallest FastAPI app: three endpoints, one model, their tests"
-concepts = ["path-parameters", "query-parameters", "request-body", "status-codes", "testing"]
-
-[[templates]]
-id = "fastapi-empty"
-kind = "internal"
-description = "Minimal FastAPI Template"
-concepts = []
+concepts = ["first-steps", "path-parameters", "query-parameters", "request-body", "status-codes", "testing"]
 
 [[templates]]
 id = "fastapi-single-module"
@@ -296,6 +296,7 @@ default = "None"
 
   [[axes.options]]
   id = "PostgreSQL"
+  summary = "PostgreSQL through async SQLAlchemy (asyncpg)"
   # The generated database module is async (``sqlalchemy.ext.asyncio``),
   # which needs greenlet. SQLAlchemy 2.1 only installs it through the
   # ``asyncio`` extra, and 2.0 skipped it on some platforms (macOS arm64).
@@ -305,12 +306,14 @@ default = "None"
 
   [[axes.options]]
   id = "MySQL"
+  summary = "MySQL through async SQLAlchemy (aiomysql)"
   runtime = ["aiomysql", "sqlalchemy[asyncio]"]
   tags = ["sql"]
   concepts = ["sql-databases"]
 
   [[axes.options]]
   id = "MongoDB"
+  summary = "MongoDB through PyMongo's async client"
   # PyMongo's native asyncio client (AsyncMongoClient, PyMongo 4.13+)
   # replaces Motor, which MongoDB deprecated on 2026-05-14. The floor keeps
   # an older environment or constraint file from resolving to a release
@@ -319,12 +322,14 @@ default = "None"
 
   [[axes.options]]
   id = "Redis"
+  summary = "Redis as a key-value store (redis-py asyncio client)"
   # ``aioredis`` is abandoned (merged into redis-py) and does not install on
   # Python 3.12; redis[hiredis] ships the asyncio client.
   runtime = ["redis[hiredis]"]
 
   [[axes.options]]
   id = "SQLite"
+  summary = "SQLite file through async SQLAlchemy (aiosqlite), no server needed"
   runtime = ["sqlalchemy[asyncio]", "aiosqlite"]
   tags = ["sql"]
   concepts = ["sql-databases"]
@@ -332,6 +337,7 @@ default = "None"
   [[axes.options]]
   id = "None"
   none = true
+  summary = "No database"
 
 [[axes]]
 id = "authentication"

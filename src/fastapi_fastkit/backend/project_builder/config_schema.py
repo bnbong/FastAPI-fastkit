@@ -64,6 +64,10 @@ KNOWN_METADATA_KEYS: Tuple[str, ...] = (
     "deployment",
     "custom_packages",
     "all_dependencies",
+    # fastkit 2.0 configs name a level or a template; their values are
+    # checked by ``generation.levels.choice_from_config``.
+    "level",
+    "template",
 )
 
 #: Alias accepted for ``architecture_preset`` — it is the key the generated
@@ -133,6 +137,31 @@ def validate_project_config_schema(
     return errors
 
 
+def _choice_key_errors(config: Dict[str, Any]) -> List[str]:
+    """
+    Check the fastkit 2.0 ``level`` / ``template`` keys.
+
+    ``null`` and empty strings mean "not set" and pass; anything else must be
+    a known level id or bundled template id (the catalog lists both).
+    """
+    errors: List[str] = []
+    allowed = {
+        "level": [level.id for level in _CATALOG.levels],
+        "template": [template.id for template in _CATALOG.templates],
+    }
+    for key, ids in allowed.items():
+        value = config.get(key)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            continue
+        if not isinstance(value, str):
+            errors.append(
+                f"Config key '{key}' must be a string, got {type(value).__name__}"
+            )
+        elif value not in ids:
+            errors.append(f"Unknown {key} '{value}'. Allowed values: {', '.join(ids)}")
+    return errors
+
+
 def _normalize(
     config: Dict[str, Any], settings: Optional[Any]
 ) -> Tuple[Dict[str, Any], List[str]]:
@@ -154,6 +183,8 @@ def _normalize(
                 f"Unknown config key '{key}'. Allowed keys: "
                 f"{', '.join(sorted(known_keys))}"
             )
+
+    errors.extend(_choice_key_errors(config))
 
     # Pass through everything that is not an axis; the axis keys below
     # overwrite their raw counterparts with the canonical form.
@@ -300,18 +331,30 @@ def _normalize_database(
     return {"type": choice, "packages": list(choices[choice])}, []
 
 
+def _canonical_preset(preset: Any) -> Any:
+    """A retired preset id (``minimal``) as the preset it now means."""
+    if isinstance(preset, str):
+        return _CATALOG.preset_aliases.get(preset, preset)
+    return preset
+
+
 def _normalize_preset(
     config: Dict[str, Any], normalized: Dict[str, Any], settings: Any
 ) -> List[str]:
-    """Fold the ``preset`` alias into ``architecture_preset`` and validate it."""
+    """Fold the ``preset`` alias into ``architecture_preset`` and validate it.
+
+    Catalog preset aliases (``minimal`` -> ``single-module``) are resolved
+    first, so the stored id is always a canonical one.
+    """
     presets: Dict[str, str] = settings.ARCHITECTURE_PRESETS
-    canonical = config.get("architecture_preset")
-    alias = config.get(_PRESET_ALIAS)
+    canonical = _canonical_preset(config.get("architecture_preset"))
+    alias = _canonical_preset(config.get(_PRESET_ALIAS))
 
     if canonical is not None and alias is not None and canonical != alias:
         return [
-            f"Conflicting presets: 'architecture_preset' is '{canonical}' but "
-            f"'preset' is '{alias}'. Use one of them."
+            "Conflicting presets: 'architecture_preset' is "
+            f"'{config.get('architecture_preset')}' but 'preset' is "
+            f"'{config.get(_PRESET_ALIAS)}'. Use one of them."
         ]
 
     preset = canonical if canonical is not None else alias

@@ -1,0 +1,57 @@
+Usage: fastkit init [OPTIONS]
+
+  Create a FastAPI project.
+
+  Asks for a project name and a level, then creates the project. Levels go from one main.py (hello)
+  to a production layout (domain packages with PostgreSQL, Alembic, JWT, CI and Docker); production
+  and the levels in between can be customised.
+
+  --template copies a bundled template as it is (fastkit list-templates).
+  --config replays a configuration saved with --save-config.
+
+  Without a terminal nothing is asked: pass --project-name; everything else has a default. Exit
+  status: 0 created, previewed or cancelled, 1 refused or failed, 2 invalid options.
+
+  Examples:
+    fastkit init
+    fastkit init --level production --project-name shop
+    fastkit init --template fastapi-sqlmodel --project-name notes
+    fastkit init --project-name api --level domain --database SQLite \
+        --feature authentication=JWT --no-venv -y
+
+Options:
+  --project-name, --name TEXT     Project name, also the folder name. Asked when missing and a
+                                  terminal is available.
+  --level [hello|single-file|layered|domain|production]
+                                  Project level, from one main.py (hello) to a production layout
+                                  (default: hello).
+  --database [PostgreSQL|MySQL|MongoDB|Redis|SQLite|None]
+                                  Database for the levels after hello (default: None; production:
+                                  PostgreSQL).
+  --feature AXIS=VALUE            Feature selection, repeatable: authentication=JWT,
+                                  tooling=ruff,pre-commit. 'fastkit list-features' shows the values.
+                                  Levels after hello only.
+  --extra-package TEXT            Additional package for the dependencies, repeatable. Levels after
+                                  hello only.
+  --template TEXT                 Copy a bundled template as it is instead of choosing a level (see
+                                  'fastkit list-templates').
+  --config PATH                   Create the project from a saved configuration file (.json / .toml,
+                                  .yaml with PyYAML), without prompts.
+  --save-config PATH              Write this project's configuration to PATH for reuse with --config
+                                  (skipped with --dry-run).
+  --author TEXT                   Author name (default: git config user.name).
+  --author-email TEXT             Author email (default: git config user.email).
+  --description TEXT              Project description.
+  --package-manager [pip|uv|pdm|poetry]
+                                  Package manager (default: uv when installed, else pip).
+  --in-place                      Write the project into the current directory instead of a new
+                                  folder.
+  --dry-run                       Show the files and packages that would be created, without writing
+                                  anything.
+  --no-venv                       Skip virtual environment creation (implies no dependency
+                                  installation).
+  --no-install                    Skip dependency installation.
+  -y, --yes                       Use the defaults for every question that has one and create the
+                                  project without asking; with --in-place, also allow overwriting
+                                  files.
+  --help                          Show this message and exit.

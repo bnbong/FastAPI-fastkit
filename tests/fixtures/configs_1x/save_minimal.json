@@ -1,0 +1,34 @@
+{
+  "all_dependencies": [
+    "fastapi",
+    "httpx",
+    "pydantic",
+    "pydantic-settings",
+    "pytest",
+    "pytest-asyncio",
+    "uvicorn"
+  ],
+  "architecture_preset": "minimal",
+  "architecture_preset_description": "Smallest viable FastAPI app — a single app + a couple of files.",
+  "async_tasks": "None",
+  "authentication": "None",
+  "author": "Jane Doe",
+  "author_email": "jane@example.com",
+  "base_template": null,
+  "caching": "None",
+  "custom_packages": [],
+  "database": {
+    "packages": [],
+    "type": "None"
+  },
+  "deployment": [],
+  "description": "Tiny API",
+  "logging": "None",
+  "migrations": "None",
+  "monitoring": "None",
+  "package_manager": "poetry",
+  "project_name": "tiny_api",
+  "testing": "Basic",
+  "tooling": [],
+  "utilities": []
+}

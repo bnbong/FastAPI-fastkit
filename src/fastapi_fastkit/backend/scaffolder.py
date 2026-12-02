@@ -12,6 +12,7 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+import dataclasses
 import os
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional
@@ -159,6 +160,46 @@ class ScaffoldOptions:
     assume_yes: bool = False
     with_venv: bool = True
     with_install: bool = True
+    # A complete generation spec (``init``): when set, exactly this spec is
+    # generated and ``dependencies`` / ``config`` are not read.
+    spec: Optional[GenerationSpec] = None
+
+    @classmethod
+    def from_spec(
+        cls,
+        spec: GenerationSpec,
+        *,
+        create_project_folder: bool = True,
+        dry_run: bool = False,
+        with_venv: bool = True,
+        with_install: bool = True,
+        assume_yes: bool = False,
+    ) -> "ScaffoldOptions":
+        """
+        Options that generate ``spec``.
+
+        The identity, package manager, template and preset fields are
+        copied from the spec, so everything that reads them (folder name,
+        template lookup, preset layout, messages) agrees with it.
+
+        :param spec: The spec to generate
+        :return: The options
+        """
+        return cls(
+            project_name=spec.project.name,
+            author=spec.project.author,
+            author_email=spec.project.author_email,
+            description=spec.project.description,
+            package_manager=spec.package_manager,
+            template=spec.template,
+            preset_id=spec.preset,
+            create_project_folder=create_project_folder,
+            dry_run=dry_run,
+            assume_yes=assume_yes,
+            with_venv=with_venv,
+            with_install=with_install,
+            spec=spec,
+        )
 
 
 @dataclass
@@ -223,6 +264,11 @@ class ProjectScaffolder:
             the requested one (an installed fallback)
         """
         options = self.options
+        if options.spec is not None:
+            return dataclasses.replace(
+                options.spec,
+                package_manager=package_manager or options.spec.package_manager,
+            )
         manager = package_manager or options.package_manager
         if options.config:
             # The CLI fills the identity options from the config; they win so

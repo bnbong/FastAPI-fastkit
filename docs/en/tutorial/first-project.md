@@ -35,61 +35,34 @@ Before starting, make sure you have:
 
 ## Step 1: Create the Project
 
-Let's start by creating a new project with the **STANDARD** stack for database support:
+Let's start by creating a new project with the `layered` level and a SQLite database:
 
 <div class="termy">
 
 ```console
-$ fastkit init
-Enter the project name: blog-api
-Enter the author name: Your Name
-Enter the author email: your.email@example.com
-Enter the project description: A complete blog API with users, posts, and comments
+$ fastkit init --level layered --database SQLite
 
-           Project Information
-┌──────────────┬─────────────────────────────────────────┐
-│ Project Name │ blog-api                                │
-│ Author       │ Your Name                               │
-│ Author Email │ your.email@example.com                  │
-│ Description  │ A complete blog API with users, posts,  │
-│              │ and comments                            │
-└──────────────┴─────────────────────────────────────────┘
+⚡ Create a FastAPI project
 
-Available Stacks and Dependencies:
-           MINIMAL Stack
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ pydantic          │
-│ Dependency 4 │ pydantic-settings │
-└──────────────┴───────────────────┘
+Project name: blog-api
 
-           STANDARD Stack
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ sqlalchemy        │
-│ Dependency 4 │ alembic           │
-│ Dependency 5 │ pytest            │
-│ Dependency 6 │ pydantic          │
-│ Dependency 7 │ pydantic-settings │
-└──────────────┴───────────────────┘
+Customise features? [y/N]:
 
-Select stack (minimal, standard, full): standard
+                                Project summary
+┌─────────────────┬────────────────────────────────────────────────────────────┐
+│ Project name    │ blog-api                                                   │
+│ Level           │ layered: Separate layers: routes, CRUD, schemas, core      │
+│                 │ config.                                                    │
+│ Template        │ fastapi-default                                            │
+│ Database        │ SQLite                                                     │
+│ Features        │ Testing: Coverage                                          │
+│ Author          │ Jane Doe <jane@example.com> (from git config)              │
+│ Package manager │ uv                                                         │
+│ Location        │ /home/jane/work/blog-api                                   │
+│ Environment     │ .venv with dependencies installed                          │
+└─────────────────┴────────────────────────────────────────────────────────────┘
 
-Available Package Managers:
-                   Package Managers
-┌────────┬────────────────────────────────────────────┐
-│ PIP    │ Standard Python package manager            │
-│ UV     │ Fast Python package manager                │
-│ PDM    │ Modern Python dependency management        │
-│ POETRY │ Python dependency management and packaging │
-└────────┴────────────────────────────────────────────┘
-
-Select package manager (pip, uv, pdm, poetry) [uv]: uv
-Do you want to proceed with project creation? [y/N]: y
-
-✨ FastAPI project 'blog-api' has been created successfully!
+Create the project? [Y/n]:
 ```
 
 </div>

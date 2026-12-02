@@ -38,13 +38,13 @@ Options:
 Commands:
   addroute        Add a new route to the FastAPI project.
   deleteproject   Delete a FastAPI project.
-  doctor          Check a generated project for known problems and fix...
+  doctor          Check a generated project for known problems and fix the safe ones.
   echo            About FastAPI-fastkit
-  init            Start a FastAPI project setup.
-  list-features   Display the list of available features and packages in...
+  init            Create a FastAPI project.
+  list-features   Display the list of available features and packages in the catalog.
   list-templates  Display the list of available templates.
   runserver       Run the FastAPI server for the current project.
-  startdemo       Create a new FastAPI project from templates and inject...
+  startdemo       Alias of 'fastkit init --template', kept for scripts written for fastkit 1.x.
 
   Start here:
     fastkit init                 create a project (guided)
@@ -60,7 +60,7 @@ Commands:
 
 ### `init`
 
-Create a new FastAPI project with interactive setup.
+Create a FastAPI project: from a level (a guided setup from one `main.py` to a production layout), from a bundled template (`--template`), or from a saved configuration (`--config`).
 
 #### Syntax
 
@@ -72,48 +72,123 @@ $ fastkit init [OPTIONS]
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `--interactive` | Guided setup: architecture preset, then feature selection | off |
-| `--config <path>` | Create the project from a saved configuration file in a new `./<project_name>/` folder, with no prompts | - |
-| `--save-config <path>` | With `--interactive`, write the answered configuration to this path | - |
-| `--project-name` | Project name (prompted when omitted) | - |
-| `--author` | Author name (prompted when omitted) | - |
-| `--author-email` | Author email (prompted when omitted) | - |
-| `--description` | Project description (prompted when omitted) | - |
-| `--package-manager` | Package manager to use (pip, uv, pdm, poetry) | uv |
+| `--project-name`, `--name` | Project name, also the folder name. Asked when missing and a terminal is available | - |
+| `--level` | Project level: `hello`, `single-file`, `layered`, `domain` or `production` | `hello` |
+| `--database` | Database for the levels after `hello`: `PostgreSQL`, `MySQL`, `MongoDB`, `Redis`, `SQLite` or `None` (matched in any case) | `None`; `production`: `PostgreSQL` |
+| `--feature AXIS=VALUE` | Feature selection, repeatable: `authentication=JWT`, `tooling=ruff,pre-commit`. `fastkit list-features` shows the values. Levels after `hello` only | - |
+| `--extra-package` | Additional package for the dependencies, repeatable. Levels after `hello` only | - |
+| `--template` | Copy a bundled template as it is instead of choosing a level (see `fastkit list-templates`) | - |
+| `--config <path>` | Create the project from a saved configuration file, with no prompts | - |
+| `--save-config <path>` | Write this project's configuration to this path for reuse with `--config` (skipped with `--dry-run`) | - |
+| `--author` | Author name | `git config user.name`, or empty |
+| `--author-email` | Author email | `git config user.email`, or empty |
+| `--description` | Project description | empty |
+| `--package-manager` | Package manager to use (pip, uv, pdm, poetry) | uv when installed, else pip |
+| `--in-place` | Write the project into the current directory instead of a new folder | off |
 | `--dry-run` | Show the files and packages that would be created, without writing anything | off |
 | `--no-venv` | Skip virtual environment creation (implies `--no-install`) | off |
 | `--no-install` | Skip dependency installation | off |
-| `--yes` / `-y` | Do not ask for confirmation before overwriting existing files when deploying the project in place; required when there is no terminal. Ignored with `--config` | off |
+| `--yes` / `-y` | Use the defaults for every question that has one and create the project without asking; with `--in-place`, also allow overwriting files | off |
 | `--help` | Show command help | - |
 
-`init` exits with status 1 when the project name is invalid, the project
-directory already exists, or generation fails. Declining a confirmation
-prompt is not a failure and exits with status 0.
+`--interactive` from fastkit 1.x is still accepted and does nothing: the guided setup is the default.
+
+#### Exit status and errors
+
+| Status | Meaning |
+|--------|---------|
+| 0 | The project was created, previewed with `--dry-run`, or you declined a confirmation |
+| 1 | `init` refused to run or generation failed |
+| 2 | Invalid options (unknown option, a value that is not one of the choices) |
+
+`init` exits with status 1 when the project name is invalid, the project directory already exists (`Project '{name}' already exists.`), the options conflict, or generation fails (`Project creation failed: ...`). The conflicts it reports:
+
+- `--template` together with `--level`: `Use --template or --level, not both.`
+- `--template` together with `--database`, `--feature` or `--extra-package`: the template is copied as it is, so those options apply to levels only.
+- `--config` together with `--level`, `--template`, `--database`, `--feature` or `--extra-package`: the config already describes the project.
+- `--database` other than `None`, `--feature` or `--extra-package` with the `hello` level: it has no database or features; choose `single-file` or a later level. Without `--level`, a terminal asks for the level and refuses `hello`; without a terminal (or with `--yes`), `init` asks you to pass `--level`.
+
+A malformed `--feature`, an unknown axis or value, and a combination the catalog rejects (such as FastAPI-Users without a SQL database) are reported before anything is written.
+
+#### Without a terminal
+
+When stdin is not a terminal (CI, a pipe, `</dev/null`), `init` asks nothing and answers piped into it are not read. Pass `--project-name` (or `--config`); every other value takes its default:
+
+```console
+$ fastkit init </dev/null
+Missing --project-name: there is no terminal to ask for it. Pass --project-name NAME or --config FILE.
+$ fastkit init --project-name api --level domain --database SQLite \
+    --feature authentication=JWT --no-venv -y </dev/null
+```
+
+The first command exits with status 1, the second creates the project. The same options replace every prompt of the guided setup.
+
+#### Creating from a template (`--template`)
+
+`fastkit init --template NAME` copies a bundled template as it is. It asks for the project name and whether to customise the package manager and project details, prints a summary with the template's runtime dependencies, and asks `Create the project?`. It does not ask for author, email or description: pass `--author`, `--author-email` and `--description`, or let git config fill author and email.
+
+The template name is checked before any question is asked. An unknown name prints the closest matches and points to `fastkit list-templates`, and `init` exits with status 1.
+
+<div class="termy">
+
+```console
+$ fastkit init --template fastapi-sqlmodel
+
+⚡ Create a FastAPI project
+
+Project name: notes
+
+Customise package manager and project details? [y/N]:
+
+                                Project summary
+┌─────────────────┬────────────────────────────────────────────────────────────┐
+│ Project name    │ notes                                                      │
+│ Template        │ fastapi-sqlmodel (FastAPI SQLModel)                        │
+│ Dependencies    │ fastapi, uvicorn, pydantic, pydantic-settings,             │
+│                 │ python-dotenv, sqlmodel, sqlalchemy, alembic, aiosqlite,   │
+│                 │ greenlet                                                   │
+│ Author          │ (not set)                                                  │
+│ Package manager │ pip (uv is not installed)                                  │
+│ Location        │ /home/jane/work/notes                                      │
+│ Environment     │ .venv with dependencies installed                          │
+└─────────────────┴────────────────────────────────────────────────────────────┘
+
+Create the project? [Y/n]:
+```
+
+</div>
+
+The dependency table and the `--dry-run` list show the template's runtime dependencies (no comments, no test tools), and the `--dry-run` file list matches the files that are written. Shell scripts in the generated `scripts/` directory are executable.
+
+#### Available Templates
+
+| Template | Description | Features |
+|----------|-------------|----------|
+| `fastapi-hello` | Smallest FastAPI app | Three endpoints, one pydantic model, one test |
+| `fastapi-single-module` | Single-file sandbox | One module, no package boundaries |
+| `fastapi-default` | Simple FastAPI Project | Basic CRUD, Mock data |
+| `fastapi-domain-starter` | Domain-oriented starter | One folder per business concept, `/health` |
+| `fastapi-custom-response` | Custom Response System | Custom responses, Pagination |
+| `fastapi-auth-jwt` | JWT authentication | Access/refresh rotation, argon2id, roles and scopes, Alembic |
+| `fastapi-sqlmodel` | Async SQLModel persistence | SQLModel + async SQLAlchemy, Alembic, generic CRUD, pagination, SQLite / PostgreSQL / MySQL |
+| `fastapi-mcp` | Model Context Protocol server | MCP integration |
+| `fastapi-llm-agent` | Streaming Claude agent | SSE streaming, tool-call loop, conversation memory |
 
 #### Configuration files (`--config` / `--save-config`)
 
-An interactive session's answers are a plain mapping, and that mapping can
-travel through a file. This turns project creation into something you can
-commit, review and replay.
+The choices of any `init` run (a level, a template or a config) can be written to a file and replayed, which turns project creation into something you can commit, review and repeat.
 
 ```console
-# record an interactive session
-$ fastkit init --interactive --save-config fastkit.config.json
+# record a project's choices
+$ fastkit init --level production --project-name shop --save-config fastkit.config.json
 
 # replay it later, with no prompts at all
 $ fastkit init --config fastkit.config.json
 ```
 
-If you don't pass `--save-config`, an interactive run that reaches the end
-asks whether to save the selections and where to put them. That prompt only
-appears when a human is at the terminal — piped or CI runs stay silent and
-opt in with the flag instead.
+`--save-config` writes the file after the confirmation (or after the summary with `--yes` or without a terminal) and before the project is generated; with `--dry-run` nothing is written, the config file included; the file records the level or template. If it cannot be written, `init` prints a warning and goes on creating the project.
 
-`--config` never prompts: it always creates `./<project_name>/` (no
-in-place deployment, so `--yes` has no effect). It exits with status 1 when
-the file is unusable (unreadable, invalid, missing `project_name`, or
-rejected by the schema below), when the folder already exists, or when
-generation fails.
+`--config` never prompts, with or without a terminal. `--project-name`, `--author`, `--author-email`, `--description` and `--package-manager` override the file's values; a file without `package_manager` gets the default package manager. `--in-place` writes into the current directory (with `--yes` to allow overwriting files); otherwise the project goes into `./<project_name>/`. `--config` exits with status 1 when the file is unusable (unreadable, invalid, missing `project_name`, or rejected by the schema below), when the folder already exists, or when generation fails.
 
 **Supported formats** are chosen from the file extension:
 
@@ -128,44 +203,43 @@ and UTF-32 files (PowerShell 5's `>` default) are rejected; re-save them as
 UTF-8.
 
 A loaded file must contain a mapping at its top level with at least
-`project_name`, `author` and `author_email`. It is then validated with the
-same rules the interactive prompts use (project name shape, email format,
+`project_name`; every other key is optional. It is then validated with the
+same rules the guided prompts use (project name shape, email format,
 `all_dependencies` must be a list), and every problem is reported before
-anything is written. A file that lists only feature selections — no
-`all_dependencies` — is expanded through the interactive builder, so a
-hand-written config and a wizard session resolve the same package set.
+anything is written. A file that lists only feature selections is expanded
+through the same code as the guided setup, so a hand-written config and a
+guided session resolve the same package set.
 
-A minimal example:
+The smallest config:
 
 ```json
 {
   "project_name": "orders-api",
-  "author": "Developer Kim",
-  "author_email": "developer@example.com",
-  "description": "Domain-oriented orders service",
-  "architecture_preset": "domain-starter",
-  "package_manager": "uv"
+  "level": "domain"
 }
 ```
+
+A config without `level`, `template` or a preset creates a `fastapi-single-module` project.
 
 #### Configuration file schema
 
 Every config file — hand-written or produced by `--save-config` — is passed
-through the same normalizer before it reaches the generator
-(`normalize_project_config` in
-`backend/project_builder/config_schema.py`). An unknown key, an unknown
-choice for a known axis, or a value of the wrong type is rejected with the
-offending name and the list of values that are actually allowed, instead of
-being silently ignored.
+through the same normalizer before it reaches the generator. An unknown key,
+an unknown choice for a known axis, or a value of the wrong type is rejected
+with the offending name and the list of values that are actually allowed,
+instead of being silently ignored.
 
 | Key | Shape | Notes |
 |---|---|---|
-| `project_name`, `author`, `author_email` | string | Required |
-| `description` | string | Required |
-| `architecture_preset` (alias `preset`) | `"minimal"` \| `"single-module"` \| `"classic-layered"` \| `"domain-starter"` | The two spellings must agree if both are present |
+| `project_name` | string | Required |
+| `author`, `author_email` | string | Optional; default to `git config user.name` / `user.email`, and an empty value is left out of `pyproject.toml` |
+| `description` | string | Optional |
+| `level` | `"hello"` \| `"single-file"` \| `"layered"` \| `"domain"` \| `"production"` | The level the project is created from; the keys below refine it. `hello` takes no feature keys |
+| `template` | a bundled template id | Copies the template as it is; takes no feature keys and cannot be combined with `level` |
+| `architecture_preset` (alias `preset`) | `"single-module"` \| `"classic-layered"` \| `"domain-starter"` | For configs written by fastkit 1.x; `"minimal"` is accepted and means `single-module`. The two spellings must agree if both are present, and a preset must agree with `level` |
 | `package_manager` | `"pip"` \| `"uv"` \| `"pdm"` \| `"poetry"` | |
 | `database` | string, or `{"type": <choice>}` | `PostgreSQL`, `MySQL`, `MongoDB`, `Redis`, `SQLite`, `None` |
-| `authentication`, `async_tasks`, `testing`, `caching`, `monitoring`, `migrations`, `logging` | string, or `{"type": <choice>}` | Single-select axes — see the [feature catalog](#interactive-builder-feature-catalog-interactive) above for each axis's choices |
+| `authentication`, `async_tasks`, `testing`, `caching`, `monitoring`, `migrations`, `logging` | string, or `{"type": <choice>}` | Single-select axes — see the [feature catalog](#feature-catalog) below for each axis's choices |
 | `utilities`, `tooling` | list of strings | Multi-select axes — same catalog for choices |
 | `deployment` | list of strings | Subset of `Docker`, `docker-compose`; picking `docker-compose` pulls in `Docker` automatically |
 | `custom_packages` | list of strings | Extra packages to install verbatim |
@@ -184,7 +258,7 @@ A config exercising most of the axes:
   "author": "Developer Kim",
   "author_email": "developer@example.com",
   "description": "Domain-oriented orders service",
-  "architecture_preset": "domain-starter",
+  "level": "domain",
   "package_manager": "uv",
   "database": "PostgreSQL",
   "authentication": "JWT",
@@ -203,7 +277,7 @@ project_name = "orders-api"
 author = "Developer Kim"
 author_email = "developer@example.com"
 description = "Domain-oriented orders service"
-architecture_preset = "domain-starter"
+level = "domain"
 package_manager = "uv"
 database = "PostgreSQL"
 authentication = "JWT"
@@ -234,11 +308,10 @@ managed outside fastkit.
 When a project is deployed in place — into the current workspace rather
 than a new project folder — fastkit asks "Overwrite these files?" before
 replacing any file that already exists. `--yes` (or its short form `-y`)
-skips that confirmation and proceeds with the overwrite. It does not affect
-the separate "Do you want to proceed with project creation?" prompt, which
-is still shown. In a non-interactive environment (stdin is not a TTY, as in
+skips that confirmation and proceeds with the overwrite; it also creates the
+project without the "Create the project?" question. In a non-interactive environment (stdin is not a TTY, as in
 CI or a piped run), fastkit refuses to overwrite anything unless `--yes`
-is given: `init` and `startdemo` exit with status 1 before writing any file. An existing `.env` is never overwritten (see
+is given: `init` exits with status 1 before writing any file. An existing `.env` is never overwritten (see
 [Generated `.env` file](#generated-env-file)).
 
 fastkit never writes through a symbolic link in the target directory. If a
@@ -263,53 +336,45 @@ The generated `.gitignore` ignores `.env` and every `.env.*` file except
 `.env.example`: commit `.env.example`, and keep real values in `.env` or in
 the deployment environment.
 
-#### Interactive Prompts
+#### Guided setup
 
-The `init` command will prompt you for:
+In a terminal, `init` asks only what the options left open:
 
-1. **Project name**: Directory name and package name
-2. **Author name**: Package author information
-3. **Author email**: Contact email for package
-4. **Project description**: Brief description of the project
-5. **Stack selection**: Choose from minimal, standard, or full
-6. **Package manager selection**: Choose from pip, uv, pdm, or poetry (unless specified with `--package-manager`)
+1. **Project name**: directory name and package name (skipped with `--project-name`)
+2. **Level**: a table of the five levels; Enter keeps `hello`. Accepts the number or the level name (skipped with `--level` or `--template`)
+3. **Database**: for levels after `hello` (skipped with `--database`); the default is `None`, `PostgreSQL` for `production`
+4. **Customise**: "Customise features?" for levels after `hello`, or "Customise package manager and project details?" for `hello` and `--template`. The default is No, which keeps the level's defaults. It is skipped when you pass `--feature` or `--extra-package`
+5. **Summary and confirmation**: a table of what will be created, then "Create the project?"
 
-#### Stack Options
+The levels:
 
-**MINIMAL Stack:**
+| Level | What you get | Template |
+|---|---|---|
+| `hello` | One main.py: 3 endpoints, in-memory data, tests. | `fastapi-hello` |
+| `single-file` | The whole app in one module, with settings and tests. | `fastapi-single-module` |
+| `layered` | Separate layers: routes, CRUD, schemas, core config. | `fastapi-default` |
+| `domain` | One package per domain: router, service, repository. | `fastapi-domain-starter` |
+| `production` | domain plus PostgreSQL, Alembic, JWT, CI and Docker. | `fastapi-domain-starter` |
 
-- `fastapi` - FastAPI framework
-- `uvicorn` - ASGI server
-- `pydantic` - Data validation
-- `pydantic-settings` - Configuration management
+`production` preselects PostgreSQL, Alembic, JWT, coverage, structured logs, ruff, GitHub Actions and Docker with docker-compose. Alembic is preselected only for a SQL database (PostgreSQL, MySQL, SQLite); with MongoDB, Redis or `None` it is left out.
 
-**STANDARD Stack:**
+The customise step asks, in this order: authentication, background tasks, caching, monitoring, logging, testing, migrations, utilities, developer tooling, deployment, custom packages, package manager, author name, author email, project description and "Create the project in a new folder?". Every question shows its default and Enter keeps it; a multi-select question shows the numbers it keeps (`Enter keeps 1,3; 0 for none`). A combination the catalog rejects is reported and the question is asked again.
 
-- All MINIMAL stack packages
-- `sqlalchemy` - SQL toolkit and ORM
-- `alembic` - Database migration tool
-- `pytest` - Testing framework
+A prompt gives up and `init` exits with status 1 after 10 invalid answers or when the input ends.
 
-**FULL Stack:**
+#### Feature catalog
 
-- All STANDARD stack packages
-- `redis` - In-memory data store
-- `celery` - Distributed task queue
-
-#### Interactive builder feature catalog (`--interactive`)
-
-`fastkit init --interactive` walks a different, axis-based catalog instead
-of the minimal/standard/full stack above (source of truth:
+The customise step and `--feature AXIS=VALUE` use an axis-based catalog (source of truth:
 `catalog/catalog.toml`, and `DynamicConfigGenerator.build_artifacts()` for
 what each choice generates).
 In the prompts every axis is pre-selected as `None` (skip) except `testing`,
-which is pre-selected as `Coverage`; `utilities` and `tooling` are
-multi-select.
+which is pre-selected as `Coverage`, and the choices a level bundles
+(`production`); `utilities` and `tooling` are multi-select.
 
-Every selection now generates real code, not just installed packages — see
+Every selection generates real code, not just installed packages — see
 the [architecture preset / feature matrix](../reference/preset-feature-matrix.md)
-for how `minimal` / `single-module` (regenerated `main.py`) and
-`classic-layered` / `domain-starter` (preserved `main.py`, manual-wiring
+for how `single-file` (regenerated `main.py`) and
+`layered` / `domain` / `production` (preserved `main.py`, manual-wiring
 warnings) differ.
 
 | Axis | Choices | Installed packages | Generated files |
@@ -344,23 +409,24 @@ project's settings module (`core/config.py`), which loads `.env`.
 
 ```console
 $ fastkit init
-Enter the project name: my-api
-Enter the author name: John Doe
-Enter the author email: john@example.com
-Enter the project description: My awesome API
-
-Select stack (minimal, standard, full): standard
-Select package manager (pip, uv, pdm, poetry) [uv]: uv
-Do you want to proceed with project creation? [y/N]: y
-
-✨ FastAPI project 'my-api' has been created successfully!
+Project name: my-api
+Select a level [1]: 3
+Select database [6]:
+Customise features? [y/N]:
+Create the project? [Y/n]:
 ```
 
 </div>
 
+The same project without a single question:
+
+```console
+$ fastkit init --project-name my-api --level layered -y
+```
+
 #### Generated Structure
 
-Creates a project with this structure:
+The `layered` level creates a project with this structure; the other levels differ in `src/`:
 
 ```
 my-api/
@@ -370,10 +436,13 @@ my-api/
 │   ├── main.py              # FastAPI application
 │   ├── core/
 │   │   ├── __init__.py
-│   │   └── config.py        # Configuration
+│   │   ├── config.py        # Configuration
+│   │   ├── pagination.py    # Page envelope
+│   │   └── responses.py     # Documented error responses
 │   ├── api/
 │   │   ├── __init__.py
 │   │   ├── api.py          # API router collection
+│   │   ├── deps.py         # Shared dependencies
 │   │   └── routes/
 │   │       ├── __init__.py
 │   │       └── items.py     # Example route
@@ -385,12 +454,12 @@ my-api/
 │   │   └── items.py         # Pydantic schemas
 │   └── mocks/
 │       ├── __init__.py
-│       └── mock_items.json  # Test data
+│       └── mock_items.json  # Sample data
 ├── tests/
 ├── scripts/
+├── pyproject.toml
 ├── requirements.txt
 ├── requirements-dev.txt
-├── setup.py
 └── README.md
 ```
 
@@ -616,12 +685,17 @@ $ fastkit doctor . --format json       # machine-readable report for CI
 
 ### `startdemo`
 
-Create a FastAPI project from a pre-built template.
+Alias of `fastkit init --template`, kept for scripts written for fastkit 1.x. It behaves as it did in 1.x and prints one line on stderr before its prompts:
+
+```console
+$ fastkit startdemo fastapi-default
+Note: 'fastkit startdemo' is now 'fastkit init --template fastapi-default'. startdemo keeps working.
+```
 
 #### Syntax
 
 ```console
-$ fastkit startdemo [OPTIONS]
+$ fastkit startdemo [OPTIONS] [TEMPLATE]
 ```
 
 #### Options
@@ -639,44 +713,11 @@ $ fastkit startdemo [OPTIONS]
 | `--yes` / `-y` | Create the project without asking and, when deploying in place, overwrite existing files | off |
 | `--help` | Show command help | - |
 
-The dependency table and the `--dry-run` list show the template's runtime dependencies (no comments, no test tools), and the `--dry-run` file list matches the files that are written. Shell scripts in the generated `scripts/` directory are executable.
-
-Like `init`, `startdemo` refuses to run when the target project directory
-already exists (`Error: Project '{name}' already exists.`). `--dry-run` is
-the exception: since it never writes to disk, it is still allowed to target
-a name that already has a directory. `startdemo` exits with status 1 when it
-refuses to run (unknown template, invalid project name, existing project
-directory, in-place overwrite without a terminal or `--yes`) or generation
-fails; declining a confirmation exits with status 0. See
+Unlike `init --template`, `startdemo` asks for author, email and description, and its confirmation defaults to No. The rest is shared with `init`: the template name is checked first, an existing project directory is refused (`Project '{name}' already exists.`, `--dry-run` excepted), and `startdemo` exits with status 1 when it refuses to run (unknown template, invalid project name, existing project directory, in-place overwrite without a terminal or `--yes`) or generation fails; declining a confirmation exits with status 0. See
 [In-place deployment and overwrite confirmation](#in-place-deployment-and-overwrite-confirmation-yes-y)
 above for what `--yes` does when deploying into the current workspace.
 
-The template name is checked before any question is asked. An unknown name prints the closest matches and points to `fastkit list-templates`.
-
-#### Interactive Prompts
-
-The `startdemo` command will prompt you for:
-
-1. **Project name**: Directory name for the new project
-2. **Author name**: Package author information
-3. **Author email**: Contact email
-4. **Project description**: Brief description
-5. **Package manager selection**: Choose from pip, uv, pdm, or poetry (unless specified with `--package-manager`)
-
-#### Available Templates
-
-| Template | Description | Features |
-|----------|-------------|----------|
-| `fastapi-hello` | Smallest FastAPI app | Three endpoints, one pydantic model, one test |
-| `fastapi-default` | Simple FastAPI Project | Basic CRUD, Mock data |
-| `fastapi-domain-starter` | Domain-oriented starter | One folder per business concept, `/health` |
-| `fastapi-auth-jwt` | JWT authentication | Access/refresh rotation, argon2id, roles and scopes, Alembic |
-| `fastapi-sqlmodel` | Async SQLModel persistence | SQLModel + async SQLAlchemy, Alembic, generic CRUD, pagination, SQLite / PostgreSQL / MySQL |
-| `fastapi-llm-agent` | Streaming Claude agent | SSE streaming, tool-call loop, conversation memory |
-| `fastapi-custom-response` | Custom Response System | Custom responses, Pagination |
-| `fastapi-mcp` | Model Context Protocol server | MCP integration |
-| `fastapi-single-module` | Single-file sandbox | One module, no package boundaries |
-| `fastapi-empty` | Minimal FastAPI Project | Bare minimum setup |
+To switch a script to `init`, use `fastkit init --template <name> --project-name <name>` and pass `--author`, `--author-email` and `--description` where they matter. The templates are listed under [Available Templates](#available-templates).
 
 #### Examples
 
@@ -684,6 +725,7 @@ The `startdemo` command will prompt you for:
 
 ```console
 $ fastkit startdemo fastapi-sqlmodel
+Note: 'fastkit startdemo' is now 'fastkit init --template fastapi-sqlmodel'. startdemo keeps working.
 Enter the project name: my-blog
 Enter the author name: Jane Smith
 Enter the author email: jane@example.com
@@ -792,7 +834,6 @@ $ fastkit list-templates
 ┌───────────────────────────┬──────────────────────────────────────────────────┐
 │fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
 │                           │ their tests                                      │
-│fastapi-empty              │ Minimal FastAPI Template                         │
 │fastapi-single-module      │ FastAPI Single Module Template                   │
 │fastapi-default            │ Simple FastAPI Project                           │
 │fastapi-domain-starter     │ FastAPI Domain Starter                           │
@@ -827,11 +868,11 @@ features = ["database:PostgreSQL", "authentication:JWT"]
 |---|---|
 | `managed` | Always `true`; marks the project as fastkit-managed |
 | `version` | The fastkit version that generated the project |
-| `template` | The `startdemo` template, or the preset's base template |
-| `preset` | The `init --interactive` architecture preset (omitted otherwise) |
+| `template` | The template the project was copied from, or the level's base template |
+| `preset` | The architecture preset of a level after `hello` (omitted otherwise) |
 | `package_manager` | The manager used to build the environment |
 | `app_module` | The uvicorn `module:attr` entrypoint |
-| `features` | Flat `"<category>:<choice>"` list of interactive selections |
+| `features` | Flat `"<category>:<choice>"` list of the selected features |
 
 This block is the single source of truth for the project's entrypoint:
 `fastkit runserver` reads `app_module` from it before falling back to
@@ -864,7 +905,7 @@ ignored.
 
 ```console
 $ export FASTKIT_SUBPROCESS_TIMEOUT=1800
-$ fastkit startdemo fastapi-sqlmodel
+$ fastkit init --template fastapi-sqlmodel
 ```
 
 ### Examples
@@ -907,7 +948,6 @@ default:
     email: "your.email@example.com"
 
   project:
-    stack: "standard"
     create_venv: true
     install_deps: true
 
@@ -933,7 +973,7 @@ logging:
 ```console
 # Create a new project
 $ fastkit init
-# Follow prompts...
+# Answer the questions...
 
 # Navigate to project
 $ cd my-awesome-api
@@ -973,8 +1013,8 @@ $ fastkit runserver
 $ fastkit list-templates
 
 # Create from template
-$ fastkit startdemo
-# Select fastapi-sqlmodel for database project
+$ fastkit init --template fastapi-sqlmodel
+# Or: fastkit init --level layered --database SQLite
 
 # Set up the database (SQLite by default)
 $ cd my-project
@@ -1101,7 +1141,7 @@ You can create custom templates by:
 3. **Using custom template:**
    <div class="termy">
    ```console
-   $ fastkit startdemo
+   $ fastkit list-templates
    # Your custom templates will appear in the list
    ```
    </div>
@@ -1116,20 +1156,17 @@ You can use FastAPI-fastkit in scripts:
 
 for service in users products orders; do
     echo "Creating $service service..."
-    fastkit init <<EOF
-$service-service
-Company Team
-team@company.com
-$service microservice
-minimal
-y
-EOF
+    fastkit init --project-name "$service-service" --level layered \
+        --author "Company Team" --author-email team@company.com \
+        --description "$service microservice" -y </dev/null
 
     cd "$service-service"
     fastkit addroute "$service"
     cd ..
 done
 ```
+
+Without a terminal `init` asks nothing, so a script passes everything as options; answers piped into `init` are not read.
 
 ### Integration with CI/CD
 
@@ -1156,14 +1193,9 @@ jobs:
 
     - name: Create test project
       run: |
-        fastkit init <<EOF
-        test-project
-        CI
-        ci@example.com
-        Test project
-        standard
-        y
-        EOF
+        fastkit init --project-name test-project --level layered \
+          --author CI --author-email ci@example.com \
+          --description "Test project" -y
 
     - name: Test project
       run: |
@@ -1209,7 +1241,7 @@ You can set your preferred package manager for all projects:
 ```console
 # Using command line options
 $ fastkit init --package-manager poetry
-$ fastkit startdemo --package-manager pdm
+$ fastkit init --template fastapi-default --package-manager pdm
 ```
 
 #### Project-specific Selection

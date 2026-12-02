@@ -657,7 +657,9 @@ class TestGitattributes:
 
         _fix_and_recheck(GitattributesMissingCheck(), root)
 
-        template = Path(TEMPLATE_ROOT, "fastapi-empty", ".gitattributes-tpl")
+        # The project records ``fastapi-empty`` (removed in 2.0), so the fix
+        # falls back to the ``fastapi-default`` file.
+        template = Path(TEMPLATE_ROOT, "fastapi-default", ".gitattributes-tpl")
         expected = template.read_bytes().replace(b"\r\n", b"\n")
         assert read_bytes(root, ".gitattributes") == expected
         assert b"*.sh text eol=lf" in expected

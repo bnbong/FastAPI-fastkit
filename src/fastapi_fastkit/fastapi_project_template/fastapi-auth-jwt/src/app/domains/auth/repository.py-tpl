@@ -9,7 +9,6 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
-from typing import Optional
 
 from sqlalchemy import update
 from sqlmodel import Session, select
@@ -36,7 +35,7 @@ class RefreshTokenRepository:
         self.session.flush()
         return record
 
-    def get_by_jti(self, jti: str) -> Optional[RefreshToken]:
+    def get_by_jti(self, jti: str) -> RefreshToken | None:
         statement = select(RefreshToken).where(RefreshToken.jti == jti)
         return self.session.exec(statement).first()
 

@@ -39,8 +39,9 @@ SUPPORTED_EXTENSIONS: Tuple[str, ...] = (
 )
 
 # Keys the scaffolder needs; everything else in the file is passed through
-# untouched so feature blocks stay forward-compatible.
-REQUIRED_KEYS: Tuple[str, ...] = ("project_name", "author", "author_email")
+# untouched so feature blocks stay forward-compatible. Author and email may
+# be missing or empty (an empty one is left out of the generated project).
+REQUIRED_KEYS: Tuple[str, ...] = ("project_name",)
 
 
 class ConfigFileError(Exception):
@@ -188,7 +189,12 @@ def validate_project_config(config: Dict[str, Any]) -> List[str]:
             errors.append(f"Missing required config key: '{key}'")
 
     project_name = config.get("project_name")
-    if isinstance(project_name, str) and project_name:
+    if project_name is not None and not isinstance(project_name, str):
+        errors.append(
+            "Config key 'project_name' must be a string, got "
+            f"{type(project_name).__name__}"
+        )
+    elif isinstance(project_name, str) and project_name:
         is_valid, message = validate_project_name(project_name)
         if not is_valid and message:
             errors.append(message)

@@ -9,7 +9,7 @@ to add your own domain.
 
 ## What you'll learn
 
-- Generating a project with `fastkit startdemo fastapi-sqlmodel`
+- Generating a project with `fastkit init --template fastapi-sqlmodel`
 - How `ItemBase` → `Item` / `ItemCreate` / `ItemUpdate` / `ItemRead`
   removes schema duplication
 - What `CRUDBase` gives you for free and where to extend it
@@ -26,13 +26,25 @@ to add your own domain.
 ## Step 1: Generate and run
 
 ```console
-$ fastkit startdemo fastapi-sqlmodel
-Enter the project name: catalog-api
-Enter the author name: Developer Kim
-Enter the author email: developer@example.com
-Enter the project description: Product catalog service
-Select package manager (pip, uv, pdm, poetry) [uv]: uv
-Do you want to proceed with project creation? [y/N]: y
+$ fastkit init --template fastapi-sqlmodel
+
+⚡ Create a FastAPI project
+
+Project name: catalog-api
+
+Customise package manager and project details? [y/N]:
+
+Project summary
+┌─────────────────┬───────────────────────────────────────────────┐
+│ Project name    │ catalog-api                                   │
+│ Template        │ fastapi-sqlmodel (FastAPI SQLModel)           │
+│ Author          │ Jane Doe <jane@example.com> (from git config) │
+│ Package manager │ uv                                            │
+│ Location        │ /home/jane/work/catalog-api                   │
+│ Environment     │ .venv with dependencies installed             │
+└─────────────────┴───────────────────────────────────────────────┘
+
+Create the project? [Y/n]:
 ```
 
 ```console
@@ -318,7 +330,7 @@ that your own domains inherit.
 
 ## Recap
 
-- **Generation**: `fastkit startdemo fastapi-sqlmodel` →
+- **Generation**: `fastkit init --template fastapi-sqlmodel` →
   `bash scripts/migrate.sh` → `bash scripts/run-server.sh`.
 - **Models**: `ItemBase` holds the fields; table and I/O schemas derive
   from it, so a new column is declared once.

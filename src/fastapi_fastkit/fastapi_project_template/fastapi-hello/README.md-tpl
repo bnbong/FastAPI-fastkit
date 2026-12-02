@@ -21,7 +21,8 @@ Items are kept in memory, so they disappear when the server restarts.
 ├── tests/
 │   └── test_main.py  # tests for every endpoint, including invalid input
 ├── pyproject.toml
-└── requirements.txt
+├── requirements.txt      # runtime packages
+└── requirements-dev.txt  # requirements.txt plus pytest and httpx
 ```
 
 ## Run
@@ -44,13 +45,17 @@ a reference page.
 pytest
 ```
 
+fastkit installs the test tools into the project's virtual environment. If you manage the
+environment yourself, install them with `pip install -r requirements-dev.txt`.
+
 ## Next steps
 1. Add a resource by imitation: copy the item models, the `items` store, `create_item` and
    `read_item` in `main.py`, rename them for users (`/users`, `/users/{user_id}`), and copy
    their tests in `tests/test_main.py`. Run `pytest` and open `/docs` to see them.
-2. When one file starts to feel crowded, generate a larger starter with `fastkit list-templates`
-   and `fastkit startdemo <template>`. `fastapi-single-module` adds settings read from `.env`;
-   `fastapi-default` splits the code into routers, schemas and a data layer.
+2. When one file starts to feel crowded, generate a larger starter with `fastkit init` (choose a
+   later level) or `fastkit init --template <template>`; `fastkit list-templates` lists the
+   templates. `fastapi-single-module` adds settings read from `.env`; `fastapi-default` splits
+   the code into routers, schemas and a data layer.
 
 ## Requirements
 - Python >= 3.12

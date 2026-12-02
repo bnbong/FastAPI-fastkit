@@ -4,80 +4,89 @@ A detailed guide on how to create various types of FastAPI projects with FastAPI
 
 ## Basic Project Creation
 
-### 1. Interactive Mode Project Creation
+### 1. Guided Project Creation
 
-The most basic way to create a project interactively:
+`fastkit init` asks for a project name and a level, then creates the project. It asks only what you did not pass as an option, and every question has a default:
 
 <div class="termy">
 
 ```console
 $ fastkit init
-Enter the project name: my-awesome-api
-Enter the author name: John Doe
-Enter the author email: john@example.com
-Enter the project description: Awesome FastAPI project
 
-           Project Information
-┌──────────────┬─────────────────────────┐
-│ Project Name │ my-awesome-api          │
-│ Author       │ John Doe                │
-│ Author Email │ john@example.com        │
-│ Description  │ Awesome FastAPI project │
-└──────────────┴─────────────────────────┘
+⚡ Create a FastAPI project
+
+Project name: my-awesome-api
+                                     Levels
+┏━━━┳━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ # ┃ Level       ┃ What you get                                                ┃
+┡━━━╇━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 1 │ hello       │ One main.py: 3 endpoints, in-memory data, tests. (default)  │
+│ 2 │ single-file │ The whole app in one module, with settings and tests.       │
+│ 3 │ layered     │ Separate layers: routes, CRUD, schemas, core config.        │
+│ 4 │ domain      │ One package per domain: router, service, repository.        │
+│ 5 │ production  │ domain plus PostgreSQL, Alembic, JWT, CI and Docker.        │
+└───┴─────────────┴─────────────────────────────────────────────────────────────┘
+Each level adds structure to the one above it. New to FastAPI? Start with hello.
+
+Select a level [1]: 3
 ```
 
 </div>
 
-### 2. Stack Selection
+Levels after `hello` then ask for a database ("None" is the default, except for `production`) and whether to customise features. Author name and email default to `git config user.name` / `user.email`; they are left out of `pyproject.toml` when empty. The package manager defaults to uv when it is installed, otherwise pip.
 
-Choose the dependency stack to include in your project:
+Before anything is written, `init` prints a project summary and asks `Create the project?`. `--dry-run` prints the summary and the file list and writes nothing.
 
-#### MINIMAL Stack (Default)
+### 2. Levels
 
-The most basic FastAPI project:
+Each level adds structure to the one above it:
 
-- `fastapi` - FastAPI framework
-- `uvicorn` - ASGI server
-- `pydantic` - Data validation
-- `pydantic-settings` - Settings management
+#### `hello` (default)
+
+One `main.py` with three async endpoints, an in-memory store and tests (template `fastapi-hello`).
 
 **Best for:**
 
 - Learning FastAPI
-- Simple APIs
-- Prototypes
-- Microservices
+- Your very first app
 
-#### STANDARD Stack
+#### `single-file`
 
-Includes database support and testing:
-
-- All MINIMAL dependencies
-- `sqlalchemy` - ORM for database operations
-- `alembic` - Database migrations
-- `pytest` - Testing framework
+The whole application in one module, with settings and tests next to it (template `fastapi-single-module`).
 
 **Best for:**
 
-- Most web applications
-- APIs with database storage
-- Production-ready applications
+- Prototypes and scripts
+- Small services
+
+#### `layered`
+
+Separate layers: routes, CRUD, schemas and core configuration (template `fastapi-default`).
+
+**Best for:**
+
+- Learning the classic FastAPI project layout
+- APIs that grow beyond one module
+
+#### `domain`
+
+One package per domain concept with router, service and repository (template `fastapi-domain-starter`).
+
+**Best for:**
+
+- Medium-sized APIs
 - Team projects
 
-#### FULL Stack
+#### `production`
 
-Complete development environment:
-
-- All STANDARD dependencies
-- `redis` - Caching and session storage
-- `celery` - Background task processing
+The `domain` layout with PostgreSQL, Alembic, JWT login, coverage, structured logs, ruff, GitHub Actions and Docker preselected.
 
 **Best for:**
 
-- Large applications
-- High-performance requirements
-- Complex business logic
-- Enterprise applications
+- Applications that will be deployed
+- A starting point you trim down rather than build up
+
+Every level after `hello` can be customised with authentication, background tasks (Celery, Dramatiq), caching (Redis), monitoring, migrations and more. See the [CLI reference](cli-reference.md#feature-catalog) for the full catalog.
 
 ## Advanced Project Options
 
@@ -88,18 +97,14 @@ You can customize your project during creation:
 <div class="termy">
 
 ```console
-$ fastkit init
-Enter the project name: advanced-api
-Enter the author name: Development Team
-Enter the author email: dev@company.com
-Enter the project description: Advanced FastAPI application with custom features
-
-# Choose STANDARD stack for database support
-Select stack (minimal, standard, full): standard
-Do you want to proceed with project creation? [y/N]: y
+$ fastkit init --level domain --project-name advanced-api --database PostgreSQL \
+    --feature authentication=JWT --feature migrations=Alembic \
+    --description "Advanced FastAPI application with custom features" --dry-run
 ```
 
 </div>
+
+Without a terminal (CI, a pipe) nothing is asked and every missing value takes its default, so the same command with `-y` and without `--dry-run` creates the project. Use `--feature AXIS=VALUE` once per feature and `fastkit list-features` to see the values.
 
 ### Project Structure Explanation
 
@@ -267,10 +272,10 @@ pytest
 
 You can specify your preferred package manager:
 
-**Interactive selection (default):**
+**Guided selection:**
 ```console
 $ fastkit init
-# ... prompts for package manager selection
+# ... answer yes to "Customise ..." to get the package manager question
 ```
 
 **Command line option:**
@@ -318,18 +323,15 @@ Contains all your application source code following the **src layout** pattern, 
 - Includes unit tests and integration tests
 - Pre-configured with pytest
 
-## Stack Comparison
+## Level Comparison
 
-| Feature | MINIMAL | STANDARD | FULL |
-|---------|---------|----------|------|
-| FastAPI & Uvicorn | ✅ | ✅ | ✅ |
-| Data Validation | ✅ | ✅ | ✅ |
-| Database Support | ❌ | ✅ | ✅ |
-| Migrations | ❌ | ✅ | ✅ |
-| Testing Framework | ❌ | ✅ | ✅ |
-| Caching (Redis) | ❌ | ❌ | ✅ |
-| Background Tasks | ❌ | ❌ | ✅ |
-| **Best For** | Learning, Simple APIs | Most Applications | Enterprise, Complex Apps |
+| Level | Base template | Layout | Database question | Preselected features |
+|-------|---------------|--------|-------------------|----------------------|
+| `hello` | `fastapi-hello` | One `main.py` | No | None |
+| `single-file` | `fastapi-single-module` | One module with settings | Yes (default None) | None |
+| `layered` | `fastapi-default` | `api/`, `crud/`, `schemas/`, `core/` | Yes (default None) | None |
+| `domain` | `fastapi-domain-starter` | `domains/<concept>/` packages | Yes (default None) | None |
+| `production` | `fastapi-domain-starter` | `domains/<concept>/` packages | Yes (default PostgreSQL) | JWT, Alembic, coverage, structured logs, ruff, GitHub Actions, Docker and docker-compose |
 
 ## Project Creation Examples
 
@@ -339,13 +341,11 @@ Contains all your application source code following the **src layout** pattern, 
 
 ```console
 $ fastkit init
-Enter the project name: fastapi-learning
-Enter the author name: Student
-Enter the author email: student@example.com
-Enter the project description: Learning FastAPI basics
-
-Select stack (minimal, standard, full): minimal
-Do you want to proceed with project creation? [y/N]: y
+Project name: fastapi-learning
+Select a level [1]:
+Customise package manager and project details? [y/N]:
+...
+Create the project? [Y/n]:
 ```
 
 </div>
@@ -355,31 +355,18 @@ Do you want to proceed with project creation? [y/N]: y
 <div class="termy">
 
 ```console
-$ fastkit init
-Enter the project name: ecommerce-api
-Enter the author name: E-commerce Team
-Enter the author email: team@ecommerce.com
-Enter the project description: E-commerce platform API
-
-Select stack (minimal, standard, full): standard
-Do you want to proceed with project creation? [y/N]: y
+$ fastkit init --level domain --project-name ecommerce-api --database PostgreSQL \
+    --feature authentication=JWT --feature migrations=Alembic
 ```
 
 </div>
 
-### Example 3: High-Performance Application
+### Example 3: Production Application
 
 <div class="termy">
 
 ```console
-$ fastkit init
-Enter the project name: enterprise-api
-Enter the author name: Enterprise Team
-Enter the author email: enterprise@company.com
-Enter the project description: High-performance enterprise API
-
-Select stack (minimal, standard, full): full
-Do you want to proceed with project creation? [y/N]: y
+$ fastkit init --level production --project-name enterprise-api
 ```
 
 </div>
@@ -539,6 +526,14 @@ $ bash scripts/test.sh
 
 </div>
 
+## Upgrading from 1.x
+
+- Scripts that piped answers into `fastkit init` or `fastkit init --interactive` no longer work: without a terminal `init` asks nothing. Use options (`fastkit init --project-name api --level layered --database SQLite -y`) or `--config`. `--interactive` is accepted and does nothing.
+- `startdemo` scripts keep working. To switch, use `fastkit init --template <name> --project-name <name>`; `init` does not ask for author, email or description (pass `--author`, `--author-email`, `--description`, or let git config fill author and email).
+- The old `minimal`, `standard` and `full` stacks added packages without code. The closest replacements: `minimal` is `--level single-file`; `standard` and `full` are a level with `--database` and `--feature migrations=Alembic` or `--feature async_tasks=Celery`, which generate the code for those packages.
+- Saved configs keep working. A config with the `minimal` preset or no preset now creates a `fastapi-single-module` project.
+- The `fastapi-empty` template is removed. Projects generated by 1.x, including `fastapi-empty` projects, keep working with `addroute`, `doctor` and `runserver`.
+
 ## Next Steps
 
 After creating your project:
@@ -548,7 +543,7 @@ After creating your project:
 3. **[Your First Project Tutorial](../tutorial/first-project.md)**: Build a complete application
 
 !!! tip "Project Creation Tips"
-    - Choose the stack that matches your project requirements
-    - Start with MINIMAL for learning, use STANDARD for most projects
+    - Choose the level that matches your project requirements
+    - Start with `hello` or `single-file` for learning, use `domain` for most larger projects
     - The project structure is designed for scalability and maintainability
     - All generated code follows FastAPI best practices

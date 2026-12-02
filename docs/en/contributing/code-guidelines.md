@@ -355,7 +355,7 @@ class TestProjectCreation:
     def test_create_project_with_valid_name(self, tmp_path):
         """Test project creation with valid project name."""
         project_name = "test-project"
-        result = create_project(project_name, template="minimal", output=tmp_path)
+        result = create_project(project_name, template="fastapi-hello", output=tmp_path)
 
         assert result.success is True
         assert (tmp_path / project_name).exists()
@@ -364,7 +364,7 @@ class TestProjectCreation:
     def test_create_project_with_invalid_name(self):
         """Test project creation fails with invalid name."""
         with pytest.raises(ValueError, match="Invalid project name"):
-            create_project("invalid-project-name!", template="minimal")
+            create_project("invalid-project-name!", template="fastapi-hello")
 
     def test_create_project_overwrites_existing(self, tmp_path):
         """Test project creation overwrites existing directory when forced."""
@@ -374,7 +374,7 @@ class TestProjectCreation:
 
         result = create_project(
             project_name,
-            template="minimal",
+            template="fastapi-hello",
             output=tmp_path,
             overwrite=True
         )

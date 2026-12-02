@@ -9,7 +9,7 @@ network.
 
 ## What you'll learn
 
-- Generating a project with `fastkit startdemo fastapi-llm-agent`
+- Generating a project with `fastkit init --template fastapi-llm-agent`
 - The SSE event types a client has to handle, and what each one means
 - How one turn of the tool-call loop works, step by step
 - Adding your own tool
@@ -27,13 +27,25 @@ network.
 ## Step 1: Generate and configure
 
 ```console
-$ fastkit startdemo fastapi-llm-agent
-Enter the project name: support-agent
-Enter the author name: Developer Kim
-Enter the author email: developer@example.com
-Enter the project description: Streaming support assistant
-Select package manager (pip, uv, pdm, poetry) [uv]: uv
-Do you want to proceed with project creation? [y/N]: y
+$ fastkit init --template fastapi-llm-agent
+
+⚡ Create a FastAPI project
+
+Project name: support-agent
+
+Customise package manager and project details? [y/N]:
+
+Project summary
+┌─────────────────┬───────────────────────────────────────────────┐
+│ Project name    │ support-agent                                 │
+│ Template        │ fastapi-llm-agent (FastAPI LLM Agent)         │
+│ Author          │ Jane Doe <jane@example.com> (from git config) │
+│ Package manager │ uv                                            │
+│ Location        │ /home/jane/work/support-agent                 │
+│ Environment     │ .venv with dependencies installed             │
+└─────────────────┴───────────────────────────────────────────────┘
+
+Create the project? [Y/n]:
 ```
 
 Put your key in the generated `.env` (git-ignored, never in
@@ -258,7 +270,7 @@ suite that still cannot assert what the model will say. Testing the
 
 ## Recap
 
-- **Generation**: `fastkit startdemo fastapi-llm-agent`, set
+- **Generation**: `fastkit init --template fastapi-llm-agent`, set
   `ANTHROPIC_API_KEY`, `bash scripts/run-server.sh`.
 - **Streaming**: SSE with `token` / `tool_use` / `tool_result` / `usage`
   / `done` / `error` events.

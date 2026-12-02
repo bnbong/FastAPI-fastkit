@@ -21,4 +21,8 @@ class SpecError(GenerationError):
     """The generation spec (or the config it was built from) is unusable."""
 
 
-__all__ = ["GenerationError", "SpecError"]
+class ChoiceError(SpecError):
+    """A level or template choice (or the config it came from) is unusable."""
+
+
+__all__ = ["ChoiceError", "GenerationError", "SpecError"]

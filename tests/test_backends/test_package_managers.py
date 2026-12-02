@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Any, List
+from typing import Any, List, Optional
 from unittest.mock import Mock, patch
 
 import pytest
@@ -807,6 +807,41 @@ class TestPdmManagerExtended:
         assert 'email = "test@example.com"' in content
         assert 'description = "Test description"' in content
 
+    @pytest.mark.parametrize(
+        "author, email, expected",
+        [
+            ("", "", None),
+            ("", "me@example.com", [{"email": "me@example.com"}]),
+            ("Me", "", [{"name": "Me"}]),
+            ("Me", "me@example.com", [{"name": "Me", "email": "me@example.com"}]),
+        ],
+        ids=["both-empty", "no-name", "no-email", "both-set"],
+    )
+    def test_generated_pyproject_leaves_empty_author_fields_out(
+        self, author: str, email: str, expected: object
+    ) -> None:
+        """No placeholder identity and no author entry with an empty string."""
+        import tomllib
+
+        self.manager.generate_dependency_file(
+            ["fastapi"], project_name="demo", author=author, author_email=email
+        )
+
+        text = (Path(self.temp_dir) / "pyproject.toml").read_text(encoding="utf-8")
+        assert tomllib.loads(text)["project"].get("authors") == expected
+        assert "author@example.com" not in text
+        assert 'name = "Author"' not in text
+
+    @patch("subprocess.run")
+    def test_initialize_project_without_identity(self, mock_run: Mock) -> None:
+        import tomllib
+
+        mock_run.return_value.returncode = 0
+        self.manager.initialize_project("demo", "", "", "d")
+
+        text = (Path(self.temp_dir) / "pyproject.toml").read_text(encoding="utf-8")
+        assert "authors" not in tomllib.loads(text)["project"]
+
     def test_generate_dependency_file_error(self) -> None:
         """Test pyproject.toml generation error."""
         with patch("builtins.open", side_effect=OSError("Permission denied")):
@@ -871,6 +906,136 @@ class TestPdmManagerExtended:
                 self.manager.initialize_project(
                     "test-project", "Author", "author@example.com", "Description"
                 )
+
+
+_IDENTITIES = pytest.mark.parametrize(
+    "author, email",
+    [("", ""), ("", "me@example.com"), ("Me", ""), ("Me", "me@example.com")],
+    ids=["both-empty", "no-name", "no-email", "both-set"],
+)
+
+#: ``[tool.poetry].authors`` per identity: Poetry builds "Name <email>" and
+#: "Name", but poetry-core refuses an email on its own, so without a name the
+#: key is left out.
+_POETRY_AUTHORS = {
+    ("", ""): None,
+    ("", "me@example.com"): None,
+    ("Me", ""): ["Me"],
+    ("Me", "me@example.com"): ["Me <me@example.com>"],
+}
+
+
+class TestEmptyAuthorIdentity:
+    """No manager writes a placeholder identity or an empty author entry."""
+
+    def setup_method(self) -> None:
+        self.temp_dir = tempfile.mkdtemp()
+
+    def teardown_method(self) -> None:
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def _pyproject(self) -> str:
+        return (Path(self.temp_dir) / "pyproject.toml").read_text(encoding="utf-8")
+
+    @_IDENTITIES
+    def test_render_pep621_authors(self, author: str, email: str) -> None:
+        import tomllib
+
+        from fastapi_fastkit.backend.package_managers.pyproject import (
+            render_pep621_authors,
+        )
+
+        rendered = render_pep621_authors(author, email)
+
+        authors = tomllib.loads("[project]\n" + rendered)["project"].get("authors")
+        expected = {k: v for k, v in (("name", author), ("email", email)) if v}
+        assert authors == ([expected] if expected else None)
+
+    @_IDENTITIES
+    def test_uv_pyproject_leaves_empty_author_fields_out(
+        self, author: str, email: str
+    ) -> None:
+        import tomllib
+
+        UvManager(self.temp_dir).generate_dependency_file(
+            ["fastapi"], project_name="demo", author=author, author_email=email
+        )
+
+        text = self._pyproject()
+        expected = {k: v for k, v in (("name", author), ("email", email)) if v}
+        assert tomllib.loads(text)["project"].get("authors") == (
+            [expected] if expected else None
+        )
+        assert "author@example.com" not in text
+        assert 'name = "Author"' not in text
+
+    @_IDENTITIES
+    def test_poetry_tables_carry_only_a_buildable_author(
+        self, author: str, email: str
+    ) -> None:
+        import tomllib
+
+        PoetryManager(self.temp_dir).generate_dependency_file(
+            ["fastapi"], project_name="demo", author=author, author_email=email
+        )
+
+        text = self._pyproject()
+        poetry = tomllib.loads(text)["tool"]["poetry"]
+        assert poetry.get("authors") == _POETRY_AUTHORS[(author, email)]
+        assert "author@example.com" not in text
+        assert "<>" not in text
+
+    def test_poetry_minimal_pyproject_has_no_placeholder_author(self) -> None:
+        import tomllib
+
+        PoetryManager(self.temp_dir)._create_minimal_pyproject()
+
+        text = self._pyproject()
+        assert "authors" not in tomllib.loads(text)["tool"]["poetry"]
+        assert "author@example.com" not in text
+
+    @pytest.mark.parametrize(
+        "author, email, argument",
+        [
+            ("Me", "me@example.com", "Me <me@example.com>"),
+            ("Me", "", "Me"),
+            ("", "me@example.com", None),
+            ("", "", None),
+        ],
+        ids=["both-set", "no-email", "no-name", "both-empty"],
+    )
+    def test_poetry_init_author_argument(
+        self, author: str, email: str, argument: Optional[str]
+    ) -> None:
+        pyproject = Path(self.temp_dir) / "pyproject.toml"
+
+        def fake_init(command: List[str], **kwargs: Any) -> Mock:
+            # What ``poetry init`` writes without --author (no git identity).
+            pyproject.write_text(
+                '[project]\nname = "demo"\nauthors = [\n'
+                '    {name = "Your Name",email = "you@example.com"}\n]\n'
+                'license = "MIT"\n',
+                encoding="utf-8",
+            )
+            return Mock(returncode=0)
+
+        with patch("subprocess.run", side_effect=fake_init) as run:
+            PoetryManager(self.temp_dir).initialize_project("demo", author, email, "d")
+
+        command = run.call_args.args[0]
+        if argument is None:
+            assert "--author" not in command
+            assert "authors" not in pyproject.read_text(encoding="utf-8")
+            assert 'license = "MIT"' in pyproject.read_text(encoding="utf-8")
+        else:
+            assert command[command.index("--author") + 1] == argument
+            assert "Your Name" in pyproject.read_text(encoding="utf-8")
+
+    def test_poetry_init_without_a_written_file(self) -> None:
+        with patch("subprocess.run", return_value=Mock(returncode=0)):
+            PoetryManager(self.temp_dir).initialize_project("demo", "", "", "d")
+
+        assert not (Path(self.temp_dir) / "pyproject.toml").exists()
 
 
 @pytest.mark.extended

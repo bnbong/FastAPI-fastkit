@@ -24,7 +24,13 @@ from fastapi_fastkit.backend.scaffolder import (
 )
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import FastkitConfig
-from fastapi_fastkit.generation import GenerationError
+from fastapi_fastkit.generation import (
+    GenerationError,
+    GenerationSpec,
+    ProjectChoice,
+    ProjectInfo,
+    choice_spec,
+)
 from fastapi_fastkit.utils.main import read_fastkit_metadata
 
 
@@ -287,7 +293,9 @@ class TestScaffolderOnTheGenerationApi:
         template = ProjectScaffolder(self.settings, _options())
         stack = ProjectScaffolder(
             self.settings,
-            _options(template="fastapi-empty", dependencies=["fastapi", "pytest"]),
+            _options(
+                template="fastapi-single-module", dependencies=["fastapi", "pytest"]
+            ),
         )
         features = ProjectScaffolder(
             self.settings,
@@ -315,7 +323,7 @@ class TestScaffolderOnTheGenerationApi:
         scaffolder = ProjectScaffolder(
             self.settings,
             _options(
-                template="fastapi-empty",
+                template="fastapi-single-module",
                 package_manager="poetry",
                 dependencies=["fastapi"],
             ),
@@ -388,7 +396,8 @@ class TestScaffolderOnTheGenerationApi:
     def test_messages_are_replayed_in_order(self) -> None:
         # given
         scaffolder = ProjectScaffolder(
-            self.settings, _options(template="fastapi-empty", dependencies=["fastapi"])
+            self.settings,
+            _options(template="fastapi-single-module", dependencies=["fastapi"]),
         )
         order: List[str] = []
 
@@ -436,14 +445,15 @@ class TestScaffolderOnTheGenerationApi:
     def test_results_carry_the_dev_dependencies(self) -> None:
         # given
         options = _options(
-            template="fastapi-empty", dependencies=["fastapi", "uvicorn", "pytest"]
+            template="fastapi-single-module",
+            dependencies=["fastapi", "uvicorn", "pytest"],
         )
 
         # when
         preview = ProjectScaffolder(
             self.settings,
             _options(
-                template="fastapi-empty",
+                template="fastapi-single-module",
                 dependencies=["fastapi", "uvicorn", "pytest"],
                 dry_run=True,
             ),
@@ -489,3 +499,117 @@ class TestScaffolderOnTheGenerationApi:
             "not installed without a virtual environment" in call.args[0]
             for call in warn.call_args_list
         )
+
+
+class TestScaffoldFromSpec:
+    """``init`` hands the scaffolder a complete spec (``ScaffoldOptions.spec``)."""
+
+    @pytest.fixture(autouse=True)
+    def _workspace(self, tmp_path: Path) -> None:
+        self.workspace = str(tmp_path)
+        self.settings = _settings(self.workspace)
+
+    @staticmethod
+    def _production() -> GenerationSpec:
+        return choice_spec(
+            ProjectChoice(
+                project=ProjectInfo("shop", "Jane", "jane@example.com", "Shop"),
+                level="production",
+                database="SQLite",
+                package_manager="pip",
+            )
+        )
+
+    def test_from_spec_copies_the_spec_fields(self) -> None:
+        spec = self._production()
+
+        options = ScaffoldOptions.from_spec(
+            spec,
+            create_project_folder=False,
+            dry_run=True,
+            with_venv=False,
+            with_install=False,
+            assume_yes=True,
+        )
+
+        assert options.spec is spec
+        assert options.project_name == "shop"
+        assert options.author == "Jane"
+        assert options.author_email == "jane@example.com"
+        assert options.description == "Shop"
+        assert options.package_manager == "pip"
+        assert options.template == "fastapi-domain-starter"
+        assert options.preset_id == "domain-starter"
+        assert options.dependencies is None and options.config is None
+        assert options.create_project_folder is False
+        assert options.dry_run is True
+        assert options.with_venv is False
+        assert options.with_install is False
+        assert options.assume_yes is True
+
+    def test_from_spec_defaults(self) -> None:
+        options = ScaffoldOptions.from_spec(self._production())
+
+        assert options.create_project_folder is True
+        assert options.dry_run is False
+        assert options.with_venv is True
+        assert options.with_install is True
+        assert options.assume_yes is False
+
+    def test_spec_is_returned_with_the_effective_manager(self) -> None:
+        spec = self._production()
+        scaffolder = ProjectScaffolder(self.settings, ScaffoldOptions.from_spec(spec))
+
+        assert scaffolder.spec() == spec
+        assert scaffolder.spec("uv").package_manager == "uv"
+        assert scaffolder.spec("uv").features == spec.features
+        assert scaffolder.spec("uv").level == "production"
+
+    def test_the_spec_wins_over_dependencies_and_config(self) -> None:
+        spec = GenerationSpec(ProjectInfo("plain"), "fastapi-default")
+        options = ScaffoldOptions.from_spec(spec)
+        options.dependencies = ["motor"]
+
+        assert ProjectScaffolder(self.settings, options).spec() == spec
+
+    def test_preview_uses_the_spec(self) -> None:
+        options = ScaffoldOptions.from_spec(
+            self._production(), dry_run=True, with_venv=False, with_install=False
+        )
+
+        result = ProjectScaffolder(self.settings, options).run()
+
+        assert result.dry_run is True
+        assert os.listdir(self.workspace) == []
+        assert "alembic" in result.dependencies
+        assert "pyjwt[crypto]" in result.dependencies
+        assert "ruff" in result.dev_dependencies
+        assert result.metadata["preset"] == "domain-starter"
+
+    def test_run_generates_the_spec(self) -> None:
+        options = ScaffoldOptions.from_spec(
+            self._production(), with_venv=False, with_install=False
+        )
+
+        result = ProjectScaffolder(self.settings, options).run()
+
+        assert result.project_dir == os.path.join(self.workspace, "shop")
+        metadata = read_fastkit_metadata(result.project_dir)
+        assert metadata["template"] == "fastapi-domain-starter"
+        assert metadata["preset"] == "domain-starter"
+        assert "database:SQLite" in metadata["features"]
+        assert "authentication:JWT" in metadata["features"]
+        assert os.path.isfile(os.path.join(result.project_dir, "alembic.ini"))
+
+    def test_template_mode_level_run(self) -> None:
+        spec = choice_spec(
+            ProjectChoice(project=ProjectInfo("tiny"), level="single-file")
+        )
+        options = ScaffoldOptions.from_spec(spec, with_venv=False, with_install=False)
+
+        result = ProjectScaffolder(self.settings, options).run()
+
+        metadata = read_fastkit_metadata(result.project_dir)
+        assert metadata["template"] == "fastapi-single-module"
+        assert metadata["preset"] == "single-module"
+        assert metadata["features"] == []

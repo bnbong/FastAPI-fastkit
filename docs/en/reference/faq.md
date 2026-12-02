@@ -82,13 +82,15 @@ $ export PATH="$HOME/.local/bin:$PATH"
 
 ## Project Creation
 
-### Q: What dependency stacks are available?
+### Q: Which project levels are available?
 
-**A:** FastAPI-fastkit offers three dependency stacks:
+**A:** `fastkit init` offers five levels, each one adding structure to the one above it:
 
-- **MINIMAL**: FastAPI, Uvicorn, Pydantic, Pydantic-Settings (basic web API)
-- **STANDARD**: Adds SQLAlchemy, Alembic, pytest (database support)
-- **FULL**: Adds Redis, Celery (background tasks)
+- **hello** (default): one `main.py` with three endpoints, in-memory data and tests
+- **single-file**: the whole app in one module, with settings and tests
+- **layered**: separate layers for routes, CRUD, schemas and core configuration
+- **domain**: one package per domain with router, service and repository
+- **production**: `domain` plus PostgreSQL, Alembic, JWT, CI and Docker
 
 !!! tip "Default Package Manager"
     The default package manager is `uv` for faster dependency installation. You can also choose `pip`, `pdm`, or `poetry` (Poetry 2 or later is required for generated projects).
@@ -97,7 +99,7 @@ $ export PATH="$HOME/.local/bin:$PATH"
 
 ```console
 $ fastkit init
-# Select your preferred stack during project creation
+# Choose a level (and, for levels after hello, a database) during project creation
 ```
 
 </div>
@@ -106,7 +108,7 @@ $ fastkit init
 
 **A:** Yes! You can either:
 
-1. **Use existing templates** with `fastkit startdemo`
+1. **Use existing templates** with `fastkit init --template`
 2. **Create custom templates** by copying and modifying existing ones
 3. **Add routes incrementally** with `fastkit addroute`
 
@@ -115,7 +117,7 @@ $ fastkit init
 ```console
 # Use pre-built templates
 $ fastkit list-templates
-$ fastkit startdemo
+$ fastkit init --template fastapi-default
 
 # Add routes to existing project
 $ fastkit addroute users .          # Add 'users' route to current directory
@@ -135,8 +137,8 @@ $ fastkit addroute users my-project # Add 'users' route to 'my-project'
 
 ```console
 $ fastkit init
-Enter the project name: my_awesome_api  # Valid
-Enter the project name: my-awesome-api  # Valid (hyphens converted to underscores)
+Project name: my_awesome_api  # Valid
+Project name: my-awesome-api  # Valid (hyphens converted to underscores)
 ```
 
 </div>
@@ -166,38 +168,38 @@ $ fastkit init
 
 </div>
 
-### Q: How do I use interactive mode for project setup?
+### Q: How do I choose features for a project?
 
-**A:** Use `fastkit init --interactive` for guided step-by-step project setup with intelligent feature selection:
+**A:** Run `fastkit init`. Levels after `hello` ask for a database and then "Customise features?"; answer yes for step-by-step feature selection:
 
 <div class="termy">
 
 ```console
-$ fastkit init --interactive
+$ fastkit init
 ```
 
 </div>
 
-Interactive mode walks you through these steps in order:
+The same choices are available as options (`--level`, `--database`, `--feature AXIS=VALUE`), which is how to use `init` in a script or without a terminal. The guided setup walks through these steps in order:
 
-1. **Project information** — name, author, email, description.
-2. **Architecture preset** — picks the project layout. The recommended
-   default is `domain-starter`; press Enter to accept it. See the
+1. **Project name** — skipped with `--project-name`.
+2. **Level** — picks the project layout. Press Enter to accept `hello`. See the
    [preset / feature matrix](preset-feature-matrix.md) for the exact
-   layout each preset produces and which feature combinations require
+   layout each level produces and which feature combinations require
    manual wiring.
-3. **Feature selections** — database, authentication, background tasks,
-   caching, monitoring, testing, utilities, deployment.
-4. **Package manager and custom packages** — pip / uv / pdm / poetry,
+3. **Database** — for levels after `hello`.
+4. **Customise features** — authentication, background tasks,
+   caching, monitoring, logging, testing, migrations, utilities, tooling, deployment.
+5. **Package manager, author and project details** — pip / uv / pdm / poetry,
    plus any extras you want pinned.
-5. **Confirmation** — a summary table shows every choice (including the
-   architecture preset) before the project is created.
+6. **Confirmation** — a summary table shows every choice before the
+   project is created.
 
-Interactive mode lets you select from a comprehensive feature catalog:
+The feature catalog:
 
 | Category | Available Options |
 |----------|-------------------|
-| **Architecture** | minimal, single-module, classic-layered, **domain-starter** (recommended default) |
+| **Level** | hello, single-file, layered, domain, production |
 | **Database** | PostgreSQL, MySQL, MongoDB, Redis, SQLite |
 | **Authentication** | JWT, OAuth2, FastAPI-Users, Session-based |
 | **Background Tasks** | Celery, Dramatiq |
@@ -207,14 +209,14 @@ Interactive mode lets you select from a comprehensive feature catalog:
 | **Utilities** | Rate-Limiting, WebSocket (CORS and pagination are built into every project) |
 | **Deployment** | Docker, docker-compose with auto-generated configs |
 
-The interactive mode automatically generates:
+`init` automatically generates:
 
 - `main.py` with selected features integrated
 - Database and authentication configuration files when the selected options support code generation (e.g. PostgreSQL/MySQL/SQLite/MongoDB for databases, JWT/FastAPI-Users for authentication); other options install the necessary packages only
 - Deployment files matching the selected deployment option (`Dockerfile` when `Docker` is selected, `docker-compose.yml` when `docker-compose` is selected)
 - Test configuration based on the selected testing option (coverage settings are included only when `Coverage` or `Advanced` is selected)
 
-### Q: How do I see available features for interactive mode?
+### Q: How do I see the available features?
 
 **A:** Use the `list-features` command to display all available features and their packages:
 
@@ -331,7 +333,6 @@ $ fastkit list-templates
 ┌───────────────────────────┬──────────────────────────────────────────────────┐
 │fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
 │                           │ their tests                                      │
-│fastapi-empty              │ Minimal FastAPI Template                         │
 │fastapi-single-module      │ FastAPI Single Module Template                   │
 │fastapi-default            │ Simple FastAPI Project                           │
 │fastapi-domain-starter     │ FastAPI Domain Starter                           │
@@ -348,17 +349,20 @@ $ fastkit list-templates
 
 ### Q: How do I use a specific template?
 
-**A:** Use the `startdemo` command:
+**A:** Use `init --template`:
 
 <div class="termy">
 
 ```console
-$ fastkit startdemo
-Enter the project name: my-blog
-Select template: fastapi-hello
+$ fastkit init --template fastapi-hello
+Project name: my-blog
+Customise package manager and project details? [y/N]:
+Create the project? [Y/n]:
 ```
 
 </div>
+
+`fastkit startdemo` is the 1.x name of the same command and still works.
 
 ### Q: Can I create my own templates?
 
@@ -459,7 +463,7 @@ $ pip install gunicorn
 $ gunicorn src.main:app -w 4 -k uvicorn.workers.UvicornWorker
 
 # Or use Docker with a template that ships a Dockerfile
-$ fastkit startdemo fastapi-sqlmodel
+$ fastkit init --template fastapi-sqlmodel
 $ docker build -t my-app .
 $ docker run -p 8000:8000 my-app
 ```

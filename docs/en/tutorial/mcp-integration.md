@@ -48,36 +48,25 @@ Create a project using the `fastapi-mcp` template:
 <div class="termy">
 
 ```console
-$ fastkit startdemo fastapi-mcp
-Enter the project name: ai-integrated-api
-Enter the author name: Developer Kim
-Enter the author email: developer@example.com
-Enter the project description: MCP-based API server integrated with AI models
-Deploying FastAPI project using 'fastapi-mcp' template
+$ fastkit init --template fastapi-mcp
 
-           Project Information
-┌──────────────┬─────────────────────────────────────────────┐
-│ Project Name │ ai-integrated-api                           │
-│ Author       │ Developer Kim                               │
-│ Author Email │ developer@example.com                       │
-│ Description  │ MCP-based API server integrated with AI models │
-└──────────────┴─────────────────────────────────────────────┘
+⚡ Create a FastAPI project
 
-       Template Dependencies
-┌──────────────┬────────────────┐
-│ Dependency 1 │ fastapi        │
-│ Dependency 2 │ uvicorn        │
-│ Dependency 3 │ pydantic       │
-│ Dependency 4 │ PyJWT          │
-│ Dependency 5 │ pwdlib[argon2] │
-│ Dependency 6 │ python-multipart│
-│ Dependency 7 │ mcp            │
-└──────────────┴────────────────┘
+Project name: ai-integrated-api
 
-Select package manager (pip, uv, pdm, poetry) [uv]: uv
-Do you want to proceed with project creation? [y/N]: y
+Customise package manager and project details? [y/N]:
 
-✨ FastAPI project 'ai-integrated-api' from 'fastapi-mcp' has been created successfully!
+Project summary
+┌─────────────────┬───────────────────────────────────────────────┐
+│ Project name    │ ai-integrated-api                             │
+│ Template        │ fastapi-mcp (FastAPI MCP Project)             │
+│ Author          │ Jane Doe <jane@example.com> (from git config) │
+│ Package manager │ uv                                            │
+│ Location        │ /home/jane/work/ai-integrated-api             │
+│ Environment     │ .venv with dependencies installed             │
+└─────────────────┴───────────────────────────────────────────────┘
+
+Create the project? [Y/n]:
 ```
 
 </div>

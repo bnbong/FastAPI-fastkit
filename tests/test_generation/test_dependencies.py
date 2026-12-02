@@ -34,6 +34,17 @@ from fastapi_fastkit.utils.messages import capture_messages
 
 TEMPLATE_ROOT = Path(FastkitConfig().FASTKIT_TEMPLATE_ROOT)
 
+#: fastkit 1.x's "standard" stack list (stack mode stays in the API).
+STANDARD_STACK = [
+    "fastapi",
+    "uvicorn",
+    "sqlalchemy",
+    "alembic",
+    "pytest",
+    "pydantic",
+    "pydantic-settings",
+]
+
 
 def _templates() -> List[str]:
     return sorted(
@@ -212,7 +223,7 @@ def test_aiosqlite_is_a_dev_dependency_for_postgresql_tests() -> None:
 def test_custom_packages_are_sanitised_runtime_dependencies() -> None:
     spec = GenerationSpec(
         ProjectInfo("p"),
-        "fastapi-empty",
+        "fastapi-single-module",
         features={},
         dependency_files="generated",
         custom_packages=("orjson", " ", "ORJSON", "bad name!"),
@@ -227,9 +238,9 @@ def test_custom_packages_are_sanitised_runtime_dependencies() -> None:
 def test_stack_standard_puts_pytest_into_dev() -> None:
     spec = GenerationSpec(
         ProjectInfo("p"),
-        "fastapi-empty",
+        "fastapi-single-module",
         dependency_files="generated",
-        extra_dependencies=tuple(FastkitConfig.PROJECT_STACKS["standard"]),
+        extra_dependencies=tuple(STANDARD_STACK),
     )
 
     deps = resolve_dependencies(spec)
@@ -241,7 +252,7 @@ def test_stack_standard_puts_pytest_into_dev() -> None:
 def test_legacy_leftovers_are_classified() -> None:
     spec = GenerationSpec(
         ProjectInfo("p"),
-        "fastapi-empty",
+        "fastapi-single-module",
         features={},
         dependency_files="generated",
         extra_dependencies=("motor", "pytest"),
@@ -257,7 +268,7 @@ def test_conditional_custom_package_keeps_the_dev_tool_everywhere() -> None:
     marked = 'httpx>=0.27; sys_platform == "win32"'
     spec = GenerationSpec(
         ProjectInfo("p"),
-        "fastapi-empty",
+        "fastapi-single-module",
         features={"testing": "Basic"},
         dependency_files="generated",
         custom_packages=(marked,),

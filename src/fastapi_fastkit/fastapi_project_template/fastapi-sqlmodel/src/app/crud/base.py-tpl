@@ -8,14 +8,17 @@
 # Write methods commit their own transaction: the request-scoped session
 # dependency only rolls back when a request fails.
 # --------------------------------------------------------------------------
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from sqlmodel import SQLModel, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 
 class CRUDBase[
-    ModelType: SQLModel, CreateSchemaType: SQLModel, UpdateSchemaType: SQLModel
+    ModelType: SQLModel,
+    CreateSchemaType: SQLModel,
+    UpdateSchemaType: SQLModel,
 ]:
     """Reusable data-access layer for a single SQLModel table."""
 

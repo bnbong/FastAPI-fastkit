@@ -86,6 +86,28 @@ def toml_string_array(values: List[str]) -> str:
     return "[" + ", ".join(toml_string(value) for value in values) + "]"
 
 
+def render_pep621_authors(author: str, author_email: str) -> str:
+    """
+    Render the ``authors = [...]`` line(s) of a ``[project]`` table.
+
+    Empty fields are left out of the inline table, and the whole key when
+    both are empty: build backends reject an author entry with neither a
+    name nor an email (hatchling: "must specify either `name` or `email`").
+
+    :param author: Author name, may be empty
+    :param author_email: Author email, may be empty
+    :return: The ``authors`` key with a trailing newline, or ``""``
+    """
+    fields = []
+    if author.strip():
+        fields.append(f"name = {toml_string(author)}")
+    if author_email.strip():
+        fields.append(f"email = {toml_string(author_email)}")
+    if not fields:
+        return ""
+    return f"authors = [\n    {{{', '.join(fields)}}},\n]\n"
+
+
 class PyprojectMergeError(ValueError):
     """The pyproject text is invalid TOML, or cannot be edited safely."""
 
@@ -1247,6 +1269,7 @@ __all__ = [
     "merge_pyproject_tables",
     "parse_toml",
     "render_dependency_array",
+    "render_pep621_authors",
     "replace_declared_optional_dependencies",
     "replace_dependency_group",
     "replace_project_dependencies",

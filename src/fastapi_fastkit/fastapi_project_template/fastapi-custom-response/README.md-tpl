@@ -37,11 +37,13 @@ A FastAPI-based REST API demonstrating asynchronous processing and standardized 
 │   │   └── mock_items.json
 │   └── utils
 │       └── documents.py # custom OpenAPI docs generator
-└── tests
-    ├── __init__.py
-    ├── conftest.py
-    ├── test_items.py
-    └── test_main.py
+├── tests
+│   ├── __init__.py
+│   ├── conftest.py
+│   ├── test_items.py
+│   └── test_main.py
+├── requirements.txt # runtime packages
+└── requirements-dev.txt # requirements.txt plus the test and lint tools
 ```
 
 ## How to Run
@@ -49,8 +51,8 @@ A FastAPI-based REST API demonstrating asynchronous processing and standardized 
 Run in virtual environment:
 
 ```bash
-# Install dependencies
-$ pip install -r requirements.txt
+# Install dependencies (requirements-dev.txt adds the test and lint tools)
+$ pip install -r requirements-dev.txt
 
 # Start development server (using script)
 $ bash scripts/run-server.sh
@@ -92,12 +94,15 @@ Business routes are mounted under `API_V1_PREFIX` (default `/api/v1`).
 ### 1. Custom Response System
 - **One envelope for every JSON response** (`schemas/base.py`):
   ```python
-  class ResponseSchema(BaseModel, Generic[T]):
+  class EnvelopeBase(BaseModel):
       timestamp: str  # ISO 8601 format
-      status: int     # HTTP status code
-      code: str       # Custom code (HTTP-200, DATA-002, ...)
-      path: str       # Request path (no host, no query string)
-      message: T      # Payload, error text, or list of invalid fields
+      status: int  # HTTP status code
+      code: str  # Custom code (HTTP-200, DATA-002, ...)
+      path: str  # Request path (no host, no query string)
+
+
+  class ResponseSchema[T](EnvelopeBase):
+      message: T  # The resource or the page; errors use ErrorResponse
   ```
 - **Exception Handling** (`helper/exceptions.py`):
   - `InternalException` with error code mapping for your own errors

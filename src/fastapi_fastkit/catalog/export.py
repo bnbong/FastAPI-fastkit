@@ -25,8 +25,9 @@ def catalog_to_dict(catalog: Catalog) -> dict[str, Any]:
 
     :param catalog: Catalog to export
     :return: Mapping with the keys ``schema_version``, ``fastkit_version``,
-        ``lang``, ``defaults``, ``levels``, ``presets``, ``templates``,
-        ``package_managers``, ``axes``, ``rules`` and ``concepts``
+        ``lang``, ``defaults``, ``levels``, ``presets``, ``preset_aliases``,
+        ``templates``, ``package_managers``, ``axes``, ``rules`` and
+        ``concepts``
     """
     # Imported here: the package ``__init__`` holds only the version string,
     # and the catalog must not import anything else from fastkit.
@@ -59,6 +60,7 @@ def catalog_to_dict(catalog: Catalog) -> dict[str, Any]:
             {"id": preset.id, "template": preset.template, "summary": preset.summary}
             for preset in catalog.presets
         ],
+        "preset_aliases": dict(catalog.preset_aliases),
         "templates": [
             {
                 "id": template.id,

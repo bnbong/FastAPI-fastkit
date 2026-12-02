@@ -10,8 +10,9 @@ import inspect
 import logging
 import math
 import operator
-from datetime import datetime, timezone
-from typing import Any, Callable
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 logger = logging.getLogger("app.tools")
@@ -126,7 +127,7 @@ def calculator(expression: str) -> str:
 def current_time(timezone_name: str = "UTC") -> str:
     """Return the current time in an IANA timezone (default UTC)."""
     if timezone_name.upper() == "UTC":
-        tz: Any = timezone.utc
+        tz: Any = UTC
     else:
         try:
             tz = ZoneInfo(timezone_name)

@@ -6,13 +6,13 @@
 # --------------------------------------------------------------------------
 import secrets
 import warnings
-from typing import Annotated, Any, List, Literal, Union
+from typing import Annotated, Any, Literal
 
 from pydantic import AnyUrl, BeforeValidator, computed_field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-def _parse_cors(v: Any) -> Union[List[str], str]:
+def _parse_cors(v: Any) -> list[str] | str:
     if isinstance(v, str) and not v.startswith("["):
         return [item.strip() for item in v.split(",") if item.strip()]
     if isinstance(v, (list, str)):
@@ -100,12 +100,12 @@ class Settings(BaseSettings):
     # http://localhost:3000, or "*" for any origin; "*" never goes together
     # with credentials (browsers refuse that), so main.py turns them off.
     BACKEND_CORS_ORIGINS: Annotated[
-        Union[List[Union[Literal["*"], AnyUrl]], str], BeforeValidator(_parse_cors)
+        list[Literal["*"] | AnyUrl] | str, BeforeValidator(_parse_cors)
     ] = []
 
     @computed_field  # type: ignore[prop-decorator]
     @property
-    def all_cors_origins(self) -> List[str]:
+    def all_cors_origins(self) -> list[str]:
         origins = [str(origin).rstrip("/") for origin in self.BACKEND_CORS_ORIGINS]
         # "*" already allows every origin; other entries next to it add nothing.
         return ["*"] if "*" in origins else origins

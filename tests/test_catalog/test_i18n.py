@@ -24,7 +24,7 @@ class TestApplyOverlay:
     def test_overlay_replaces_text_and_falls_back(self) -> None:
         overlay: Dict[str, Any] = {
             "levels": {"hello": {"label": "Bonjour"}},
-            "presets": {"minimal": {"summary": "Minimal FR"}},
+            "presets": {"single-module": {"summary": "Module FR"}},
             "templates": {"fastapi-sqlmodel": {"description": "SQLModel FR"}},
             "package_managers": {"uv": {"description": "uv FR"}},
             "axes": {
@@ -49,7 +49,7 @@ class TestApplyOverlay:
         assert (
             translated.level("hello").description == CATALOG.level("hello").description
         )
-        assert translated.preset("minimal").summary == "Minimal FR"
+        assert translated.preset("single-module").summary == "Module FR"
         assert translated.template("fastapi-sqlmodel").description == "SQLModel FR"
         assert translated.package_manager("uv").description == "uv FR"
         assert translated.axis("database").label == "Base de données"
@@ -90,7 +90,7 @@ class TestApplyOverlay:
             ),
             # Orphan: the base option has no summary to translate.
             (
-                {"axes": {"database": {"options": {"SQLite": {"summary": "x"}}}}},
+                {"axes": {"async_tasks": {"options": {"Celery": {"summary": "x"}}}}},
                 "no English text",
             ),
             (
@@ -177,6 +177,19 @@ class TestTranslatableStrings:
                 texts = options.get(option.id, {})
                 assert ("summary" in texts) == (option.summary is not None)
                 assert ("label" in texts) == option.none
+
+    def test_skeleton_has_the_database_summaries_and_first_steps(self) -> None:
+        strings = translatable_strings(CATALOG)
+
+        database = strings["axes"]["database"]["options"]
+        assert database["SQLite"] == {
+            "summary": "SQLite file through async SQLAlchemy (aiosqlite), no "
+            "server needed"
+        }
+        assert database["None"] == {"label": "None", "summary": "No database"}
+        assert strings["concepts"]["first-steps"] == {"title": "First steps"}
+        # Preset aliases are ids: nothing to translate.
+        assert "minimal" not in strings["presets"]
 
     def test_skeleton_round_trips_as_an_identity_overlay(self) -> None:
         strings = translatable_strings(CATALOG)

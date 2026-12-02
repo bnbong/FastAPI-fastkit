@@ -3,7 +3,6 @@
 #
 # Every public write method is one database transaction (``atomic()``).
 # --------------------------------------------------------------------------
-from typing import List, Optional, Tuple
 
 from sqlalchemy.exc import IntegrityError
 
@@ -25,10 +24,10 @@ class UserService:
     def __init__(self, repository: UserRepository) -> None:
         self.repository = repository
 
-    def get(self, user_id: int) -> Optional[User]:
+    def get(self, user_id: int) -> User | None:
         return self.repository.get(user_id)
 
-    def list_page(self, *, offset: int, limit: int) -> Tuple[List[User], int]:
+    def list_page(self, *, offset: int, limit: int) -> tuple[list[User], int]:
         """Return one page of users and the total number of users."""
         users = self.repository.list_page(offset=offset, limit=limit)
         return users, self.repository.count()
@@ -38,7 +37,7 @@ class UserService:
         payload: UserCreate,
         *,
         is_superuser: bool = False,
-        scopes: Optional[List[str]] = None,
+        scopes: list[str] | None = None,
     ) -> User:
         email = payload.email.lower()
         if self.repository.get_by_email(email) is not None:
@@ -70,7 +69,7 @@ class UserService:
             self.repository.session.add(user)
         return user
 
-    def authenticate(self, email: str, password: str) -> Optional[User]:
+    def authenticate(self, email: str, password: str) -> User | None:
         """Return the user when the credentials match, otherwise ``None``.
 
         An unknown email is still checked against a dummy hash, so both

@@ -128,13 +128,13 @@ Options:
 Commands:
   addroute        Add a new route to the FastAPI project.
   deleteproject   Delete a FastAPI project.
-  doctor          Check a generated project for known problems and fix...
+  doctor          Check a generated project for known problems and fix the safe ones.
   echo            About FastAPI-fastkit
-  init            Start a FastAPI project setup.
-  list-features   Display the list of available features and packages in...
+  init            Create a FastAPI project.
+  list-features   Display the list of available features and packages in the catalog.
   list-templates  Display the list of available templates.
   runserver       Run the FastAPI server for the current project.
-  startdemo       Create a new FastAPI project from templates and inject...
+  startdemo       Alias of 'fastkit init --template', kept for scripts written for fastkit 1.x.
 
   Start here:
     fastkit init                 create a project (guided)

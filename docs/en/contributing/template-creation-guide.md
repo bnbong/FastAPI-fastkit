@@ -554,15 +554,15 @@ New templates are **automatically discovered** and tested without manual configu
 **Testing Best Practices:**
 ```console
 # 1. Test your template locally
-$ fastkit startdemo your-template-name
+$ fastkit init --template your-template-name --project-name demo
 
 # 2. Run automated tests
 $ pytest tests/test_templates/test_all_templates.py::TestAllTemplates::test_template_creation[your-template-name] -v
 
 # 3. Test with different package managers
-$ fastkit startdemo your-template-name --package-manager poetry
-$ fastkit startdemo your-template-name --package-manager pdm
-$ fastkit startdemo your-template-name --package-manager uv
+$ fastkit init --template your-template-name --project-name demo-poetry --package-manager poetry
+$ fastkit init --template your-template-name --project-name demo-pdm --package-manager pdm
+$ fastkit init --template your-template-name --project-name demo-uv --package-manager uv
 ```
 
 ### Manual Validation Checklist
@@ -646,8 +646,7 @@ Adds a new {purpose} template.
 
 ## Usage Example
 \```bash
-fastkit startdemo
-# Select template: fastapi-{template-name}
+fastkit init --template fastapi-{template-name}
 \```
 
 ## Related Issues

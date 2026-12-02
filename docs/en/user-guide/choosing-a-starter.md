@@ -6,31 +6,51 @@ FastAPI-fastkit ships several ways to bootstrap a project. This page is a
 
 If you're not sure, the short answer is:
 
-> **Start with `fastkit init --interactive` and pick the
-> `domain-starter` preset.** It's the recommended default for modern API
-> projects.
+> **Run `fastkit init` and press Enter at the level question.** It creates
+> the `hello` project: one `main.py` with three endpoints and their tests.
+> When you are ready for more structure, pick `layered` or `domain`.
 
-The rest of this page explains why, and when to pick something else.
+The rest of this page explains the levels and when to pick something else.
 
 ## TL;DR — pick by user type
 
 | You are... | Start with |
 |---|---|
-| New to FastAPI, want a guided walkthrough | `fastkit init --interactive` (preset: **`domain-starter`**) |
-| Want the smallest possible app to read first | `fastkit startdemo fastapi-hello` |
-| Want a working CRUD demo to read and modify | `fastkit startdemo fastapi-default` |
-| Want the smallest possible scaffold | `fastkit init --interactive` (preset: **`minimal`**) |
-| Writing a quick prototype / single-file script | `fastkit init --interactive` (preset: **`single-module`**) |
-| Want async persistence with migrations and generic CRUD | `fastkit startdemo fastapi-sqlmodel` |
-| Need user accounts, login and protected routes on day one | `fastkit startdemo fastapi-auth-jwt` |
-| Building an LLM chat backend with streaming and tools | `fastkit startdemo fastapi-llm-agent` |
-| Want production-style domain layout for a medium-sized API | `fastkit init --interactive` (preset: **`domain-starter`**) |
+| New to FastAPI, want the smallest app to read first | `fastkit init` (level: **`hello`**) |
+| Want a working CRUD demo to read and modify | `fastkit init --template fastapi-default` (or level **`layered`**) |
+| Writing a quick prototype / single-file script | `fastkit init --level single-file` |
+| Want production-style domain layout for a medium-sized API | `fastkit init --level domain` |
+| Want a deployable start: PostgreSQL, Alembic, JWT, CI and Docker | `fastkit init --level production` |
+| Want async persistence with migrations and generic CRUD | `fastkit init --template fastapi-sqlmodel` |
+| Need user accounts, login and protected routes on day one | `fastkit init --template fastapi-auth-jwt` |
+| Building an LLM chat backend with streaming and tools | `fastkit init --template fastapi-llm-agent` |
 
-## `startdemo` vs `init --interactive` — what's the difference?
+## Levels vs templates: what's the difference?
 
-These are the two main entry points. They serve different needs.
+`fastkit init` has two ways in. They serve different needs.
 
-### `fastkit startdemo <template>`
+### `fastkit init` (levels)
+
+Asks for a project name and a **level**, from one `main.py` (`hello`) to a
+production layout (`production`). Levels after `hello` also ask for a
+database and offer to customise features (authentication, testing,
+deployment, ...). The generator picks the base template for the level and
+overlays the features you chose.
+
+- ✅ You assemble the project you actually want.
+- ✅ The level shapes the project layout (single-file, layered,
+  domain-oriented, ...).
+- ❌ The richer preserve-main levels (`layered`, `domain`, `production`)
+  generate config modules but expect you to wire some of them into the shipped
+  routers yourself. See the
+  [Architecture Preset Matrix](../reference/preset-feature-matrix.md) for
+  the per-preset / per-feature contract.
+
+```console
+$ fastkit init
+```
+
+### `fastkit init --template <template>`
 
 Drops a **complete, working example** project onto disk based on one of the
 shipped templates (`fastapi-hello`, `fastapi-default`, `fastapi-domain-starter`, ...). The template's source
@@ -43,51 +63,33 @@ filled in.
   drop authentication on the way in.
 
 ```console
-$ fastkit list-templates              # show what's available
-$ fastkit startdemo fastapi-default   # generate a project from one
+$ fastkit list-templates                          # show what's available
+$ fastkit init --template fastapi-default         # generate a project from one
 ```
 
-### `fastkit init --interactive`
+(`fastkit startdemo <template>` is the 1.x name of the same command and
+still works.)
 
-Walks you through a **guided wizard**: project metadata → architecture
-preset → feature selections (database, auth, testing, deployment, ...) →
-package manager → confirmation. The generator picks an appropriate base
-template per preset and overlays the features you chose.
+## The levels
 
-- ✅ You assemble the stack you actually want.
-- ✅ The architecture preset shapes the project layout (single-file, layered,
-  domain-oriented, ...).
-- ❌ The richer preserve-main presets (`classic-layered`, `domain-starter`)
-  generate config modules but expect you to wire them into the shipped
-  routers yourself. See the
-  [Architecture Preset Matrix](../reference/preset-feature-matrix.md) for
-  the per-preset / per-feature contract.
+Each level adds structure to the one above it. After `hello`, they map to
+three architecture presets (`single-module`, `classic-layered`,
+`domain-starter`) that decide the base template and layout.
 
-```console
-$ fastkit init --interactive
-```
+### `hello` — start simplest
 
-## The four architecture presets
+One `main.py` with three async endpoints, an in-memory store and tests.
+No settings module and no secrets.
 
-These appear inside `fastkit init --interactive` after the project info
-prompts. Use this section to decide which one to pick.
+- 👤 **Who**: people who have never written a FastAPI app, or want one file
+  they can read in a sitting.
+- 📦 **Base template**: `fastapi-hello`.
+- 🧠 **Mental model**: "give me one file and let me figure out the rest."
 
-### `minimal` — start simplest, grow later
+### `single-file` — script-style prototype (preset `single-module`)
 
-Smallest viable FastAPI app. Empty scaffold + a single
-`src/main.py` regenerated from your feature flags. CORS (env-driven), rate limiting,
-and Prometheus instrumentation are auto-wired into `main.py` if selected.
-
-- 👤 **Who**: people who want to add structure themselves as the project
-  grows, or are exploring FastAPI without preconceived layout opinions.
-- 📦 **Base template**: `fastapi-empty`.
-- 🧠 **Mental model**: "give me one file with FastAPI imported and let me
-  figure out the rest."
-
-### `single-module` — script-style prototype
-
-Everything lives in one module. Same regenerate-`main.py` overlay as
-`minimal`.
+The whole application in one module, with settings and tests next to it.
+`main.py` is regenerated from the features you select.
 
 - 👤 **Who**: writing a glue script, a small webhook, or a one-day
   prototype that doesn't need package boundaries.
@@ -95,7 +97,7 @@ Everything lives in one module. Same regenerate-`main.py` overlay as
 - 🧠 **Mental model**: "I want one Python file I can run and read in one
   sitting."
 
-### `classic-layered` — layered split (api / crud / schemas / core)
+### `layered` — layered split (preset `classic-layered`)
 
 The "Django-flavoured" layout — code is split horizontally by concern:
 all routers in `api/`, all CRUD logic in `crud/`, all pydantic schemas in
@@ -108,7 +110,7 @@ configs land under `src/core/`.
 - 📦 **Base template**: `fastapi-default`.
 - 🧠 **Mental model**: "split code by what it _is_."
 
-### `domain-starter` — domain-oriented (recommended default)
+### `domain` — domain-oriented (preset `domain-starter`)
 
 Code is split vertically by **business concept**: each domain owns its
 own router, service, repository, and schemas under
@@ -118,56 +120,65 @@ The shipped `main.py` (under `src/app/`) is preserved; generated configs
 land under `src/app/core/`.
 
 - 👤 **Who**: medium-sized APIs that will grow several distinct concepts
-  (users, orders, billing, ...). The recommended modern default.
+  (users, orders, billing, ...).
 - 📦 **Base template**: `fastapi-domain-starter`.
 - 🧠 **Mental model**: "split code by what it _does_ for the business."
+
+### `production` — the domain layout, ready to deploy
+
+The `domain` layout with PostgreSQL, Alembic, JWT login, coverage,
+structured logs, ruff, GitHub Actions and Docker preselected. You can
+change any of them in the customise step, or pass another `--database`.
+
+- 👤 **Who**: people who want a deployable starting point and would rather
+  remove what they do not need.
+- 📦 **Base template**: `fastapi-domain-starter`.
 
 ## Comparison matrix
 
 A side-by-side at a glance.
 
-| | `minimal` | `single-module` | `classic-layered` | `domain-starter` |
+| | `hello` | `single-file` | `layered` | `domain` / `production` |
 |---|---|---|---|---|
-| Base template | `fastapi-empty` | `fastapi-single-module` | `fastapi-default` | `fastapi-domain-starter` |
-| Project entry | `src/main.py` | `src/main.py` | `src/main.py` | `src/app/main.py` |
-| Routers location | (you add) | (inside `main.py`) | `src/api/routes/` | `src/app/domains/<concept>/router.py` |
+| Base template | `fastapi-hello` | `fastapi-single-module` | `fastapi-default` | `fastapi-domain-starter` |
+| Project entry | `main.py` | `src/main.py` | `src/main.py` | `src/app/main.py` |
+| Routers location | (inside `main.py`) | (inside `main.py`) | `src/api/routes/` | `src/app/domains/<concept>/router.py` |
 | Per-domain folders | ❌ | ❌ | ❌ | ✅ |
-| Built-in `/health` endpoint | ✅ | ✅ | ✅ | ✅ |
-| `main.py` regenerated from features | ✅ | ✅ | ❌ | ❌ |
-| CORS pre-wired in `main.py` | yes (env-driven) | yes (env-driven) | yes (env-driven) | yes (env-driven) |
-| pyproject-first | optional | optional | optional | ✅ |
-| Best for | "I'll grow my own structure" | "one-file prototype" | "split by concern" | "split by business concept" |
+| Built-in `/health` endpoint | ❌ | ✅ | ✅ | ✅ |
+| `main.py` regenerated from features | ❌ | ✅ | ❌ | ❌ |
+| CORS pre-wired in `main.py` | no | yes (env-driven) | yes (env-driven) | yes (env-driven) |
+| pyproject-first | ✅ | optional | optional | ✅ |
+| Best for | "one file to read" | "one-file prototype" | "split by concern" | "split by business concept" |
 
 For the full per-feature contract (database / auth config target paths,
 which selections need manual wiring vs auto-wiring, when warnings fire),
 see the [Architecture Preset Matrix](../reference/preset-feature-matrix.md).
 
-## Picking a `startdemo` template
+## Picking a template
 
-`fastkit startdemo <template>` is best when you want a **complete,
+`fastkit init --template <template>` is best when you want a **complete,
 runnable example** rather than a guided assembly. Most templates roughly
-correspond to one of the four presets above, but they ship with extra
+correspond to one of the levels above, but they ship with extra
 example code (CRUD endpoints over a mock store, custom response handling,
 etc.). Only `fastapi-sqlmodel`, `fastapi-auth-jwt` and `fastapi-llm-agent` ship a `Dockerfile`.
 
-| Template | Closest preset | When to pick it |
+| Template | Closest level | When to pick it |
 |---|---|---|
-| `fastapi-hello` | (no direct preset) | Smallest app: three endpoints, one pydantic model, one test file. The first template to generate. |
-| `fastapi-default` | `classic-layered` | Working CRUD demo with the layered layout. Good first stop. |
-| `fastapi-empty` | `minimal` | Bare scaffold; same shape `minimal` lands on. |
-| `fastapi-single-module` | `single-module` | Single-file demo. |
-| `fastapi-domain-starter` | `domain-starter` | Recommended modern default; ships with an items domain example. |
-| `fastapi-auth-jwt` | `domain-starter` | Your API needs accounts. Access/refresh tokens, argon2id hashing, roles and scopes, Alembic migrations. |
-| `fastapi-sqlmodel` | `domain-starter` | Async persistence first: SQLModel + async SQLAlchemy, migrations, a generic CRUD base and paginated lists. Works with SQLite, PostgreSQL or MySQL through one `DATABASE_URL`. |
-| `fastapi-llm-agent` | `domain-starter` | A streaming Claude chat backend with a real tool-call loop and offline tests. |
-| `fastapi-custom-response` | `classic-layered` | Demonstrates custom response envelopes / formatting. |
-| `fastapi-mcp` | (no direct preset) | Model Context Protocol integration. |
+| `fastapi-hello` | `hello` | Smallest app: three endpoints, one pydantic model, one test file. The first template to generate. |
+| `fastapi-single-module` | `single-file` | Single-file demo. |
+| `fastapi-default` | `layered` | Working CRUD demo with the layered layout. Good first stop. |
+| `fastapi-domain-starter` | `domain` | Recommended for growing APIs; ships with an items domain example. |
+| `fastapi-auth-jwt` | `domain` | Your API needs accounts. Access/refresh tokens, argon2id hashing, roles and scopes, Alembic migrations. |
+| `fastapi-sqlmodel` | `domain` | Async persistence first: SQLModel + async SQLAlchemy, migrations, a generic CRUD base and paginated lists. Works with SQLite, PostgreSQL or MySQL through one `DATABASE_URL`. |
+| `fastapi-llm-agent` | `domain` | A streaming Claude chat backend with a real tool-call loop and offline tests. |
+| `fastapi-custom-response` | `layered` | Demonstrates custom response envelopes / formatting. |
+| `fastapi-mcp` | (no direct level) | Model Context Protocol integration. |
 
 ### The three newer starters
 
 Added in v1.4.0, all three follow the `domain-starter` shape (`src/app/`
 with per-concept folders) so they compose with what you already know from
-that preset.
+the `domain` level.
 
 **`fastapi-auth-jwt` — authentication that survives contact with production.**
 Access tokens are short-lived; refresh tokens rotate on every use and are
@@ -199,29 +210,30 @@ Walkthrough: [LLM Agent](../tutorial/llm-agent.md).
 
 ## Common questions
 
-**Q. Do I have to pick a preset / template up front?**
+**Q. Do I have to pick a level / template up front?**
 No — you can always reorganize the generated code by hand later. The
-presets are starting points, not contracts. Don't over-think the choice.
+levels are starting points, not contracts. Don't over-think the choice.
 
 **Q. Which is the "modern" choice?**
-`domain-starter`. It's pyproject-first, ships with a `/health` endpoint,
+`domain`. It's pyproject-first, ships with a `/health` endpoint,
 and uses the layout most well-run mid-sized FastAPI projects converge on.
 
-**Q. Can I switch from `classic-layered` to `domain-starter` later?**
+**Q. Can I switch from `layered` to `domain` later?**
 Yes, but it's a manual refactor — there's no migration command. If you
 think your project will grow enough to need domain folders, start there.
 
 **Q. I have never written a FastAPI app. Where do I start?**
-`fastkit startdemo fastapi-hello`. It is one `main.py` with three endpoints
+`fastkit init`, and press Enter at the level question (or
+`fastkit init --template fastapi-hello`). It is one `main.py` with three endpoints
 and their tests, and no settings. Read it, run it with `fastkit runserver`,
-change an endpoint, then move on to `fastapi-default`.
+change an endpoint, then move on to the `layered` level.
 
 **Q. What if I just want to learn FastAPI?**
-Start with `fastkit startdemo fastapi-hello` or `fastapi-default` — read the code, run the
-tests, change a few endpoints. Once you're comfortable, `fastkit init
---interactive` with the `domain-starter` preset is the natural next step.
+Start with the `hello` or `layered` level — read the code, run the
+tests, change a few endpoints. Once you're comfortable, the `domain` level
+is the natural next step.
 
-**Q. Where do I see the exact files each preset generates?**
+**Q. Where do I see the exact files each level generates?**
 The [Architecture Preset Matrix](../reference/preset-feature-matrix.md)
 is the reference page for that.
 
@@ -235,7 +247,7 @@ is the reference page for that.
   [LLM Agent tutorial](../tutorial/llm-agent.md) — end-to-end walkthroughs
   of the three starters added in v1.4.0.
 - [Domain-oriented Project tutorial](../tutorial/domain-starter.md) —
-  if you picked `domain-starter`, this is the end-to-end walkthrough of
+  if you picked the `domain` level, this is the end-to-end walkthrough of
   the generated tree, the bundled `items` example, and how to add your
   next domain.
 - [Architecture Preset Matrix](../reference/preset-feature-matrix.md) —

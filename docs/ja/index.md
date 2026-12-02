@@ -538,7 +538,6 @@ $ fastkit list-templates
 |---|---|---|
 | [`fastapi-hello`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-hello/README.md-tpl) | 最小の FastAPI アプリ: 3 つのエンドポイント、pydantic モデル 1 つ、テストファイル 1 つ | 最初に生成するならこれ |
 | [`fastapi-default`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-default/README.md-tpl) | クラシックなレイヤー型レイアウトのシンプルな FastAPI プロジェクト | 最初の選択肢として最適 |
-| [`fastapi-empty`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-empty/README.md-tpl) | 最小構成の FastAPI テンプレート | `minimal` プリセットのベース |
 | [`fastapi-single-module`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-single-module/README.md-tpl) | 単一ファイルの FastAPI アプリ | `single-module` プリセットのベース |
 | [`fastapi-domain-starter`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-domain-starter/README.md-tpl) | 中規模 API 向けの、ドメイン指向で pyproject を第一とするスターター | `domain-starter` プリセットのベース |
 | [`fastapi-auth-jwt`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-auth-jwt/README.md-tpl) | リフレッシュトークンのローテーション、argon2 ハッシュ化、スコープを備えた JWT 認証 | v1.4.0 で追加 |

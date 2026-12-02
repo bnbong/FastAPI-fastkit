@@ -246,7 +246,7 @@ $ make inspect-template TEMPLATES="fastapi-default,fastapi-hello"
 When running template inspection, you'll see output like this:
 
 ```console
-📋 Found 4 templates to inspect: fastapi-custom-response, fastapi-default, fastapi-empty, fastapi-hello
+📋 Found 9 templates to inspect: fastapi-auth-jwt, fastapi-custom-response, fastapi-default, fastapi-domain-starter, fastapi-hello, fastapi-llm-agent, fastapi-mcp, fastapi-single-module, fastapi-sqlmodel
 ============================================================
 🔍 Inspecting template: fastapi-custom-response
    Path: /path/to/src/fastapi_fastkit/fastapi_project_template/fastapi-custom-response
@@ -281,6 +281,7 @@ For a template to pass inspection, it must meet these requirements:
   `target-version = ["py312"]`, mypy `python_version = "3.12"`, and
   `python:3.12-slim` for any Docker base image
 - Must not declare `FastAPI-fastkit` as a runtime dependency
+- The bundled templates all ship `requirements-dev.txt-tpl`, and every one except `fastapi-hello` ships a ruff configuration. `fastapi-single-module` also passes isort and `mypy src`, and `fastapi-custom-response` uses the Python 3.12 type parameter syntax for its response envelope
 - Must not leave any `<placeholder>` unsubstituted after generation
 
 ### FastAPI Requirements

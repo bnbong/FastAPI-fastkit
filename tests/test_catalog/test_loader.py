@@ -456,3 +456,90 @@ class TestLanguages:
             assert loader_module.available_languages() == LANGUAGES
         finally:
             loader_module._load.cache_clear()
+
+
+class TestPresetAliases:
+    """``[preset_aliases]``: retired preset ids that name a current preset."""
+
+    def test_bundled_alias(self) -> None:
+        catalog = load_catalog()
+
+        assert dict(catalog.preset_aliases) == {"minimal": "single-module"}
+        assert catalog.resolve_preset("minimal") is catalog.preset("single-module")
+        assert catalog.resolve_preset("domain-starter") is catalog.preset(
+            "domain-starter"
+        )
+        assert "minimal" not in {preset.id for preset in catalog.presets}
+        with pytest.raises(KeyError, match="Unknown preset 'huge'"):
+            catalog.resolve_preset("huge")
+
+    def test_the_table_is_optional(self, minimal_catalog_text: str) -> None:
+        assert dict(parse_catalog(minimal_catalog_text).preset_aliases) == {}
+
+    def test_alias_is_parsed(self, minimal_catalog_text: str) -> None:
+        catalog = parse_catalog(
+            minimal_catalog_text + '\n[preset_aliases]\nold = "layered"\n'
+        )
+
+        assert catalog.resolve_preset("old").id == "layered"
+
+    @pytest.mark.parametrize(
+        ("table", "message"),
+        [
+            ('layered = "layered"', "'layered' is a preset id, not an alias"),
+            ('old = "huge"', "catalog.preset_aliases.old: unknown preset 'huge'"),
+            ("old = 1", "catalog.preset_aliases.old: must be a non-empty string"),
+            ('old = ""', "catalog.preset_aliases.old: must be a non-empty string"),
+            ('old = ["layered"]', "must be a non-empty string"),
+        ],
+    )
+    def test_invalid_alias_is_rejected(
+        self, minimal_catalog_text: str, table: str, message: str
+    ) -> None:
+        with pytest.raises(CatalogError, match=message):
+            parse_catalog(f"{minimal_catalog_text}\n[preset_aliases]\n{table}\n")
+
+    def test_alias_table_must_be_a_table(self, minimal_catalog_text: str) -> None:
+        text = _replace(
+            minimal_catalog_text,
+            "schema_version = 1\n",
+            'schema_version = 1\npreset_aliases = "minimal"\n',
+        )
+
+        with pytest.raises(CatalogError, match="preset_aliases: expected a table"):
+            parse_catalog(text)
+
+
+class TestStageThreeEntries:
+    def test_database_options_have_summaries(self) -> None:
+        database = load_catalog().axis("database")
+
+        assert {option.id: option.summary for option in database.options} == {
+            "PostgreSQL": "PostgreSQL through async SQLAlchemy (asyncpg)",
+            "MySQL": "MySQL through async SQLAlchemy (aiomysql)",
+            "MongoDB": "MongoDB through PyMongo's async client",
+            "Redis": "Redis as a key-value store (redis-py asyncio client)",
+            "SQLite": (
+                "SQLite file through async SQLAlchemy (aiosqlite), no server needed"
+            ),
+            "None": "No database",
+        }
+
+    def test_first_steps_concept_belongs_to_hello(self) -> None:
+        catalog = load_catalog()
+
+        concept = catalog.concept("first-steps")
+        assert concept.title == "First steps"
+        assert concept.url == "https://fastapi.tiangolo.com/tutorial/first-steps/"
+        assert "first-steps" in catalog.level("hello").concepts
+        assert "first-steps" in catalog.template("fastapi-hello").concepts
+
+    def test_fastapi_empty_is_gone(self) -> None:
+        catalog = load_catalog()
+
+        assert "fastapi-empty" not in {template.id for template in catalog.templates}
+        assert [preset.id for preset in catalog.presets] == [
+            "single-module",
+            "classic-layered",
+            "domain-starter",
+        ]

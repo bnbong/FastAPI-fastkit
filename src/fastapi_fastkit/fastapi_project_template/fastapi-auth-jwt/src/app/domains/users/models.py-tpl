@@ -1,8 +1,7 @@
 # --------------------------------------------------------------------------
 # User entity.
 # --------------------------------------------------------------------------
-from datetime import datetime, timezone
-from typing import List, Optional
+from datetime import UTC, datetime
 
 from sqlmodel import Field, SQLModel
 
@@ -10,7 +9,7 @@ from src.app.db.types import UTCDateTime
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class User(SQLModel, table=True):
@@ -23,9 +22,9 @@ class User(SQLModel, table=True):
 
     __tablename__ = "users"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     email: str = Field(index=True, unique=True, max_length=320)
-    full_name: Optional[str] = Field(default=None, max_length=255)
+    full_name: str | None = Field(default=None, max_length=255)
     hashed_password: str = Field(max_length=255)
     is_active: bool = Field(default=True)
     is_superuser: bool = Field(default=False)
@@ -34,5 +33,5 @@ class User(SQLModel, table=True):
     created_at: datetime = Field(default_factory=_utcnow, sa_type=UTCDateTime)
 
     @property
-    def scope_list(self) -> List[str]:
+    def scope_list(self) -> list[str]:
         return [scope for scope in self.scopes.split(",") if scope]

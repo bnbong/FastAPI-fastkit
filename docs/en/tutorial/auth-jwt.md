@@ -7,7 +7,7 @@ role and scope guards are wired, and what changes when you move off SQLite.
 
 ## What you'll learn
 
-- Generating a project with `fastkit startdemo fastapi-auth-jwt`
+- Generating a project with `fastkit init --template fastapi-auth-jwt`
 - The difference between the access token and the refresh token, and why
   rotation matters
 - How `get_current_user`, `get_current_active_superuser` and
@@ -28,13 +28,25 @@ template assumes the basics.
 ## Step 1: Generate the project
 
 ```console
-$ fastkit startdemo fastapi-auth-jwt
-Enter the project name: accounts-api
-Enter the author name: Developer Kim
-Enter the author email: developer@example.com
-Enter the project description: Accounts and sessions service
-Select package manager (pip, uv, pdm, poetry) [uv]: uv
-Do you want to proceed with project creation? [y/N]: y
+$ fastkit init --template fastapi-auth-jwt
+
+⚡ Create a FastAPI project
+
+Project name: accounts-api
+
+Customise package manager and project details? [y/N]:
+
+Project summary
+┌─────────────────┬───────────────────────────────────────────────┐
+│ Project name    │ accounts-api                                  │
+│ Template        │ fastapi-auth-jwt (FastAPI JWT Authentication) │
+│ Author          │ Jane Doe <jane@example.com> (from git config) │
+│ Package manager │ uv                                            │
+│ Location        │ /home/jane/work/accounts-api                  │
+│ Environment     │ .venv with dependencies installed             │
+└─────────────────┴───────────────────────────────────────────────┘
+
+Create the project? [Y/n]:
 ```
 
 Then run it:
@@ -49,7 +61,7 @@ startup, so there is nothing to install or configure first. Docs are at
 <http://127.0.0.1:8000/docs>.
 
 !!! tip "Preview before you commit"
-    `fastkit startdemo fastapi-auth-jwt --dry-run` prints the file tree and
+    `fastkit init --template fastapi-auth-jwt --project-name accounts-api --dry-run` prints the file tree and
     the package list without writing anything — handy for seeing what you
     are about to get.
 
@@ -332,7 +344,7 @@ first; they are the ones that catch a broken guard.
 
 ## Recap
 
-- **Generation**: `fastkit startdemo fastapi-auth-jwt` →
+- **Generation**: `fastkit init --template fastapi-auth-jwt` →
   `bash scripts/run-server.sh` → docs at `/docs`.
 - **Tokens**: short-lived access token for requests, rotating refresh
   token tracked by `jti` so replays fail and logout is real.

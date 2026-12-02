@@ -14,7 +14,6 @@ $ fastkit list-templates
 ┌───────────────────────────┬──────────────────────────────────────────────────┐
 │fastapi-hello              │ Smallest FastAPI app: three endpoints, one model,│
 │                           │ their tests                                      │
-│fastapi-empty              │ Minimal FastAPI Template                         │
 │fastapi-single-module      │ FastAPI Single Module Template                   │
 │fastapi-default            │ Simple FastAPI Project                           │
 │fastapi-domain-starter     │ FastAPI Domain Starter                           │
@@ -69,93 +68,52 @@ $ fastkit list-templates
 - Advanced error handling needs
 - Custom business logic in responses
 
-### 4. `fastapi-empty`
-
-**Minimal FastAPI Project**
-
-- Bare minimum FastAPI setup
-- No pre-built features
-- Clean slate for custom development
-
-**Best for:**
-
-- Starting from scratch
-- Minimal dependencies
-- Custom architecture requirements
-
 ## Creating a Project from Template
 
-Use the `startdemo` command to create a project from a template:
+Use `init --template` to create a project from a template:
 
 <div class="termy">
 
 ```console
-$ fastkit startdemo
-Enter the project name: my-blog-api
-Enter the author name: John Doe
-Enter the author email: john@example.com
-Enter the project description: Blog API
+$ fastkit init --template fastapi-default
 
-Available Templates:
-           fastapi-default
-┌─────────────┬──────────────────────┐
-│ Description │ Simple FastAPI       │
-│             │ Project              │
-│ Stack       │ FastAPI, Uvicorn     │
-│ Database    │ Mock Data            │
-│ Features    │ Basic CRUD           │
-└─────────────┴──────────────────────┘
+⚡ Create a FastAPI project
 
-Select template (fastapi-hello, fastapi-default, fastapi-custom-response, fastapi-empty): fastapi-default
+Project name: my-blog-api
 
-           Project Information
-┌──────────────┬─────────────────────┐
-│ Project Name │ my-blog-api         │
-│ Author       │ John Doe            │
-│ Author Email │ john@example.com    │
-│ Description  │ Blog API            │
-└──────────────┴─────────────────────┘
+Customise package manager and project details? [y/N]:
 
-       Template Dependencies
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ pydantic          │
-│ Dependency 4 │ pydantic-settings │
-│ Dependency 5 │ python-dotenv     │
-└──────────────┴───────────────────┘
+Project summary
+┌─────────────────┬───────────────────────────────────────────────┐
+│ Project name    │ my-blog-api                                   │
+│ Template        │ fastapi-default (Simple FastAPI Project)      │
+│ Author          │ Jane Doe <jane@example.com> (from git config) │
+│ Package manager │ uv                                            │
+│ Location        │ /home/jane/work/my-blog-api                   │
+│ Environment     │ .venv with dependencies installed             │
+└─────────────────┴───────────────────────────────────────────────┘
 
-Available Package Managers:
-                   Package Managers
-┌────────┬────────────────────────────────────────────┐
-│ PIP    │ Standard Python package manager            │
-│ UV     │ Fast Python package manager                │
-│ PDM    │ Modern Python dependency management        │
-│ POETRY │ Python dependency management and packaging │
-└────────┴────────────────────────────────────────────┘
-
-Select package manager (pip, uv, pdm, poetry) [uv]: uv
-Do you want to proceed with project creation? [y/N]: y
-
-✨ FastAPI project 'my-blog-api' from 'fastapi-default' has been created successfully!
+Create the project? [Y/n]:
 ```
 
 </div>
 
+The template name is checked first: an unknown name prints the closest matches and points to `fastkit list-templates`. `init --template` asks for the project name and whether to customise the package manager and project details; it does not ask for author, email or description (pass `--author`, `--author-email` and `--description`, or let git config fill them). `fastkit startdemo` is the 1.x name of this command and still works.
+
 ## Template Features Comparison
 
-| Feature | Hello | Default | Custom Response | Empty |
-| --------- | --------- | --------- | --------- | --------- |
-| **Basic FastAPI** | ✅ | ✅ | ✅ | ✅ |
-| **Mock Data** | ❌ | ✅ | ✅ | ❌ |
-| **Async Support** | Basic | Basic | ✅ | ❌ |
-| **Custom Responses** | ❌ | ❌ | ✅ | ❌ |
-| **Docker** | ❌ | ❌ | ❌ | ❌ |
-| **Database** | None | Mock | Mock | None |
-| **ORM** | ❌ | ❌ | ❌ | ❌ |
-| **Migrations** | ❌ | ❌ | ❌ | ❌ |
-| **Testing** | ✅ | ✅ | ✅ | ❌ |
-| **Best For** | First run | Learning | Custom APIs | Custom |
+| Feature | Hello | Default | Custom Response |
+| --------- | --------- | --------- | --------- |
+| **Basic FastAPI** | ✅ | ✅ | ✅ |
+| **Mock Data** | ❌ | ✅ | ✅ |
+| **Async Support** | Basic | Basic | ✅ |
+| **Custom Responses** | ❌ | ❌ | ✅ |
+| **Docker** | ❌ | ❌ | ❌ |
+| **Database** | None | Mock | Mock |
+| **ORM** | ❌ | ❌ | ❌ |
+| **Migrations** | ❌ | ❌ | ❌ |
+| **Testing** | ✅ | ✅ | ✅ |
+| **Best For** | First run | Learning | Custom APIs |
 
 ## Template-Specific Setup
 
@@ -309,14 +267,14 @@ tests/test_items.py::test_delete_item PASSED
 - **Learning/Simple APIs**: `fastapi-hello`, `fastapi-default`
 - **Custom Response Formats**: `fastapi-custom-response`
 - **Database Applications**: `fastapi-sqlmodel`
-- **Custom Architecture**: `fastapi-empty`
+- **One module, no package boundaries**: `fastapi-single-module`
 
 ### 2. Create and Setup
 
 <div class="termy">
 
 ```console
-$ fastkit startdemo
+$ fastkit init --template fastapi-default
 # Follow the prompts
 $ cd your-project
 $ source .venv/bin/activate

@@ -531,7 +531,6 @@ $ fastkit list-templates
 |---|---|---|
 | [`fastapi-hello`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-hello/README.md-tpl) | 最小的 FastAPI 应用:3 个端点、1 个 pydantic 模型、1 个测试文件 | 从这里开始 |
 | [`fastapi-default`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-default/README.md-tpl) | 采用经典分层布局的简单 FastAPI 项目 | 适合作为第一个选择 |
-| [`fastapi-empty`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-empty/README.md-tpl) | 最小化的 FastAPI 模板 | `minimal` 预设的基础 |
 | [`fastapi-single-module`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-single-module/README.md-tpl) | 单文件 FastAPI 应用 | `single-module` 预设的基础 |
 | [`fastapi-domain-starter`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-domain-starter/README.md-tpl) | 面向中型 API、以 pyproject 为先的面向领域 starter | `domain-starter` 预设的基础 |
 | [`fastapi-auth-jwt`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fastapi_project_template/fastapi-auth-jwt/README.md-tpl) | 带刷新令牌轮换、argon2 哈希与作用域的 JWT 认证 | v1.4.0 新增 |

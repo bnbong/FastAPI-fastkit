@@ -2,7 +2,7 @@
 # Authentication endpoints: register, login, refresh rotation, logout.
 # --------------------------------------------------------------------------
 import logging
-from typing import Annotated, Any, Dict
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -27,7 +27,7 @@ _NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 # client address (settings.AUTH_RATE_LIMIT_*); over the budget: 429.
 _RATE_LIMITED = [Depends(auth_rate_limit)]
 
-_INVALID_GRANT: Dict[int | str, Dict[str, Any]] = {
+_INVALID_GRANT: dict[int | str, dict[str, Any]] = {
     status.HTTP_400_BAD_REQUEST: {
         "model": OAuth2Error,
         "description": "The refresh token is invalid, expired or revoked",

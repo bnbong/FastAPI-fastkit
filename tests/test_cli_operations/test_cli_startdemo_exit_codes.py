@@ -140,7 +140,7 @@ class TestStartdemoExitCodes:
 
     def test_generation_failure_exits_1(self) -> None:
         with patch(
-            "fastapi_fastkit.cli.ProjectScaffolder.run",
+            "fastapi_fastkit.commands.common.ProjectScaffolder.run",
             side_effect=BackendExceptions("disk full"),
         ):
             result = CliRunner().invoke(

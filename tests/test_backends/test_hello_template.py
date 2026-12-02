@@ -107,6 +107,7 @@ class TestTemplate:
             "README.md-tpl",
             "main.py-tpl",
             "pyproject.toml-tpl",
+            "requirements-dev.txt-tpl",
             "requirements.txt-tpl",
             "tests/test_main.py-tpl",
         ]

@@ -1106,3 +1106,107 @@ class TestProjectFolderFunctions:
         # Verify copy_and_convert_template was called with empty project name
         mock_copy_template.assert_called_once_with(target_template, user_local, "")
         mock_echo.assert_called_once()
+
+
+# ----------------------------------------------------------------------
+# Empty author / email: never an author entry with an empty string
+# ----------------------------------------------------------------------
+
+_TEMPLATE_ROOT = Path(__file__).resolve().parents[2] / (
+    "src/fastapi_fastkit/fastapi_project_template"
+)
+
+_IDENTITIES = [
+    pytest.param("", "", None, id="both-empty"),
+    pytest.param("", "me@example.com", [{"email": "me@example.com"}], id="no-name"),
+    pytest.param("Me", "", [{"name": "Me"}], id="no-email"),
+    pytest.param(
+        "Me",
+        "me@example.com",
+        [{"name": "Me", "email": "me@example.com"}],
+        id="both-set",
+    ),
+]
+
+
+def _template_pyprojects() -> list:
+    return sorted(
+        path.parent.name
+        for path in _TEMPLATE_ROOT.glob("*/pyproject.toml-tpl")
+        if path.parent.name != "modules"
+    )
+
+
+def _inject(tmp_path: Path, template: str, author: str, email: str) -> str:
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_bytes(
+        (_TEMPLATE_ROOT / template / "pyproject.toml-tpl").read_bytes()
+    )
+    _process_pyproject_file(str(pyproject), "demo", author, email, "an app")
+    return pyproject.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("author, email, expected", _IDENTITIES)
+@pytest.mark.parametrize("template", _template_pyprojects())
+def test_template_pyproject_leaves_empty_author_fields_out(
+    tmp_path: Path, template: str, author: str, email: str, expected: object
+) -> None:
+    import tomllib
+
+    text = _inject(tmp_path, template, author, email)
+
+    data = tomllib.loads(text)
+    assert data["project"].get("authors") == expected
+    assert '""' not in text.split("[tool.", 1)[0]
+    assert "<author" not in text
+
+
+def test_hand_edited_authors_array_is_left_alone(tmp_path: Path) -> None:
+    pyproject = tmp_path / "pyproject.toml"
+    original = (
+        '[project]\nname = "<project_name>"\n'
+        'authors = [\n    {name = "<author>", email = "<author_email>"},\n'
+        '    {name = "Team", email = "team@example.com"},\n]\n'
+    )
+    pyproject.write_text(original, encoding="utf-8")
+
+    _process_pyproject_file(str(pyproject), "demo", "", "", "")
+
+    text = pyproject.read_text(encoding="utf-8")
+    assert '{name = "Team", email = "team@example.com"}' in text
+    assert 'name = "demo"' in text
+
+
+def test_crlf_template_drops_the_empty_authors_array(tmp_path: Path) -> None:
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_bytes(
+        b'[project]\r\nname = "<project_name>"\r\nauthors = [\r\n'
+        b'    {name = "<author>", email = "<author_email>"},\r\n]\r\n'
+        b'readme = "README.md"\r\n'
+    )
+
+    _process_pyproject_file(str(pyproject), "demo", "", "", "")
+
+    data = pyproject.read_bytes()
+    assert b"authors" not in data
+    assert b'name = "demo"\r\nreadme = "README.md"\r\n' in data
+
+
+@pytest.mark.parametrize("author, email, expected", _IDENTITIES)
+def test_hatchling_accepts_the_generated_authors(
+    tmp_path: Path, author: str, email: str, expected: object
+) -> None:
+    """hatchling refuses ``{name = "", email = ""}`` (the 1.x output)."""
+    pytest.importorskip("hatchling")
+    import tomllib
+
+    from hatchling.metadata.core import ProjectMetadata
+
+    text = _inject(tmp_path, "fastapi-default", author, email)
+    metadata = ProjectMetadata(str(tmp_path), None, tomllib.loads(text))
+
+    authors = metadata.core.authors_data  # raises on an invalid entry
+    recorded = " ".join(authors["name"] + authors["email"])
+    for value in filter(None, (author, email)):
+        assert value in recorded
+    assert bool(recorded) is bool(author or email)

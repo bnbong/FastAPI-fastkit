@@ -20,7 +20,11 @@ from fastapi_fastkit.utils.main import (
     print_warning,
 )
 from fastapi_fastkit.utils.platform import resolve_command
-from fastapi_fastkit.utils.textio import write_generated_text
+from fastapi_fastkit.utils.textio import (
+    read_text_preserving_newlines,
+    write_generated_text,
+    write_text_preserving_newlines,
+)
 
 from .base import BasePackageManager
 from .pyproject import (
@@ -208,6 +212,30 @@ def _dev_dependency_group(data: Dict[str, Any]) -> List[str]:
     return [entry for entry in dev if isinstance(entry, str)]
 
 
+def _poetry_authors(author: str, author_email: str) -> str:
+    """
+    Render the ``authors = [...]`` line of ``[tool.poetry]``.
+
+    Poetry reads ``"Name <email>"`` and ``"Name"``; poetry-core refuses to
+    build with an email on its own ("Invalid author string"), and an entry
+    without a name or email is meaningless. Without a name the key is
+    therefore left out, so no placeholder identity is ever written.
+
+    :param author: Author name, may be empty
+    :param author_email: Author email, may be empty
+    :return: The ``authors`` key with a trailing newline, or ``""``
+    """
+    name, email = author.strip(), author_email.strip()
+    if not name:
+        return ""
+    entry = f"{name} <{email}>" if email else name
+    return f"authors = {toml_string_array([entry])}\n"
+
+
+#: The ``authors`` key ``poetry init`` writes into ``[project]``.
+_INIT_AUTHORS_PATTERN = re.compile(r"^authors\s*=\s*\[[^\]]*\]\s*?\n", re.MULTILINE)
+
+
 def _poetry_tables(
     dependencies: List[str],
     dev_dependencies: List[str],
@@ -231,7 +259,7 @@ def _poetry_tables(
     """
     deps_section = "".join(_poetry_dependency_line(dep) for dep in dependencies)
     dev_section = "".join(_poetry_dependency_line(dep) for dep in dev_dependencies)
-    authors = toml_string_array([f"{author} <{author_email}>"])
+    authors = _poetry_authors(author, author_email)
     packaging = (
         'packages = [{include = "src"}]\n' if package_mode else "package-mode = false\n"
     )
@@ -248,8 +276,7 @@ build-backend = "poetry.core.masonry.api"
 name = {toml_string(project_name)}
 version = "0.1.0"
 description = {toml_string(description)}
-authors = {authors}
-readme = "README.md"
+{authors}readme = "README.md"
 license = "MIT"
 {packaging}
 [tool.poetry.dependencies]
@@ -439,7 +466,6 @@ class PoetryManager(BasePackageManager):
 name = "temp-project"
 version = "0.1.0"
 description = ""
-authors = ["Author <author@example.com>"]
 
 [tool.poetry.dependencies]
 python = "{DEFAULT_POETRY_PYTHON}"
@@ -539,8 +565,8 @@ build-backend = "poetry.core.masonry.api"
                 python,
                 project_name or "fastapi-project",
                 description or "A FastAPI project",
-                author or "Author",
-                author_email or "author@example.com",
+                author,
+                author_email,
                 package_mode=_is_installable(existing),
             )
             if existing is None or not existing.strip():
@@ -619,6 +645,13 @@ build-backend = "poetry.core.masonry.api"
         :param author_email: Author email
         :param description: Project description
         """
+        # ``poetry init`` accepts "Name <email>" and "Name"; without --author
+        # it writes its own placeholder ("Your Name <you@example.com>") or the
+        # git identity, so without a name that entry is removed afterwards.
+        name, email = author.strip(), author_email.strip()
+        author_args = (
+            ["--author", f"{name} <{email}>" if email else name] if name else []
+        )
         try:
             # Use Poetry init command with non-interactive mode
             subprocess.run(
@@ -630,8 +663,7 @@ build-backend = "poetry.core.masonry.api"
                         project_name,
                         "--description",
                         description,
-                        "--author",
-                        f"{author} <{author_email}>",
+                        *author_args,
                         "--license",
                         "MIT",
                         "--python",
@@ -647,6 +679,8 @@ build-backend = "poetry.core.masonry.api"
                 errors="replace",
                 timeout=settings.get_subprocess_timeout(),
             )
+            if not name:
+                self._drop_init_authors()
 
             debug_log(f"Initialized Poetry project: {project_name}", "info")
 
@@ -656,6 +690,16 @@ build-backend = "poetry.core.masonry.api"
         except OSError as e:
             debug_log(f"System error initializing Poetry project: {e}", "error")
             raise BackendExceptions(f"Failed to initialize Poetry project: {str(e)}")
+
+    def _drop_init_authors(self) -> None:
+        """Remove the ``authors`` entry ``poetry init`` wrote without a name."""
+        pyproject_path = self.get_dependency_file_path()
+        if not pyproject_path.is_file():
+            return
+        content, newline = read_text_preserving_newlines(pyproject_path)
+        stripped = _INIT_AUTHORS_PATTERN.sub("", content, count=1)
+        if stripped != content:
+            write_text_preserving_newlines(pyproject_path, stripped, newline)
 
     def lock_dependencies(self) -> None:
         """

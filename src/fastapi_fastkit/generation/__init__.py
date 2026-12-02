@@ -8,7 +8,20 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
-from fastapi_fastkit.generation.errors import GenerationError, SpecError
+from fastapi_fastkit.generation.errors import ChoiceError, GenerationError, SpecError
+from fastapi_fastkit.generation.levels import (
+    ProjectChoice,
+    choice_from_config,
+    choice_spec,
+    choice_to_config,
+    database_choices,
+    default_database,
+    default_selection,
+    effective_selection,
+    level_ids,
+    selection_notes,
+    uses_template_mode,
+)
 from fastapi_fastkit.generation.pipeline import (
     GenerationPlan,
     GenerationResult,
@@ -27,16 +40,28 @@ from fastapi_fastkit.generation.spec import (
 )
 
 __all__ = [
+    "ChoiceError",
     "GenerationError",
     "GenerationPlan",
     "GenerationResult",
     "GenerationSpec",
+    "ProjectChoice",
     "ProjectInfo",
     "SecretFactory",
     "SpecError",
+    "choice_from_config",
+    "choice_spec",
+    "choice_to_config",
+    "database_choices",
+    "default_database",
     "default_secret_factory",
+    "default_selection",
+    "effective_selection",
     "generate",
+    "level_ids",
     "plan",
     "seeded_secret_factory",
+    "selection_notes",
     "spec_from_config",
+    "uses_template_mode",
 ]

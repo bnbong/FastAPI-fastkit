@@ -45,17 +45,31 @@ _RICH_CONFIG: Dict[str, Any] = {
 
 _MANAGERS = sorted(settings.SUPPORTED_PACKAGE_MANAGERS)
 
+#: fastkit 1.x's stack lists (stack mode stays in the generation API).
+_STACKS: Dict[str, List[str]] = {
+    "minimal": ["fastapi", "uvicorn", "pydantic", "pydantic-settings"],
+    "standard": [
+        "fastapi",
+        "uvicorn",
+        "sqlalchemy",
+        "alembic",
+        "pytest",
+        "pydantic",
+        "pydantic-settings",
+    ],
+}
+
 
 def _cases() -> List[Tuple[str, Dict[str, Any]]]:
     catalog = load_catalog()
     cases: List[Tuple[str, Dict[str, Any]]] = []
     for template in catalog.templates:
         cases.append((f"template-{template.id}", {"template": template.id}))
-    for stack, deps in settings.PROJECT_STACKS.items():
+    for stack, deps in _STACKS.items():
         cases.append(
             (
                 f"stack-{stack}",
-                {"template": "fastapi-empty", "dependencies": list(deps)},
+                {"template": "fastapi-single-module", "dependencies": list(deps)},
             )
         )
     for preset in catalog.presets:

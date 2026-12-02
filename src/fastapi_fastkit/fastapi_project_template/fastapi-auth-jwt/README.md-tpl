@@ -184,11 +184,13 @@ scopes:
 
 ```python
 from fastapi import Depends
+
 from src.app.api.deps import require_scopes
+
 
 @router.get("/reports", dependencies=[Depends(require_scopes("reports"))])
 def read_reports() -> list[str]:
-    ...
+    return ["monthly-revenue"]
 ```
 
 Scopes live on the user row as a comma-separated string and are copied into

@@ -873,7 +873,7 @@ class TestItemsStoreNote:
             ("domain-starter", "PostgreSQL", "in process memory"),
             ("classic-layered", "SQLite", "JSON file"),
             ("domain-starter", "None", ""),
-            ("minimal", "SQLite", ""),
+            ("single-module", "SQLite", ""),
         ],
     )
     def test_summary_and_readme(

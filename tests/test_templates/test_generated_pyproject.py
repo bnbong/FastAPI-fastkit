@@ -53,7 +53,7 @@ def _template_pyproject(template: str) -> Dict[str, Any]:
 
 
 def test_every_template_is_covered() -> None:
-    assert len(_templates()) == 10
+    assert len(_templates()) == 9
 
 
 @pytest.mark.parametrize("manager", sorted(_MANAGERS))
@@ -114,7 +114,7 @@ def test_generated_pyproject_keeps_template_configuration(
         assert lines == sorted(_DEPENDENCIES)
 
 
-_PRESETS = ["minimal", "single-module", "classic-layered", "domain-starter"]
+_PRESETS = ["single-module", "classic-layered", "domain-starter"]
 
 
 @pytest.mark.parametrize("tooling", [["pre-commit"], ["ruff", "pre-commit"]])

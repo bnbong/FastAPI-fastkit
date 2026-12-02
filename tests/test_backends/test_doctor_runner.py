@@ -249,6 +249,33 @@ class TestRunner:
 
         assert report.count_by_severity() == {"high": 0, "medium": 0, "low": 1}
 
+    @pytest.mark.parametrize("base", ["clean", "v151"])
+    def test_legacy_fastapi_empty_project_runs_every_check(
+        self, tmp_path: Path, base: str
+    ) -> None:
+        """``fastapi-empty`` (``preset = "minimal"``) was removed in 2.0.
+
+        Projects 1.x generated from it still get every check, and none of them
+        fails to run; the report shows the recorded template and preset.
+        """
+        files = None if base == "clean" else V151_FILES
+        root = make_project(tmp_path / "p", base=files, remove=(".gitattributes",))
+        ctx = context(root)
+
+        report = run_checks(ctx)
+        document = report_to_json(report)
+
+        assert ctx.template == "fastapi-empty"
+        assert {r.check.id for r in report.results} == {c.id for c in default_checks()}
+        assert not [r for r in report.results if r.status is CheckStatus.ERROR]
+        gitattributes = next(
+            r for r in report.results if r.check.id == "gitattributes-missing"
+        )
+        assert gitattributes.status is CheckStatus.PROBLEM
+        assert gitattributes.fixable
+        assert document["project"]["template"] == "fastapi-empty"
+        assert document["project"]["preset"] == (None if base == "clean" else "minimal")
+
 
 class TestApplyEdits:
     def _edit(self, **kwargs: object) -> PlannedEdit:

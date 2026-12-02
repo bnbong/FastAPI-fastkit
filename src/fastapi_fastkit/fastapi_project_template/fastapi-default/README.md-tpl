@@ -16,7 +16,8 @@ Simple CRUD API application using FastAPI
 .
 ├── README.md
 ├── pyproject.toml
-├── requirements.txt
+├── requirements.txt      # runtime packages
+├── requirements-dev.txt  # requirements.txt plus the test and lint tools
 ├── scripts
 │   └── run-server.sh
 ├── src
@@ -48,6 +49,9 @@ Simple CRUD API application using FastAPI
 At venv, run command below:
 
 ```bash
+# Install dependencies (requirements-dev.txt adds the test and lint tools)
+$ pip install -r requirements-dev.txt
+
 # Start development server (using script)
 $ bash scripts/run-server.sh
 

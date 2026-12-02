@@ -19,7 +19,8 @@ FileContent = Union[str, bytes]
 
 TEMPLATE_ROOT = FastkitConfig().FASTKIT_TEMPLATE_ROOT
 
-#: ``[tool.fastapi-fastkit]`` of a ``fastapi-empty`` project.
+#: ``[tool.fastapi-fastkit]`` of a ``fastapi-empty`` project (a 1.x template
+#: removed in 2.0; doctor must keep working on such projects).
 DEFAULT_METADATA = """
 [tool.fastapi-fastkit]
 managed = true

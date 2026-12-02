@@ -5,7 +5,7 @@
 # ``get_session`` dependency is overridden so no test ever touches app.db.
 # --------------------------------------------------------------------------
 from collections.abc import AsyncGenerator, Generator
-from typing import Any, Dict
+from typing import Any
 
 import pytest
 import pytest_asyncio
@@ -57,7 +57,7 @@ async def client_fixture(session: Session) -> AsyncGenerator[AsyncClient, None]:
 
 
 @pytest_asyncio.fixture(name="registered_user")
-async def registered_user_fixture(client: AsyncClient) -> Dict[str, Any]:
+async def registered_user_fixture(client: AsyncClient) -> dict[str, Any]:
     """Register a user and hand back the credentials used."""
     credentials = {
         "email": "alice@example.com",
@@ -71,13 +71,13 @@ async def registered_user_fixture(client: AsyncClient) -> Dict[str, Any]:
 
 @pytest_asyncio.fixture(name="tokens")
 async def tokens_fixture(
-    client: AsyncClient, registered_user: Dict[str, Any]
-) -> Dict[str, str]:
+    client: AsyncClient, registered_user: dict[str, Any]
+) -> dict[str, str]:
     credentials = registered_user["credentials"]
     response = await client.post(
         f"{API}/auth/login",
         data={"username": credentials["email"], "password": credentials["password"]},
     )
     assert response.status_code == 200, response.text
-    payload: Dict[str, str] = response.json()
+    payload: dict[str, str] = response.json()
     return payload

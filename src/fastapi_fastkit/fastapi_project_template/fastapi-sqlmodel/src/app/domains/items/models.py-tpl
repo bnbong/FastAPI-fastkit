@@ -6,7 +6,7 @@
 # and the API schemas in ``schemas.py`` derive from it, so a new column is
 # declared exactly once.
 # --------------------------------------------------------------------------
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import Double
 from sqlmodel import Field, SQLModel
@@ -15,7 +15,7 @@ from src.app.db.types import UTCDateTime
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class ItemBase(SQLModel):

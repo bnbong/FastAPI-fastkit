@@ -712,6 +712,44 @@ def _process_config_file(config_py: str, project_name: str) -> None:
         raise BackendExceptions(f"Failed to process config file: {e}")
 
 
+#: The ``authors`` array of a template ``pyproject.toml``: one inline table
+#: holding the two placeholders and nothing else.
+_TEMPLATE_AUTHORS_PATTERN = re.compile(
+    r'^authors\s*=\s*\[\s*\{\s*name\s*=\s*"<author>"\s*,'
+    r'\s*email\s*=\s*"<author_email>"\s*\}\s*,?\s*\]\s*?\n',
+    re.MULTILINE,
+)
+
+_TEMPLATE_AUTHOR_ENTRY = re.compile(
+    r'\{\s*name\s*=\s*"<author>"\s*,\s*email\s*=\s*"<author_email>"\s*\}'
+)
+
+
+def _drop_empty_author_fields(content: str, author: str, author_email: str) -> str:
+    """
+    Leave empty author fields out of a template's ``authors`` array.
+
+    Build backends reject an author entry with an empty name and email
+    (hatchling: "Author #1 ... must specify either `name` or `email`"), so
+    an empty field is left out of the inline table and an entry with
+    neither is removed together with its ``authors = [...]`` array. Runs
+    before the placeholders are replaced; a file whose ``authors`` array is
+    not the template's placeholder entry is returned unchanged.
+
+    :param content: ``pyproject.toml`` text with the template placeholders
+    :param author: Author name, may be empty
+    :param author_email: Author email, may be empty
+    :return: The text with the empty fields removed
+    """
+    has_name, has_email = bool(author.strip()), bool(author_email.strip())
+    if has_name and has_email:
+        return content
+    if not has_name and not has_email:
+        return _TEMPLATE_AUTHORS_PATTERN.sub("", content, count=1)
+    entry = '{name = "<author>"}' if has_name else '{email = "<author_email>"}'
+    return _TEMPLATE_AUTHOR_ENTRY.sub(entry, content, count=1)
+
+
 def _process_pyproject_file(
     pyproject_toml: str,
     project_name: str,
@@ -733,6 +771,8 @@ def _process_pyproject_file(
 
     try:
         content, newline = read_text_preserving_newlines(pyproject_toml)
+
+        content = _drop_empty_author_fields(content, author, author_email)
 
         # Replace placeholders
         replacements = {
