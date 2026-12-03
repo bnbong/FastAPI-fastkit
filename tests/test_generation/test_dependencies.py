@@ -18,6 +18,7 @@ from fastapi_fastkit.backend.package_managers import (
 )
 from fastapi_fastkit.backend.project_builder.dependency_collector import (
     DependencySet,
+    merge_requirements,
 )
 from fastapi_fastkit.core.settings import FastkitConfig
 from fastapi_fastkit.generation import GenerationSpec, ProjectInfo
@@ -28,6 +29,7 @@ from fastapi_fastkit.generation.dependencies import (
     render_dependency_files,
     requirement_name,
     resolve_dependencies,
+    sanitized_custom_packages,
     sync_pyproject_dev_declarations,
     template_dependencies,
 )
@@ -314,6 +316,14 @@ def test_has_specifier() -> None:
     assert has_specifier(" uvicorn[standard]>=0.20 ")
     assert not has_specifier("fastapi")
     assert not has_specifier("sqlalchemy[asyncio]")
+
+
+def test_compatible_release_names_the_package() -> None:
+    # ``~=`` ends the name part everywhere a requirement is split.
+    assert requirement_name("httpx~=0.27") == "httpx"
+    assert has_specifier("httpx~=0.27")
+    assert sanitized_custom_packages(["httpx~=0.27", "HTTPX~=0.27"]) == ["httpx~=0.27"]
+    assert merge_requirements(["httpx~=0.27", "httpx[http2]"]) == ["httpx[http2]~=0.27"]
 
 
 def test_httpx2_stays_runtime_with_oauth2() -> None:

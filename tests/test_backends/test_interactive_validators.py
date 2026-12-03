@@ -84,6 +84,28 @@ class TestValidatePackageName:
         # then
         assert result is True
 
+    @pytest.mark.parametrize(
+        "package_name",
+        ["httpx~=0.27", "httpx[http2]~=0.27", "httpx~=0.27,<1", "httpx>=0.27,!=0.27.1"],
+    )
+    def test_valid_package_name_with_compatible_release(
+        self, package_name: str
+    ) -> None:
+        """Test validation of package names with ``~=`` and multiple clauses."""
+        # when
+        result = validate_package_name(package_name)
+
+        # then
+        assert result is True
+
+    def test_invalid_package_name_only_an_operator(self) -> None:
+        """Test validation fails when no name comes before ``~=``."""
+        # when
+        result = validate_package_name("~=0.27")
+
+        # then
+        assert result is False
+
     def test_invalid_package_name_empty_string(self) -> None:
         """Test validation fails for empty string."""
         # given

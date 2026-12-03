@@ -7,6 +7,8 @@
 // Material's "navigation.instant" feature is enabled one day, mount() must be
 // called again on each page change (Material's document$ observable).
 
+import { splitExtraPackages } from "./web-generator-core.mjs";
+
 const LANGUAGES = ["en", "ko", "ja", "zh", "es", "fr", "de"];
 const FORM_SCHEMA = 1;
 const CHECK_DELAY_MS = 200;
@@ -517,7 +519,7 @@ class Generator {
     form.author = this.fields.author.value;
     form.author_email = this.fields.author_email.value;
     form.description = this.fields.description.value;
-    form.extra_packages = this.fields.extra_packages.value.split(",").map((item) => item.trim()).filter(Boolean);
+    form.extra_packages = splitExtraPackages(this.fields.extra_packages.value);
     return form;
   }
 

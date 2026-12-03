@@ -381,6 +381,15 @@ def test_extra_packages_with_spaces_or_control_characters(package: str) -> None:
     ]
 
 
+def test_compatible_release_extra_package_is_accepted() -> None:
+    check = browser.check_form(
+        form(level="single-file", customise=True, extra_packages=["httpx~=0.27"])
+    )
+    assert check["ok"], check["problems"]
+    command = check["command"]
+    assert command[command.index("httpx~=0.27") - 1] == "--extra-package"
+
+
 def test_extra_packages_on_hello() -> None:
     assert problems_of(form(customise=True, extra_packages=["orjson"])) == [
         {"field": "extra_packages", "code": "not_offered", "params": {"level": "hello"}}

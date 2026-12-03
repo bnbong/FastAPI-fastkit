@@ -30,6 +30,7 @@ from fastapi_fastkit.generation import browser, seeded_secret_factory
 from fastapi_fastkit.generation.guide import next_steps
 from fastapi_fastkit.utils import platform
 from fastapi_fastkit.utils.filemodes import is_executable_path
+from tests.fs_names import skip_unless_encodable_name, unencodable_name_reason
 
 CASES_FILE = (
     Path(__file__).resolve().parents[1] / "fixtures" / "web_generator" / "cases.json"
@@ -106,12 +107,36 @@ def test_untouched_customise_gives_the_production_command() -> None:
     assert "--feature" not in plain["command"]
 
 
+@pytest.mark.parametrize(
+    "encoding, skipped",
+    [("utf-8", False), ("ascii", True), ("cp1252", False), ("cp949", True)],
+)
+def test_unencodable_project_names_are_skipped(
+    encoding: str, skipped: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The CI encoding-guard job (C locale, PYTHONUTF8=0) uses ASCII file
+    # names; macOS and Windows never do, so the encoding is patched here.
+    assert "café_api" in {case["form"]["project_name"] for case in NATIVE}
+    monkeypatch.setattr("sys.getfilesystemencoding", lambda: encoding)
+    reason = unencodable_name_reason("café_api")
+    assert (reason is not None) is skipped
+    if skipped:
+        assert reason is not None and repr(encoding) in reason
+        with pytest.raises(pytest.skip.Exception, match="cannot be a file name"):
+            skip_unless_encodable_name("café_api")
+    else:
+        skip_unless_encodable_name("café_api")
+    assert unencodable_name_reason("hello_app") is None
+
+
 @pytest.mark.parametrize("case", NATIVE, ids=[case["id"] for case in NATIVE])
 def test_web_zip_equals_cli_project(
     case: Dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     form, lang = case["form"], case.get("lang", "en")
     name = form["project_name"]
+    # Both sides write a directory named after the project.
+    skip_unless_encodable_name(name)
     check = browser.check_form(form, lang)
     assert check["ok"], check
     archive, meta = browser.build(

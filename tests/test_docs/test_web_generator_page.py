@@ -6,10 +6,15 @@
 # --------------------------------------------------------------------------
 import json
 import re
+import shlex
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Dict, List, Set
 
 import pytest
+
+from fastapi_fastkit.generation import browser
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
@@ -186,6 +191,7 @@ def test_core_module_has_no_dom_access() -> None:
         "makeSecret",
         "sha256Hex",
         "MANIFEST_SCHEMA",
+        "splitExtraPackages",
     ):
         assert re.search(
             r"export (async function|function|class|const) %s\b" % export, code
@@ -328,3 +334,144 @@ def test_core_keeps_the_package_loading_error() -> None:
     code = _read(JS / "web-generator-core.mjs")
     assert "errorCallback() {}" not in code
     assert re.search(r"errorCallback\(message\)", code)
+
+
+# ------------------------------------------------------------------
+# The extra packages field (splitExtraPackages in the core module)
+# ------------------------------------------------------------------
+
+#: Field text -> the form's ``extra_packages``. Commas inside [extras] and
+#: before a version operator stay in the entry; spaces there are dropped.
+EXTRA_PACKAGES = [
+    ("orjson, httpx", ["orjson", "httpx"]),
+    ("httpx>=0.27,<1", ["httpx>=0.27,<1"]),
+    ("httpx>=0.27, <1", ["httpx>=0.27,<1"]),
+    ("httpx>=0.27 , <1", ["httpx>=0.27,<1"]),
+    ("httpx>=0.27, !=0.27.1", ["httpx>=0.27,!=0.27.1"]),
+    ("httpx~=0.27, <1", ["httpx~=0.27,<1"]),
+    ("pydantic[email,timezone]", ["pydantic[email,timezone]"]),
+    ("pydantic[email, timezone]", ["pydantic[email,timezone]"]),
+    (
+        "pydantic[email,timezone]>=2,<3, orjson",
+        ["pydantic[email,timezone]>=2,<3", "orjson"],
+    ),
+    ("orjson\nhttpx\r\n  fastapi-users", ["orjson", "httpx", "fastapi-users"]),
+    ("orjson httpx", ["orjson", "httpx"]),
+    ("", []),
+    (" , ,", []),
+    (",orjson,, httpx,", ["orjson", "httpx"]),
+]
+#: Broken input stays in entries the Python check then names.
+EXTRA_PACKAGES_INVALID = [
+    (",<1", ["<1"]),
+]
+#: Splitting only: the Python check accepts an unclosed "[" (it reads only
+#: the name part), which is not the page's call.
+EXTRA_PACKAGES_SPLIT_ONLY = [
+    ("pydantic[email, orjson", ["pydantic[email,orjson"]),
+]
+
+
+def test_extra_packages_field_uses_the_core_parser() -> None:
+    source = _read(JS / "web-generator.mjs")
+    assert 'import { splitExtraPackages } from "./web-generator-core.mjs";' in source
+    form_data = _method(source, "formData")
+    assert (
+        "form.extra_packages = splitExtraPackages(this.fields.extra_packages.value);"
+        in form_data
+    )
+    assert '.split(",")' not in form_data
+
+
+@pytest.fixture(scope="module")
+def split_by_node() -> Dict[str, List[str]]:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is not installed")
+    script = (
+        "import { readFileSync } from 'node:fs';"
+        "import { pathToFileURL } from 'node:url';"
+        "const [core] = process.argv.slice(1);"
+        "const { splitExtraPackages } = await import(pathToFileURL(core).href);"
+        "const texts = JSON.parse(readFileSync(0, 'utf8'));"
+        "const out = Object.fromEntries(texts.map((t) => [t, splitExtraPackages(t)]));"
+        "process.stdout.write(JSON.stringify(out));"
+    )
+    result = subprocess.run(
+        [node, "--input-type=module", "-e", script, str(JS / "web-generator-core.mjs")],
+        input=json.dumps(
+            [
+                text
+                for text, _ in EXTRA_PACKAGES
+                + EXTRA_PACKAGES_INVALID
+                + EXTRA_PACKAGES_SPLIT_ONLY
+            ]
+        ),
+        capture_output=True,
+        encoding="utf-8",
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    EXTRA_PACKAGES + EXTRA_PACKAGES_INVALID + EXTRA_PACKAGES_SPLIT_ONLY,
+)
+def test_split_extra_packages_under_node(
+    text: str, expected: List[str], split_by_node: Dict[str, List[str]]
+) -> None:
+    assert split_by_node[text] == expected
+
+
+def _extra_packages_form(packages: List[str]) -> Dict[str, object]:
+    return {
+        "schema": 1,
+        "project_name": "extra_app",
+        "level": "single-file",
+        "customise": True,
+        "extra_packages": packages,
+    }
+
+
+@pytest.mark.parametrize(
+    "packages", [expected for _, expected in EXTRA_PACKAGES if expected]
+)
+def test_split_extra_packages_pass_the_python_check(packages: List[str]) -> None:
+    check = browser.check_form(_extra_packages_form(packages))
+    assert check["ok"], check["problems"]
+    assert check["command"].count("--extra-package") == len(packages)
+    # The bash command line gives back each entry as one argument.
+    shown = shlex.split(check["command_text"])
+    assert shown.count("--extra-package") == len(packages)
+    for package in packages:
+        assert shown[shown.index(package) - 1] == "--extra-package"
+
+
+@pytest.mark.parametrize("text, packages", EXTRA_PACKAGES_INVALID)
+def test_broken_extra_packages_fail_the_python_check(
+    text: str, packages: List[str]
+) -> None:
+    check = browser.check_form(_extra_packages_form(packages))
+    assert not check["ok"]
+    assert check["problems"] == [
+        {
+            "field": "extra_packages",
+            "code": "package",
+            "params": {"package": packages[0]},
+        }
+    ]
+
+
+def test_multi_constraint_requirement_is_quoted_for_both_shells() -> None:
+    check = browser.check_form(
+        _extra_packages_form(["httpx>=0.27,<1", "pydantic[email,timezone]>=2,<3"])
+    )
+    assert check["ok"], check["problems"]
+    bash, powershell = check["command_text"], check["command_text_windows"]
+    assert '--extra-package "httpx>=0.27,<1"' in bash
+    assert '--extra-package "pydantic[email,timezone]>=2,<3"' in bash
+    assert "--extra-package 'httpx>=0.27,<1'" in powershell
+    assert "--extra-package 'pydantic[email,timezone]>=2,<3'" in powershell

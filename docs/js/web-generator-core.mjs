@@ -1,6 +1,7 @@
 // Runs the fastkit generator in Pyodide. Environment-neutral on purpose: no
 // DOM access, so the docs page's worker and the Node CI runner
-// (scripts/web_generator/generate.mjs) execute exactly this code.
+// (scripts/web_generator/generate.mjs) execute exactly this code. The page
+// also takes its pure form helpers (splitExtraPackages) from here.
 
 export const MANIFEST_SCHEMA = 1;
 
@@ -30,6 +31,56 @@ export function makeSecret() {
 export async function sha256Hex(bytes) {
   const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// A comma followed by one of these continues the version specifier
+// ("httpx>=0.27,<1") instead of starting a new package.
+const VERSION_OPERATOR = /^[<>=!~]/;
+const SPACE = /\s/;
+
+// The extra packages field: entries separated by commas, spaces or newlines.
+// A comma inside [extras] or before a version operator stays in its entry,
+// and spaces there are dropped, because the Python check rejects an entry
+// with inner spaces: "pydantic[email, timezone]>=2, <3" is one entry,
+// "pydantic[email,timezone]>=2,<3".
+export function splitExtraPackages(text) {
+  const source = String(text);
+  const entries = [];
+  let current = "";
+  let depth = 0;
+  const next = (from) => {
+    let index = from;
+    while (index < source.length && SPACE.test(source[index])) index += 1;
+    return index;
+  };
+  const flush = () => {
+    if (current) entries.push(current);
+    current = "";
+  };
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    if (SPACE.test(char)) {
+      if (depth > 0) continue;
+      const after = next(index);
+      // Spaces before a comma: the comma decides.
+      if (source[after] !== ",") flush();
+      index = after - 1;
+    } else if (char === "," && depth === 0) {
+      const after = next(index + 1);
+      if (current && VERSION_OPERATOR.test(source.slice(after))) {
+        current += ",";
+        index = after - 1;
+      } else {
+        flush();
+      }
+    } else {
+      if (char === "[") depth += 1;
+      else if (char === "]" && depth > 0) depth -= 1;
+      current += char;
+    }
+  }
+  flush();
+  return entries;
 }
 
 function isMissing(error) {

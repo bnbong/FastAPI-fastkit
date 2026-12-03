@@ -183,11 +183,27 @@ def _zip(
     with zipfile.ZipFile(buffer, "w") as archive:
         for name, data in entries:
             info = zipfile.ZipInfo(name, date_time=(2026, 12, 3, 12, 0, 0))
+            # The constructor cuts the name at a NUL and, on Windows, turns
+            # each backslash into "/"; the name set afterwards is stored as is.
+            info.filename = name
             info.compress_type = compress_type
             info.create_system = create_system
             info.external_attr = (file_type | (modes or {}).get(name, mode)) << 16
             archive.writestr(info, data)
     return buffer.getvalue()
+
+
+class _WindowsSeparators:
+    """A view of ``os`` with Windows path separators, for ``zipfile.os``."""
+
+    sep = "\\"
+    altsep = "/"
+
+    def __init__(self, real: ModuleType) -> None:
+        self._real = real
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._real, name)
 
 
 def _tree(files: Dict[str, bytes], modes: Optional[Dict[str, int]] = None) -> Any:
@@ -883,8 +899,31 @@ class TestZipProblems:
         ],
     )
     def test_unsafe_names(self, name: str, reason: str) -> None:
-        problems = compare.zip_problems(_zip([(name, b"")]), "demo")
+        data = _zip([(name, b"")])
+        assert name.encode("ascii") in data  # stored exactly, on every OS
+        problems = compare.zip_problems(data, "demo")
         assert problems == [f"{name!r}: {reason}"]
+
+    def test_nul_in_stored_name(self) -> None:
+        data = _zip([("demo/a\x00b", b"")])
+        assert b"demo/a\x00b" in data
+        assert compare.zip_problems(data, "demo") == ["'demo/a\\x00b': NUL in name"]
+
+    @pytest.mark.parametrize(
+        "name, reason",
+        [("demo\\evil", "backslash in name"), ("demo/a\x00b", "NUL in name")],
+    )
+    def test_unsafe_names_under_windows_separators(
+        self, name: str, reason: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # zipfile reads os.sep / os.altsep at call time; Windows has "\\"
+        # and "/". Only zipfile's view of os changes, so pytest is unaffected.
+        windows_os = _WindowsSeparators(os)
+        monkeypatch.setattr(zipfile, "os", windows_os)
+        assert zipfile.ZipInfo("demo\\evil").filename == "demo/evil"
+        data = _zip([(name, b"")])
+        assert name.encode("ascii") in data
+        assert compare.zip_problems(data, "demo") == [f"{name!r}: {reason}"]
 
     def test_unsafe_name_reason_for_empty_and_nul(self) -> None:
         assert compare.unsafe_name_reason("") == "empty name"

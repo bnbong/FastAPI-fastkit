@@ -259,11 +259,12 @@
       "customise": true,
       "extra_packages": [
         "orjson",
-        "httpx2>=0.1"
+        "httpx2>=0.1",
+        "tenacity>=9.0,<10"
       ]
     },
     "native": true,
-    "covers": "--extra-package"
+    "covers": "--extra-package, a multi-clause specifier"
   },
   {
     "id": "23-domain-identity",

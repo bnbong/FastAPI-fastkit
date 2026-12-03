@@ -58,6 +58,16 @@ def unsafe_name_reason(name: str) -> Optional[str]:
     return None
 
 
+def stored_name(info: zipfile.ZipInfo) -> str:
+    """The entry name as stored in the zip, before zipfile normalises it.
+
+    ``ZipInfo.filename`` is cut at the first NUL and, on Windows, has every
+    backslash turned into "/" (``os.sep``), which would hide exactly the
+    names :func:`unsafe_name_reason` looks for.
+    """
+    return info.orig_filename
+
+
 def zip_problems(data: bytes, root: str) -> List[str]:
     """Hygiene problems of a web zip whose entries must all live under ``root/``."""
     problems: List[str] = []
@@ -67,14 +77,13 @@ def zip_problems(data: bytes, root: str) -> List[str]:
         return [f"not a zip file: {exc}"]
     with archive:
         infos = archive.infolist()
-        names = [info.filename for info in infos]
+        names = [stored_name(info) for info in infos]
         if not infos:
             problems.append("the zip is empty")
         if names != sorted(names):
             problems.append("entries are not sorted by name")
         seen: set[str] = set()
-        for info in infos:
-            name = info.filename
+        for info, name in zip(infos, names):
             if name in seen:
                 problems.append(f"{name}: duplicate entry")
             seen.add(name)

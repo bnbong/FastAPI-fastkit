@@ -121,6 +121,7 @@ class TestNames:
         ("requirement", "name"),
         [
             ("sqlalchemy[asyncio]>=2", "sqlalchemy"),
+            ("httpx~=0.27", "httpx"),
             ("Foo_Bar.baz", "foo-bar-baz"),
             ("  pytest ; python_version>'3'", "pytest"),
             ("-r requirements.txt", "-r requirements-txt"),

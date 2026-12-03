@@ -42,8 +42,8 @@ def validate_package_name(package: str) -> bool:
     if not package or not isinstance(package, str):
         return False
 
-    # Remove version specifiers and extras for validation
-    package_name = re.split(r"[<>=!\[]", package)[0].strip()
+    # Remove version specifiers (``~=`` included) and extras for validation
+    package_name = re.split(r"[<>=!~\[]", package)[0].strip()
 
     # Basic package name pattern: letters, numbers, hyphens, underscores, dots
     # Must start with letter or number
