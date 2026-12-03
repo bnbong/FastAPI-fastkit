@@ -59,6 +59,7 @@ plugins:
           build: true
           nav_translations:
             Home: 홈
+            Web Generator: 웹 생성기
             User Guide: 사용자 가이드
             Tutorial: 튜토리얼
             Contributing: 기여하기
@@ -69,6 +70,7 @@ plugins:
           build: true
           nav_translations:
             Home: ホーム
+            Web Generator: Webジェネレーター
             User Guide: ユーザーガイド
             Tutorial: チュートリアル
             Contributing: 貢献
@@ -79,6 +81,7 @@ plugins:
           build: true
           nav_translations:
             Home: 首页
+            Web Generator: 网页生成器
             User Guide: 用户指南
             Tutorial: 教程
             Contributing: 贡献
@@ -89,6 +92,7 @@ plugins:
           build: true
           nav_translations:
             Home: Inicio
+            Web Generator: Generador web
             User Guide: Guía del Usuario
             Tutorial: Tutorial
             Contributing: Contribuir
@@ -99,6 +103,7 @@ plugins:
           build: true
           nav_translations:
             Home: Accueil
+            Web Generator: Générateur web
             User Guide: Guide de l'Utilisateur
             Tutorial: Tutoriel
             Contributing: Contribuer
@@ -109,6 +114,7 @@ plugins:
           build: true
           nav_translations:
             Home: Startseite
+            Web Generator: Web-Generator
             User Guide: Benutzerhandbuch
             Tutorial: Tutorial
             Contributing: Beitragen
@@ -117,6 +123,7 @@ plugins:
 
 nav:
   - Home: index.md
+  - Web Generator: start/web-generator.md
   - User Guide:
     - Installation: user-guide/installation.md
     - Quick Start: user-guide/quick-start.md
@@ -168,6 +175,7 @@ markdown_extensions:
 extra_css:
   - css/termynal.css
   - css/custom.css
+  - css/web-generator.css
 
 extra_javascript:
   - js/termynal.js

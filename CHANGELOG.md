@@ -64,6 +64,11 @@ Every 401 carries `WWW-Authenticate`, and each project reads its configuration f
 - When `startdemo` or `init` fails or is interrupted after overwriting files in an existing directory, those files get their original content back and the files the run created are removed; a file that cannot be restored keeps its original copy in a backup directory whose path is printed. An existing `.env` is kept even when a custom template ships one.
 - `addroute` no longer treats a router registration or import under `if TYPE_CHECKING:` or `if False:` as present, and inserts imports below `from __future__` imports when the import anchor sits above them.
 
+### Web generator
+
+- A web generator page on the documentation site, in all seven languages, creates a project in your browser and downloads it as a zip with the same files as `fastkit init ... --no-venv`; it shows the matching command line and the next steps, and nothing you enter is uploaded.
+- Level, feature and next-step texts are translated for the documentation languages; the CLI and the generated files stay English.
+
 ### `fastkit init` options
 
 - **JWT** generates an OAuth2 password flow: `POST /api/v1/auth/register`, `POST /api/v1/auth/token` and `GET /api/v1/users/me`, with users stored in the selected SQL database or MongoDB (in memory otherwise).

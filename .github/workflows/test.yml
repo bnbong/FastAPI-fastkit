@@ -55,7 +55,9 @@ jobs:
           # PDM is already installed via setup-pdm action
 
       - name: Install dependencies
-        run: pdm install -G dev
+        # test-runtime: FastAPI and friends, so the tests that start generated
+        # applications run instead of skipping.
+        run: pdm install -G dev -G test-runtime
 
       - name: Run tests with coverage
         if: runner.os == 'Linux'
@@ -102,7 +104,9 @@ jobs:
           pip install poetry
 
       - name: Install dependencies
-        run: pdm install -G dev
+        # test-runtime: FastAPI and friends, so the tests that start generated
+        # applications run instead of skipping.
+        run: pdm install -G dev -G test-runtime
 
       - name: Fail on implicit text encodings in fastapi_fastkit
         env:

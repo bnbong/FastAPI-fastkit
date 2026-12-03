@@ -202,19 +202,20 @@ def _check_feature_keys(features: Mapping[str, Any]) -> None:
             raise ChoiceError(f"Unknown feature '{key}'. Allowed: {', '.join(allowed)}")
 
 
-def effective_selection(choice: ProjectChoice) -> dict[str, FeatureValue]:
+def raw_selection(choice: ProjectChoice) -> dict[str, FeatureValue]:
     """
-    The selection a level choice generates: :func:`default_selection` with
-    the explicit answers applied and the catalog's ``implies`` rules
-    resolved (``docker-compose`` adds ``Docker``). An explicit
+    The selection a level choice asks for, before the catalog rules:
+    :func:`default_selection` with the explicit answers applied. An explicit
     ``migrations`` answer wins over the SQL adjustment. Multi axes are
     tuples in catalog order.
 
+    Evaluate it with :func:`fastapi_fastkit.catalog.evaluate` and a
+    translated catalog to get the rule errors and notes in another
+    language (the browser page does).
+
     A template choice or a template level has no selection (``{}``).
 
-    :raises ChoiceError: For an unknown level, database or feature key, or
-        when a catalog ``requires`` rule fails (the rule messages joined by
-        ``" | "``)
+    :raises ChoiceError: For an unknown level, database or feature key
     """
     if choice.template is not None and choice.level is None:
         return {}
@@ -231,7 +232,25 @@ def effective_selection(choice: ProjectChoice) -> dict[str, FeatureValue]:
     for axis in catalog.axes:
         if axis.multi:
             selection[axis.id] = _multi_value(axis, selection[axis.id])
+    return selection
 
+
+def effective_selection(choice: ProjectChoice) -> dict[str, FeatureValue]:
+    """
+    The selection a level choice generates: :func:`raw_selection` with the
+    catalog's ``implies`` rules resolved (``docker-compose`` adds
+    ``Docker``). Multi axes are tuples in catalog order.
+
+    A template choice or a template level has no selection (``{}``).
+
+    :raises ChoiceError: For an unknown level, database or feature key, or
+        when a catalog ``requires`` rule fails (the rule messages joined by
+        ``" | "``)
+    """
+    selection = raw_selection(choice)
+    if not selection:
+        return {}
+    catalog = _catalog()
     outcome = evaluate(selection, catalog)
     if outcome.errors:
         raise ChoiceError(" | ".join(outcome.errors))
@@ -608,6 +627,7 @@ __all__ = [
     "dropped_dependencies_warning",
     "effective_selection",
     "level_ids",
+    "raw_selection",
     "selection_notes",
     "uses_template_mode",
 ]

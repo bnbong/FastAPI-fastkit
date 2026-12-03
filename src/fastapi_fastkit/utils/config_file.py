@@ -20,14 +20,14 @@ import os
 import tomllib
 from typing import Any, Dict, List, Tuple
 
-from fastapi_fastkit.backend.interactive.validators import (
-    validate_email_format,
-    validate_project_name,
-)
 from fastapi_fastkit.backend.project_builder.config_schema import (
     ConfigSchemaError,
     normalize_project_config,
     validate_project_config_schema,
+)
+from fastapi_fastkit.utils.validation import (
+    validate_email_format,
+    validate_project_name,
 )
 
 JSON_EXTENSIONS: Tuple[str, ...] = (".json",)
@@ -178,8 +178,8 @@ def validate_project_config(
     """
     Validate a loaded configuration against the interactive-mode rules.
 
-    Reuses ``interactive.validators`` so a file-driven run is held to exactly
-    the same standard as an answered prompt.
+    Reuses the interactive validators (``utils.validation``) so a file-driven
+    run is held to exactly the same standard as an answered prompt.
 
     :param config: Configuration dictionary
     :param check_combinations: Also apply the feature combination rules;

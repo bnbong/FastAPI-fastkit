@@ -42,8 +42,9 @@ from fastapi_fastkit.backend.project_builder.dependency_collector import (
 from fastapi_fastkit.core.settings import settings
 from fastapi_fastkit.generation.spec import GenerationSpec
 from fastapi_fastkit.utils.logging import debug_log
-from fastapi_fastkit.utils.main import print_success
+from fastapi_fastkit.utils.output import print_success
 from fastapi_fastkit.utils.textio import read_text_preserving_newlines
+from fastapi_fastkit.utils.validation import sanitize_custom_packages
 
 #: Files that can hold a project's dependency declarations.
 DEPENDENCY_FILES: tuple[str, ...] = (
@@ -77,11 +78,6 @@ def classify(requirements: Iterable[str]) -> DependencySet:
 
 def sanitized_custom_packages(packages: Sequence[str]) -> List[str]:
     """Custom package entries cleaned the way the interactive prompt does."""
-    # Imported lazily: the interactive package pulls in the prompt modules.
-    from fastapi_fastkit.backend.interactive.validators import (
-        sanitize_custom_packages,
-    )
-
     return sanitize_custom_packages(list(packages))
 
 

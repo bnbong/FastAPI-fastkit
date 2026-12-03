@@ -1,0 +1,387 @@
+[levels."hello"]
+label = "Hello"
+description = "main.py 하나에 엔드포인트 3개, 메모리 데이터, 테스트가 들어 있습니다."
+read_first = "`main.py`를 위에서 아래로 읽어 보세요. 각 주석에는 해당 코드를 설명하는 FastAPI 튜토리얼 페이지의 링크가 있습니다."
+extend = "기존 코드를 본떠서 리소스를 추가하세요. `Item` 모델, `create_item`, `read_item`과 이들의 테스트를 복사한 다음 `/users`에 맞게 이름을 바꾸면 됩니다."
+
+[levels."single-file"]
+label = "단일 파일"
+description = "설정과 테스트를 포함한 앱 전체가 모듈 하나에 들어 있습니다."
+read_first = "`src/main.py`를 읽어 보세요. 설정, 앱, 라우트가 모듈 하나에 모여 있습니다."
+
+[levels."layered"]
+label = "계층형"
+description = "라우트, CRUD, 스키마, 코어 설정이 계층별로 나뉘어 있습니다."
+read_first = "`src/main.py`를 읽은 다음 `src/api/routes/items.py`, `src/crud/items.py`, `src/schemas/items.py`를 읽어 보세요."
+
+[levels."domain"]
+label = "도메인형"
+description = "도메인마다 라우터, 서비스, 리포지토리를 담은 패키지가 하나씩 있습니다."
+read_first = "`src/app/main.py`를 읽은 다음 `src/app/domains/items/`의 `router.py`, `service.py`, `repository.py`를 읽어 보세요."
+
+[levels."production"]
+label = "프로덕션"
+description = "도메인형에 PostgreSQL, Alembic, JWT, CI, Docker를 더한 구성입니다."
+read_first = "`src/app/main.py`를 읽은 다음 `src/app/domains/items/`를 읽어 보세요. README.md에 선택한 기능이 하나씩 설명되어 있습니다."
+
+[presets."single-module"]
+summary = "모든 코드가 모듈 하나에 들어 있어서 작은 스크립트나 프로토타입에 알맞습니다."
+
+[presets."classic-layered"]
+summary = "api/routes, crud, schemas, core로 나눈 계층형 구조입니다(fastapi-default와 같은 방식)."
+
+[presets."domain-starter"]
+summary = "도메인 중심 구조로, src/app/domains/<concept>/ 아래에 router/service/repository를 둡니다(권장)."
+
+[templates."fastapi-hello"]
+description = "가장 작은 FastAPI 앱입니다. 엔드포인트 3개, 모델 1개, 그 테스트가 들어 있습니다."
+read_first = "`main.py`를 위에서 아래로 읽어 보세요. 각 주석에는 해당 코드를 설명하는 FastAPI 튜토리얼 페이지의 링크가 있습니다."
+extend = "기존 코드를 본떠서 리소스를 추가하세요. `Item` 모델, `create_item`, `read_item`과 이들의 테스트를 복사한 다음 `/users`에 맞게 이름을 바꾸면 됩니다."
+
+[templates."fastapi-single-module"]
+description = "FastAPI 단일 모듈 템플릿입니다."
+read_first = "`src/main.py`를 읽어 보세요. 설정, 앱, 라우트가 모듈 하나에 모여 있습니다."
+
+[templates."fastapi-default"]
+description = "간단한 FastAPI 프로젝트입니다."
+read_first = "`src/main.py`를 읽은 다음 `src/api/routes/items.py`, `src/crud/items.py`, `src/schemas/items.py`를 읽어 보세요."
+
+[templates."fastapi-domain-starter"]
+description = "FastAPI 도메인 스타터입니다."
+read_first = "`src/app/main.py`를 읽은 다음 `src/app/domains/items/`의 `router.py`, `service.py`, `repository.py`를 읽어 보세요."
+
+[templates."fastapi-custom-response"]
+description = "커스텀 응답 시스템을 갖춘 비동기 아이템 관리 API입니다."
+read_first = "`src/main.py`를 읽은 다음 `src/helper/responses.py`와 `src/api/routes/items.py`를 읽으면 응답 envelope의 구조를 볼 수 있습니다."
+
+[templates."fastapi-auth-jwt"]
+description = "JWT 인증을 갖춘 FastAPI 프로젝트입니다."
+read_first = "`src/app/main.py`를 읽은 다음 `src/app/domains/auth/`와 `src/app/core/security.py`를 읽어 보세요."
+
+[templates."fastapi-sqlmodel"]
+description = "SQLModel을 사용하는 FastAPI 프로젝트입니다."
+read_first = "`src/app/main.py`를 읽은 다음 `src/app/domains/items/`와 `src/app/db/session.py`를 읽어 보세요. PostgreSQL이나 MySQL로 바꾸는 방법은 README에 설명되어 있습니다."
+
+[templates."fastapi-mcp"]
+description = "MCP를 사용하는 FastAPI 프로젝트입니다."
+read_first = "`src/main.py`를 읽은 다음 `src/mcp_server/router.py`와 `src/auth/`를 읽어 보세요."
+
+[templates."fastapi-llm-agent"]
+description = "LLM 에이전트를 사용하는 FastAPI 프로젝트입니다."
+read_first = "`src/app/main.py`를 읽은 다음 `src/app/api/chat.py`와 `src/app/llm/agent.py`를 읽어 보세요."
+
+[package_managers."pip"]
+description = "Python 표준 패키지 관리자입니다."
+
+[package_managers."uv"]
+description = "빠른 Python 패키지 관리자입니다."
+
+[package_managers."pdm"]
+description = "최신 방식의 Python 의존성 관리 도구입니다."
+
+[package_managers."poetry"]
+description = "Python 의존성 관리와 패키징을 함께 지원하는 도구입니다."
+
+[axes."database"]
+label = "데이터베이스"
+description = "데이터베이스와 ORM을 선택합니다."
+
+[axes."database".options."PostgreSQL"]
+summary = "asyncpg 기반 비동기 SQLAlchemy로 PostgreSQL을 사용합니다."
+guide = "asyncpg를 통해 PostgreSQL에 연결하는 비동기 SQLAlchemy 엔진과, 요청마다 만들어지는 세션(`SessionDep`)을 제공합니다. `.env`에 `DATABASE_URL`을 설정하세요. `GET /ready`가 연결 상태를 확인합니다."
+
+[axes."database".options."MySQL"]
+summary = "aiomysql 기반 비동기 SQLAlchemy로 MySQL을 사용합니다."
+guide = "aiomysql을 통해 MySQL에 연결하는 비동기 SQLAlchemy 엔진과, 요청마다 만들어지는 세션(`SessionDep`)을 제공합니다. `.env`에 `DATABASE_URL`을 설정하세요. `GET /ready`가 연결 상태를 확인합니다."
+
+[axes."database".options."MongoDB"]
+summary = "PyMongo의 비동기 클라이언트로 MongoDB를 사용합니다."
+guide = "앱이 시작될 때 열리고 종료될 때 닫히는 PyMongo 비동기 클라이언트를 제공합니다. `.env`에 `MONGODB_URL`을 설정하세요. `GET /ready`가 서버에 ping을 보냅니다."
+
+[axes."database".options."Redis"]
+summary = "Redis를 키-값 저장소로 사용합니다(redis-py asyncio 클라이언트)."
+guide = "앱이 종료될 때 닫히는 redis-py asyncio 클라이언트(`redis_client`)를 제공합니다. `.env`에 `REDIS_URL`을 설정하세요."
+
+[axes."database".options."SQLite"]
+summary = "aiosqlite 기반 비동기 SQLAlchemy로 SQLite 파일을 사용하며, 서버가 필요 없습니다."
+guide = "aiosqlite를 통해 SQLite 파일에 연결하는 비동기 SQLAlchemy 엔진과, 요청마다 만들어지는 세션(`SessionDep`)을 제공합니다. 서버는 필요 없습니다. `.env`의 `DATABASE_URL`에 파일을 지정합니다."
+
+[axes."database".options."None"]
+label = "없음"
+summary = "데이터베이스를 사용하지 않습니다."
+
+[axes."authentication"]
+label = "인증"
+description = "사용자 인증과 권한 부여를 선택합니다."
+
+[axes."authentication".options."JWT"]
+summary = "JWT를 사용하는 OAuth2 패스워드 플로우입니다(API에 권장)."
+guide = "OAuth2 패스워드 플로우를 제공합니다. `POST /api/v1/auth/token`은 `SECRET_KEY`로 서명한 JWT를 반환하고, `CurrentUser` 의존성이 엔드포인트를 보호합니다."
+
+[axes."authentication".options."OAuth2"]
+summary = "authlib를 사용하는 OAuth2입니다."
+guide = "Authlib로 Google이나 GitHub 계정 로그인을 제공합니다. `.env`에 `GOOGLE_*` 또는 `GITHUB_*` 인증 정보를 설정하면 해당 제공자가 활성화됩니다."
+
+[axes."authentication".options."FastAPI-Users"]
+summary = "완전한 사용자 관리 기능입니다(JWT, SQL 데이터베이스 전용)."
+guide = "FastAPI-Users의 회원 가입, 로그인, 사용자 관리 기능을 제공하며, 사용자 정보는 SQL 데이터베이스에 저장됩니다."
+
+[axes."authentication".options."Session-based"]
+summary = "전통적인 세션 기반 인증입니다."
+guide = "로그인하면 서명된 세션 쿠키가 설정되고, 로그아웃하면 해당 계정의 모든 세션이 종료됩니다."
+
+[axes."authentication".options."None"]
+label = "없음"
+summary = "인증을 사용하지 않습니다."
+
+[axes."async_tasks"]
+label = "백그라운드 작업"
+description = "백그라운드 작업 처리를 선택합니다."
+
+[axes."async_tasks".options."Celery"]
+guide = "Celery 워커와, Redis에 작업을 등록하는 `/api/v1/tasks` 엔드포인트를 제공합니다. 워커는 API와 별도로 실행해야 합니다."
+
+[axes."async_tasks".options."Dramatiq"]
+guide = "Dramatiq 워커와, Redis에 작업을 등록하는 `/api/v1/tasks` 엔드포인트를 제공합니다. 워커는 API와 별도로 실행해야 합니다."
+
+[axes."async_tasks".options."None"]
+label = "없음"
+
+[axes."testing"]
+label = "테스트"
+description = "테스트 프레임워크와 도구를 선택합니다."
+
+[axes."testing".options."Basic"]
+summary = "API 테스트를 위한 pytest와 httpx입니다."
+guide = "기능마다 테스트 모듈이 하나씩 있는 pytest 설정입니다(SQL 데이터베이스는 메모리 SQLite를 사용합니다)."
+
+[axes."testing".options."Coverage"]
+summary = "기본 구성에 코드 커버리지를 더합니다."
+guide = "기능마다 테스트 모듈이 하나씩 있는 pytest 설정입니다(SQL 데이터베이스는 메모리 SQLite를 사용합니다). `pytest --cov`로 커버리지를 확인할 수 있습니다."
+
+[axes."testing".options."Advanced"]
+summary = "커버리지에 픽스처용 faker와 factory-boy를 더합니다."
+guide = "기능마다 테스트 모듈이 하나씩 있는 pytest 설정입니다(SQL 데이터베이스는 메모리 SQLite를 사용합니다). `pytest --cov`로 커버리지를 확인할 수 있고, `tests/factories.py`에 faker와 factory-boy 팩토리가 있습니다."
+
+[axes."testing".options."None"]
+label = "없음"
+summary = "테스트 프레임워크를 사용하지 않습니다."
+
+[axes."caching"]
+label = "캐싱"
+description = "응답과 데이터 캐싱을 선택합니다."
+
+[axes."caching".options."Redis"]
+guide = "Redis에서 동작하는 fastapi-cache2로 응답을 캐싱합니다. `/api/v1/cache` 아래의 라우터에서 데코레이터 사용법을 볼 수 있습니다."
+
+[axes."caching".options."None"]
+label = "없음"
+
+[axes."monitoring"]
+label = "모니터링"
+description = "애플리케이션 모니터링과 로깅을 선택합니다."
+
+[axes."monitoring".options."Loguru"]
+summary = "Loguru로 로깅을 강화합니다."
+guide = "Loguru가 애플리케이션과 Uvicorn의 로그 출력을 대신 처리합니다."
+
+[axes."monitoring".options."OpenTelemetry"]
+summary = "분산 추적과 메트릭을 제공합니다."
+guide = "모든 요청을 추적하고, 생성된 스팬(span)을 OTLP로 내보냅니다. 내보내기 설정은 `.env`에서 지정하세요."
+
+[axes."monitoring".options."Prometheus"]
+summary = "Prometheus 메트릭 계측을 제공합니다."
+guide = "요청 메트릭을 `/metrics`에서 제공합니다."
+
+[axes."monitoring".options."None"]
+label = "없음"
+summary = "추가 모니터링을 사용하지 않습니다."
+
+[axes."utilities"]
+label = "유틸리티"
+description = "추가 유틸리티와 미들웨어를 선택합니다."
+
+[axes."utilities".options."Rate-Limiting"]
+summary = "클라이언트별 API 요청 횟수를 제한합니다(limits)."
+guide = "모든 라우트에 클라이언트별 제한(`RATE_LIMIT_DEFAULT`)을 적용하며, 인증을 선택한 경우 로그인 엔드포인트에는 더 엄격한 제한(`RATE_LIMIT_AUTH`)을 적용합니다. 제한을 넘긴 클라이언트는 429 응답을 받습니다."
+
+[axes."utilities".options."WebSocket"]
+summary = "WebSocket 엔드포인트 예제입니다(websockets)."
+guide = "`/ws`의 WebSocket 엔드포인트와 `GET /api/v1/connections`를 제공합니다."
+
+[axes."utilities".options."None"]
+label = "없음"
+
+[axes."migrations"]
+label = "마이그레이션"
+description = "데이터베이스 스키마 마이그레이션을 선택합니다."
+
+[axes."migrations".options."Alembic"]
+summary = "alembic.ini, 비동기 alembic/env.py, scripts/migrate.sh를 만듭니다."
+guide = "`alembic/`에 Alembic 마이그레이션을 구성합니다. `alembic upgrade head`는 테이블을 만들고, `alembic revision --autogenerate -m \"add orders\"`는 모델 변경을 기록합니다."
+
+[axes."migrations".options."None"]
+label = "없음"
+summary = "마이그레이션 도구를 사용하지 않습니다."
+
+[axes."tooling"]
+label = "개발자 도구"
+description = "개발자 도구와 CI 설정을 선택합니다."
+
+[axes."tooling".options."ruff"]
+summary = "pyproject.toml에 ruff와 ruff-format 설정을 추가합니다(black과 isort를 대체)."
+guide = "ruff가 코드를 검사하고 포맷합니다. `ruff check .`와 `ruff format .`를 사용하세요."
+
+[axes."tooling".options."pre-commit"]
+summary = ".pre-commit-config.yaml을 만듭니다."
+guide = "`pre-commit install`을 실행하면 커밋할 때마다 검사를 먼저 실행합니다."
+
+[axes."tooling".options."github-actions"]
+summary = ".github/workflows/test.yml을 만듭니다(Python 3.12)."
+guide = "`main` 브랜치에 푸시할 때와 풀 리퀘스트가 올라올 때마다 테스트를 실행합니다."
+
+[axes."tooling".options."devcontainer"]
+summary = ".devcontainer/devcontainer.json을 만듭니다."
+guide = "알맞은 Python이 설치된 개발 컨테이너에서 프로젝트를 엽니다."
+
+[axes."tooling".options."makefile"]
+summary = "install/test/lint/format/run 명령을 담은 Makefile을 만듭니다."
+guide = "단축 명령으로 `make install`, `make test`, `make lint`, `make format`, `make run`을 제공합니다."
+
+[axes."tooling".options."None"]
+label = "없음"
+
+[axes."logging"]
+label = "로깅"
+description = "애플리케이션 로그 형식을 선택합니다."
+
+[axes."logging".options."structured"]
+summary = "JSON 로그와 X-Request-ID 상관관계 미들웨어를 제공합니다(표준 라이브러리만 사용)."
+guide = "요청마다 `X-Request-ID`(요청에서 가져오거나 새로 생성)를 담은 JSON 로그를 한 줄씩 출력합니다."
+
+[axes."logging".options."None"]
+label = "없음"
+summary = "Uvicorn의 기본 일반 텍스트 로그를 사용합니다."
+
+[axes."deployment"]
+label = "배포"
+description = "컨테이너 배포 파일을 선택합니다."
+
+[axes."deployment".options."Docker"]
+summary = "Dockerfile을 만듭니다."
+guide = "앱 이미지를 빌드합니다(`docker build -t <project_name> .`). 컨테이너는 복사된 `.env`가 아니라 환경 변수에서 설정을 읽습니다."
+
+[axes."deployment".options."docker-compose"]
+summary = "docker-compose.yml을 만듭니다(Docker 포함)."
+guide = "`docker compose up --build`로 앱과 필요한 서비스를 함께 시작합니다."
+
+[axes."deployment".options."None"]
+label = "없음"
+summary = "배포 설정을 만들지 않습니다."
+
+[rules."fastapi-users-needs-sql"]
+message = "인증 'FastAPI-Users'에는 SQL 데이터베이스({allowed})가 필요하지만 {selected}이(가) 선택되었습니다. 해당 데이터베이스 중 하나를 선택하거나, 모든 데이터베이스에서 동작하는 'JWT' 옵션을 선택하세요."
+
+[rules."shared-redis"]
+message = "안내: 캐싱과 작업 큐에서 Redis를 함께 사용합니다(공유 의존성)."
+
+[concepts."first-steps"]
+title = "첫걸음"
+
+[concepts."path-parameters"]
+title = "경로 매개변수"
+
+[concepts."query-parameters"]
+title = "쿼리 매개변수"
+
+[concepts."request-body"]
+title = "요청 본문"
+
+[concepts."response-model"]
+title = "응답 모델"
+
+[concepts."status-codes"]
+title = "응답 상태 코드"
+
+[concepts."handling-errors"]
+title = "오류 처리"
+
+[concepts."dependencies"]
+title = "의존성"
+
+[concepts."dependencies-with-yield"]
+title = "yield를 사용하는 의존성"
+
+[concepts."bigger-applications"]
+title = "여러 파일로 구성하는 대규모 애플리케이션"
+
+[concepts."settings"]
+title = "설정과 환경 변수"
+
+[concepts."lifespan"]
+title = "Lifespan 이벤트"
+
+[concepts."sql-databases"]
+title = "SQL 데이터베이스"
+
+[concepts."security-jwt"]
+title = "패스워드와 JWT 토큰을 사용하는 OAuth2"
+
+[concepts."cors"]
+title = "CORS"
+
+[concepts."middleware"]
+title = "미들웨어"
+
+[concepts."testing"]
+title = "테스트"
+
+[concepts."background-tasks"]
+title = "백그라운드 작업"
+
+[concepts."websockets"]
+title = "WebSocket"
+
+[concepts."deployment-docker"]
+title = "컨테이너 환경의 FastAPI(Docker)"
+
+[concepts."async"]
+title = "동시성과 async / await"
+
+[guide]
+next_steps = "다음 단계"
+open = "프로젝트 폴더로 이동합니다."
+install = "가상 환경을 만들고 의존성을 설치합니다."
+install_pip = "가상 환경을 만들어 활성화한 다음 의존성을 설치합니다."
+install_into_venv = "fastkit이 만든 가상 환경에 의존성을 설치합니다."
+activate = "가상 환경을 활성화합니다."
+env = "예제 파일로 로컬 설정 파일을 만들고, 버전 관리에서 제외합니다."
+env_written = ".env를 확인하세요. fastkit이 .env.example을 바탕으로 고유한 SECRET_KEY를 넣어 만들었습니다."
+env_kept = "기존 .env는 그대로 두었습니다. .env.example과 비교해서 새로 추가된 설정이 있는지 확인하세요."
+services = "{services}을(를) 시작하고, .env의 URL 설정이 해당 서비스를 가리키도록 수정합니다."
+migrate = "데이터베이스 테이블을 만듭니다."
+worker = "두 번째 터미널에서 백그라운드 워커를 시작합니다."
+run = "개발 서버를 시작하고 http://127.0.0.1:8000/docs를 엽니다."
+run_readme_alternative = "fastkit이 설치되어 있다면 `fastkit runserver`로도 같은 작업을 할 수 있습니다."
+run_compose = "Docker Compose로 컨테이너에서 실행할 수도 있습니다. `docker compose up --build`를 사용하세요."
+test = "테스트를 실행합니다."
+extend_classic = "라우트, 스키마, 데이터 계층, 테스트를 갖춘 리소스를 추가합니다."
+extend_domain = "라우터, 스키마, 서비스, 리포지토리, 테스트를 갖춘 도메인을 추가합니다."
+needs_fastkit = "이 명령을 사용하려면 fastkit이 설치되어 있어야 합니다."
+next_level = "구조를 더 갖추고 싶다면 다음 단계의 프로젝트를 새로 만드세요."
+items_sql = "예제 `/items` API는 이 데이터베이스에 아이템을 저장합니다."
+items_memory = "예제 `/items` API는 아이템을 메모리에 보관합니다. fastkit이 아이템을 데이터베이스에 저장하는 경우는 PostgreSQL, MySQL, SQLite뿐입니다."
+items_file = "예제 `/items` API는 이 데이터베이스가 아니라 JSON 파일 `src/mocks/mock_items.json`에 아이템을 보관합니다."
+tables_alembic = "`alembic upgrade head`가 테이블을 만듭니다."
+tables_startup = "앱이 시작될 때 테이블이 만들어집니다(마이그레이션을 선택하지 않았기 때문입니다)."
+compose_urls = "컨테이너 안에서는 이 서비스들의 URL을 `docker-compose.yml`에서 가져옵니다. `.env`의 URL은 내 컴퓨터에서 앱을 실행할 때 사용합니다."
+compose_migrate = "앱이 시작되기 전에 일회성 `migrate` 서비스가 Alembic 마이그레이션을 적용합니다."
+compose_sqlite = "SQLite 데이터베이스 파일은 `sqlite_data` 볼륨에 보관됩니다."
+read_single_file_split = "앱과 라우트는 `src/main.py`에서, 설정은 `src/core/config.py`에서 읽어 보세요."
+read_layered_sql_items = "`src/main.py`를 읽은 다음 `src/api/routes/items.py`, `src/crud/items.py`, `src/models/items.py`, `src/schemas/items.py`를 읽어 보세요."
+single_file_split = "선택한 기능이 설정을 읽는 모듈을 추가하기 때문에, 설정을 `src/main.py`에서 `src/core/config.py`로 옮겼습니다. `src/main.py`에는 앱과 라우트가 남아 있고, 기능도 여기에서 포함합니다."
+files = "파일"
+settings = "설정"
+learn_more = "더 알아보기"
+selected_features = "선택한 기능"
+same_in_readme = "README.md에는 프로젝트를 새로 내려받았을 때 따라야 할 단계가 정리되어 있습니다."

@@ -7,7 +7,7 @@ from typing import Dict, Iterable, Iterator, Optional, Sequence, Tuple
 
 from fastapi_fastkit.backend.route_format import wrap_call, wrap_import
 from fastapi_fastkit.backend.route_plan import RoutePlan
-from fastapi_fastkit.utils.main import print_info, print_warning
+from fastapi_fastkit.utils.output import print_info, print_warning
 from fastapi_fastkit.utils.textio import read_text_preserving_newlines
 
 #: Content of an API router module ``addroute`` has to create. The anchors

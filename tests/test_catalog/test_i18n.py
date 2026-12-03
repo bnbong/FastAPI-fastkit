@@ -212,5 +212,5 @@ class TestTranslatableStrings:
         assert parsed == {kind: entries for kind, entries in strings.items() if entries}
 
 
-def test_only_english_is_available_in_stage_two() -> None:
-    assert available_languages() == ("en",)
+def test_every_docs_language_is_available() -> None:
+    assert available_languages() == ("en", "ko", "ja", "zh", "es", "fr", "de")

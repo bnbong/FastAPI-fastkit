@@ -44,6 +44,8 @@ This project was inspired by the `SpringBoot initializer` & Python Django's `dja
 
 Install `FastAPI-fastkit` at your Python environment.
 
+To try fastkit without installing anything, use the [web generator](start/web-generator.md) in your browser.
+
 <div class="termy">
 
 ```console

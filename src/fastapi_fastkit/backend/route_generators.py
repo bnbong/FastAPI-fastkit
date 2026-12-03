@@ -29,7 +29,8 @@ from fastapi_fastkit.backend.route_wiring import (
 )
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import settings
-from fastapi_fastkit.utils.main import print_warning, read_fastkit_metadata
+from fastapi_fastkit.utils.output import print_warning
+from fastapi_fastkit.utils.project_meta import read_fastkit_metadata
 from fastapi_fastkit.utils.textio import read_text_preserving_newlines
 
 ROUTE_LAYOUTS = ("classic-layer", "domain")

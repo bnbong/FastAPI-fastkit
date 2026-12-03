@@ -13,8 +13,7 @@ from urllib.parse import unquote, urlsplit
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import DEFAULT_POETRY_PYTHON, settings
 from fastapi_fastkit.utils.logging import debug_log, get_logger
-from fastapi_fastkit.utils.main import (
-    console,
+from fastapi_fastkit.utils.output import (
     handle_exception,
     print_success,
     print_warning,
@@ -406,6 +405,9 @@ class PoetryManager(BasePackageManager):
             self._create_minimal_pyproject()
 
         venv_timeout = settings.get_subprocess_timeout("venv")
+
+        # Imported here: generation imports this module and must not load rich.
+        from fastapi_fastkit.utils.main import console
 
         try:
             with console.status("[bold green]Querying Poetry environment..."):

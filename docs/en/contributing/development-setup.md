@@ -86,6 +86,8 @@ pre-commit hooks and both lock files: black 26.10.1, isort 9.0.1, mypy 2.3.1
 and ruff 0.17.6. After pulling, bring your environment in line with
 `pdm sync -G dev --clean` (or `uv sync --extra dev`).
 
+The tests that start generated applications need FastAPI and a few more packages, which the `test-runtime` dependency group provides; without them those tests are skipped. CI installs it with `pdm install -G dev -G test-runtime`, and locally you can use `pdm sync -G dev -G test-runtime --clean`, `uv sync --extra dev --group test-runtime` or `pip install --group test-runtime` (pip 25.1 or later).
+
 ### 4. Set Up Pre-commit Hooks
 
 <div class="termy">
@@ -628,6 +630,34 @@ INFO     -  Documentation built in 0.43 seconds
 ```
 
 </div>
+
+### Web generator page
+
+The page `docs/en/start/web-generator.md` runs fastkit in the browser with Pyodide. It loads files that `scripts/web_generator/build_assets.py` builds from the fastkit wheel, so build them before you preview the page. You need Node.js (CI uses 22) for the comparison below, and a virtual environment you can reinstall fastkit into, because the wheel replaces an editable install.
+
+```bash
+python -m pip wheel --no-deps -w dist .
+python -m pip install dist/fastapi_fastkit-*.whl
+python scripts/web_generator/build_assets.py --wheel dist/fastapi_fastkit-*.whl \
+    --out docs/en/assets/fastkit-generator
+make serve-docs
+```
+
+Then open `/start/web-generator/` on the local server. The first build downloads Pyodide into `.cache/web-generator` and checks every file against the pinned checksums (`--no-cache` skips the cache). `docs/en/assets/fastkit-generator/` and `.cache/web-generator/` are git-ignored and never committed. Without the assets the page shows a message that the generator files are not built.
+
+To check that the page makes the same projects as the command line, run every case of the fixture file through the page's generator in Node and through the `fastkit` command of the installed wheel:
+
+```bash
+python scripts/web_generator/compare_with_cli.py \
+    --assets docs/en/assets/fastkit-generator \
+    --cases tests/fixtures/web_generator/cases.json
+```
+
+Add `--only 01-hello,03-layered` to run some cases (use ids from the fixture) and `--keep DIR` to keep both outputs. To compare one zip you downloaded from the page with the command shown next to it, use `compare_with_cli.py --zip demo.zip -- init --project-name demo ...`. To check a built site, run `mkdocs build --strict -d site` and then `python scripts/web_generator/check_site.py site`.
+
+The page strings of each language are in `docs/js/web-generator-strings/<lang>.json`, and the level and feature texts come from the catalog overlays in `src/fastapi_fastkit/catalog/i18n/`. `tests/test_docs` checks that every language has the same keys and placeholders.
+
+In CI the `Web generator` workflow runs on pull requests that touch the page, its scripts, the catalog or `src/`, and on pushes to `main`. It builds the wheel and the assets, compares every case with the command line, builds the docs site in strict mode and checks the page in all seven languages. The docs deployment repeats the build and the comparison before it publishes.
 
 ### Writing Documentation
 

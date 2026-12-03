@@ -1,0 +1,312 @@
+[
+  {
+    "id": "01-hello",
+    "form": {
+      "schema": 1,
+      "project_name": "hello_app",
+      "level": "hello"
+    },
+    "native": true,
+    "covers": "hello level, template mode"
+  },
+  {
+    "id": "02-single-file",
+    "form": {
+      "schema": 1,
+      "project_name": "single_app",
+      "level": "single-file"
+    },
+    "covers": "single-file template mode"
+  },
+  {
+    "id": "03-layered",
+    "form": {
+      "schema": 1,
+      "project_name": "layered_app",
+      "level": "layered"
+    },
+    "covers": "layered template mode"
+  },
+  {
+    "id": "04-domain",
+    "form": {
+      "schema": 1,
+      "project_name": "domain_app",
+      "level": "domain"
+    },
+    "native": true,
+    "covers": "domain template mode"
+  },
+  {
+    "id": "05-production",
+    "form": {
+      "schema": 1,
+      "project_name": "prod_app",
+      "level": "production"
+    },
+    "native": true,
+    "covers": "production bundle"
+  },
+  {
+    "id": "06-domain-postgresql",
+    "form": {
+      "schema": 1,
+      "project_name": "domain_app",
+      "level": "domain",
+      "database": "PostgreSQL"
+    },
+    "covers": "database axis, SQL items, sqlite-for-tests rule"
+  },
+  {
+    "id": "07-domain-mysql",
+    "form": {
+      "schema": 1,
+      "project_name": "domain_app",
+      "level": "domain",
+      "database": "MySQL"
+    },
+    "covers": "database axis, SQL items, sqlite-for-tests rule"
+  },
+  {
+    "id": "08-domain-sqlite",
+    "form": {
+      "schema": 1,
+      "project_name": "domain_app",
+      "level": "domain",
+      "database": "SQLite"
+    },
+    "native": true,
+    "covers": "database axis, SQL items, sqlite-for-tests rule"
+  },
+  {
+    "id": "09-domain-mongodb",
+    "form": {
+      "schema": 1,
+      "project_name": "domain_app",
+      "level": "domain",
+      "database": "MongoDB"
+    },
+    "covers": "database axis, SQL items, sqlite-for-tests rule"
+  },
+  {
+    "id": "10-domain-redis",
+    "form": {
+      "schema": 1,
+      "project_name": "domain_app",
+      "level": "domain",
+      "database": "Redis"
+    },
+    "covers": "database axis, SQL items, sqlite-for-tests rule"
+  },
+  {
+    "id": "11-domain-none",
+    "form": {
+      "schema": 1,
+      "project_name": "domain_app",
+      "level": "domain",
+      "database": "None"
+    },
+    "covers": "database axis, SQL items, sqlite-for-tests rule"
+  },
+  {
+    "id": "12-single-file-sqlite",
+    "form": {
+      "schema": 1,
+      "project_name": "single_app",
+      "level": "single-file",
+      "database": "SQLite"
+    },
+    "native": true,
+    "covers": "single-file settings split"
+  },
+  {
+    "id": "13-layered-postgresql",
+    "form": {
+      "schema": 1,
+      "project_name": "layered_app",
+      "level": "layered",
+      "database": "PostgreSQL"
+    },
+    "native": true,
+    "covers": "SQL items, classic layout"
+  },
+  {
+    "id": "14-production-pip",
+    "form": {
+      "schema": 1,
+      "project_name": "prod_app",
+      "level": "production",
+      "customise": true,
+      "package_manager": "pip"
+    },
+    "covers": "dependency files per package manager"
+  },
+  {
+    "id": "15-production-pdm",
+    "form": {
+      "schema": 1,
+      "project_name": "prod_app",
+      "level": "production",
+      "customise": true,
+      "package_manager": "pdm"
+    },
+    "covers": "dependency files per package manager"
+  },
+  {
+    "id": "16-production-poetry",
+    "form": {
+      "schema": 1,
+      "project_name": "prod_app",
+      "level": "production",
+      "customise": true,
+      "package_manager": "poetry"
+    },
+    "native": true,
+    "covers": "dependency files per package manager"
+  },
+  {
+    "id": "17-production-sqlite",
+    "form": {
+      "schema": 1,
+      "project_name": "prod_app",
+      "level": "production",
+      "database": "SQLite"
+    },
+    "covers": "migrations kept with SQLite"
+  },
+  {
+    "id": "18-production-mongodb",
+    "form": {
+      "schema": 1,
+      "project_name": "prod_app",
+      "level": "production",
+      "database": "MongoDB"
+    },
+    "covers": "bundled Alembic dropped for a non-SQL database"
+  },
+  {
+    "id": "19-domain-everything",
+    "form": {
+      "schema": 1,
+      "project_name": "full_app",
+      "level": "domain",
+      "database": "PostgreSQL",
+      "customise": true,
+      "features": {
+        "authentication": "JWT",
+        "utilities": [
+          "Rate-Limiting",
+          "WebSocket"
+        ],
+        "logging": "structured",
+        "monitoring": "OpenTelemetry",
+        "migrations": "Alembic",
+        "tooling": [
+          "ruff",
+          "pre-commit",
+          "github-actions",
+          "makefile"
+        ],
+        "deployment": [
+          "docker-compose"
+        ]
+      }
+    },
+    "native": true,
+    "covers": "most fragments, docker-compose implies Docker"
+  },
+  {
+    "id": "20-domain-sqlite-users-celery",
+    "form": {
+      "schema": 1,
+      "project_name": "tasks_app",
+      "level": "domain",
+      "database": "SQLite",
+      "customise": true,
+      "features": {
+        "authentication": "FastAPI-Users",
+        "async_tasks": "Celery",
+        "caching": "Redis"
+      }
+    },
+    "covers": "requires rule passes, shared-redis note"
+  },
+  {
+    "id": "21-layered-multi-axes",
+    "form": {
+      "schema": 1,
+      "project_name": "layered_app",
+      "level": "layered",
+      "customise": true,
+      "features": {
+        "testing": "Coverage",
+        "tooling": [
+          "devcontainer"
+        ],
+        "deployment": [
+          "Docker"
+        ]
+      }
+    },
+    "covers": "multi axes, a touched axis left at its default"
+  },
+  {
+    "id": "22-single-file-extra-packages",
+    "form": {
+      "schema": 1,
+      "project_name": "extra_app",
+      "level": "single-file",
+      "customise": true,
+      "extra_packages": [
+        "orjson",
+        "httpx2>=0.1"
+      ]
+    },
+    "native": true,
+    "covers": "--extra-package"
+  },
+  {
+    "id": "23-domain-identity",
+    "form": {
+      "schema": 1,
+      "project_name": "identity_app",
+      "level": "domain",
+      "customise": true,
+      "author": "Zoë \"Q\" O'Brien",
+      "author_email": "zoe@example.com",
+      "description": "Reads $HOME and says hi!"
+    },
+    "native": true,
+    "covers": "identity flags, shlex quoting fallback"
+  },
+  {
+    "id": "24-hello-unicode-name",
+    "form": {
+      "schema": 1,
+      "project_name": "café_api",
+      "level": "hello"
+    },
+    "native": true,
+    "covers": "UTF-8 zip names"
+  },
+  {
+    "id": "25-hello-ko",
+    "form": {
+      "schema": 1,
+      "project_name": "hello_app",
+      "level": "hello"
+    },
+    "lang": "ko",
+    "covers": "translated catalog never reaches the files"
+  },
+  {
+    "id": "26-production-customise-untouched",
+    "form": {
+      "schema": 1,
+      "project_name": "prod_app",
+      "level": "production",
+      "customise": true
+    },
+    "covers": "customise opened, nothing touched: same as case 05"
+  }
+]

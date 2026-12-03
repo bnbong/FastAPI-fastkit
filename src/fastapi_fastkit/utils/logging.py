@@ -13,9 +13,6 @@ from datetime import datetime
 from functools import lru_cache
 from typing import Dict, Optional
 
-from rich.console import Console
-from rich.logging import RichHandler
-
 from fastapi_fastkit.core.settings import FastkitConfig
 
 
@@ -107,6 +104,11 @@ def setup_logging(
     :param terminal_width: Optional terminal width for Rich console
     :return: DebugOutputCapture instance if debug mode is enabled, None otherwise
     """
+    # Imported here: the generation path imports this module and must not
+    # load rich.
+    from rich.console import Console
+    from rich.logging import RichHandler
+
     logger = logging.getLogger("fastapi-fastkit")
     console = Console(width=terminal_width) if terminal_width else None
     formatter = logging.Formatter("%(message)s")

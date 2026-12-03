@@ -47,8 +47,17 @@ class TestBundledCatalog:
         with pytest.raises(CatalogError, match="Unknown catalog language 'xx'"):
             load_catalog("xx")
 
-    def test_language_without_overlay_falls_back_to_english(self) -> None:
-        catalog = load_catalog("ko")
+    def test_language_without_overlay_falls_back_to_english(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.setattr(
+            loader_module, "_overlay_file", lambda lang: tmp_path / f"{lang}.toml"
+        )
+        loader_module._load.cache_clear()
+        try:
+            catalog = load_catalog("ko")
+        finally:
+            loader_module._load.cache_clear()
 
         assert catalog.lang == "ko"
         assert catalog.axis("database").label == "Database"
@@ -423,8 +432,8 @@ class TestParseCatalog:
 
 
 class TestLanguages:
-    def test_only_english_ships_in_stage_two(self) -> None:
-        assert loader_module.available_languages() == ("en",)
+    def test_every_docs_language_ships_an_overlay(self) -> None:
+        assert loader_module.available_languages() == LANGUAGES
 
     def test_invalid_overlay_toml_is_reported(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path

@@ -13,8 +13,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import settings
 from fastapi_fastkit.utils.logging import debug_log
-from fastapi_fastkit.utils.main import (
-    console,
+from fastapi_fastkit.utils.output import (
     handle_exception,
     print_error,
     print_warning,
@@ -241,6 +240,9 @@ class BasePackageManager(ABC):
         timeout = timeout if timeout is not None else settings.get_subprocess_timeout()
         extra: Dict[str, Any] = {} if env is None else {"env": dict(env)}
 
+        # Imported here: generation imports this module and must not load rich.
+        from fastapi_fastkit.utils.main import console
+
         try:
             with console.status(f"[bold green]{status_msg}"):
                 result: subprocess.CompletedProcess[str] = subprocess.run(
@@ -309,6 +311,8 @@ class BasePackageManager(ABC):
         lines = [line for line in lines if line]
         if not lines:
             return
+
+        from fastapi_fastkit.utils.main import console
 
         for line in lines[-max_lines:]:
             console.print(f"[dim]  {line}[/dim]")
