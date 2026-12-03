@@ -76,8 +76,8 @@ from fastapi_fastkit.generation.metadata import app_module_for, build_metadata
 from fastapi_fastkit.generation.secrets import SecretFactory
 from fastapi_fastkit.generation.spec import GenerationSpec, validate_spec
 from fastapi_fastkit.utils.filemodes import is_executable_path, mark_executable
-from fastapi_fastkit.utils.main import print_info, print_success, print_warning
 from fastapi_fastkit.utils.messages import Message, capture_messages
+from fastapi_fastkit.utils.output import print_info, print_success, print_warning
 from fastapi_fastkit.utils.textio import (
     read_text_preserving_newlines,
     write_text_preserving_newlines,

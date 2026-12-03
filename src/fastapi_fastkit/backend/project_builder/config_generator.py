@@ -34,7 +34,6 @@ from typing import Any, Collection, Dict, List, Optional, Sequence, Tuple
 
 from jinja2 import Environment, PackageLoader
 
-from fastapi_fastkit.backend.doctor.known import KNOWN_EXAMPLE_SECRETS
 from fastapi_fastkit.backend.package_managers.pyproject import (
     PyprojectMergeError,
     parse_toml,
@@ -45,6 +44,7 @@ from fastapi_fastkit.backend.project_builder.preset_layout import (
     _binds_at_top_level,
 )
 from fastapi_fastkit.core.exceptions import BackendExceptions
+from fastapi_fastkit.core.known import KNOWN_EXAMPLE_SECRETS
 from fastapi_fastkit.core.settings import (
     MULTI_SELECT_AXES,
     NONE_CHOICE,

@@ -11,7 +11,7 @@ from typing import Any, Dict
 import pytest
 
 import fastapi_fastkit.generation.levels as levels_module
-from fastapi_fastkit.catalog import Rule, load_catalog
+from fastapi_fastkit.catalog import Rule, evaluate, load_catalog
 from fastapi_fastkit.core.settings import FastkitConfig
 from fastapi_fastkit.generation import (
     ChoiceError,
@@ -33,6 +33,7 @@ from fastapi_fastkit.generation import (
     spec_from_config,
     uses_template_mode,
 )
+from fastapi_fastkit.generation.levels import raw_selection
 from fastapi_fastkit.generation.spec import validate_spec
 
 CATALOG = load_catalog()
@@ -891,6 +892,69 @@ def test_validate_spec_checks_the_level() -> None:
             GenerationSpec(ProjectInfo("p"), "fastapi-hello", level="expert"),
             TEMPLATE_ROOT,
         )
+
+
+# ------------------------------------------------------------ raw selection
+
+
+def test_raw_selection_of_templates_and_hello_is_empty() -> None:
+    assert (
+        raw_selection(ProjectChoice(project=PROJECT, template="fastapi-default")) == {}
+    )
+    assert raw_selection(ProjectChoice(project=PROJECT, level="hello")) == {}
+
+
+def test_raw_selection_applies_answers_without_the_rules() -> None:
+    choice = ProjectChoice(
+        project=PROJECT,
+        level="domain",
+        database="MongoDB",
+        features={
+            "authentication": "FastAPI-Users",
+            "deployment": ("docker-compose",),
+            "tooling": ("makefile", "None", "ruff"),
+        },
+    )
+    raw = raw_selection(choice)
+    assert raw == dict(
+        BASE_SELECTION,
+        database="MongoDB",
+        authentication="FastAPI-Users",
+        deployment=("docker-compose",),
+        tooling=("ruff", "makefile"),
+    )
+    # The requires rule fails and Docker is not implied yet: that is the
+    # caller's evaluate().
+    outcome = evaluate(raw, CATALOG)
+    assert outcome.errors and outcome.implied == {"deployment": ("Docker",)}
+    with pytest.raises(ChoiceError):
+        effective_selection(choice)
+
+
+def test_effective_selection_is_the_raw_selection_with_implications() -> None:
+    choice = ProjectChoice(
+        project=PROJECT,
+        level="production",
+        database="MongoDB",
+        features={"migrations": "Alembic", "deployment": ("docker-compose",)},
+    )
+    raw = raw_selection(choice)
+    assert raw["migrations"] == "Alembic"
+    assert raw["deployment"] == ("docker-compose",)
+    assert effective_selection(choice) == dict(
+        raw, deployment=("Docker", "docker-compose")
+    )
+
+
+def test_raw_selection_rejects_unknown_answers() -> None:
+    with pytest.raises(ChoiceError, match="Unknown feature 'colour'"):
+        raw_selection(
+            ProjectChoice(project=PROJECT, level="domain", features={"colour": "red"})
+        )
+    with pytest.raises(ChoiceError, match="Unknown database 'Oracle'"):
+        raw_selection(ProjectChoice(project=PROJECT, level="domain", database="Oracle"))
+    with pytest.raises(ChoiceError, match="Unknown level"):
+        raw_selection(ProjectChoice(project=PROJECT, level="expert"))
 
 
 # ------------------------------------------------------------- import guard

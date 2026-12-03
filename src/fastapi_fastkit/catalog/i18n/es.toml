@@ -1,0 +1,387 @@
+[levels."hello"]
+label = "Hello"
+description = "Un solo main.py: 3 endpoints, datos en memoria y pruebas."
+read_first = "Lee `main.py` de principio a fin: cada comentario enlaza la página del tutorial de FastAPI que explica ese código."
+extend = "Añade un recurso imitando el código existente: copia los modelos `Item`, `create_item`, `read_item` y sus pruebas, y cámbiales el nombre para `/users`."
+
+[levels."single-file"]
+label = "Un solo archivo"
+description = "Toda la aplicación en un solo módulo, con configuración y pruebas."
+read_first = "Lee `src/main.py`: la configuración, la aplicación y sus rutas están en un solo módulo."
+
+[levels."layered"]
+label = "Por capas"
+description = "Capas separadas: rutas, CRUD, esquemas y configuración del núcleo."
+read_first = "Lee `src/main.py` y después `src/api/routes/items.py`, `src/crud/items.py` y `src/schemas/items.py`."
+
+[levels."domain"]
+label = "Por dominios"
+description = "Un paquete por dominio, con router, servicio y repositorio."
+read_first = "Lee `src/app/main.py` y después, en `src/app/domains/items/`, `router.py`, `service.py` y `repository.py`."
+
+[levels."production"]
+label = "Producción"
+description = "El nivel por dominios más PostgreSQL, Alembic, JWT, CI y Docker."
+read_first = "Lee `src/app/main.py` y después `src/app/domains/items/`; README.md describe cada funcionalidad seleccionada."
+
+[presets."single-module"]
+summary = "Todo en un solo módulo; ideal para scripts pequeños y prototipos."
+
+[presets."classic-layered"]
+summary = "División por capas: api/routes, crud, schemas y core (como fastapi-default)."
+
+[presets."domain-starter"]
+summary = "Orientado a dominios: src/app/domains/<concept>/ con router/service/repository (recomendado)."
+
+[templates."fastapi-hello"]
+description = "La aplicación FastAPI más pequeña: tres endpoints, un modelo y sus pruebas"
+read_first = "Lee `main.py` de principio a fin: cada comentario enlaza la página del tutorial de FastAPI que explica ese código."
+extend = "Añade un recurso imitando el código existente: copia los modelos `Item`, `create_item`, `read_item` y sus pruebas, y cámbiales el nombre para `/users`."
+
+[templates."fastapi-single-module"]
+description = "Plantilla de FastAPI con un solo módulo"
+read_first = "Lee `src/main.py`: la configuración, la aplicación y sus rutas están en un solo módulo."
+
+[templates."fastapi-default"]
+description = "Proyecto FastAPI sencillo"
+read_first = "Lee `src/main.py` y después `src/api/routes/items.py`, `src/crud/items.py` y `src/schemas/items.py`."
+
+[templates."fastapi-domain-starter"]
+description = "Plantilla inicial de FastAPI por dominios"
+read_first = "Lee `src/app/main.py` y después, en `src/app/domains/items/`, `router.py`, `service.py` y `repository.py`."
+
+[templates."fastapi-custom-response"]
+description = "API asíncrona de gestión de ítems con un sistema de respuestas personalizado"
+read_first = "Lee `src/main.py` y después `src/helper/responses.py` y `src/api/routes/items.py` para ver la estructura del envoltorio de respuesta."
+
+[templates."fastapi-auth-jwt"]
+description = "FastAPI con autenticación JWT"
+read_first = "Lee `src/app/main.py` y después `src/app/domains/auth/` y `src/app/core/security.py`."
+
+[templates."fastapi-sqlmodel"]
+description = "FastAPI con SQLModel"
+read_first = "Lee `src/app/main.py` y después `src/app/domains/items/` y `src/app/db/session.py`; el README explica cómo cambiar a PostgreSQL o MySQL."
+
+[templates."fastapi-mcp"]
+description = "Proyecto FastAPI con MCP"
+read_first = "Lee `src/main.py` y después `src/mcp_server/router.py` y `src/auth/`."
+
+[templates."fastapi-llm-agent"]
+description = "Proyecto FastAPI con un agente LLM"
+read_first = "Lee `src/app/main.py` y después `src/app/api/chat.py` y `src/app/llm/agent.py`."
+
+[package_managers."pip"]
+description = "Gestor de paquetes estándar de Python"
+
+[package_managers."uv"]
+description = "Gestor de paquetes de Python rápido"
+
+[package_managers."pdm"]
+description = "Gestión moderna de dependencias de Python"
+
+[package_managers."poetry"]
+description = "Gestión de dependencias y empaquetado de Python"
+
+[axes."database"]
+label = "Base de datos"
+description = "Elección de la base de datos y del ORM"
+
+[axes."database".options."PostgreSQL"]
+summary = "PostgreSQL con SQLAlchemy asíncrono (asyncpg)"
+guide = "Motor de SQLAlchemy asíncrono con una sesión por petición (`SessionDep`) para PostgreSQL mediante asyncpg. Define `DATABASE_URL` en `.env`; `GET /ready` comprueba la conexión."
+
+[axes."database".options."MySQL"]
+summary = "MySQL con SQLAlchemy asíncrono (aiomysql)"
+guide = "Motor de SQLAlchemy asíncrono con una sesión por petición (`SessionDep`) para MySQL mediante aiomysql. Define `DATABASE_URL` en `.env`; `GET /ready` comprueba la conexión."
+
+[axes."database".options."MongoDB"]
+summary = "MongoDB con el cliente asíncrono de PyMongo"
+guide = "Cliente asíncrono de PyMongo, que se abre y se cierra junto con la aplicación. Define `MONGODB_URL` en `.env`; `GET /ready` hace ping al servidor."
+
+[axes."database".options."Redis"]
+summary = "Redis como almacén de clave-valor (cliente asyncio de redis-py)"
+guide = "Cliente asyncio de redis-py (`redis_client`), que se cierra junto con la aplicación. Define `REDIS_URL` en `.env`."
+
+[axes."database".options."SQLite"]
+summary = "Archivo SQLite con SQLAlchemy asíncrono (aiosqlite), sin necesidad de servidor"
+guide = "Motor de SQLAlchemy asíncrono con una sesión por petición (`SessionDep`) para un archivo SQLite mediante aiosqlite; no hace falta servidor. `DATABASE_URL` en `.env` indica el archivo."
+
+[axes."database".options."None"]
+label = "Ninguna"
+summary = "Sin base de datos"
+
+[axes."authentication"]
+label = "Autenticación"
+description = "Autenticación y autorización de usuarios"
+
+[axes."authentication".options."JWT"]
+summary = "Flujo de contraseña de OAuth2 con JWT (recomendado para APIs)"
+guide = "Flujo de contraseña de OAuth2: `POST /api/v1/auth/token` devuelve un JWT firmado con `SECRET_KEY`, y la dependencia `CurrentUser` protege tus endpoints."
+
+[axes."authentication".options."OAuth2"]
+summary = "OAuth2 con authlib"
+guide = "Inicio de sesión con Google o GitHub mediante Authlib. Define las credenciales `GOOGLE_*` o `GITHUB_*` en `.env` para activar un proveedor."
+
+[axes."authentication".options."FastAPI-Users"]
+summary = "Gestión completa de usuarios (JWT; solo bases de datos SQL)"
+guide = "Registro, inicio de sesión y gestión de usuarios con FastAPI-Users, guardados en la base de datos SQL."
+
+[axes."authentication".options."Session-based"]
+summary = "Autenticación tradicional basada en sesiones"
+guide = "Al iniciar sesión se establece una cookie de sesión firmada; al cerrar sesión terminan todas las sesiones de la cuenta."
+
+[axes."authentication".options."None"]
+label = "Ninguna"
+summary = "Sin autenticación"
+
+[axes."async_tasks"]
+label = "Tareas en segundo plano"
+description = "Procesamiento de tareas en segundo plano"
+
+[axes."async_tasks".options."Celery"]
+guide = "Un worker de Celery y endpoints `/api/v1/tasks` que encolan trabajos en Redis; ejecuta el worker junto a la API."
+
+[axes."async_tasks".options."Dramatiq"]
+guide = "Un worker de Dramatiq y endpoints `/api/v1/tasks` que encolan trabajos en Redis; ejecuta el worker junto a la API."
+
+[axes."async_tasks".options."None"]
+label = "Ninguna"
+
+[axes."testing"]
+label = "Pruebas"
+description = "Framework y herramientas de pruebas"
+
+[axes."testing".options."Basic"]
+summary = "pytest + httpx para probar la API"
+guide = "pytest con un módulo de pruebas por funcionalidad (SQLite en memoria para las bases de datos SQL)."
+
+[axes."testing".options."Coverage"]
+summary = "Lo básico + cobertura de código"
+guide = "pytest con un módulo de pruebas por funcionalidad (SQLite en memoria para las bases de datos SQL); `pytest --cov` informa de la cobertura."
+
+[axes."testing".options."Advanced"]
+summary = "Cobertura + faker + factory-boy para los fixtures"
+guide = "pytest con un módulo de pruebas por funcionalidad (SQLite en memoria para las bases de datos SQL); `pytest --cov` informa de la cobertura, y `tests/factories.py` contiene las factorías de faker y factory-boy."
+
+[axes."testing".options."None"]
+label = "Ninguna"
+summary = "Sin framework de pruebas"
+
+[axes."caching"]
+label = "Caché"
+description = "Caché de respuestas y de datos"
+
+[axes."caching".options."Redis"]
+guide = "Caché de respuestas con fastapi-cache2 sobre Redis; el router de `/api/v1/cache` muestra el decorador."
+
+[axes."caching".options."None"]
+label = "Ninguna"
+
+[axes."monitoring"]
+label = "Monitorización"
+description = "Monitorización y registro de la aplicación"
+
+[axes."monitoring".options."Loguru"]
+summary = "Registro mejorado con Loguru"
+guide = "Loguru se encarga de la salida de logs de la aplicación y de Uvicorn."
+
+[axes."monitoring".options."OpenTelemetry"]
+summary = "Trazado distribuido y métricas"
+guide = "Traza cada petición y exporta los spans por OTLP; define la configuración del exportador en `.env`."
+
+[axes."monitoring".options."Prometheus"]
+summary = "Instrumentación de métricas con Prometheus"
+guide = "Expone las métricas de las peticiones en `/metrics`."
+
+[axes."monitoring".options."None"]
+label = "Ninguna"
+summary = "Sin monitorización adicional"
+
+[axes."utilities"]
+label = "Utilidades"
+description = "Utilidades y middleware adicionales"
+
+[axes."utilities".options."Rate-Limiting"]
+summary = "Límites de peticiones de la API por cliente (limits)"
+guide = "Límites por cliente en todas las rutas (`RATE_LIMIT_DEFAULT`), más estrictos en los endpoints de inicio de sesión cuando se selecciona la autenticación (`RATE_LIMIT_AUTH`); un cliente que supera su límite recibe un 429."
+
+[axes."utilities".options."WebSocket"]
+summary = "Endpoint WebSocket de ejemplo (websockets)"
+guide = "Un endpoint WebSocket en `/ws` y `GET /api/v1/connections`."
+
+[axes."utilities".options."None"]
+label = "Ninguna"
+
+[axes."migrations"]
+label = "Migraciones"
+description = "Migraciones del esquema de la base de datos"
+
+[axes."migrations".options."Alembic"]
+summary = "alembic.ini + alembic/env.py asíncrono + scripts/migrate.sh"
+guide = "Migraciones de Alembic en `alembic/`: `alembic upgrade head` crea las tablas y `alembic revision --autogenerate -m \"add orders\"` registra un cambio en los modelos."
+
+[axes."migrations".options."None"]
+label = "Ninguna"
+summary = "Sin herramienta de migraciones"
+
+[axes."tooling"]
+label = "Herramientas de desarrollo"
+description = "Herramientas de desarrollo y configuración de CI"
+
+[axes."tooling".options."ruff"]
+summary = "Configuración de ruff + ruff-format en pyproject.toml (sustituye a black/isort)"
+guide = "ruff revisa y formatea el código: `ruff check .` y `ruff format .`."
+
+[axes."tooling".options."pre-commit"]
+summary = ".pre-commit-config.yaml"
+guide = "Ejecuta las comprobaciones antes de cada commit una vez que ejecutas `pre-commit install`."
+
+[axes."tooling".options."github-actions"]
+summary = ".github/workflows/test.yml (Python 3.12)"
+guide = "Ejecuta las pruebas en cada push a `main` y en cada pull request."
+
+[axes."tooling".options."devcontainer"]
+summary = ".devcontainer/devcontainer.json"
+guide = "Abre el proyecto en un contenedor de desarrollo con la versión de Python adecuada."
+
+[axes."tooling".options."makefile"]
+summary = "Makefile con install/test/lint/format/run"
+guide = "Atajos: `make install`, `make test`, `make lint`, `make format`, `make run`."
+
+[axes."tooling".options."None"]
+label = "Ninguna"
+
+[axes."logging"]
+label = "Registro (logging)"
+description = "Formato de los logs de la aplicación"
+
+[axes."logging".options."structured"]
+summary = "Logs en JSON + middleware de correlación X-Request-ID (solo biblioteca estándar)"
+guide = "Líneas de log en JSON con un `X-Request-ID` por petición (tomado de la petición o generado)."
+
+[axes."logging".options."None"]
+label = "Ninguno"
+summary = "Logs de texto plano predeterminados de Uvicorn"
+
+[axes."deployment"]
+label = "Despliegue"
+description = "Archivos de despliegue con contenedores"
+
+[axes."deployment".options."Docker"]
+summary = "Genera un Dockerfile"
+guide = "Construye la imagen de la aplicación (`docker build -t <project_name> .`); el contenedor lee su configuración del entorno, nunca de un `.env` copiado."
+
+[axes."deployment".options."docker-compose"]
+summary = "Genera docker-compose.yml (incluye Docker)"
+guide = "`docker compose up --build` inicia la aplicación con sus servicios."
+
+[axes."deployment".options."None"]
+label = "Ninguno"
+summary = "Sin configuración de despliegue"
+
+[rules."fastapi-users-needs-sql"]
+message = "La autenticación 'FastAPI-Users' necesita una base de datos SQL ({allowed}), pero se ha seleccionado {selected}. Elige una de esas bases de datos o la opción 'JWT', que funciona con todas."
+
+[rules."shared-redis"]
+message = "Información: Redis se usará tanto para la caché como para la cola de tareas (dependencia compartida)."
+
+[concepts."first-steps"]
+title = "Primeros pasos"
+
+[concepts."path-parameters"]
+title = "Parámetros de ruta"
+
+[concepts."query-parameters"]
+title = "Parámetros de consulta"
+
+[concepts."request-body"]
+title = "Cuerpo de la petición"
+
+[concepts."response-model"]
+title = "Modelo de respuesta"
+
+[concepts."status-codes"]
+title = "Códigos de estado de la respuesta"
+
+[concepts."handling-errors"]
+title = "Manejo de errores"
+
+[concepts."dependencies"]
+title = "Dependencias"
+
+[concepts."dependencies-with-yield"]
+title = "Dependencias con yield"
+
+[concepts."bigger-applications"]
+title = "Aplicaciones más grandes con varios archivos"
+
+[concepts."settings"]
+title = "Configuración y variables de entorno"
+
+[concepts."lifespan"]
+title = "Eventos de lifespan"
+
+[concepts."sql-databases"]
+title = "Bases de datos SQL"
+
+[concepts."security-jwt"]
+title = "OAuth2 con contraseña y tokens JWT"
+
+[concepts."cors"]
+title = "CORS"
+
+[concepts."middleware"]
+title = "Middleware"
+
+[concepts."testing"]
+title = "Pruebas"
+
+[concepts."background-tasks"]
+title = "Tareas en segundo plano"
+
+[concepts."websockets"]
+title = "WebSockets"
+
+[concepts."deployment-docker"]
+title = "FastAPI en contenedores (Docker)"
+
+[concepts."async"]
+title = "Concurrencia y async / await"
+
+[guide]
+next_steps = "Próximos pasos"
+open = "Ve a la carpeta del proyecto."
+install = "Crea el entorno virtual e instala las dependencias."
+install_pip = "Crea un entorno virtual, actívalo e instala las dependencias."
+install_into_venv = "Instala las dependencias en el entorno virtual que creó fastkit."
+activate = "Activa el entorno virtual."
+env = "Crea tu archivo de configuración local a partir del ejemplo y mantenlo fuera del control de versiones."
+env_written = "Revisa .env: fastkit lo creó a partir de .env.example con una SECRET_KEY única."
+env_kept = "Se conservó tu .env existente; compáralo con .env.example para ver si hay configuraciones nuevas."
+services = "Inicia {services} y haz que las URL de .env apunten a él."
+migrate = "Crea las tablas de la base de datos."
+worker = "Inicia el worker en segundo plano en una segunda terminal."
+run = "Inicia el servidor de desarrollo y abre http://127.0.0.1:8000/docs."
+run_readme_alternative = "Con fastkit instalado, `fastkit runserver` hace lo mismo."
+run_compose = "También puedes ejecutarlo en contenedores con Docker Compose: `docker compose up --build`."
+test = "Ejecuta las pruebas."
+extend_classic = "Añade un recurso con su ruta, sus esquemas, su capa de datos y sus pruebas."
+extend_domain = "Añade un dominio con su router, sus esquemas, su servicio, su repositorio y sus pruebas."
+needs_fastkit = "El comando necesita que fastkit esté instalado."
+next_level = "Cuando quieras más estructura, crea un proyecto del siguiente nivel."
+items_sql = "La API de ejemplo `/items` guarda sus ítems en esta base de datos."
+items_memory = "La API de ejemplo `/items` guarda sus ítems en memoria: fastkit los guarda en la base de datos solo con PostgreSQL, MySQL y SQLite."
+items_file = "La API de ejemplo `/items` guarda sus ítems en el archivo JSON `src/mocks/mock_items.json`, no en esta base de datos."
+tables_alembic = "`alembic upgrade head` crea las tablas."
+tables_startup = "Las tablas se crean cuando se inicia la aplicación (no se seleccionaron migraciones)."
+compose_urls = "En los contenedores, las URL de estos servicios vienen de `docker-compose.yml`; las URL de `.env` sirven para ejecutar la aplicación en tu máquina."
+compose_migrate = "Un servicio `migrate` de una sola ejecución aplica las migraciones de Alembic antes de que se inicie la aplicación."
+compose_sqlite = "El archivo de la base de datos SQLite se guarda en el volumen `sqlite_data`."
+read_single_file_split = "Lee `src/main.py` para ver la aplicación y sus rutas, y después `src/core/config.py` para la configuración."
+read_layered_sql_items = "Lee `src/main.py` y después `src/api/routes/items.py`, `src/crud/items.py`, `src/models/items.py` y `src/schemas/items.py`."
+single_file_split = "Lo que seleccionaste añade módulos que leen la configuración, así que la configuración pasó de `src/main.py` a `src/core/config.py`; `src/main.py` conserva la aplicación y sus rutas, e incluye las funcionalidades."
+files = "Archivos"
+settings = "Configuración"
+learn_more = "Más información"
+selected_features = "Funcionalidades seleccionadas"
+same_in_readme = "README.md enumera los pasos para una copia nueva del proyecto."

@@ -118,6 +118,14 @@ docs = [
     # 2.20+ (NoneType filename passed to html.escape), see pymdown-extensions#2580.
     "pymdown-extensions>=11.0.1",
 ]
+# Lets the tests that start generated applications run (CI included).
+test-runtime = [
+    "fastapi>=0.141.1",
+    "httpx>=0.28.1",
+    "pydantic-settings>=2.15.0",
+    "aiofiles>=25.1.0",
+    "pyyaml>=6.0.3",
+]
 translation = [
     "openai>=2.8.1",
     "anthropic>=0.74.0",

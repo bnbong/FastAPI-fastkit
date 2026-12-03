@@ -3,8 +3,9 @@
 #
 # Generation must not print: the browser build has no terminal, and the CLI
 # wants to decide when panels appear. The ``print_*`` helpers in
-# ``fastapi_fastkit.utils.main`` hand their message to :func:`emit` first;
-# while a :func:`capture_messages` block is active the message is recorded
+# ``fastapi_fastkit.utils.output`` (click/rich-free, used by the generation
+# path) and in ``fastapi_fastkit.utils.main`` (the rich renderer) hand their
+# message to :func:`emit` first; while a :func:`capture_messages` block is active the message is recorded
 # here instead of being drawn, and the caller replays it later.
 #
 # Standard library only, so it can be imported anywhere (and under Pyodide).

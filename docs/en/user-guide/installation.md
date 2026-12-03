@@ -2,6 +2,8 @@
 
 This guide explains how to install FastAPI-fastkit.
 
+To try fastkit without installing anything, use the [web generator](../start/web-generator.md) in your browser.
+
 ## Requirements
 
 To use FastAPI-fastkit, you need to meet the following requirements:

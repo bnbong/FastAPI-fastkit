@@ -27,6 +27,7 @@ from fastapi_fastkit.core.settings import (
     NONE_CHOICE,
     FeatureAxis,
 )
+from fastapi_fastkit.utils.validation import sanitize_custom_packages
 
 _SIMPLE_NAME_PATTERN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")
 
@@ -203,11 +204,6 @@ class DependencyCollector:
         Returns:
             The split, merged dependency set
         """
-        # Imported here: the interactive package imports this module.
-        from fastapi_fastkit.backend.interactive.validators import (
-            sanitize_custom_packages,
-        )
-
         catalog = load_catalog()
         selection = selection_from_config(config, catalog)
         runtime: List[str] = list(catalog.defaults.base_dependencies)

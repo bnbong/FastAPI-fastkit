@@ -31,6 +31,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple, Un
 
 from fastapi_fastkit.core.settings import DEFAULT_REQUIRES_PYTHON
 from fastapi_fastkit.utils.logging import debug_log
+from fastapi_fastkit.utils.output import print_warning
 from fastapi_fastkit.utils.textio import (
     read_text_preserving_newlines,
     write_text_preserving_newlines,
@@ -1148,9 +1149,6 @@ def replace_dev_declarations(
     :raises PyprojectMergeError: if ``content`` is invalid TOML or the group
         cannot be edited safely
     """
-    # Imported here: the message helpers pull in the console setup.
-    from fastapi_fastkit.utils.main import print_warning
-
     entries = list(entries)
     updated = content
     groups = parse_toml(content).get("dependency-groups")
@@ -1182,8 +1180,6 @@ def sync_pyproject_dev_file(
     :param dev: The final dev list
     :return: True when pyproject.toml was rewritten
     """
-    from fastapi_fastkit.utils.main import print_warning
-
     path = os.path.join(os.fspath(project_dir), "pyproject.toml")
     if not os.path.isfile(path):
         return False

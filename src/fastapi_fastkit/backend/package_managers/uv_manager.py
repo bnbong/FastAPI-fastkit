@@ -9,7 +9,7 @@ from typing import List, Optional, Sequence
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import DEFAULT_REQUIRES_PYTHON, settings
 from fastapi_fastkit.utils.logging import debug_log, get_logger
-from fastapi_fastkit.utils.main import print_success
+from fastapi_fastkit.utils.output import print_success
 from fastapi_fastkit.utils.platform import resolve_command
 from fastapi_fastkit.utils.textio import write_generated_text
 

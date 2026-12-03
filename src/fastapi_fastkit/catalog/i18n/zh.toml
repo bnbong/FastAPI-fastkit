@@ -1,0 +1,387 @@
+[levels."hello"]
+label = "Hello"
+description = "只有一个 main.py：3 个端点、内存数据和测试。"
+read_first = "从上到下阅读 `main.py`。每条注释都附有讲解对应代码的 FastAPI 教程页面链接。"
+extend = "照着现有代码添加资源：复制 `Item` 模型、`create_item`、`read_item` 及其测试，再改名为适用于 `/users` 的版本。"
+
+[levels."single-file"]
+label = "单文件"
+description = "整个应用放在一个模块中，包含配置和测试。"
+read_first = "阅读 `src/main.py`：配置、应用和路由都在这一个模块里。"
+
+[levels."layered"]
+label = "分层"
+description = "按层拆分：路由、CRUD、模式、核心配置。"
+read_first = "先阅读 `src/main.py`，再阅读 `src/api/routes/items.py`、`src/crud/items.py` 和 `src/schemas/items.py`。"
+
+[levels."domain"]
+label = "领域"
+description = "每个领域一个包，包含路由器、服务和仓库。"
+read_first = "先阅读 `src/app/main.py`，再阅读 `src/app/domains/items/` 中的 `router.py`、`service.py` 和 `repository.py`。"
+
+[levels."production"]
+label = "生产"
+description = "在领域级别的基础上增加 PostgreSQL、Alembic、JWT、CI 和 Docker。"
+read_first = "先阅读 `src/app/main.py`，再阅读 `src/app/domains/items/`。README.md 会逐项介绍所选的功能。"
+
+[presets."single-module"]
+summary = "所有代码放在一个模块中，适合小脚本和原型。"
+
+[presets."classic-layered"]
+summary = "分层结构：api/routes、crud、schemas、core（与 fastapi-default 相同）。"
+
+[presets."domain-starter"]
+summary = "面向领域的结构：在 src/app/domains/<concept>/ 下放置 router/service/repository（推荐）。"
+
+[templates."fastapi-hello"]
+description = "最小的 FastAPI 应用：3 个端点、1 个模型及其测试"
+read_first = "从上到下阅读 `main.py`。每条注释都附有讲解对应代码的 FastAPI 教程页面链接。"
+extend = "照着现有代码添加资源：复制 `Item` 模型、`create_item`、`read_item` 及其测试，再改名为适用于 `/users` 的版本。"
+
+[templates."fastapi-single-module"]
+description = "FastAPI 单模块模板"
+read_first = "阅读 `src/main.py`：配置、应用和路由都在这一个模块里。"
+
+[templates."fastapi-default"]
+description = "简单的 FastAPI 项目"
+read_first = "先阅读 `src/main.py`，再阅读 `src/api/routes/items.py`、`src/crud/items.py` 和 `src/schemas/items.py`。"
+
+[templates."fastapi-domain-starter"]
+description = "FastAPI 领域起步模板"
+read_first = "先阅读 `src/app/main.py`，再阅读 `src/app/domains/items/` 中的 `router.py`、`service.py` 和 `repository.py`。"
+
+[templates."fastapi-custom-response"]
+description = "带有自定义响应系统的异步条目管理 API"
+read_first = "先阅读 `src/main.py`，再阅读 `src/helper/responses.py` 和 `src/api/routes/items.py`，了解响应 envelope 的结构。"
+
+[templates."fastapi-auth-jwt"]
+description = "带 JWT 认证的 FastAPI 项目"
+read_first = "先阅读 `src/app/main.py`，再阅读 `src/app/domains/auth/` 和 `src/app/core/security.py`。"
+
+[templates."fastapi-sqlmodel"]
+description = "使用 SQLModel 的 FastAPI 项目"
+read_first = "先阅读 `src/app/main.py`，再阅读 `src/app/domains/items/` 和 `src/app/db/session.py`。如何切换到 PostgreSQL 或 MySQL，README 中有说明。"
+
+[templates."fastapi-mcp"]
+description = "使用 MCP 的 FastAPI 项目"
+read_first = "先阅读 `src/main.py`，再阅读 `src/mcp_server/router.py` 和 `src/auth/`。"
+
+[templates."fastapi-llm-agent"]
+description = "使用 LLM 智能体的 FastAPI 项目"
+read_first = "先阅读 `src/app/main.py`，再阅读 `src/app/api/chat.py` 和 `src/app/llm/agent.py`。"
+
+[package_managers."pip"]
+description = "Python 标准包管理器"
+
+[package_managers."uv"]
+description = "快速的 Python 包管理器"
+
+[package_managers."pdm"]
+description = "现代的 Python 依赖管理工具"
+
+[package_managers."poetry"]
+description = "Python 依赖管理与打包工具"
+
+[axes."database"]
+label = "数据库"
+description = "选择数据库和 ORM。"
+
+[axes."database".options."PostgreSQL"]
+summary = "通过异步 SQLAlchemy（asyncpg）使用 PostgreSQL。"
+guide = "提供通过 asyncpg 连接 PostgreSQL 的异步 SQLAlchemy 引擎，以及每个请求独立的会话（`SessionDep`）。在 `.env` 中设置 `DATABASE_URL`;`GET /ready` 会检查连接。"
+
+[axes."database".options."MySQL"]
+summary = "通过异步 SQLAlchemy（aiomysql）使用 MySQL。"
+guide = "提供通过 aiomysql 连接 MySQL 的异步 SQLAlchemy 引擎，以及每个请求独立的会话（`SessionDep`）。在 `.env` 中设置 `DATABASE_URL`;`GET /ready` 会检查连接。"
+
+[axes."database".options."MongoDB"]
+summary = "通过 PyMongo 的异步客户端使用 MongoDB。"
+guide = "提供随应用启动而打开、随应用关闭而关闭的 PyMongo 异步客户端。在 `.env` 中设置 `MONGODB_URL`;`GET /ready` 会向服务器发送 ping。"
+
+[axes."database".options."Redis"]
+summary = "将 Redis 用作键值存储（redis-py 的 asyncio 客户端）。"
+guide = "提供随应用关闭而关闭的 redis-py asyncio 客户端（`redis_client`）。在 `.env` 中设置 `REDIS_URL`。"
+
+[axes."database".options."SQLite"]
+summary = "通过异步 SQLAlchemy（aiosqlite）使用 SQLite 文件，无需服务器。"
+guide = "提供通过 aiosqlite 连接 SQLite 文件的异步 SQLAlchemy 引擎，以及每个请求独立的会话（`SessionDep`）；无需服务器。`.env` 中的 `DATABASE_URL` 指定数据库文件。"
+
+[axes."database".options."None"]
+label = "无"
+summary = "不使用数据库。"
+
+[axes."authentication"]
+label = "认证"
+description = "选择用户认证和授权方式。"
+
+[axes."authentication".options."JWT"]
+summary = "使用 JWT 的 OAuth2 密码流程（推荐用于 API）。"
+guide = "提供 OAuth2 密码流程：`POST /api/v1/auth/token` 返回用 `SECRET_KEY` 签名的 JWT，`CurrentUser` 依赖项负责保护你的端点。"
+
+[axes."authentication".options."OAuth2"]
+summary = "使用 authlib 的 OAuth2。"
+guide = "通过 Authlib 提供 Google 或 GitHub 登录。在 `.env` 中设置 `GOOGLE_*` 或 `GITHUB_*` 凭据即可启用对应的提供方。"
+
+[axes."authentication".options."FastAPI-Users"]
+summary = "完整的用户管理功能（JWT，仅支持 SQL 数据库）。"
+guide = "提供 FastAPI-Users 的注册、登录和用户管理功能，用户数据存储在 SQL 数据库中。"
+
+[axes."authentication".options."Session-based"]
+summary = "传统的基于会话的认证。"
+guide = "登录时设置带签名的会话 Cookie，退出登录时结束该账号的所有会话。"
+
+[axes."authentication".options."None"]
+label = "无"
+summary = "不使用认证。"
+
+[axes."async_tasks"]
+label = "后台任务"
+description = "选择后台任务的处理方式。"
+
+[axes."async_tasks".options."Celery"]
+guide = "提供 Celery 工作进程，以及把任务放入 Redis 队列的 `/api/v1/tasks` 端点；工作进程需要与 API 分开运行。"
+
+[axes."async_tasks".options."Dramatiq"]
+guide = "提供 Dramatiq 工作进程，以及把任务放入 Redis 队列的 `/api/v1/tasks` 端点；工作进程需要与 API 分开运行。"
+
+[axes."async_tasks".options."None"]
+label = "无"
+
+[axes."testing"]
+label = "测试"
+description = "选择测试框架和工具。"
+
+[axes."testing".options."Basic"]
+summary = "用于 API 测试的 pytest 和 httpx。"
+guide = "pytest 配置，每个功能一个测试模块（SQL 数据库使用内存中的 SQLite）。"
+
+[axes."testing".options."Coverage"]
+summary = "在基础配置上增加代码覆盖率。"
+guide = "pytest 配置，每个功能一个测试模块（SQL 数据库使用内存中的 SQLite）;`pytest --cov` 会报告覆盖率。"
+
+[axes."testing".options."Advanced"]
+summary = "在覆盖率的基础上增加用于夹具的 faker 和 factory-boy。"
+guide = "pytest 配置，每个功能一个测试模块（SQL 数据库使用内存中的 SQLite）;`pytest --cov` 会报告覆盖率，`tests/factories.py` 中有 faker 和 factory-boy 工厂。"
+
+[axes."testing".options."None"]
+label = "无"
+summary = "不使用测试框架。"
+
+[axes."caching"]
+label = "缓存"
+description = "选择响应和数据缓存。"
+
+[axes."caching".options."Redis"]
+guide = "使用基于 Redis 的 fastapi-cache2 缓存响应；`/api/v1/cache` 下的路由器演示了装饰器的用法。"
+
+[axes."caching".options."None"]
+label = "无"
+
+[axes."monitoring"]
+label = "监控"
+description = "选择应用监控和日志。"
+
+[axes."monitoring".options."Loguru"]
+summary = "使用 Loguru 增强日志。"
+guide = "由 Loguru 接管应用和 Uvicorn 的日志输出。"
+
+[axes."monitoring".options."OpenTelemetry"]
+summary = "分布式追踪和指标。"
+guide = "追踪每个请求，并通过 OTLP 导出 span；导出设置在 `.env` 中配置。"
+
+[axes."monitoring".options."Prometheus"]
+summary = "Prometheus 指标采集。"
+guide = "在 `/metrics` 提供请求指标。"
+
+[axes."monitoring".options."None"]
+label = "无"
+summary = "不使用额外的监控。"
+
+[axes."utilities"]
+label = "实用工具"
+description = "选择额外的实用工具和中间件。"
+
+[axes."utilities".options."Rate-Limiting"]
+summary = "按客户端限制 API 请求频率（limits）。"
+guide = "对每个路由按客户端设置限制（`RATE_LIMIT_DEFAULT`）；选择认证后，登录端点的限制更严格（`RATE_LIMIT_AUTH`）。超出限制的客户端会收到 429。"
+
+[axes."utilities".options."WebSocket"]
+summary = "WebSocket 端点示例（websockets）。"
+guide = "提供 `/ws` 处的 WebSocket 端点和 `GET /api/v1/connections`。"
+
+[axes."utilities".options."None"]
+label = "无"
+
+[axes."migrations"]
+label = "迁移"
+description = "选择数据库表结构迁移。"
+
+[axes."migrations".options."Alembic"]
+summary = "生成 alembic.ini、异步的 alembic/env.py 和 scripts/migrate.sh。"
+guide = "在 `alembic/` 中提供 Alembic 迁移：`alembic upgrade head` 创建数据表，`alembic revision --autogenerate -m \"add orders\"` 记录模型的变更。"
+
+[axes."migrations".options."None"]
+label = "无"
+summary = "不使用迁移工具。"
+
+[axes."tooling"]
+label = "开发工具"
+description = "选择开发工具和 CI 配置。"
+
+[axes."tooling".options."ruff"]
+summary = "在 pyproject.toml 中加入 ruff 和 ruff-format 配置（取代 black 和 isort）。"
+guide = "ruff 负责检查并格式化代码：`ruff check .` 和 `ruff format .`。"
+
+[axes."tooling".options."pre-commit"]
+summary = "生成 .pre-commit-config.yaml。"
+guide = "运行 `pre-commit install` 之后，每次提交前都会先运行检查。"
+
+[axes."tooling".options."github-actions"]
+summary = "生成 .github/workflows/test.yml（Python 3.12）。"
+guide = "推送到 `main` 以及每个拉取请求都会运行测试。"
+
+[axes."tooling".options."devcontainer"]
+summary = "生成 .devcontainer/devcontainer.json。"
+guide = "在装有合适 Python 版本的开发容器中打开项目。"
+
+[axes."tooling".options."makefile"]
+summary = "包含 install/test/lint/format/run 的 Makefile。"
+guide = "提供快捷命令：`make install`、`make test`、`make lint`、`make format`、`make run`。"
+
+[axes."tooling".options."None"]
+label = "无"
+
+[axes."logging"]
+label = "日志"
+description = "选择应用的日志格式。"
+
+[axes."logging".options."structured"]
+summary = "JSON 日志和 X-Request-ID 关联中间件（仅使用标准库）。"
+guide = "输出 JSON 日志行，每个请求带有一个 `X-Request-ID`（取自请求，没有则自动生成）。"
+
+[axes."logging".options."None"]
+label = "无"
+summary = "使用 Uvicorn 默认的纯文本日志。"
+
+[axes."deployment"]
+label = "部署"
+description = "选择容器部署文件。"
+
+[axes."deployment".options."Docker"]
+summary = "生成 Dockerfile。"
+guide = "构建应用镜像（`docker build -t <project_name> .`）；容器从环境变量读取设置，而不是读取复制进去的 `.env`。"
+
+[axes."deployment".options."docker-compose"]
+summary = "生成 docker-compose.yml（包含 Docker）。"
+guide = "`docker compose up --build` 会启动应用及其所需的服务。"
+
+[axes."deployment".options."None"]
+label = "无"
+summary = "不生成部署配置。"
+
+[rules."fastapi-users-needs-sql"]
+message = "认证 'FastAPI-Users' 需要 SQL 数据库（{allowed}），但当前选择的是 {selected}。请选择其中一种数据库，或选择适用于所有数据库的 'JWT' 选项。"
+
+[rules."shared-redis"]
+message = "提示：缓存和任务队列都将使用 Redis（共享依赖）。"
+
+[concepts."first-steps"]
+title = "第一步"
+
+[concepts."path-parameters"]
+title = "路径参数"
+
+[concepts."query-parameters"]
+title = "查询参数"
+
+[concepts."request-body"]
+title = "请求体"
+
+[concepts."response-model"]
+title = "响应模型"
+
+[concepts."status-codes"]
+title = "响应状态码"
+
+[concepts."handling-errors"]
+title = "错误处理"
+
+[concepts."dependencies"]
+title = "依赖项"
+
+[concepts."dependencies-with-yield"]
+title = "使用 yield 的依赖项"
+
+[concepts."bigger-applications"]
+title = "多文件的大型应用"
+
+[concepts."settings"]
+title = "设置和环境变量"
+
+[concepts."lifespan"]
+title = "Lifespan 事件"
+
+[concepts."sql-databases"]
+title = "SQL 数据库"
+
+[concepts."security-jwt"]
+title = "使用密码和 JWT 令牌的 OAuth2"
+
+[concepts."cors"]
+title = "CORS"
+
+[concepts."middleware"]
+title = "中间件"
+
+[concepts."testing"]
+title = "测试"
+
+[concepts."background-tasks"]
+title = "后台任务"
+
+[concepts."websockets"]
+title = "WebSocket"
+
+[concepts."deployment-docker"]
+title = "容器中的 FastAPI（Docker）"
+
+[concepts."async"]
+title = "并发与 async / await"
+
+[guide]
+next_steps = "后续步骤"
+open = "进入项目文件夹。"
+install = "创建虚拟环境并安装依赖。"
+install_pip = "创建虚拟环境，激活它，然后安装依赖。"
+install_into_venv = "把依赖安装到 fastkit 创建的虚拟环境中。"
+activate = "激活虚拟环境。"
+env = "用示例文件创建本地设置文件，并让它不受版本控制。"
+env_written = "请检查 .env：fastkit 根据 .env.example 生成了它，并写入了唯一的 SECRET_KEY。"
+env_kept = "已保留你原有的 .env；请对照 .env.example 查看有没有新增的设置。"
+services = "启动 {services}，并让 .env 中的 URL 设置指向它。"
+migrate = "创建数据库表。"
+worker = "在第二个终端中启动后台工作进程。"
+run = "启动开发服务器，并打开 http://127.0.0.1:8000/docs。"
+run_readme_alternative = "如果已安装 fastkit，运行 `fastkit runserver` 也能达到同样的效果。"
+run_compose = "也可以用 Docker Compose 在容器中运行：`docker compose up --build`。"
+test = "运行测试。"
+extend_classic = "添加一个资源，包括它的路由、模式、数据层和测试。"
+extend_domain = "添加一个领域，包括它的路由器、模式、服务、仓库和测试。"
+needs_fastkit = "该命令需要先安装 fastkit。"
+next_level = "如果想要更完整的结构，请创建下一个级别的项目。"
+items_sql = "示例 `/items` API 把条目存储在这个数据库中。"
+items_memory = "示例 `/items` API 把条目保存在内存中：只有选择 PostgreSQL、MySQL 和 SQLite 时，fastkit 才会把条目存入数据库。"
+items_file = "示例 `/items` API 把条目保存在 JSON 文件 `src/mocks/mock_items.json` 中，而不是这个数据库中。"
+tables_alembic = "`alembic upgrade head` 会创建数据表。"
+tables_startup = "数据表会在应用启动时创建（因为没有选择迁移）。"
+compose_urls = "在容器中，这些服务的 URL 来自 `docker-compose.yml`;`.env` 中的 URL 用于在你自己的机器上运行应用。"
+compose_migrate = "应用启动之前，一次性的 `migrate` 服务会应用 Alembic 迁移。"
+compose_sqlite = "SQLite 数据库文件保存在 `sqlite_data` 卷中。"
+read_single_file_split = "阅读 `src/main.py` 了解应用和路由，再阅读 `src/core/config.py` 了解设置。"
+read_layered_sql_items = "先阅读 `src/main.py`，再阅读 `src/api/routes/items.py`、`src/crud/items.py`、`src/models/items.py` 和 `src/schemas/items.py`。"
+single_file_split = "你选择的功能新增了读取设置的模块，因此设置已从 `src/main.py` 移到 `src/core/config.py`;`src/main.py` 保留应用和路由，并引入这些功能。"
+files = "文件"
+settings = "设置"
+learn_more = "了解更多"
+selected_features = "已选功能"
+same_in_readme = "README.md 列出了全新检出该项目后需要执行的步骤。"

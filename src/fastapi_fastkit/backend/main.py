@@ -14,8 +14,6 @@ import tokenize
 import tomllib
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 
-import click
-
 from fastapi_fastkit.backend.package_managers import PackageManagerFactory
 from fastapi_fastkit.backend.package_managers.pdm_manager import (
     prepare_template_pyproject as prepare_pdm_pyproject,
@@ -48,13 +46,15 @@ from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import settings
 from fastapi_fastkit.utils.config_file import format_toml_value
 from fastapi_fastkit.utils.logging import debug_log, get_logger
-from fastapi_fastkit.utils.main import (
-    FASTKIT_DESCRIPTION_MARKER,
-    FASTKIT_TOOL_SECTION,
+from fastapi_fastkit.utils.output import (
     handle_exception,
     print_info,
     print_success,
     print_warning,
+)
+from fastapi_fastkit.utils.project_meta import (
+    FASTKIT_DESCRIPTION_MARKER,
+    FASTKIT_TOOL_SECTION,
     read_fastkit_metadata,
 )
 from fastapi_fastkit.utils.textio import (
@@ -2251,6 +2251,9 @@ def ask_create_project_folder(project_name: str) -> bool:
     :param project_name: Name of the project
     :return: True if user wants to create a folder, False otherwise
     """
+    # Imported here: generation imports this module and must not load click.
+    import click
+
     return click.confirm(
         f"\nCreate a new project folder named '{project_name}'?\n"
         f"Yes: Templates will be placed in './{project_name}/'\n"
@@ -2297,6 +2300,8 @@ def deploy_template_files(
     else:
         project_dir = user_local
         copied = copy_and_convert_template(target_template, user_local, "")
+
+    import click
 
     click.echo(message)
     return project_dir, message, copied
