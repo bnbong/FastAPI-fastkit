@@ -2,6 +2,8 @@
 
 A FastAPI application with Model Context Protocol (MCP) integration, providing authenticated API endpoints exposed as MCP tools.
 
+<!-- fastkit:next-steps -->
+
 ## Features
 
 - **FastAPI Integration**: Modern, fast web framework for building APIs

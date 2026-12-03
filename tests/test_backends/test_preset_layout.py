@@ -12,6 +12,9 @@ from pathlib import Path
 
 import pytest
 
+from fastapi_fastkit.backend.project_builder.config_generator import (
+    DynamicConfigGenerator,
+)
 from fastapi_fastkit.backend.project_builder.preset_layout import (
     PAGINATION_NOTE,
     PresetLayoutStrategist,
@@ -72,20 +75,48 @@ class TestBaseTemplateMapping:
 
 
 class TestRegenerationPolicy:
-    """Only the single-module preset (and its ``minimal`` alias) regenerates main.py."""
+    """No preset regenerates main.py: the template's module is wired instead."""
 
     @pytest.mark.parametrize(
-        "preset_id, expected",
+        "preset_id",
+        ["minimal", "single-module", "classic-layered", "domain-starter"],
+    )
+    def test_main_py_is_never_a_generated_file(
+        self, preset_id: str, tmp_path: Path
+    ) -> None:
+        strategist = PresetLayoutStrategist(preset_id)
+        generator = DynamicConfigGenerator(
+            {"database": {"type": "SQLite"}, "authentication": "JWT"},
+            str(tmp_path),
+            **strategist.generator_options(),
+        )
+        assert strategist.profile.main_py_relpath not in generator.build_artifacts()
+
+    @pytest.mark.parametrize(
+        "preset_id, settings_in_main, sql_items, items_layout",
         [
-            ("minimal", True),
-            ("single-module", True),
-            ("classic-layered", False),
-            ("domain-starter", False),
+            ("minimal", True, False, "domain"),
+            ("single-module", True, False, "domain"),
+            ("classic-layered", False, True, "classic"),
+            ("domain-starter", False, True, "domain"),
         ],
     )
-    def test_should_regenerate_main(self, preset_id: str, expected: bool) -> None:
+    def test_generator_options_carry_the_layout(
+        self,
+        preset_id: str,
+        settings_in_main: bool,
+        sql_items: bool,
+        items_layout: str,
+    ) -> None:
         strategist = PresetLayoutStrategist(preset_id)
-        assert strategist.should_regenerate_main is expected
+        options = strategist.generator_options()
+
+        assert options["main_py_relpath"] == strategist.profile.main_py_relpath
+        assert options["settings_relpath"] == strategist.profile.settings_relpath
+        assert options["shipped_paths"] == ("/health",)
+        assert options["settings_in_main"] is settings_in_main
+        assert options["sql_items"] is sql_items
+        assert options["items_layout"] == items_layout
 
 
 class TestFileTargets:
@@ -97,13 +128,13 @@ class TestFileTargets:
             (
                 "minimal",
                 "src/main.py",
-                "src/config/database.py",
+                "src/core/database.py",
                 "src/auth",
             ),
             (
                 "single-module",
                 "src/main.py",
-                "src/config/database.py",
+                "src/core/database.py",
                 "src/auth",
             ),
             (
@@ -155,16 +186,18 @@ class TestAppModule:
 
 
 class TestCompatibilityWarnings:
-    """Warnings only fire on presets that don't regenerate main.py."""
+    """Warnings list the selections a missing main.py could not take."""
 
-    def test_minimal_never_warns(self) -> None:
+    def test_minimal_warns_like_single_module(self) -> None:
         strategist = PresetLayoutStrategist("minimal")
         config = {"utilities": ["CORS", "Rate-Limiting"], "monitoring": "Prometheus"}
-        assert strategist.compatibility_warnings(config) == []
+        warnings = strategist.compatibility_warnings(config)
+        assert "Rate-Limiting, Prometheus" in warnings[1]
+        assert "CORS" not in warnings[1]
 
-    def test_single_module_never_warns(self) -> None:
+    def test_single_module_cors_needs_no_warning(self) -> None:
         strategist = PresetLayoutStrategist("single-module")
-        config = {"utilities": ["CORS"], "monitoring": "Prometheus"}
+        config = {"utilities": ["CORS"]}
         assert strategist.compatibility_warnings(config) == []
 
     def test_classic_layered_warns_on_rate_limiting(self) -> None:
@@ -303,7 +336,7 @@ class TestWireGeneratedRouters:
         "app.include_router(api_router)\n"
     )
 
-    def test_regenerating_preset_wires_nothing(self, tmp_path: Path) -> None:
+    def test_single_module_without_main_py_wires_nothing(self, tmp_path: Path) -> None:
         strategist = PresetLayoutStrategist("minimal")
         assert (
             strategist.wire_generated_routers(str(tmp_path), {"async_tasks": "Celery"})

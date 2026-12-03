@@ -25,11 +25,19 @@ def strings_toml(skeleton: Mapping[str, Any]) -> str:
     """
     Render :func:`~fastapi_fastkit.catalog.i18n.translatable_strings` as TOML.
 
-    :param skeleton: ``{kind: {id: {field: text}}}``
+    :param skeleton: ``{kind: {id: {field: text}}}``; ``guide`` is flat
+        (``{key: text}``)
     :return: TOML text with quoted table keys
     """
     lines: list[str] = []
     for kind, entries in skeleton.items():
+        if kind == "guide":
+            if entries:
+                lines.append("[guide]")
+                for key, text in entries.items():
+                    lines.append(f"{key} = {_toml_string(text)}")
+                lines.append("")
+            continue
         for item_id, fields in entries.items():
             header = f"{kind}.{_toml_string(item_id)}"
             lines.append(f"[{header}]")

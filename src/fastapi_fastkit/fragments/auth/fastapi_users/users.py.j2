@@ -78,6 +78,8 @@ async def get_user_manager(
 bearer_transport = BearerTransport(tokenUrl=f"{settings.API_V1_PREFIX}/auth/jwt/login")
 
 
+# Access tokens are JWTs signed with SECRET_KEY that expire after a set time.
+# https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/
 def get_jwt_strategy() -> JWTStrategy[User, uuid.UUID]:
     return JWTStrategy(
         secret=settings.SECRET_KEY,

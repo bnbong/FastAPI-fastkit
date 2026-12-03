@@ -35,6 +35,8 @@ Select a level [1]: 3
 
 Levels after `hello` then ask for a database ("None" is the default, except for `production`) and whether to customise features. Author name and email default to `git config user.name` / `user.email`; they are left out of `pyproject.toml` when empty. The package manager defaults to uv when it is installed, otherwise pip.
 
+After the run, `init` prints a "Next steps" panel with the commands that apply to it, and the same list is in the project's `README.md`, between `<!-- fastkit:next-steps:start -->` and `<!-- fastkit:next-steps:end -->` (generating again into the same folder replaces only that block); a project created from a feature selection also gets a README section for each selected feature. The generated code carries short comments that link the FastAPI documentation page of each concept where it first appears.
+
 Before anything is written, `init` prints a project summary and asks `Create the project?`. `--dry-run` prints the summary and the file list and writes nothing.
 
 ### 2. Levels

@@ -26,8 +26,8 @@ def catalog_to_dict(catalog: Catalog) -> dict[str, Any]:
     :param catalog: Catalog to export
     :return: Mapping with the keys ``schema_version``, ``fastkit_version``,
         ``lang``, ``defaults``, ``levels``, ``presets``, ``preset_aliases``,
-        ``templates``, ``package_managers``, ``axes``, ``rules`` and
-        ``concepts``
+        ``templates``, ``package_managers``, ``axes``, ``rules``,
+        ``concepts`` and ``guide``
     """
     # Imported here: the package ``__init__`` holds only the version string,
     # and the catalog must not import anything else from fastkit.
@@ -53,6 +53,8 @@ def catalog_to_dict(catalog: Catalog) -> dict[str, Any]:
                 "asks_database": level.asks_database,
                 "bundle": _values(level.bundle),
                 "concepts": list(level.concepts),
+                "read_first": level.read_first,
+                "extend": level.extend,
             }
             for level in catalog.levels
         ],
@@ -67,6 +69,9 @@ def catalog_to_dict(catalog: Catalog) -> dict[str, Any]:
                 "kind": template.kind,
                 "description": template.description,
                 "concepts": list(template.concepts),
+                "read_first": template.read_first,
+                "extend": template.extend,
+                "addroute": template.addroute,
             }
             for template in catalog.templates
         ],
@@ -97,6 +102,8 @@ def catalog_to_dict(catalog: Catalog) -> dict[str, Any]:
                         "concepts": list(option.concepts),
                         "none": option.none,
                         "built_in": option.built_in,
+                        "guide": option.guide,
+                        "docs": option.docs,
                     }
                     for option in axis.options
                 ],
@@ -120,6 +127,7 @@ def catalog_to_dict(catalog: Catalog) -> dict[str, Any]:
             {"id": concept.id, "title": concept.title, "url": concept.url}
             for concept in catalog.concepts
         ],
+        "guide": dict(catalog.guide),
     }
 
 

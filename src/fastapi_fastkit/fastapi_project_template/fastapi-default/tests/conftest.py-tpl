@@ -32,6 +32,8 @@ def store(tmp_path: Path) -> ItemStore:
 @pytest.fixture
 def client(store: ItemStore) -> Generator[TestClient, None, None]:
     app.dependency_overrides[get_item_store] = lambda: store
+    # TestClient sends requests straight to the app, without starting a server.
+    # https://fastapi.tiangolo.com/tutorial/testing/
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()

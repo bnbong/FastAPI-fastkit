@@ -780,6 +780,82 @@ def replace_project_dependencies(
     return updated
 
 
+#: Tables whose ``version`` key is the project's version.
+_VERSION_TABLES: Tuple[KeyPath, ...] = (("project",), ("tool", "poetry"))
+
+
+def replace_project_version(content: str, version: str) -> str:
+    """
+    Set the project's version in pyproject text.
+
+    ``[project].version`` is replaced, or added when the table has none and
+    ``[project].dynamic`` does not list it. Poetry's ``[tool.poetry].version``
+    is replaced too when the file declares one, so both keep one value.
+    Everything else is kept byte for byte (checked with the semantic
+    post-condition).
+
+    :param content: pyproject text
+    :param version: The version to write
+    :return: Updated text (unchanged without a ``[project]`` table and a
+        Poetry version, or when ``[project].version`` is dynamic)
+    :raises PyprojectMergeError: if ``content`` is invalid TOML or the key
+        cannot be replaced without changing anything else
+    """
+    data = parse_toml(content)
+    newline = _newline_of(content)
+    rendered = f"version = {toml_string(version)}"
+    blocks = _split_blocks(content)
+    owned: List[KeyPath] = []
+    for path in _VERSION_TABLES:
+        table: Any = data
+        for part in path:
+            table = table.get(part) if isinstance(table, dict) else None
+        if not isinstance(table, dict):
+            continue
+        is_project = path == ("project",)
+        if "version" not in table and (not is_project or _is_dynamic(table, "version")):
+            continue
+        block = next(
+            (item for item in blocks if item.parts == path and not item.is_array),
+            None,
+        )
+        if block is None:
+            raise PyprojectMergeError(
+                f"[{'.'.join(path)}] is defined with dotted keys or as an inline "
+                "table; fastkit only edits a standard table"
+            )
+        statement = next(
+            (item for item in _statements(block.text, True) if item.key == "version"),
+            None,
+        )
+        if statement is None:
+            if "version" in table:
+                raise PyprojectMergeError(
+                    f"[{'.'.join(path)}].version is declared in a form fastkit "
+                    "cannot edit safely"
+                )
+            block.text = _insert_statement(block.text, rendered, newline)
+        else:
+            block.text = (
+                block.text[: statement.key_start]
+                + rendered
+                + block.text[statement.value_end :]
+            )
+        owned.append(path + ("version",))
+
+    updated = "".join(item.text for item in blocks)
+    parsed = _check_preserved(content, updated, owned)
+    for path in owned:
+        value: Any = parsed
+        for part in path:
+            value = value.get(part) if isinstance(value, dict) else None
+        if value != version:
+            raise PyprojectMergeError(
+                f"[{'.'.join(path[:-1])}].version could not be set in pyproject.toml"
+            )
+    return updated
+
+
 def update_pep621_pyproject(
     existing: Optional[str], generated: str, dependencies: List[str]
 ) -> str:
@@ -1273,6 +1349,7 @@ __all__ = [
     "replace_declared_optional_dependencies",
     "replace_dependency_group",
     "replace_project_dependencies",
+    "replace_project_version",
     "split_toml_tables",
     "toml_string",
     "toml_string_array",

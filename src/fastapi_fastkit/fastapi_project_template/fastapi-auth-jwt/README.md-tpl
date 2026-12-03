@@ -31,6 +31,8 @@ Pick this template when your API needs real accounts on day one:
 If you don't need authentication, start with `fastapi-domain-starter`. If you want
 database-backed CRUD without auth, use `fastapi-sqlmodel`.
 
+<!-- fastkit:next-steps -->
+
 ## Project structure
 
 ```

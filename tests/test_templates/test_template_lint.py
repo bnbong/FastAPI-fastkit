@@ -45,6 +45,21 @@ RICH_FEATURES: Dict[str, Any] = {
     "deployment": ("Docker", "docker-compose"),
 }
 
+#: Many features at once, so fragments sharing a concept meet (their concept
+#: comments are de-duplicated) and every wiring runs in one ``main.py``.
+EVERYTHING_FEATURES: Dict[str, Any] = {
+    "database": "PostgreSQL",
+    "authentication": "Session-based",
+    "async_tasks": "Celery",
+    "caching": "Redis",
+    "monitoring": "OpenTelemetry",
+    "utilities": ("Rate-Limiting", "WebSocket"),
+    "migrations": "Alembic",
+    "logging": "structured",
+    "tooling": ("ruff", "pre-commit", "github-actions", "devcontainer", "makefile"),
+    "deployment": ("Docker", "docker-compose"),
+}
+
 
 def _templates() -> List[str]:
     return sorted(
@@ -66,14 +81,16 @@ def _spec(kind: str, name: str) -> GenerationSpec:
         PROJECT,
         preset.template,
         preset=preset.id,
-        features=RICH_FEATURES,
+        features=EVERYTHING_FEATURES if kind == "everything" else RICH_FEATURES,
         dependency_files="generated",
     )
 
 
-_PROJECTS = [("template", t) for t in _templates()] + [
-    ("preset", p) for p in _presets()
-]
+_PROJECTS = (
+    [("template", t) for t in _templates()]
+    + [("preset", p) for p in _presets()]
+    + [("everything", p) for p in _presets()]
+)
 
 
 @pytest.fixture(scope="module", params=_PROJECTS, ids=lambda p: f"{p[0]}-{p[1]}")

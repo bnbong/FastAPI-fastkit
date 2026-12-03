@@ -234,6 +234,7 @@ instead of being silently ignored.
 | `project_name` | string | Required |
 | `author`, `author_email` | string | Optional; default to `git config user.name` / `user.email`, and an empty value is left out of `pyproject.toml` |
 | `description` | string | Optional |
+| `version` | string | Optional PEP 440 version (for example `1.2.0`), written to `[project].version` of the generated `pyproject.toml` (and Poetry's `[tool.poetry].version`); default `0.1.0`. Quote it in YAML (`version: "1.10"`). An invalid value is a config error and nothing is written |
 | `level` | `"hello"` \| `"single-file"` \| `"layered"` \| `"domain"` \| `"production"` | The level the project is created from; the keys below refine it. `hello` takes no feature keys |
 | `template` | a bundled template id | Copies the template as it is; takes no feature keys and cannot be combined with `level` |
 | `architecture_preset` (alias `preset`) | `"single-module"` \| `"classic-layered"` \| `"domain-starter"` | For configs written by fastkit 1.x; `"minimal"` is accepted and means `single-module`. The two spellings must agree if both are present, and a preset must agree with `level` |
@@ -312,7 +313,9 @@ skips that confirmation and proceeds with the overwrite; it also creates the
 project without the "Create the project?" question. In a non-interactive environment (stdin is not a TTY, as in
 CI or a piped run), fastkit refuses to overwrite anything unless `--yes`
 is given: `init` exits with status 1 before writing any file. An existing `.env` is never overwritten (see
-[Generated `.env` file](#generated-env-file)).
+[Generated `.env` file](#generated-env-file)). An in-place `single-file` run
+stops with an error when `src/core/config.py` already exists and does not
+define `settings`.
 
 fastkit never writes through a symbolic link in the target directory. If a
 file it would write is a symlink, or one of its parent directories is a
@@ -373,13 +376,12 @@ which is pre-selected as `Coverage`, and the choices a level bundles
 
 Every selection generates real code, not just installed packages — see
 the [architecture preset / feature matrix](../reference/preset-feature-matrix.md)
-for how `single-file` (regenerated `main.py`) and
-`layered` / `domain` / `production` (preserved `main.py`, manual-wiring
-warnings) differ.
+for where each level puts the generated files and when wiring warnings
+appear.
 
 | Axis | Choices | Installed packages | Generated files |
 |---|---|---|---|
-| `database` | PostgreSQL, MySQL, MongoDB, Redis, SQLite, None | PostgreSQL: `asyncpg`, `sqlalchemy[asyncio]` · MySQL: `aiomysql`, `sqlalchemy[asyncio]` · MongoDB: `pymongo>=4.13` (its async client) · Redis: `redis[hiredis]` · SQLite: `sqlalchemy[asyncio]`, `aiosqlite` | A database module at the preset's path (e.g. `src/config/database.py`) that opens and closes the client with the app; with a database or Redis cache, `GET /ready` |
+| `database` | PostgreSQL, MySQL, MongoDB, Redis, SQLite, None | PostgreSQL: `asyncpg`, `sqlalchemy[asyncio]` · MySQL: `aiomysql[rsa]` (for MySQL 8's default authentication), `sqlalchemy[asyncio]` · MongoDB: `pymongo>=4.13` (its async client) · Redis: `redis[hiredis]` · SQLite: `sqlalchemy[asyncio]`, `aiosqlite` | A database module at the preset's path (e.g. `src/core/database.py`) that opens and closes the client with the app; with a database or Redis cache, `GET /ready` |
 | `authentication` | JWT, OAuth2, FastAPI-Users, Session-based, None | JWT: `pyjwt[crypto]`, `pwdlib[argon2]`, `email-validator`, `python-multipart` · OAuth2: `authlib`, `itsdangerous`, `httpx2` · FastAPI-Users: `fastapi-users[sqlalchemy]` · Session-based: `itsdangerous`, `pwdlib[argon2]`, `email-validator` | An auth package (`src/auth/`, or `src/app/domains/auth/` with `domain-starter`) with routes under `/api/v1` and tests. JWT: OAuth2 password flow (`POST /auth/register`, `POST /auth/token`, `GET /users/me`), users stored in the selected SQL database or MongoDB, in memory otherwise. FastAPI-Users: SQL databases only. Session-based: login, logout (204), demo account only with `ENABLE_DEMO_USERS=true`. OAuth2: needs `OAUTH_REDIRECT_BASE_URL` outside development |
 | `async_tasks` | Celery, Dramatiq, None | Celery: `celery[redis]`, `redis[hiredis]` · Dramatiq: `dramatiq[redis]`, `redis[hiredis]` | `<pkg>/worker.py` (background worker) + `<pkg>/features/tasks.py` (task routes) |
 | `testing` | Basic, Coverage, Advanced, None | Basic: `pytest`, `pytest-asyncio`, `httpx`, `httpx2` · Coverage: + `pytest-cov` · Advanced: + `faker`, `factory-boy` | `pytest.ini`, a root `conftest.py` that runs tests against in-memory SQLite without telemetry export, and tests for the selected features; Advanced also adds `tests/factories.py` and `tests/test_factories.py` |
@@ -389,7 +391,7 @@ warnings) differ.
 | `migrations` | Alembic, None | Alembic: `alembic` | `alembic.ini`, `alembic/env.py`, `alembic/script.py.mako`, a baseline `alembic/versions/<id>_initial.py`, `scripts/migrate.sh` — only when the database axis is a SQL database |
 | `tooling` (multi-select) | ruff, pre-commit, github-actions, devcontainer, makefile, None | ruff: `ruff` · pre-commit: `pre-commit` · github-actions / devcontainer / makefile: none | ruff merges a `[tool.ruff]` block into `pyproject.toml` (or writes `ruff.toml` for `pip` projects) that allows FastAPI's `Depends`, `Query`, ... defaults (B008); pre-commit writes `.pre-commit-config.yaml` without pinning a Python interpreter (without ruff, it also adds a missing `[tool.black]` table); github-actions writes `.github/workflows/test.yml`; devcontainer writes `.devcontainer/devcontainer.json`; makefile writes `Makefile` |
 | `logging` | structured, None | None (stdlib `logging` + `json` only) | `<pkg>/logging_config.py` (structured JSON logging + request-id middleware), wired into `main.py` |
-| `deployment` (multi-select) | Docker, docker-compose | none | `Dockerfile` (non-root user, healthcheck on `/health`, `ENVIRONMENT=production`, no `.env` in the image), `.dockerignore`; docker-compose adds `docker-compose.yml` with the database / cache services, healthchecks and service URLs, reading `.env` at run time |
+| `deployment` (multi-select) | Docker, docker-compose | none | `Dockerfile` (non-root user, healthcheck on `/health`, `ENVIRONMENT=production`, no `.env` in the image), `.dockerignore`; docker-compose adds `docker-compose.yml` with the database / cache services, healthchecks and fixed service URLs (they take precedence over the URLs in `.env`, which is read at run time), one image shared by the app, `migrate` and worker services; with Alembic it also runs the migrations in a one-shot `migrate` service before the app starts, and with SQLite it keeps the database file in the `sqlite_data` volume |
 
 Test and lint tools (`pytest` and its plugins, `faker`, `factory-boy`, `ruff`, `pre-commit`) are development dependencies: they go to the dev dependency group and to `requirements-dev.txt` (which includes `requirements.txt`), not to the runtime dependencies. The generated `Dockerfile` installs `requirements.txt` only; the generated `Makefile`, GitHub Actions workflow and devcontainer install `requirements-dev.txt`.
 
@@ -731,10 +733,32 @@ Enter the author name: Jane Smith
 Enter the author email: jane@example.com
 Enter the project description: Blog API with PostgreSQL
 
-Select package manager (pip, uv, pdm, poetry) [uv]: poetry
+Select package manager (pip, uv, pdm, poetry) [uv]: uv
 Do you want to proceed with project creation? [y/N]: y
 
-✨ FastAPI project 'my-blog' from 'fastapi-sqlmodel' has been created!
+╭──────────────────────────────── Success ─────────────────────────────────╮
+│ ✨ Created .env from .env.example with a unique SECRET_KEY (git-ignored; │
+│ share .env.example instead)                                              │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────── Success ─────────────────────────────────╮
+│ ✨ FastAPI project 'my-blog' from 'fastapi-sqlmodel' has been created    │
+│ and saved to /home/jane/work!                                            │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────── Next steps ─────────────────────────────────╮
+│ 1. Go to the project folder.                                                 │
+│      cd my-blog                                                              │
+│ 2. Review .env: fastkit wrote it from .env.example with a unique SECRET_KEY. │
+│ 3. Create the database tables.                                               │
+│      uv run alembic upgrade head                                             │
+│ 4. Start the development server and open http://127.0.0.1:8000/docs.         │
+│      fastkit runserver                                                       │
+│ 5. Run the tests.                                                            │
+│      uv run pytest                                                           │
+│ 6. Read `src/app/main.py`, then `src/app/domains/items/` and                 │
+│    `src/app/db/session.py`; the README explains how to switch to PostgreSQL  │
+│    or MySQL.                                                                 │
+│ README.md lists the steps for a fresh checkout of the project.               │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 </div>

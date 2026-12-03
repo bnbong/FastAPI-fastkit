@@ -64,6 +64,11 @@ class Option:
     concepts: tuple[str, ...]
     none: bool
     built_in: bool
+    #: README section text of a selected option (``None`` for ``none`` and
+    #: ``built_in`` options).
+    guide: str | None = None
+    #: Documentation URL for an option without a FastAPI concept.
+    docs: str | None = None
 
     @property
     def packages(self) -> tuple[str, ...]:
@@ -119,6 +124,11 @@ class Level:
     asks_database: bool
     bundle: Mapping[str, SelectionValue]
     concepts: tuple[str, ...]
+    #: Next-steps text naming the files to read first.
+    read_first: str = ""
+    #: Next-steps text on how to extend the project when ``fastkit
+    #: addroute`` does not apply (``None`` when there is none).
+    extend: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,6 +148,12 @@ class Template:
     kind: Literal["level", "example", "internal"]
     description: str
     concepts: tuple[str, ...]
+    #: Next-steps text naming the files to read first ("" for ``internal``
+    #: templates that do not set it).
+    read_first: str = ""
+    extend: str | None = None
+    #: Whether next steps may suggest ``fastkit addroute`` for the template.
+    addroute: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,6 +220,8 @@ class Catalog:
     #: ``single-module``). Configs and project metadata written by older
     #: releases keep working through it.
     preset_aliases: Mapping[str, str]
+    #: Next-steps and README feature-section text by key (``[guide]``).
+    guide: Mapping[str, str]
 
     def axis(self, axis_id: str) -> Axis:
         """Return the axis with ``axis_id`` (``KeyError`` when unknown)."""

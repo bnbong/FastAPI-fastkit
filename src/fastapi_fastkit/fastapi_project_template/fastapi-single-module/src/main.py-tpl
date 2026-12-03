@@ -2,6 +2,7 @@
 # Main server application module
 #
 # The whole application lives in this one module: settings, app and routes.
+# `# fastkit:` lines mark where `fastkit init` adds code.
 # --------------------------------------------------------------------------
 import json
 import secrets
@@ -16,6 +17,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 # fastkit:imports
 
 
+# fastkit:settings-start
 def parse_cors(value: Any) -> Any:
     """Read origins from a comma-separated string or a JSON list."""
     if isinstance(value, str):
@@ -53,6 +55,8 @@ _GENERATE_KEY_HINT = (
 )
 
 
+# BaseSettings fills each field from an environment variable or .env, else its default.
+# https://fastapi.tiangolo.com/advanced/settings/
 class Settings(BaseSettings):
     """Project settings, read from environment variables and ``.env``."""
 
@@ -121,12 +125,17 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+# fastkit:settings-end
 
+# `app` is the FastAPI application that uvicorn serves: `uvicorn src.main:app`.
+# https://fastapi.tiangolo.com/tutorial/first-steps/
 app = FastAPI(title=settings.PROJECT_NAME)
 
 # Origins come only from BACKEND_CORS_ORIGINS; with none configured the
 # middleware is not installed at all.
 if settings.all_cors_origins:
+    # CORSMiddleware lets web pages from the listed origins call this API.
+    # https://fastapi.tiangolo.com/tutorial/cors/
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.all_cors_origins,

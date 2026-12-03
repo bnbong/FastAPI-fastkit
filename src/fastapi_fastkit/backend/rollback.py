@@ -189,7 +189,13 @@ class TargetSnapshot:
         return failed
 
     def discard(self) -> None:
-        """Delete the backup copies (after success, or once restored)."""
+        """Delete the backup copies (after success, or once restored).
+
+        The snapshot records nothing afterwards, so a later :meth:`restore`
+        (a rollback interrupted after a successful run) changes nothing.
+        """
+        self.saved, self.absent = [], []
+        self.absent_dirs, self.absent_trees = [], []
         if self.backup_dir is not None:
             rmtree_force(self.backup_dir, ignore_errors=True)
             self.backup_dir = None

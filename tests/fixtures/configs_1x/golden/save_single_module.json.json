@@ -12,17 +12,17 @@
   "app_module": "src.main:app",
   "runtime": [
     "celery[redis]",
-    "fastapi",
     "fastapi-cache2",
+    "fastapi>=0.141.1",
     "jinja2",
     "motor",
     "prometheus-client",
     "prometheus-fastapi-instrumentator",
     "pydantic",
-    "pydantic-settings",
+    "pydantic-settings>=2.15.0",
     "pymongo>=4.13",
     "redis[hiredis]",
-    "uvicorn"
+    "uvicorn[standard]>=0.52.4"
   ],
   "dev": [
     "httpx",
@@ -34,9 +34,9 @@
   "overlay_files": [
     "pytest.ini",
     "requirements-dev.txt",
-    "src/config/database.py",
     "src/core/__init__.py",
     "src/core/config.py",
+    "src/core/database.py",
     "src/core/pagination.py",
     "src/core/responses.py",
     "src/features/__init__.py",

@@ -60,6 +60,16 @@ def requirement_name(requirement: str) -> str:
     return canonical_package_name(name)
 
 
+def has_specifier(requirement: str) -> bool:
+    """Whether a requirement string pins a version (``fastapi==0.115.0``)."""
+    return bool(_parse_pip_requirement(requirement.strip())[2])
+
+
+def _marker(requirement: str) -> str:
+    """The environment marker of a requirement string, ``""`` without one."""
+    return _parse_pip_requirement(requirement.strip())[3]
+
+
 def classify(requirements: Iterable[str]) -> DependencySet:
     """Split requirements into runtime and dev by catalog package names."""
     return DependencyCollector(settings).classify(list(requirements))
@@ -126,8 +136,11 @@ def resolve_dependencies(
     * template mode: the template's own declarations
       (:func:`template_dependencies`);
     * stack mode: ``extra_dependencies`` split by name;
-    * features mode: base dependencies, the selected options, rule additions
-      and custom packages, plus the extra dependencies split by name.
+    * features mode: the template's runtime dependencies with their version
+      floors, base dependencies, the selected options, rule additions and
+      custom packages, plus the extra dependencies split by name. A custom
+      or extra entry that pins a package itself replaces the template's
+      entry for it.
 
     :param spec: The spec
     :param template_root: Template directory root (template mode); defaults
@@ -143,8 +156,17 @@ def resolve_dependencies(
         return DependencySet.from_lists(extra.runtime, extra.dev)
 
     collected = _features_dependencies(spec)
+    root = template_root or settings.FASTKIT_TEMPLATE_ROOT
+    template = template_dependencies(os.path.join(root, spec.template))
+    user = [*sanitized_custom_packages(spec.custom_packages), *extra.runtime]
+    # Only a pin for every platform replaces the floor; one behind an
+    # environment marker (``; sys_platform == "win32"``) keeps it elsewhere.
+    user_pinned = {
+        requirement_name(r) for r in user if has_specifier(r) and not _marker(r)
+    }
+    floors = [r for r in template.runtime if requirement_name(r) not in user_pinned]
     return DependencySet.from_lists(
-        [*collected.runtime, *extra.runtime], [*collected.dev, *extra.dev]
+        [*floors, *collected.runtime, *extra.runtime], [*collected.dev, *extra.dev]
     )
 
 
@@ -319,6 +341,7 @@ __all__ = [
     "DEPENDENCY_FILES",
     "DependencySet",
     "classify",
+    "has_specifier",
     "legacy_leftovers",
     "merge_dev_group",
     "parse_requirements_text",

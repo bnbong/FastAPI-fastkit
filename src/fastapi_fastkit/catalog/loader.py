@@ -8,6 +8,7 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+import string
 import tomllib
 from dataclasses import replace
 from functools import lru_cache
@@ -41,6 +42,54 @@ SCHEMA_VERSION = 1
 #: Prefix every concept URL must start with (official FastAPI docs).
 CONCEPT_URL_PREFIX = "https://fastapi.tiangolo.com/"
 
+#: Prefix of an option's ``docs`` URL.
+DOCS_URL_PREFIX = "https://"
+
+#: Keys of the ``[guide]`` table and the placeholders each one may use.
+GUIDE_KEYS: Mapping[str, frozenset[str]] = MappingProxyType(
+    {
+        key: frozenset(placeholders)
+        for key, placeholders in {
+            "next_steps": (),
+            "open": (),
+            "install": (),
+            "install_pip": (),
+            "install_into_venv": (),
+            "activate": (),
+            "env": (),
+            "env_written": (),
+            "env_kept": (),
+            "services": ("services",),
+            "migrate": (),
+            "worker": (),
+            "run": (),
+            "run_readme_alternative": (),
+            "run_compose": (),
+            "test": (),
+            "extend_classic": (),
+            "extend_domain": (),
+            "needs_fastkit": (),
+            "next_level": (),
+            "items_sql": (),
+            "items_memory": (),
+            "items_file": (),
+            "tables_alembic": (),
+            "tables_startup": (),
+            "compose_urls": (),
+            "compose_migrate": (),
+            "compose_sqlite": (),
+            "read_single_file_split": (),
+            "read_layered_sql_items": (),
+            "single_file_split": (),
+            "files": (),
+            "settings": (),
+            "learn_more": (),
+            "selected_features": (),
+            "same_in_readme": (),
+        }.items()
+    }
+)
+
 _PACKAGE = "fastapi_fastkit.catalog"
 _CATALOG_FILE = "catalog.toml"
 _I18N_DIR = "i18n"
@@ -57,6 +106,7 @@ _TOP_LEVEL_KEYS = frozenset(
         "package_managers",
         "axes",
         "rules",
+        "guide",
     }
 )
 _RULE_KINDS = ("requires", "implies", "adds", "note")
@@ -197,9 +247,25 @@ def _build_option(table: _Table) -> Option:
         concepts=table.strings("concepts"),
         none=table.boolean("none", False),
         built_in=table.boolean("built_in", False),
+        guide=table.optional_string("guide"),
+        docs=table.optional_string("docs"),
     )
     table.finish()
     return option
+
+
+def _check_option_guide(option: Option, where: str) -> None:
+    """``guide`` on every offered option (none on ``none`` / ``built_in``
+    ones), and a ``docs`` URL where no concept gives the link."""
+    if option.none or option.built_in:
+        if option.guide is not None:
+            raise CatalogError(f"{where}: a none or built_in option takes no 'guide'")
+    elif option.guide is None:
+        raise CatalogError(f"{where}: missing required key 'guide'")
+    if option.docs is not None and not option.docs.startswith(DOCS_URL_PREFIX):
+        raise CatalogError(f"{where}: 'docs' must start with {DOCS_URL_PREFIX}")
+    if option.guide is not None and not option.concepts and option.docs is None:
+        raise CatalogError(f"{where}: an option without concepts needs a 'docs' URL")
 
 
 def _build_axis(table: _Table) -> Axis:
@@ -234,6 +300,7 @@ def _build_axis(table: _Table) -> Axis:
             raise CatalogError(
                 f"{table.where}: the none option '{option.id}' cannot add packages"
             )
+        _check_option_guide(option, f"{table.where} option '{option.id}'")
     return Axis(
         id=axis_id,
         label=label,
@@ -271,6 +338,8 @@ def _build_level(table: _Table) -> Level:
                     f"{bundle_table.where}.{key}: must be a string or a list of strings"
                 )
     concepts = table.strings("concepts")
+    read_first = table.string("read_first")
+    extend = table.optional_string("extend")
     table.finish()
     return Level(
         id=level_id,
@@ -281,6 +350,8 @@ def _build_level(table: _Table) -> Level:
         asks_database=asks_database,
         bundle=MappingProxyType(bundle),
         concepts=concepts,
+        read_first=read_first,
+        extend=extend,
     )
 
 
@@ -343,6 +414,57 @@ def _build_rule(table: _Table) -> Rule:
         dev=dev,
         message=message,
     )
+
+
+def guide_placeholders(text: str, where: str) -> set[str]:
+    """
+    The ``{name}`` placeholders of a guide text.
+
+    :raises CatalogError: If ``text`` is not a valid format string or uses a
+        positional, formatted or converted field
+    """
+    try:
+        parsed = list(string.Formatter().parse(text))
+    except ValueError as error:
+        raise CatalogError(f"{where}: not a valid format string ({error})") from error
+    names: set[str] = set()
+    for _, field, spec, conversion in parsed:
+        if field is None:
+            continue
+        if not field.isidentifier() or spec or conversion:
+            raise CatalogError(
+                f"{where}: placeholder '{{{field}}}' is not a plain name"
+            )
+        names.add(field)
+    return names
+
+
+def check_guide_text(key: str, text: str, where: str) -> None:
+    """
+    Check that the ``[guide]`` text of ``key`` (one of :data:`GUIDE_KEYS`)
+    uses only the placeholders allowed for it.
+
+    :raises CatalogError: For an unknown placeholder
+    """
+    unknown = sorted(guide_placeholders(text, where) - GUIDE_KEYS[key])
+    if unknown:
+        allowed = ", ".join(sorted(GUIDE_KEYS[key])) or "none"
+        raise CatalogError(
+            f"{where}: unknown placeholder(s) {', '.join(unknown)} "
+            f"(allowed: {allowed})"
+        )
+
+
+def _guide(table: "_Table") -> Mapping[str, str]:
+    """The ``[guide]`` table: every key of :data:`GUIDE_KEYS`, nothing else."""
+    for key in table.data:
+        if key not in GUIDE_KEYS:
+            raise CatalogError(f"{table.where}: unknown key '{key}'")
+    guide = {key: table.string(key) for key in GUIDE_KEYS}
+    table.finish()
+    for key, text in guide.items():
+        check_guide_text(key, text, f"{table.where}.{key}")
+    return MappingProxyType(guide)
 
 
 def _preset_aliases(table: "_Table | None") -> Mapping[str, str]:
@@ -411,12 +533,21 @@ def _build(data: dict[str, Any], lang: str) -> Catalog:
             raise CatalogError(
                 f"{table.where}: 'kind' must be one of {', '.join(_TEMPLATE_KINDS)}"
             )
+        description = table.string("description")
+        template_concepts = table.strings("concepts")
+        if kind == "internal":
+            read_first = table.optional_string("read_first") or ""
+        else:
+            read_first = table.string("read_first")
         templates.append(
             Template(
                 id=template_id,
                 kind=kind,  # type: ignore[arg-type]
-                description=table.string("description"),
-                concepts=table.strings("concepts"),
+                description=description,
+                concepts=template_concepts,
+                read_first=read_first,
+                extend=table.optional_string("extend"),
+                addroute=table.boolean("addroute", True),
             )
         )
         table.finish()
@@ -435,6 +566,9 @@ def _build(data: dict[str, Any], lang: str) -> Catalog:
 
     axes = [_build_axis(table) for table in root.tables("axes")]
     rules = [_build_rule(table) for table in root.tables("rules")]
+    guide_table = root.table("guide", required=True)
+    assert guide_table is not None
+    guide = _guide(guide_table)
     root.finish()
 
     catalog = Catalog(
@@ -449,6 +583,7 @@ def _build(data: dict[str, Any], lang: str) -> Catalog:
         axes=tuple(axes),
         rules=tuple(rules),
         preset_aliases=preset_aliases,
+        guide=guide,
     )
     _check_references(catalog)
     return catalog

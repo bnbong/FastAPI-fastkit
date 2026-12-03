@@ -2,6 +2,8 @@
 
 A FastAPI-based REST API demonstrating asynchronous processing and standardized response handling.
 
+<!-- fastkit:next-steps -->
+
 ## Tech Stack
 
 - Python 3.12+

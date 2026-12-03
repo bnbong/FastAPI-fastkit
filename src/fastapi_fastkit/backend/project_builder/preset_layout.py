@@ -5,12 +5,13 @@
 # decisions interactive ``init`` makes:
 #
 #   - which template ships as the base scaffold,
-#   - whether the dynamic ``main.py`` overlay should overwrite the shipped one,
 #   - where database / auth config files and the settings module live, so
 #     they sit next to the template's existing structure,
-#   - which generated features are spliced into a preserved ``main.py``
+#   - which generated features are spliced into the template's ``main.py``
 #     through its ``# fastkit:`` anchors (a "wire this up manually" note is
-#     left only for a ``main.py`` that cannot be found).
+#     left only for a ``main.py`` that cannot be found),
+#   - whether the template keeps its settings in ``main.py`` (single module)
+#     and whether its example items API moves to the selected SQL database.
 #
 # Keeping every preset's layout knowledge in one place lets the CLI flow stay
 # linear ("ask the strategist where to write the file") instead of growing a
@@ -291,6 +292,20 @@ _NON_CORS_TARGETS: Tuple[str, ...] = tuple(
     target.label for target in OVERLAY_TARGETS if target.label != "CORS"
 )
 
+#: Where the example items API of the domain starter keeps its items when
+#: the selected database is not a SQL one (MongoDB, Redis).
+ITEMS_MEMORY_NOTE = (
+    "The example `/items` API keeps its items in memory: fastkit stores them "
+    "in the database only for PostgreSQL, MySQL and SQLite."
+)
+
+#: Shown when a single-module project's settings moved to their own module.
+SETTINGS_SPLIT_NOTE = (
+    "single-file: the settings moved from src/main.py to src/core/config.py "
+    "because the generated modules import them; src/main.py keeps the app and "
+    "its routes."
+)
+
 #: Shown once whenever the (former) Pagination utility is selected.
 PAGINATION_NOTE = (
     "Pagination: list endpoints are paginated by default "
@@ -305,22 +320,19 @@ class PresetProfile:
 
     preset_id: str
     base_template: str
-    regenerate_main: bool
     main_py_relpath: str
     db_config_relpath: str
     #: Directory of the generated authentication package.
     auth_package_relpath: str
-    # Hint shown when ``regenerate_main`` is False and the user picked a
-    # feature whose dynamic main.py overlay won't run. Empty string means
-    # "no special note for this preset".
+    # Hint shown when the template's ``main.py`` cannot be found, so the
+    # selected features could not be wired into it. Empty string means "no
+    # special note for this preset".
     manual_wiring_note: str = ""
     extra_warning_targets: Tuple[str, ...] = field(default_factory=tuple)
     #: The project's settings module (pydantic-settings, exports ``settings``).
     settings_relpath: str = "src/core/config.py"
-    #: Probe paths the preserved template ``main.py`` serves itself; a
-    #: generated router for the same path is skipped. Only meaningful when
-    #: ``regenerate_main`` is False (a regenerated main.py serves ``/health``
-    #: and mounts the generated ``/ready`` itself).
+    #: Probe paths the template ``main.py`` serves itself; a generated router
+    #: for the same path is skipped.
     shipped_paths: Tuple[str, ...] = field(default_factory=tuple)
     #: Write ``core/pagination.py`` when the base template has none (base
     #: templates without a list endpoint of their own).
@@ -328,6 +340,22 @@ class PresetProfile:
     #: Where the base template's example items API keeps its items, when
     #: that is not the selected database ("" when the template has none).
     items_store: str = ""
+    #: The template's ``main.py`` holds the settings between
+    #: ``# fastkit:settings-start`` / ``-end``; they move to
+    #: ``settings_relpath`` once a generated module imports them.
+    settings_in_main: bool = False
+    #: With a SQL database the example items API stores its items there
+    #: instead of the template's own store.
+    sql_items: bool = False
+    #: Shape of the SQL-backed items: ``"domain"`` (``fragments/items_sql``,
+    #: a ``domains/items`` package) or ``"classic"``
+    #: (``fragments/items_sql_classic``: model, CRUD module, routes).
+    items_layout: str = "domain"
+    #: Template files of the replaced store that SQL-backed items leave
+    #: unused (project-relative POSIX paths), and the template directories
+    #: holding nothing else.
+    store_files: Tuple[str, ...] = field(default_factory=tuple)
+    store_dirs: Tuple[str, ...] = field(default_factory=tuple)
 
 
 def _base_template(preset_id: str) -> str:
@@ -339,19 +367,26 @@ _PRESET_PROFILES: Dict[str, PresetProfile] = {
     "single-module": PresetProfile(
         preset_id="single-module",
         base_template=_base_template("single-module"),
-        regenerate_main=True,
         main_py_relpath="src/main.py",
-        db_config_relpath="src/config/database.py",
+        db_config_relpath="src/core/database.py",
         auth_package_relpath="src/auth",
-        # The template is a single module: when it ships no settings module,
-        # the generator writes one here (next to core/pagination.py).
+        manual_wiring_note=(
+            "fastapi-single-module's shipped src/main.py is preserved. The "
+            "selections below need manual wiring there (CORS is already "
+            "wired — set BACKEND_CORS_ORIGINS in .env to activate it)."
+        ),
+        extra_warning_targets=_NON_CORS_TARGETS,
+        # The template keeps its settings in src/main.py. Generated modules
+        # cannot import them from there (main.py imports those modules), so
+        # they move here as soon as one does (next to core/pagination.py).
         settings_relpath="src/core/config.py",
+        shipped_paths=("/health",),
         provide_pagination=True,
+        settings_in_main=True,
     ),
     "classic-layered": PresetProfile(
         preset_id="classic-layered",
         base_template=_base_template("classic-layered"),
-        regenerate_main=False,
         main_py_relpath="src/main.py",
         db_config_relpath="src/core/database.py",
         auth_package_relpath="src/auth",
@@ -368,11 +403,18 @@ _PRESET_PROFILES: Dict[str, PresetProfile] = {
         settings_relpath="src/core/config.py",
         shipped_paths=("/health",),
         items_store="in the JSON file src/mocks/mock_items.json",
+        sql_items=True,
+        items_layout="classic",
+        store_files=(
+            "src/mocks/__init__.py",
+            "src/mocks/mock_items.json",
+            "tests/test_item_store.py",
+        ),
+        store_dirs=("src/mocks",),
     ),
     "domain-starter": PresetProfile(
         preset_id="domain-starter",
         base_template=_base_template("domain-starter"),
-        regenerate_main=False,
         main_py_relpath="src/app/main.py",
         db_config_relpath="src/app/core/database.py",
         auth_package_relpath="src/app/domains/auth",
@@ -385,6 +427,9 @@ _PRESET_PROFILES: Dict[str, PresetProfile] = {
         settings_relpath="src/app/core/config.py",
         shipped_paths=("/health",),
         items_store="in process memory (src/app/db/memory.py)",
+        sql_items=True,
+        store_files=("src/app/db/__init__.py", "src/app/db/memory.py"),
+        store_dirs=("src/app/db",),
     ),
 }
 
@@ -466,9 +511,54 @@ class PresetLayoutStrategist:
     def base_template(self) -> str:
         return self.profile.base_template
 
-    @property
-    def should_regenerate_main(self) -> bool:
-        return self.profile.regenerate_main
+    def generator_options(self) -> Dict[str, Any]:
+        """Layout keyword arguments of ``DynamicConfigGenerator`` for this preset."""
+        profile = self.profile
+        return {
+            "main_py_relpath": profile.main_py_relpath,
+            "db_config_relpath": profile.db_config_relpath,
+            "auth_package_relpath": profile.auth_package_relpath,
+            "settings_relpath": profile.settings_relpath,
+            "shipped_paths": profile.shipped_paths,
+            "provide_pagination": profile.provide_pagination,
+            "settings_in_main": profile.settings_in_main,
+            "sql_items": profile.sql_items,
+            "items_layout": profile.items_layout,
+        }
+
+    def uses_sql_items(self, config: Dict[str, Any]) -> bool:
+        """Whether the example items API stores its items in the SQL database."""
+        return self.profile.sql_items and _database_type(config) in _SQL_DATABASES
+
+    def skipped_template_files(self, config: Dict[str, Any]) -> Tuple[str, ...]:
+        """Template files the copy must leave out for this selection.
+
+        With SQL-backed items the template's own store has no user left: the
+        domain starter's in-memory store (``db/__init__.py``, ``db/memory.py``),
+        fastapi-default's JSON file (``mocks/``) and its tests.
+        Project-relative POSIX paths.
+        """
+        if not self.uses_sql_items(config):
+            return ()
+        return self.profile.store_files
+
+    def skipped_template_dirs(self, config: Dict[str, Any]) -> Tuple[str, ...]:
+        """Template directories left out because every file in them is skipped."""
+        if not self.uses_sql_items(config):
+            return ()
+        return self.profile.store_dirs
+
+    def settings_moved(self, config: Dict[str, Any]) -> bool:
+        """Whether generation moves the settings out of ``main.py`` (single module)."""
+        if not self.profile.settings_in_main:
+            return False
+        # Imported lazily: the generator module imports this one.
+        from fastapi_fastkit.backend.project_builder.config_generator import (
+            DynamicConfigGenerator,
+        )
+
+        generator = DynamicConfigGenerator(config, ".", **self.generator_options())
+        return generator.settings_moved
 
     def main_py_target(self, project_dir: str) -> Path:
         """Absolute path where the dynamic main.py overlay should land."""
@@ -494,11 +584,10 @@ class PresetLayoutStrategist:
     ) -> List[str]:
         """Return user-facing warnings for selections left unwired.
 
-        The dynamic ``main.py`` overlay wires everything for presets that
-        regenerate ``main.py``. Presets that keep the template-shipped
-        ``main.py`` get most features spliced in through its anchors
-        (:meth:`wire_generated_routers`). Every target is wirable, so this
-        lists something only when ``main.py`` could not be found.
+        Every preset keeps its template's ``main.py`` and gets the features
+        spliced in through its anchors (:meth:`wire_generated_routers`).
+        Every target is wirable, so this lists something only when
+        ``main.py`` could not be found.
 
         Args:
             config: Interactive project configuration
@@ -508,9 +597,6 @@ class PresetLayoutStrategist:
         Returns:
             Warning strings, empty when nothing needs manual attention
         """
-        if self.profile.regenerate_main:
-            return []
-
         already_wired = set(wired)
         affected = [
             label
@@ -548,10 +634,15 @@ class PresetLayoutStrategist:
         """One line saying the example items are not in the selected database.
 
         Empty unless a database is selected and the base template's items
-        API keeps its items somewhere else.
+        API keeps its items somewhere else (with SQL-backed items, only
+        MongoDB and Redis keep them in the template's store).
         """
         if not (self.profile.items_store and _uses_database(config)):
             return ""
+        if self.uses_sql_items(config):
+            return ""
+        if self.profile.items_layout == "domain":
+            return ITEMS_MEMORY_NOTE
         return (
             "The example /items API keeps its items "
             f"{self.profile.items_store}, not in the selected database "
@@ -566,28 +657,10 @@ class PresetLayoutStrategist:
         items_note = self.items_store_note(config)
         if items_note:
             notes.append(items_note)
+        if self.settings_moved(config):
+            notes.append(SETTINGS_SPLIT_NOTE)
         notes.extend(auth_generation_notes(config, self.profile.auth_package_relpath))
         return notes
-
-    def append_readme_notes(self, project_dir: str, config: Dict[str, Any]) -> bool:
-        """Add the :meth:`items_store_note` to the project's ``README.md``.
-
-        Returns:
-            Whether the README was changed (False without a note, without a
-            README, or when it already carries the note)
-        """
-        note = self.items_store_note(config)
-        readme = Path(project_dir) / "README.md"
-        if not note or not readme.is_file():
-            return False
-        content, newline = read_text_preserving_newlines(readme)
-        if note in content:
-            return False
-        if content and not content.endswith("\n"):
-            content += "\n"
-        content += f"\n## Notes\n\n{note}\n"
-        write_text_preserving_newlines(readme, content, newline)
-        return True
 
     def auth_route_conflicts(
         self, project_dir: str, config: Dict[str, Any]
@@ -637,7 +710,7 @@ class PresetLayoutStrategist:
     def wire_generated_routers(
         self, project_dir: str, config: Dict[str, Any]
     ) -> List[str]:
-        """Splice generated features into a preserved ``main.py``.
+        """Splice generated features into the template's ``main.py``.
 
         Templates ship ``# fastkit:imports`` / ``# fastkit:routes`` anchors
         precisely so generated code can be added without rewriting the file.
@@ -647,19 +720,18 @@ class PresetLayoutStrategist:
         mounted under ``settings.API_V1_PREFIX`` except root-level probes and
         the WebSocket endpoint, and ``setup_*(app)`` calls into generated
         modules. Anything not safely wirable is left to
-        :meth:`compatibility_warnings`.
+        :meth:`compatibility_warnings`. The settings import is left out when
+        ``main.py`` binds ``settings`` itself (a single module that keeps
+        its settings).
 
         Args:
             project_dir: Absolute path of the generated project
             config: Interactive project configuration
 
         Returns:
-            Labels of the features actually wired (empty when the preset
-            regenerates ``main.py``, or when ``main.py`` is missing)
+            Labels of the features actually wired (empty when ``main.py`` is
+            missing)
         """
-        if self.profile.regenerate_main:
-            return []
-
         # Imported lazily: ``backend.main`` imports this module at load time.
         from fastapi_fastkit.backend.main import (
             insert_import_line,
@@ -679,6 +751,8 @@ class PresetLayoutStrategist:
         content, newline = read_text_preserving_newlines(main_path)
         original = content
         wired: List[str] = []
+        settings_import = _SETTINGS_IMPORT.format(**fields)
+        settings_bound = _binds_at_top_level(content, "settings")
 
         affected = [
             _TARGETS_BY_LABEL[label]
@@ -700,7 +774,10 @@ class PresetLayoutStrategist:
         for target in reversed(affected):
             imports, statements = target.wiring
             for line in imports:
-                content = insert_import_line(content, line.format(**fields))
+                line = line.format(**fields)
+                if line == settings_import and settings_bound:
+                    continue
+                content = insert_import_line(content, line)
             for line in reversed(statements):
                 content = insert_statement_line(content, line.format(**fields))
             wired.insert(0, target.label)
@@ -833,15 +910,44 @@ def auth_generation_notes(
     return notes
 
 
+def _binds_at_top_level(content: str, name: str) -> bool:
+    """Whether a top-level statement of the module binds ``name``.
+
+    Imports, assignments, functions and classes count; a module that does
+    not parse binds nothing.
+    """
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return False
+    for node in tree.body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            if any(
+                (alias.asname or alias.name.split(".", 1)[0]) == name
+                for alias in node.names
+            ):
+                return True
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if node.name == name:
+                return True
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id == name for t in targets):
+                return True
+    return False
+
+
 def _dotted_module(relpath: str) -> str:
     """``src/app/core/config.py`` -> ``src.app.core.config``."""
     return relpath.replace("\\", "/").removesuffix(".py").replace("/", ".")
 
 
 __all__ = [
+    "ITEMS_MEMORY_NOTE",
     "OVERLAY_TARGETS",
     "OverlayTarget",
     "PAGINATION_NOTE",
+    "SETTINGS_SPLIT_NOTE",
     "PresetLayoutStrategist",
     "PresetProfile",
     "app_module_from_main_path",

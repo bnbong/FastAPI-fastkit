@@ -4,6 +4,8 @@
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
 
+# The POST and PUT endpoints read and validate their JSON body with this model.
+# https://fastapi.tiangolo.com/tutorial/body/
 class ItemCreate(BaseModel):
     """Payload accepted on POST /items and PUT /items/{item_id}."""
 

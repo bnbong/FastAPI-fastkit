@@ -33,6 +33,8 @@ def create_mongo_client() -> AsyncMongoClient[Document]:
     )
 
 
+# A lifespan runs its code before `yield` at startup and after it at shutdown.
+# https://fastapi.tiangolo.com/advanced/events/
 @asynccontextmanager
 async def mongo_lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Create the client on startup and close it on shutdown."""

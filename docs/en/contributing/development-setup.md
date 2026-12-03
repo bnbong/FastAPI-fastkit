@@ -230,31 +230,30 @@ $ python scripts/inspect-templates.py --templates fastapi-sqlmodel --offline --n
 
 ### Generated code lives in Jinja2 fragments
 
-Everything `fastkit init` writes into a project — `main.py`,
-database and auth modules, Docker files, pytest configuration — is rendered
-from templates under `src/fastapi_fastkit/fragments/`, not assembled from
-strings in Python. `main.py.j2` hard-codes no feature: it iterates over the
-`import_fragments`, `lifespan_fragments` and `setup_fragments` lists supplied
-by `DynamicConfigGenerator` and includes each one, so features compose
-freely.
+Everything `fastkit init` writes into a project (database and auth modules,
+Docker files, pytest configuration, the SQL-backed example `/items` in
+`fragments/items_sql/` and `fragments/items_sql_classic/`) is rendered from templates under
+`src/fastapi_fastkit/fragments/`, not assembled from strings in Python. No
+`main.py` is generated: every level keeps its template's `main.py`, and
+fastkit wires each selected feature into it at the `# fastkit:imports` /
+`# fastkit:routes` anchors, so features compose freely.
 
 Adding a feature is roughly:
 
-1. Drop the pieces into `main/imports/`, `main/lifespan/` and/or
-   `main/setup/` (lifespan fragments are indented by four spaces; the other
-   two are not).
-2. Register them in `DynamicConfigGenerator._main_fragments()`, guarded by
-   the relevant config lookup.
-3. For a standalone module, add `<area>/<feature>.py.j2` and render it with
-   `self._render(...)`.
+1. Add the option to `catalog/catalog.toml`.
+2. For a standalone module, add `<area>/<feature>.py.j2` and return it from
+   the generator, keyed by its project-relative path.
+3. Add an `OverlayTarget` in `preset_layout.py` with the import and the
+   module-level lines that mount the feature in `main.py`.
 4. Extend the combination matrix in
    `tests/test_backends/test_project_builder_config_generator.py` — it
    asserts every rendered Python file parses with `ast.parse`.
 
 Two constraints that are easy to trip over: every fragment must end with a
 trailing newline (the environment is built with `keep_trailing_newline=True`),
-and `main.py.j2` must keep its `# fastkit:imports` / `# fastkit:routes`
-anchors — `fastkit addroute` inserts at them.
+and a template's `main.py` must keep its `# fastkit:imports` /
+`# fastkit:routes` anchors, because `fastkit init` and `fastkit addroute`
+insert at them.
 
 The authoritative procedure lives next to the fragments themselves, in
 [`src/fastapi_fastkit/fragments/README.md`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fragments/README.md).

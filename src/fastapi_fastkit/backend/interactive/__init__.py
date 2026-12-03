@@ -1,11 +1,13 @@
 # --------------------------------------------------------------------------
 # Interactive module for FastAPI-fastkit
 #
-# Provides the prompts, the guided ``init`` dialogue and the project summary
-# used for interactive project creation.
+# Provides the prompts, the guided ``init`` dialogue, the project summary
+# used for interactive project creation and the "Next steps" panel printed
+# after it.
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+from .next_steps import render_next_steps
 from .prompts import (
     prompt_authentication_selection,
     prompt_caching_selection,
@@ -42,6 +44,7 @@ __all__ = [
     "prompt_monitoring_selection",
     "prompt_utilities_selection",
     "prompt_package_manager_selection",
+    "render_next_steps",
     "render_project_summary",
     "render_selection_table",
     "multi_select_prompt",

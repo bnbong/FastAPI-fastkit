@@ -11,13 +11,14 @@
   "runtime": [
     "aiosqlite",
     "email-validator",
-    "fastapi",
+    "fastapi>=0.141.1",
     "itsdangerous",
     "pwdlib[argon2]",
-    "pydantic",
-    "pydantic-settings",
+    "pydantic-settings>=2.15.0",
+    "pydantic>=2.13.5",
+    "python-dotenv>=1.2.3",
     "sqlalchemy[asyncio]",
-    "uvicorn"
+    "uvicorn[standard]>=0.52.4"
   ],
   "dev": [
     "httpx",
@@ -41,6 +42,8 @@
     "src/core/database.py",
     "src/features/__init__.py",
     "src/features/readiness.py",
+    "src/models/__init__.py",
+    "src/models/items.py",
     "tests/test_auth.py",
     "tests/test_readiness.py"
   ]

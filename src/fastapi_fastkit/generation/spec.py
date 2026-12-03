@@ -45,9 +45,10 @@ class ProjectInfo:
     author: str = ""
     author_email: str = ""
     description: str = ""
-    #: Application version a regenerated ``main.py`` passes to ``FastAPI()``
-    #: (the ``version`` key of a project config); empty means the
-    #: generator's default, ``0.1.0``.
+    #: The ``version`` key of a project config (a PEP 440 version): written
+    #: to ``[project].version`` of the generated ``pyproject.toml`` (and to
+    #: Poetry's ``[tool.poetry].version`` when the file has one). Empty keeps
+    #: the template's version.
     version: str = ""
 
 
@@ -283,8 +284,8 @@ def spec_from_config(
     a hand-written ``--config`` file and a file saved by fastkit 1.x (``all_dependencies``, ``base_template`` and
     ``architecture_preset_description`` are accepted; entries of
     ``all_dependencies`` that the selections do not explain are kept as
-    extra dependencies). ``version`` becomes :attr:`ProjectInfo.version`, as
-    1.x passed it to the generated ``main.py``.
+    extra dependencies). ``version`` becomes :attr:`ProjectInfo.version`,
+    the generated project's version.
 
     :param config: Project config mapping
     :param package_manager: Override for the config's package manager

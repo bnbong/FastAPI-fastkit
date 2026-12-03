@@ -21,8 +21,12 @@ Pick this template when you want:
   `/health` probe, and paginated list endpoints.
 
 If you only need a quick CRUD demo, start with `fastapi-default`. If you
-need a database, start with `fastapi-sqlmodel`. If you want a single-file
-sandbox, use `fastapi-single-module`.
+need a database, `fastkit init --level domain --database PostgreSQL` (or
+MySQL, SQLite) stores the example items in it; `fastapi-sqlmodel` shows
+the same with SQLModel. If you want a single-file sandbox, use
+`fastapi-single-module`.
+
+<!-- fastkit:next-steps -->
 
 ## Project structure
 

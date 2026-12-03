@@ -16,8 +16,10 @@ package_manager = "uv"
 base_dependencies = ["fastapi", "uvicorn", "pydantic", "pydantic-settings"]
 
 # ---------------------------------------------------------------- concepts
-# Concept id -> official FastAPI documentation page. Stage 4 writes at most one
-# concept comment per concept per project, ending with this URL.
+# Concept id -> official FastAPI documentation page. A generated project has
+# at most one concept comment per concept, ending with this URL. The
+# ``concepts`` lists of levels, templates and options name the comments the
+# code they generate carries (tested).
 [[concepts]]
 id = "first-steps"
 title = "First steps"
@@ -57,6 +59,11 @@ url = "https://fastapi.tiangolo.com/tutorial/handling-errors/"
 id = "dependencies"
 title = "Dependencies"
 url = "https://fastapi.tiangolo.com/tutorial/dependencies/"
+
+[[concepts]]
+id = "dependencies-with-yield"
+title = "Dependencies with yield"
+url = "https://fastapi.tiangolo.com/tutorial/dependencies/dependencies-with-yield/"
 
 [[concepts]]
 id = "bigger-applications"
@@ -118,6 +125,54 @@ id = "async"
 title = "Concurrency and async / await"
 url = "https://fastapi.tiangolo.com/async/"
 
+# ------------------------------------------------------------------- guide
+# Text of the "Next steps" list (CLI panel and README) and of the README
+# "Selected features" sections. Every key is required; the only placeholder
+# is {services} (in ``services``). Commands are
+# built in code and never translated.
+[guide]
+next_steps = "Next steps"
+open = "Go to the project folder."
+install = "Create the virtual environment and install the dependencies."
+install_pip = "Create a virtual environment, activate it and install the dependencies."
+install_into_venv = "Install the dependencies into the virtual environment fastkit created."
+activate = "Activate the virtual environment."
+env = "Create your local settings file from the example and keep it out of version control."
+env_written = "Review .env: fastkit wrote it from .env.example with a unique SECRET_KEY."
+env_kept = "Your existing .env was kept; compare it with .env.example for new settings."
+services = "Start {services} and point the URL settings in .env at it."
+migrate = "Create the database tables."
+worker = "Start the background worker in a second terminal."
+run = "Start the development server and open http://127.0.0.1:8000/docs."
+run_readme_alternative = "With fastkit installed, `fastkit runserver` does the same."
+# Appended to the run step when the project has docker-compose.yml.
+run_compose = "Or run it in containers with Docker Compose: `docker compose up --build`."
+test = "Run the tests."
+extend_classic = "Add a resource with its route, schemas, data layer and tests."
+extend_domain = "Add a domain with its router, schemas, service, repository and tests."
+# Appended to the extend step in README.md, which a teammate may read
+# without fastkit installed (the CLI panel leaves it out).
+needs_fastkit = "The command needs fastkit installed."
+next_level = "When you want more structure, create a project at the next level."
+items_sql = "The example `/items` API stores its items in this database."
+items_memory = "The example `/items` API keeps its items in memory: fastkit stores them in the database only for PostgreSQL, MySQL and SQLite."
+items_file = "The example `/items` API keeps its items in the JSON file `src/mocks/mock_items.json`, not in this database."
+tables_alembic = "`alembic upgrade head` creates the tables."
+tables_startup = "The tables are created when the app starts (no migrations selected)."
+# Appended to the docker-compose section.
+compose_urls = "In the containers the URLs of these services come from `docker-compose.yml`; the URLs in `.env` are for running the app on your machine."
+compose_migrate = "A one-shot `migrate` service applies the Alembic migrations before the app starts."
+compose_sqlite = "The SQLite database file is kept in the `sqlite_data` volume."
+read_single_file_split = "Read `src/main.py` for the app and its routes, then `src/core/config.py` for the settings."
+# Read step of layered projects whose /items API stores its items in the SQL database.
+read_layered_sql_items = "Read `src/main.py`, then `src/api/routes/items.py`, `src/crud/items.py`, `src/models/items.py` and `src/schemas/items.py`."
+single_file_split = "Your selections add modules that read the settings, so the settings moved from `src/main.py` to `src/core/config.py`; `src/main.py` keeps the app and its routes and includes the features."
+files = "Files"
+settings = "Settings"
+learn_more = "Learn more"
+selected_features = "Selected features"
+same_in_readme = "README.md lists the steps for a fresh checkout of the project."
+
 # ------------------------------------------------------------------ levels
 # A level uses either ``template`` (no preset, no feature overlay) or
 # ``preset`` (template comes from the preset). ``bundle`` holds feature
@@ -128,7 +183,9 @@ label = "Hello"
 description = "One main.py: 3 endpoints, in-memory data, tests."
 template = "fastapi-hello"
 asks_database = false
-concepts = ["first-steps", "path-parameters", "query-parameters", "request-body", "status-codes", "testing"]
+concepts = ["first-steps", "path-parameters", "query-parameters", "request-body", "response-model", "status-codes", "handling-errors", "testing"]
+read_first = "Read `main.py` from top to bottom: each comment links the FastAPI tutorial page that explains it."
+extend = "Add a resource by imitation: copy the `Item` models, `create_item`, `read_item` and their tests, and rename them for `/users`."
 
 [[levels]]
 id = "single-file"
@@ -136,7 +193,8 @@ label = "Single file"
 description = "The whole app in one module, with settings and tests."
 preset = "single-module"
 asks_database = true
-concepts = ["response-model", "handling-errors", "settings", "testing"]
+concepts = ["first-steps", "settings", "cors", "testing"]
+read_first = "Read `src/main.py`: the settings, the app and its routes in one module."
 
 [[levels]]
 id = "layered"
@@ -144,7 +202,21 @@ label = "Layered"
 description = "Separate layers: routes, CRUD, schemas, core config."
 preset = "classic-layered"
 asks_database = true
-concepts = ["bigger-applications", "dependencies", "response-model", "settings"]
+concepts = [
+  "first-steps",
+  "path-parameters",
+  "query-parameters",
+  "request-body",
+  "response-model",
+  "status-codes",
+  "handling-errors",
+  "dependencies",
+  "bigger-applications",
+  "settings",
+  "cors",
+  "testing",
+]
+read_first = "Read `src/main.py`, then `src/api/routes/items.py`, `src/crud/items.py` and `src/schemas/items.py`."
 
 [[levels]]
 id = "domain"
@@ -152,7 +224,21 @@ label = "Domain"
 description = "One package per domain: router, service, repository."
 preset = "domain-starter"
 asks_database = true
-concepts = ["bigger-applications", "dependencies", "lifespan", "settings"]
+concepts = [
+  "first-steps",
+  "path-parameters",
+  "query-parameters",
+  "request-body",
+  "response-model",
+  "status-codes",
+  "handling-errors",
+  "dependencies",
+  "bigger-applications",
+  "settings",
+  "cors",
+  "testing",
+]
+read_first = "Read `src/app/main.py`, then `src/app/domains/items/`: `router.py`, `service.py` and `repository.py`."
 
 [[levels]]
 id = "production"
@@ -160,7 +246,30 @@ label = "Production"
 description = "domain plus PostgreSQL, Alembic, JWT, CI and Docker."
 preset = "domain-starter"
 asks_database = true
-concepts = ["bigger-applications", "dependencies", "sql-databases", "security-jwt", "deployment-docker"]
+concepts = [
+  "first-steps",
+  "path-parameters",
+  "query-parameters",
+  "request-body",
+  "response-model",
+  "status-codes",
+  "handling-errors",
+  "dependencies",
+  "bigger-applications",
+  "settings",
+  "cors",
+  "testing",
+  # Added by the bundle: the database, its SQL-backed /items API, JWT,
+  # structured logging and Docker.
+  "sql-databases",
+  "dependencies-with-yield",
+  "lifespan",
+  "async",
+  "security-jwt",
+  "middleware",
+  "deployment-docker",
+]
+read_first = "Read `src/app/main.py`, then `src/app/domains/items/`; README.md describes each selected feature."
 
 [levels.bundle]
 database = "PostgreSQL"
@@ -196,59 +305,100 @@ minimal = "single-module"
 # kind: "level" (reachable through a level), "example" (``--template`` only),
 # "internal" (bundled but not offered; no template uses it at the moment).
 # ``description`` equals the template README's first heading (tested).
+# ``read_first`` (required for "level" and "example") and ``extend`` are the
+# README / next-steps text; every path in backticks exists in the template
+# (tested). ``addroute = false``: next steps never suggest ``fastkit
+# addroute`` for the template. Example templates carry no concept comments
+# yet, so their ``concepts`` stay empty.
 [[templates]]
 id = "fastapi-hello"
 kind = "level"
 description = "Smallest FastAPI app: three endpoints, one model, their tests"
-concepts = ["first-steps", "path-parameters", "query-parameters", "request-body", "status-codes", "testing"]
+concepts = ["first-steps", "path-parameters", "query-parameters", "request-body", "response-model", "status-codes", "handling-errors", "testing"]
+read_first = "Read `main.py` from top to bottom: each comment links the FastAPI tutorial page that explains it."
+extend = "Add a resource by imitation: copy the `Item` models, `create_item`, `read_item` and their tests, and rename them for `/users`."
+addroute = false
 
 [[templates]]
 id = "fastapi-single-module"
 kind = "level"
 description = "FastAPI Single Module Template"
-concepts = ["response-model", "settings", "testing"]
+concepts = ["first-steps", "settings", "cors", "testing"]
+read_first = "Read `src/main.py`: the settings, the app and its routes in one module."
 
 [[templates]]
 id = "fastapi-default"
 kind = "level"
 description = "Simple FastAPI Project"
-concepts = ["bigger-applications", "dependencies", "response-model", "settings"]
+concepts = [
+  "first-steps",
+  "path-parameters",
+  "query-parameters",
+  "request-body",
+  "response-model",
+  "status-codes",
+  "handling-errors",
+  "dependencies",
+  "bigger-applications",
+  "settings",
+  "cors",
+  "testing",
+]
+read_first = "Read `src/main.py`, then `src/api/routes/items.py`, `src/crud/items.py` and `src/schemas/items.py`."
 
 [[templates]]
 id = "fastapi-domain-starter"
 kind = "level"
 description = "FastAPI Domain Starter"
-concepts = ["bigger-applications", "dependencies", "lifespan", "settings"]
+concepts = [
+  "first-steps",
+  "path-parameters",
+  "query-parameters",
+  "request-body",
+  "response-model",
+  "status-codes",
+  "handling-errors",
+  "dependencies",
+  "bigger-applications",
+  "settings",
+  "cors",
+  "testing",
+]
+read_first = "Read `src/app/main.py`, then `src/app/domains/items/`: `router.py`, `service.py` and `repository.py`."
 
 [[templates]]
 id = "fastapi-custom-response"
 kind = "example"
 description = "Async Item Management API with Custom Response System"
-concepts = ["response-model", "handling-errors", "async"]
+read_first = "Read `src/main.py`, then `src/helper/responses.py` and `src/api/routes/items.py` to see the response envelope."
 
 [[templates]]
 id = "fastapi-auth-jwt"
 kind = "example"
 description = "FastAPI JWT Authentication"
-concepts = ["security-jwt", "dependencies"]
+read_first = "Read `src/app/main.py`, then `src/app/domains/auth/` and `src/app/core/security.py`."
+addroute = false
 
 [[templates]]
 id = "fastapi-sqlmodel"
 kind = "example"
 description = "FastAPI SQLModel"
-concepts = ["sql-databases", "dependencies"]
+read_first = "Read `src/app/main.py`, then `src/app/domains/items/` and `src/app/db/session.py`; the README explains how to switch to PostgreSQL or MySQL."
+addroute = false
 
 [[templates]]
 id = "fastapi-mcp"
 kind = "example"
 description = "FastAPI MCP Project"
-concepts = ["security-jwt", "bigger-applications"]
+read_first = "Read `src/main.py`, then `src/mcp_server/router.py` and `src/auth/`."
+addroute = false
 
 [[templates]]
 id = "fastapi-llm-agent"
 kind = "example"
 description = "FastAPI LLM Agent"
-concepts = ["async", "settings"]
+read_first = "Read `src/app/main.py`, then `src/app/api/chat.py` and `src/app/llm/agent.py`."
+addroute = false
 
 # -------------------------------------------------------- package managers
 [[package_managers]]
@@ -283,7 +433,10 @@ description = "Python dependency management and packaging"
 # defaults depend on it). ``label`` defaults to the id. ``summary`` is the
 # text a prompt shows; options without one are shown with their packages.
 # ``runtime`` packages go to [project].dependencies / requirements.txt,
-# ``dev`` packages to the dev group / requirements-dev.txt.
+# ``dev`` packages to the dev group / requirements-dev.txt. ``guide`` is the
+# README section of a selected option (required unless the option is
+# ``none`` or ``built_in``); its link is the first concept's URL, else
+# ``docs`` (required for an option without a concept).
 # Package choices are based on recommendations from
 # https://github.com/mjhea0/awesome-fastapi
 [[axes]]
@@ -302,14 +455,16 @@ default = "None"
   # ``asyncio`` extra, and 2.0 skipped it on some platforms (macOS arm64).
   runtime = ["asyncpg", "sqlalchemy[asyncio]"]
   tags = ["sql"]
-  concepts = ["sql-databases"]
+  concepts = ["sql-databases", "dependencies-with-yield", "lifespan"]
+  guide = "Async SQLAlchemy engine with a request-scoped session (`SessionDep`) for PostgreSQL through asyncpg. Set `DATABASE_URL` in `.env`; `GET /ready` checks the connection."
 
   [[axes.options]]
   id = "MySQL"
   summary = "MySQL through async SQLAlchemy (aiomysql)"
-  runtime = ["aiomysql", "sqlalchemy[asyncio]"]
+  runtime = ["aiomysql[rsa]", "sqlalchemy[asyncio]"]
   tags = ["sql"]
-  concepts = ["sql-databases"]
+  concepts = ["sql-databases", "dependencies-with-yield", "lifespan"]
+  guide = "Async SQLAlchemy engine with a request-scoped session (`SessionDep`) for MySQL through aiomysql. Set `DATABASE_URL` in `.env`; `GET /ready` checks the connection."
 
   [[axes.options]]
   id = "MongoDB"
@@ -319,6 +474,9 @@ default = "None"
   # an older environment or constraint file from resolving to a release
   # without it (or with the beta API).
   runtime = ["pymongo>=4.13"]
+  concepts = ["lifespan"]
+  guide = "PyMongo's async client, opened and closed with the app. Set `MONGODB_URL` in `.env`; `GET /ready` pings the server."
+  docs = "https://pymongo.readthedocs.io/en/stable/"
 
   [[axes.options]]
   id = "Redis"
@@ -326,13 +484,17 @@ default = "None"
   # ``aioredis`` is abandoned (merged into redis-py) and does not install on
   # Python 3.12; redis[hiredis] ships the asyncio client.
   runtime = ["redis[hiredis]"]
+  concepts = ["lifespan"]
+  guide = "redis-py asyncio client (`redis_client`), closed with the app. Set `REDIS_URL` in `.env`."
+  docs = "https://redis.readthedocs.io/en/stable/"
 
   [[axes.options]]
   id = "SQLite"
   summary = "SQLite file through async SQLAlchemy (aiosqlite), no server needed"
   runtime = ["sqlalchemy[asyncio]", "aiosqlite"]
   tags = ["sql"]
-  concepts = ["sql-databases"]
+  concepts = ["sql-databases", "dependencies-with-yield", "lifespan"]
+  guide = "Async SQLAlchemy engine with a request-scoped session (`SessionDep`) for a SQLite file through aiosqlite; no server needed. `DATABASE_URL` in `.env` names the file."
 
   [[axes.options]]
   id = "None"
@@ -354,6 +516,7 @@ default = "None"
   # email-validator. PyJWT signs the tokens, pwdlib hashes (argon2).
   runtime = ["pyjwt[crypto]", "pwdlib[argon2]", "email-validator", "python-multipart"]
   concepts = ["security-jwt"]
+  guide = "OAuth2 password flow: `POST /api/v1/auth/token` returns a JWT signed with `SECRET_KEY`, and the `CurrentUser` dependency protects your endpoints."
 
   [[axes.options]]
   id = "OAuth2"
@@ -364,6 +527,7 @@ default = "None"
   # httpx2's errors, so httpx2 is what gets installed.
   runtime = ["authlib", "itsdangerous", "httpx2"]
   concepts = ["middleware"]
+  guide = "Login with Google or GitHub through Authlib. Set the `GOOGLE_*` or `GITHUB_*` credentials in `.env` to enable a provider."
 
   [[axes.options]]
   id = "FastAPI-Users"
@@ -372,12 +536,14 @@ default = "None"
   # PyJWT and python-multipart itself). SQL databases only.
   runtime = ["fastapi-users[sqlalchemy]>=15.0.5,<16"]
   concepts = ["security-jwt"]
+  guide = "Registration, login and user management from FastAPI-Users, stored in the SQL database."
 
   [[axes.options]]
   id = "Session-based"
   summary = "Traditional session-based authentication"
   runtime = ["itsdangerous", "pwdlib[argon2]", "email-validator"]
   concepts = ["middleware"]
+  guide = "Login sets a signed session cookie; logout ends every session of the account."
 
   [[axes.options]]
   id = "None"
@@ -396,11 +562,13 @@ default = "None"
   id = "Celery"
   runtime = ["celery[redis]", "redis[hiredis]"]
   concepts = ["background-tasks"]
+  guide = "A Celery worker and `/api/v1/tasks` endpoints that queue jobs on Redis; run the worker next to the API."
 
   [[axes.options]]
   id = "Dramatiq"
   runtime = ["dramatiq[redis]", "redis[hiredis]"]
   concepts = ["background-tasks"]
+  guide = "A Dramatiq worker and `/api/v1/tasks` endpoints that queue jobs on Redis; run the worker next to the API."
 
   [[axes.options]]
   id = "None"
@@ -423,18 +591,21 @@ default = "Coverage"
   # ASGITransport directly.
   dev = ["pytest", "pytest-asyncio", "httpx", "httpx2"]
   concepts = ["testing"]
+  guide = "pytest with a test module per feature (in-memory SQLite for SQL databases)."
 
   [[axes.options]]
   id = "Coverage"
   summary = "Basic + code coverage"
   dev = ["pytest", "pytest-asyncio", "pytest-cov", "httpx", "httpx2"]
   concepts = ["testing"]
+  guide = "pytest with a test module per feature (in-memory SQLite for SQL databases); `pytest --cov` reports coverage."
 
   [[axes.options]]
   id = "Advanced"
   summary = "Coverage + faker + factory-boy for fixtures"
   dev = ["pytest", "pytest-asyncio", "pytest-cov", "httpx", "httpx2", "faker", "factory-boy"]
   concepts = ["testing"]
+  guide = "pytest with a test module per feature (in-memory SQLite for SQL databases); `pytest --cov` reports coverage, and `tests/factories.py` holds faker and factory-boy factories."
 
   [[axes.options]]
   id = "None"
@@ -454,6 +625,8 @@ default = "None"
   # fastapi-cache2 imports starlette.templating at module scope, which
   # hard-requires jinja2; without it the app fails to import.
   runtime = ["redis[hiredis]", "fastapi-cache2", "jinja2"]
+  guide = "Response caching with fastapi-cache2 on Redis; the router under `/api/v1/cache` shows the decorator."
+  docs = "https://github.com/long2ice/fastapi-cache"
 
   [[axes.options]]
   id = "None"
@@ -471,6 +644,8 @@ default = "None"
   id = "Loguru"
   summary = "Enhanced logging with Loguru"
   runtime = ["loguru"]
+  guide = "Loguru takes over the application and Uvicorn log output."
+  docs = "https://loguru.readthedocs.io/en/stable/"
 
   [[axes.options]]
   id = "OpenTelemetry"
@@ -482,12 +657,14 @@ default = "None"
     "opentelemetry-exporter-otlp-proto-http",
   ]
   concepts = ["middleware"]
+  guide = "Traces every request and exports the spans over OTLP; set the exporter settings in `.env`."
 
   [[axes.options]]
   id = "Prometheus"
   summary = "Prometheus metrics instrumentation"
   runtime = ["prometheus-client", "prometheus-fastapi-instrumentator"]
-  concepts = ["middleware"]
+  guide = "Exposes request metrics at `/metrics`."
+  docs = "https://github.com/trallnag/prometheus-fastapi-instrumentator"
 
   [[axes.options]]
   id = "None"
@@ -518,6 +695,7 @@ default = "None"
   # where that works on Python 3.12 (older ones import ``pkg_resources``).
   runtime = ["limits>=3.4"]
   concepts = ["middleware"]
+  guide = "Per-client limits on every route (`RATE_LIMIT_DEFAULT`), stricter on the login endpoints when authentication is selected (`RATE_LIMIT_AUTH`); a client over its limit gets 429."
 
   [[axes.options]]
   id = "Pagination"
@@ -531,6 +709,7 @@ default = "None"
   summary = "Example WebSocket endpoint (websockets)"
   runtime = ["websockets"]
   concepts = ["websockets"]
+  guide = "A WebSocket endpoint at `/ws` and `GET /api/v1/connections`."
 
   [[axes.options]]
   id = "None"
@@ -550,7 +729,8 @@ default = "None"
   summary = "alembic.ini + async alembic/env.py + scripts/migrate.sh"
   # Runtime: the container's migrate script runs it.
   runtime = ["alembic"]
-  concepts = ["sql-databases"]
+  guide = "Alembic migrations in `alembic/`: `alembic upgrade head` creates the tables, `alembic revision --autogenerate -m \"add orders\"` records a model change."
+  docs = "https://alembic.sqlalchemy.org/en/latest/"
 
   [[axes.options]]
   id = "None"
@@ -569,26 +749,36 @@ default = "None"
   id = "ruff"
   summary = "ruff + ruff-format config in pyproject.toml (replaces black/isort)"
   dev = ["ruff"]
+  guide = "ruff lints and formats the code: `ruff check .` and `ruff format .`."
+  docs = "https://docs.astral.sh/ruff/"
 
   [[axes.options]]
   id = "pre-commit"
   summary = ".pre-commit-config.yaml"
   dev = ["pre-commit"]
+  guide = "Runs the checks before each commit once you run `pre-commit install`."
+  docs = "https://pre-commit.com/"
 
   [[axes.options]]
   id = "github-actions"
   # Workflow file only.
   summary = ".github/workflows/test.yml (Python 3.12)"
+  guide = "Runs the tests on pushes to `main` and on every pull request."
+  docs = "https://docs.github.com/en/actions"
 
   [[axes.options]]
   id = "devcontainer"
   # devcontainer.json only.
   summary = ".devcontainer/devcontainer.json"
+  guide = "Opens the project in a development container with the right Python."
+  docs = "https://containers.dev/"
 
   [[axes.options]]
   id = "makefile"
   # Makefile only.
   summary = "Makefile with install/test/lint/format/run"
+  guide = "Shortcuts: `make install`, `make test`, `make lint`, `make format`, `make run`."
+  docs = "https://www.gnu.org/software/make/manual/make.html"
 
   [[axes.options]]
   id = "None"
@@ -607,6 +797,7 @@ default = "None"
   summary = "JSON logs + X-Request-ID correlation middleware (stdlib only)"
   # Stdlib ``logging`` + ``json`` only; no third-party dependency.
   concepts = ["middleware"]
+  guide = "JSON log lines with an `X-Request-ID` per request (taken from the request or generated)."
 
   [[axes.options]]
   id = "None"
@@ -625,11 +816,15 @@ default = "None"
   id = "Docker"
   summary = "Generate Dockerfile"
   concepts = ["deployment-docker"]
+  # <project_name> is replaced with the project name (lower case: Docker
+  # image names are lower case).
+  guide = "Builds the app image (`docker build -t <project_name> .`); the container reads its settings from the environment, never from a copied `.env`."
 
   [[axes.options]]
   id = "docker-compose"
   summary = "Generate docker-compose.yml (includes Docker)"
   concepts = ["deployment-docker"]
+  guide = "`docker compose up --build` starts the app with its services."
 
   [[axes.options]]
   id = "None"
@@ -664,8 +859,10 @@ add = { deployment = ["Docker"] }
 id = "sqlite-for-tests"
 kind = "adds"
 # Generated tests run on in-memory SQLite (sqlite+aiosqlite://, set by the
-# root conftest.py), so PostgreSQL / MySQL projects with tests need aiosqlite.
-when = { testing = "*", database = ["PostgreSQL", "MySQL"] }
+# root conftest.py), and so do the template's own tests of a SQL-backed
+# /items API, also without a testing selection: PostgreSQL / MySQL projects
+# need aiosqlite.
+when = { database = ["PostgreSQL", "MySQL"] }
 dev = ["aiosqlite"]
 
 [[rules]]

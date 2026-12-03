@@ -22,6 +22,7 @@ from fastapi_fastkit.backend.project_builder.dependency_collector import (
 from fastapi_fastkit.core.settings import FastkitConfig
 from fastapi_fastkit.generation import GenerationSpec, ProjectInfo
 from fastapi_fastkit.generation.dependencies import (
+    has_specifier,
     merge_dev_group,
     parse_requirements_text,
     render_dependency_files,
@@ -200,9 +201,119 @@ def test_features_mode_puts_testing_and_tooling_into_dev() -> None:
     )
 
     # then
-    assert {"fastapi", "uvicorn", "pydantic", "pydantic-settings"} <= set(deps.runtime)
+    names = {requirement_name(r) for r in deps.runtime}
+    assert {"fastapi", "uvicorn", "pydantic", "pydantic-settings"} <= names
     assert {"pytest", "pytest-cov", "ruff", "pre-commit"} <= set(deps.dev)
     assert not {"pytest", "ruff"} & set(deps.runtime)
+
+
+@pytest.mark.parametrize(
+    ("template", "preset"),
+    [
+        ("fastapi-single-module", "single-module"),
+        ("fastapi-default", "classic-layered"),
+        ("fastapi-domain-starter", "domain-starter"),
+    ],
+)
+@pytest.mark.parametrize(
+    "features",
+    [{}, {"database": "SQLite"}, {"database": "PostgreSQL", "authentication": "JWT"}],
+)
+def test_features_mode_keeps_the_template_floors(
+    template: str, preset: str, features: Dict[str, Any]
+) -> None:
+    spec = GenerationSpec(
+        ProjectInfo("p"),
+        template,
+        preset=preset,
+        features=features,
+        dependency_files="generated",
+    )
+
+    deps = resolve_dependencies(spec)
+
+    floors = template_dependencies(str(TEMPLATE_ROOT / template)).runtime
+    assert floors
+    for requirement in floors:
+        assert requirement in deps.runtime
+    # A package appears once, with the template's specifier.
+    names = [requirement_name(r) for r in deps.runtime]
+    assert len(names) == len(set(names))
+
+
+def test_single_file_sqlite_runtime_is_the_floors_plus_the_database() -> None:
+    spec = GenerationSpec(
+        ProjectInfo("p"),
+        "fastapi-single-module",
+        preset="single-module",
+        features={"database": "SQLite"},
+        dependency_files="generated",
+    )
+
+    runtime = resolve_dependencies(spec).runtime
+
+    assert "aiosqlite" in runtime
+    assert "sqlalchemy[asyncio]" in runtime
+    assert "fastapi>=0.141.1" in runtime
+    assert "uvicorn[standard]>=0.52.4" in runtime
+    assert "fastapi" not in runtime
+
+
+@pytest.mark.parametrize(
+    ("custom", "extra", "expected"),
+    [
+        (("fastapi==0.115.0",), (), "fastapi==0.115.0"),
+        ((), ("fastapi==0.115.0",), "fastapi==0.115.0"),
+        # Without a specifier the user's entry folds into the floor.
+        (("fastapi",), (), "fastapi>=0.141.1"),
+    ],
+)
+def test_a_user_pin_replaces_the_template_floor(
+    custom: tuple, extra: tuple, expected: str
+) -> None:
+    spec = GenerationSpec(
+        ProjectInfo("p"),
+        "fastapi-single-module",
+        preset="single-module",
+        features={},
+        dependency_files="generated",
+        custom_packages=custom,
+        extra_dependencies=extra,
+    )
+
+    runtime = resolve_dependencies(spec).runtime
+
+    assert [r for r in runtime if requirement_name(r) == "fastapi"] == [expected]
+
+
+@pytest.mark.parametrize("source", ["custom", "extra"])
+def test_a_user_pin_behind_a_marker_keeps_the_floor(source: str) -> None:
+    """``fastapi==0.115.0; sys_platform == "win32"`` pins Windows only; the
+    template's floor still holds on every other platform."""
+    pin = 'fastapi==0.115.0; sys_platform == "win32"'
+    spec = GenerationSpec(
+        ProjectInfo("p"),
+        "fastapi-single-module",
+        preset="single-module",
+        features={},
+        dependency_files="generated",
+        custom_packages=(pin,) if source == "custom" else (),
+        extra_dependencies=(pin,) if source == "extra" else (),
+    )
+
+    runtime = resolve_dependencies(spec).runtime
+
+    assert sorted(r for r in runtime if requirement_name(r) == "fastapi") == [
+        pin,
+        "fastapi>=0.141.1",
+    ]
+
+
+def test_has_specifier() -> None:
+    assert has_specifier("fastapi==0.115.0")
+    assert has_specifier(" uvicorn[standard]>=0.20 ")
+    assert not has_specifier("fastapi")
+    assert not has_specifier("sqlalchemy[asyncio]")
 
 
 def test_httpx2_stays_runtime_with_oauth2() -> None:

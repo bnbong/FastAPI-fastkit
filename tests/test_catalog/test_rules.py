@@ -20,6 +20,7 @@ from fastapi_fastkit.catalog import (
     parse_catalog,
     selection_from_config,
 )
+from fastapi_fastkit.catalog.loader import GUIDE_KEYS
 
 #: The FastAPI-Users message fastkit 1.x printed, word for word.
 FASTAPI_USERS_MESSAGE = (
@@ -94,7 +95,10 @@ class TestAdds:
             ("MySQL", "Session-based", "Coverage", True),
             ("PostgreSQL", "FastAPI-Users", "Advanced", True),
             ("SQLite", "JWT", "Basic", False),
-            ("PostgreSQL", "JWT", "None", False),
+            # The template's own tests of a SQL-backed /items API run on
+            # aiosqlite without a testing selection too.
+            ("PostgreSQL", "JWT", "None", True),
+            ("MySQL", "None", "None", True),
             ("PostgreSQL", "OAuth2", "Basic", True),
             ("MySQL", "None", "Basic", True),
             ("MongoDB", "JWT", "Basic", False),
@@ -205,7 +209,8 @@ class TestSelectionFromConfig:
         assert selection_from_config({})["deployment"] == ()
 
 
-_CHAINED = """
+_CHAINED = (
+    """
 schema_version = 1
 concepts = []
 
@@ -215,12 +220,20 @@ preset = "p"
 package_manager = "m"
 base_dependencies = []
 
+[guide]
+"""
+    + "\n".join(f'{key} = "{key}"' for key in GUIDE_KEYS if not GUIDE_KEYS[key])
+    + "\n"
+    + "\n".join(f'{key} = "{{services}}"' for key in GUIDE_KEYS if GUIDE_KEYS[key])
+    + """
+
 [[levels]]
 id = "l"
 label = "L"
 description = "L"
 preset = "p"
 asks_database = false
+read_first = "R"
 
 [[presets]]
 id = "p"
@@ -231,6 +244,7 @@ summary = "P"
 id = "t"
 kind = "level"
 description = "T"
+read_first = "R"
 
 [[package_managers]]
 id = "m"
@@ -245,7 +259,7 @@ description = "A"
 section = "features"
 multi = false
 default = "None"
-options = [{ id = "x" }, { id = "None", none = true }]
+options = [{ id = "x", guide = "G", docs = "https://example.com/" }, { id = "None", none = true }]
 
 [[axes]]
 id = "b"
@@ -254,7 +268,7 @@ description = "B"
 section = "features"
 multi = true
 default = "None"
-options = [{ id = "y" }, { id = "z" }, { id = "None", none = true }]
+options = [{ id = "y", guide = "G", docs = "https://example.com/" }, { id = "z", guide = "G", docs = "https://example.com/" }, { id = "None", none = true }]
 
 [[axes]]
 id = "c"
@@ -263,7 +277,7 @@ description = "C"
 section = "features"
 multi = false
 default = "None"
-options = [{ id = "z" }, { id = "None", none = true }]
+options = [{ id = "z", guide = "G", docs = "https://example.com/" }, { id = "None", none = true }]
 
 # Listed before the rule that triggers it, so one pass is not enough.
 [[rules]]
@@ -278,6 +292,7 @@ kind = "implies"
 when = { a = "x" }
 add = { b = ["y"] }
 """
+)
 
 _MULTI_REQUIRE = _CHAINED.split("# Listed before")[0] + """
 [[rules]]
@@ -297,7 +312,7 @@ description = "A"
 section = "features"
 multi = false
 default = "None"
-options = [{ id = "x" }, { id = "w" }, { id = "None", none = true }]
+options = [{ id = "x", guide = "G", docs = "https://example.com/" }, { id = "w", guide = "G", docs = "https://example.com/" }, { id = "None", none = true }]
 
 [[axes]]
 id = "b"
@@ -306,7 +321,7 @@ description = "B"
 section = "features"
 multi = false
 default = "None"
-options = [{ id = "y" }, { id = "v" }, { id = "None", none = true }]
+options = [{ id = "y", guide = "G", docs = "https://example.com/" }, { id = "v", guide = "G", docs = "https://example.com/" }, { id = "None", none = true }]
 
 [[axes]]
 id = "m"
@@ -315,7 +330,7 @@ description = "M"
 section = "features"
 multi = true
 default = "None"
-options = [{ id = "p" }, { id = "q" }, { id = "None", none = true }]
+options = [{ id = "p", guide = "G", docs = "https://example.com/" }, { id = "q", guide = "G", docs = "https://example.com/" }, { id = "None", none = true }]
 """
 
 # Every pair of rules that sets the same axis has disjoint conditions, so the

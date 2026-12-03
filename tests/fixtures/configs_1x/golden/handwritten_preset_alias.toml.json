@@ -9,11 +9,12 @@
   "app_module": "src.main:app",
   "runtime": [
     "asyncpg",
-    "fastapi",
-    "pydantic",
-    "pydantic-settings",
+    "fastapi>=0.141.1",
+    "pydantic-settings>=2.15.0",
+    "pydantic>=2.13.5",
+    "python-dotenv>=1.2.3",
     "sqlalchemy[asyncio]",
-    "uvicorn"
+    "uvicorn[standard]>=0.52.4"
   ],
   "dev": [
     "aiosqlite",
@@ -30,6 +31,8 @@
     "src/core/database.py",
     "src/features/__init__.py",
     "src/features/readiness.py",
+    "src/models/__init__.py",
+    "src/models/items.py",
     "tests/test_readiness.py"
   ]
 }

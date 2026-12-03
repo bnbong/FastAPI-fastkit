@@ -11,13 +11,19 @@ from src.schemas.items import ItemCreate, ItemRead, ItemUpdate
 router = APIRouter(prefix="/items", tags=["items"])
 
 
+# Endpoints raise this HTTPException to answer 404 with a JSON `detail` message.
+# https://fastapi.tiangolo.com/tutorial/handling-errors/
 def item_not_found() -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
 
 
+# The return annotation `Page[ItemRead]` is the response model: it shapes the JSON.
+# https://fastapi.tiangolo.com/tutorial/response-model/
 @router.get("")
 def list_items(
     store: ItemStoreDep,
+    # Arguments that are not in the path are query parameters: ?limit=20&offset=0
+    # https://fastapi.tiangolo.com/tutorial/query-params/
     limit: LimitParam = DEFAULT_LIMIT,
     offset: OffsetParam = 0,
 ) -> Page[ItemRead]:
@@ -30,6 +36,8 @@ def list_items(
     )
 
 
+# `{item_id}` in the path arrives as the `item_id` argument, converted to `int`.
+# https://fastapi.tiangolo.com/tutorial/path-params/
 @router.get("/{item_id}", responses=error_responses(404))
 def get_item(item_id: int, store: ItemStoreDep) -> ItemRead:
     item = store.get(item_id)
@@ -38,6 +46,8 @@ def get_item(item_id: int, store: ItemStoreDep) -> ItemRead:
     return ItemRead.model_validate(item)
 
 
+# `status_code` sets the status of a successful response: 201 Created.
+# https://fastapi.tiangolo.com/tutorial/response-status-code/
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_item(
     payload: ItemCreate, request: Request, response: Response, store: ItemStoreDep

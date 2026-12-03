@@ -37,6 +37,7 @@ from fastapi_fastkit.catalog import load_catalog
 from fastapi_fastkit.commands import defaults
 from fastapi_fastkit.commands.common import (
     load_config_file,
+    report_next_steps,
     scaffold,
     validate_template_name,
 )
@@ -376,7 +377,8 @@ def _report_created(
     new_folder: bool,
 ) -> None:
     """
-    What ``init`` prints after a project was created.
+    What ``init`` prints after a project was created: the success message
+    and the next steps.
 
     :param choice: The level or template choice (None for a 1.x config)
     :param result: What the scaffolder produced
@@ -389,9 +391,7 @@ def _report_created(
             result.template, project_name, workspace, new_folder
         )
     )
-    print_info(
-        "To start your project, run 'fastkit runserver' at newly created FastAPI project directory"
-    )
+    report_next_steps(result)
 
 
 def _create(

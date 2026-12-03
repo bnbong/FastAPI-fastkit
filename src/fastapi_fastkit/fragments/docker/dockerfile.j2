@@ -1,4 +1,7 @@
 {% include "header.j2" %}
+
+# The image starts from the official slim Python image and adds the app on top.
+# https://fastapi.tiangolo.com/deployment/docker/
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

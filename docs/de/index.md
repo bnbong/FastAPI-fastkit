@@ -161,15 +161,25 @@ Installing dependencies...
 ╭─────────────────────── Success ───────────────────────╮
 │ ✨ Dependencies installed successfully                │
 ╰───────────────────────────────────────────────────────╯
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ FastAPI project 'my-awesome-project' has been      │
-│ created successfully and saved to                     │
-│ ~your-project-path~!                                  │
-╰───────────────────────────────────────────────────────╯
-╭──────────────────────── Info ────────────────────────╮
-│ ℹ To start your project, run 'fastkit runserver' at  │
-│ newly created FastAPI project directory              │
-╰──────────────────────────────────────────────────────╯
+╭──────────────────────────────── Success ─────────────────────────────────╮
+│ ✨ FastAPI project 'my-awesome-project' from 'fastapi-hello' has been    │
+│ created and saved to ~your-project-path~!                                │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────── Next steps ─────────────────────────────────╮
+│ 1. Go to the project folder.                                                 │
+│      cd my-awesome-project                                                   │
+│ 2. Start the development server and open http://127.0.0.1:8000/docs.         │
+│      fastkit runserver                                                       │
+│ 3. Run the tests.                                                            │
+│      uv run pytest                                                           │
+│ 4. Add a resource by imitation: copy the `Item` models, `create_item`,       │
+│    `read_item` and their tests, and rename them for `/users`.                │
+│ 5. Read `main.py` from top to bottom: each comment links the FastAPI         │
+│    tutorial page that explains it.                                           │
+│ 6. When you want more structure, create a project at the next level.         │
+│      fastkit init --level single-file                                        │
+│ README.md lists the steps for a fresh checkout of the project.               │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 </div>
@@ -442,6 +452,7 @@ Legen Sie sofort ein strukturiertes FastAPI-Demoprojekt an mit:
 
 ```console
 $ fastkit startdemo
+Note: 'fastkit startdemo' is now 'fastkit init --template fastapi-default'. startdemo keeps working.
 Enter the project name: my-awesome-demo
 Enter the author name: John Doe
 Enter the author email: john@example.com
@@ -490,6 +501,20 @@ FastAPI template project will deploy at '~your-project-path~'
 │ 'fastapi-default' has been created and saved to       │
 │ ~your-project-path~!                                  │
 ╰───────────────────────────────────────────────────────╯
+╭───────────────────────────────── Next steps ─────────────────────────────────╮
+│ 1. Go to the project folder.                                                 │
+│      cd my-awesome-demo                                                      │
+│ 2. Review .env: fastkit wrote it from .env.example with a unique SECRET_KEY. │
+│ 3. Start the development server and open http://127.0.0.1:8000/docs.         │
+│      fastkit runserver                                                       │
+│ 4. Run the tests.                                                            │
+│      uv run pytest                                                           │
+│ 5. Add a resource with its route, schemas, data layer and tests.             │
+│      fastkit addroute orders                                                 │
+│ 6. Read `src/main.py`, then `src/api/routes/items.py`, `src/crud/items.py`   │
+│    and `src/schemas/items.py`.                                               │
+│ README.md lists the steps for a fresh checkout of the project.               │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 </div>

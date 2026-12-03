@@ -24,6 +24,8 @@ Pick this template when you want:
 If you want an MCP server rather than a chat agent, use `fastapi-mcp`. If
 you need a database-backed API, use `fastapi-sqlmodel`.
 
+<!-- fastkit:next-steps -->
+
 ## Stack
 
 - FastAPI 0.141 / Starlette

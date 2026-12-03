@@ -10,9 +10,9 @@
     "fastapi==0.115.0",
     "httpx",
     "pydantic",
-    "pydantic-settings",
+    "pydantic-settings>=2.15.0",
     "redis",
-    "uvicorn"
+    "uvicorn[standard]>=0.52.4"
   ],
   "dev": [
     "httpx2",
@@ -23,7 +23,6 @@
     "pytest.ini",
     "requirements-dev.txt",
     "src/core/__init__.py",
-    "src/core/config.py",
     "src/core/pagination.py",
     "src/core/responses.py",
     "tests/test_pagination.py"

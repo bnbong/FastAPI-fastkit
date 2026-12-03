@@ -77,6 +77,8 @@ class TokenError(Exception):
     """The token is malformed, expired, wrongly signed or of the wrong type."""
 
 
+# The access token is a JWT signed with SECRET_KEY that expires after a set time.
+# https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/
 def create_access_token(subject: str) -> str:
     """Sign an access token for the account id ``subject``."""
     now = datetime.now(UTC)

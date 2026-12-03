@@ -70,7 +70,8 @@ def test_files_match_the_tree_for_a_fresh_directory(tmp_path: Path) -> None:
     assert result.metadata["package_manager"] == "uv"
     assert "database:SQLite" in result.metadata["features"]
     assert "pytest" in result.dependencies.dev
-    assert "fastapi" in result.dependencies.runtime
+    # The template's version floor (features mode keeps it).
+    assert "fastapi>=0.141.1" in result.dependencies.runtime
     assert {"requirements.txt", "requirements-dev.txt", ".env"} <= set(result.files)
     pyproject = tomllib.loads((target / "pyproject.toml").read_text())
     assert pyproject["tool"]["fastapi-fastkit"]["preset"] == "domain-starter"
@@ -399,3 +400,44 @@ def test_plan_wraps_unexpected_errors(tmp_path: Path) -> None:
     ):
         with pytest.raises(GenerationError, match="catalog broke"):
             plan(GenerationSpec(ProjectInfo("p"), "fastapi-default"), tmp_path)
+
+
+# ------------------------------------------------------- SQL-backed /items
+
+
+@pytest.mark.parametrize("database", ["PostgreSQL", "MySQL", "SQLite"])
+def test_sql_items_leave_out_the_in_memory_store(database: str, tmp_path: Path) -> None:
+    from fastapi_fastkit.generation.pipeline import template_directories
+
+    spec = _features_spec(features={"database": database})
+    target = tmp_path / "shop"
+
+    planned = plan(spec, target)
+    result = generate(spec, target, secret_factory=seeded_secret_factory("sql"))
+
+    assert not (target / "src" / "app" / "db").exists()
+    assert not any(path.startswith("src/app/db/") for path in result.files)
+    assert set(planned.files) == set(result.files)
+    assert "src/app/db" not in template_directories(spec)
+    # Every directory the rollback snapshot lists is one the copy created.
+    for directory in template_directories(spec):
+        assert (target / directory).is_dir(), directory
+
+
+@pytest.mark.parametrize(
+    "features", [{"database": "MongoDB"}, {"database": "None"}, None]
+)
+def test_the_in_memory_store_stays_otherwise(features: object, tmp_path: Path) -> None:
+    from fastapi_fastkit.generation.pipeline import template_directories
+
+    if features is None:
+        spec = GenerationSpec(ProjectInfo("shop"), "fastapi-domain-starter")
+    else:
+        spec = _features_spec(features=features)
+    target = tmp_path / "shop"
+
+    result = generate(spec, target, secret_factory=seeded_secret_factory("mem"))
+
+    assert "src/app/db/memory.py" in result.files
+    assert "src/app/db" in template_directories(spec)
+    assert set(plan(spec, tmp_path / "other").files) == set(result.files)

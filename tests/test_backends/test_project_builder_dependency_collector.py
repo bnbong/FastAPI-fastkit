@@ -435,7 +435,10 @@ class TestIndividualDependencyMethods:
 
         # then
         assert "sqlalchemy[asyncio]" in collector.dependencies
-        assert "aiomysql" in collector.dependencies
+        # The rsa extra brings cryptography, which MySQL 8's default
+        # caching_sha2_password authentication needs over plain TCP.
+        assert "aiomysql[rsa]" in collector.dependencies
+        assert "aiomysql" not in collector.dependencies
 
     def test_add_authentication_dependencies_oauth2(self) -> None:
         """Test add_authentication_dependencies for OAuth2."""
@@ -791,9 +794,7 @@ class TestAsyncSqlalchemyDependencies:
         )
 
         # when
-        artifacts = generator.build_artifacts(
-            include_main=strategist.should_regenerate_main
-        )
+        artifacts = generator.build_artifacts()
         uses_asyncio = any(
             "sqlalchemy.ext.asyncio" in content for content in artifacts.values()
         )
@@ -830,7 +831,9 @@ class TestCombinationDependencies:
             ("MySQL", "Session-based", "Coverage", True),
             ("PostgreSQL", "FastAPI-Users", "Advanced", True),
             ("SQLite", "JWT", "Basic", True),
-            ("PostgreSQL", "JWT", "None", False),
+            # The template's tests of a SQL-backed /items API need aiosqlite
+            # without a testing selection too (catalog rule sqlite-for-tests).
+            ("PostgreSQL", "JWT", "None", True),
             ("PostgreSQL", "OAuth2", "Basic", True),
             ("MySQL", "None", "Basic", True),
             ("MongoDB", "JWT", "Basic", False),

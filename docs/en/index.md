@@ -106,14 +106,25 @@ Installing dependencies with UV...
 
 ---> 100%
 
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ FastAPI project 'hello_api' from 'fastapi-hello'   │
-│ has been created and saved to /home/jane/work!        │
-╰───────────────────────────────────────────────────────╯
-╭──────────────────────── Info ────────────────────────╮
-│ ℹ To start your project, run 'fastkit runserver' at  │
-│ newly created FastAPI project directory              │
-╰──────────────────────────────────────────────────────╯
+╭──────────────────────────────── Success ─────────────────────────────────╮
+│ ✨ FastAPI project 'hello_api' from 'fastapi-hello' has been created and │
+│ saved to /home/jane/work!                                                │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────── Next steps ─────────────────────────────────╮
+│ 1. Go to the project folder.                                                 │
+│      cd hello_api                                                            │
+│ 2. Start the development server and open http://127.0.0.1:8000/docs.         │
+│      fastkit runserver                                                       │
+│ 3. Run the tests.                                                            │
+│      uv run pytest                                                           │
+│ 4. Add a resource by imitation: copy the `Item` models, `create_item`,       │
+│    `read_item` and their tests, and rename them for `/users`.                │
+│ 5. Read `main.py` from top to bottom: each comment links the FastAPI         │
+│    tutorial page that explains it.                                           │
+│ 6. When you want more structure, create a project at the next level.         │
+│      fastkit init --level single-file                                        │
+│ README.md lists the steps for a fresh checkout of the project.               │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 </div>
@@ -214,6 +225,37 @@ Create the project in a new folder 'shop'? [Y/n]:
 └─────────────────┴────────────────────────────────────────────────────────────┘
 
 Create the project? [Y/n]:
+Creating virtual environment with UV...
+Installing dependencies with UV...
+
+---> 100%
+
+╭──────────────────────────────── Success ─────────────────────────────────╮
+│ ✨ Created .env from .env.example with a unique SECRET_KEY (git-ignored; │
+│ share .env.example instead)                                              │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────── Success ─────────────────────────────────╮
+│ ✨ FastAPI project 'shop' from 'fastapi-domain-starter' has been created │
+│ and saved to /home/jane/work!                                            │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────── Next steps ─────────────────────────────────╮
+│ 1. Go to the project folder.                                                 │
+│      cd shop                                                                 │
+│ 2. Review .env: fastkit wrote it from .env.example with a unique SECRET_KEY. │
+│ 3. Start PostgreSQL and point the URL settings in .env at it.                │
+│ 4. Create the database tables.                                               │
+│      uv run alembic upgrade head                                             │
+│ 5. Start the development server and open http://127.0.0.1:8000/docs. Or run  │
+│    it in containers with Docker Compose: `docker compose up --build`.        │
+│      fastkit runserver                                                       │
+│ 6. Run the tests.                                                            │
+│      uv run pytest                                                           │
+│ 7. Add a domain with its router, schemas, service, repository and tests.     │
+│      fastkit addroute orders                                                 │
+│ 8. Read `src/app/main.py`, then `src/app/domains/items/`; README.md          │
+│    describes each selected feature.                                          │
+│ README.md lists the steps for a fresh checkout of the project.               │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 </div>
@@ -223,7 +265,7 @@ The same choices work as options (`--feature authentication=JWT --feature toolin
 The guided setup provides:
 
 - **Levels** that pick the base template and project layout (`single-file`, `layered`, `domain` and `production` map to `single-module`, `classic-layered` and `domain-starter` presets)
-- **Auto-generated code** for selected features — varies by level (regenerated `main.py` for `single-file`; for `layered`, `domain` and `production` the template-shipped `main.py` is kept and every feature is wired into it)
+- **Auto-generated code** for selected features — every level keeps the template-shipped `main.py` and wires each feature into it
 - **Level-aware Docker generation** — the generated `Dockerfile` `CMD` targets the actual entrypoint (`src.main:app` or `src.app.main:app`)
 - **Smart dependency management** with automatic pip compatibility
 - **Feature validation**: combinations that cannot be generated (FastAPI-Users without a SQL database) are rejected before anything is written
@@ -345,11 +387,28 @@ Installing dependencies with UV...
 
 ---> 100%
 
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ FastAPI project 'my-awesome-demo' from             │
-│ 'fastapi-default' has been created and saved to       │
-│ /home/jane/work!                                      │
-╰───────────────────────────────────────────────────────╯
+╭──────────────────────────────── Success ─────────────────────────────────╮
+│ ✨ Created .env from .env.example with a unique SECRET_KEY (git-ignored; │
+│ share .env.example instead)                                              │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────── Success ─────────────────────────────────╮
+│ ✨ FastAPI project 'my-awesome-demo' from 'fastapi-default' has been     │
+│ created and saved to /home/jane/work!                                    │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────── Next steps ─────────────────────────────────╮
+│ 1. Go to the project folder.                                                 │
+│      cd my-awesome-demo                                                      │
+│ 2. Review .env: fastkit wrote it from .env.example with a unique SECRET_KEY. │
+│ 3. Start the development server and open http://127.0.0.1:8000/docs.         │
+│      fastkit runserver                                                       │
+│ 4. Run the tests.                                                            │
+│      uv run pytest                                                           │
+│ 5. Add a resource with its route, schemas, data layer and tests.             │
+│      fastkit addroute orders                                                 │
+│ 6. Read `src/main.py`, then `src/api/routes/items.py`, `src/crud/items.py`   │
+│    and `src/schemas/items.py`.                                               │
+│ README.md lists the steps for a fresh checkout of the project.               │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 </div>

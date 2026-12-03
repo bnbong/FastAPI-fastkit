@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 from click.testing import CliRunner
 
 from fastapi_fastkit.cli import fastkit_cli
+from fastapi_fastkit.utils.platform import venv_python
 
 
 class TestCLI:
@@ -60,6 +61,8 @@ class TestCLI:
         project_path = Path(temp_dir) / "test-project"
         assert project_path.exists() and project_path.is_dir()
         assert "Success" in result.output
+        # The real install is what creates the virtual environment.
+        assert (project_path / ".venv").is_dir()
 
         # Check core module files. Templates are pyproject-first: metadata
         # lives in pyproject.toml, not a setup.py shim.
@@ -191,7 +194,7 @@ class TestCLI:
         project_name = "test-project-delete"
         result = self.runner.invoke(
             fastkit_cli,
-            ["startdemo", "fastapi-default"],
+            ["startdemo", "fastapi-default", "--no-venv"],
             input="\n".join(
                 [
                     project_name,
@@ -225,7 +228,7 @@ class TestCLI:
         project_name = "test-project-delete-cancel"
         self.runner.invoke(
             fastkit_cli,
-            ["startdemo", "fastapi-default"],
+            ["startdemo", "fastapi-default", "--no-venv"],
             input="\n".join(
                 [
                     project_name,
@@ -453,7 +456,7 @@ class TestCLI:
         project_name = "test-project-isfastkit"
         result = self.runner.invoke(
             fastkit_cli,
-            ["startdemo", "fastapi-default"],
+            ["startdemo", "fastapi-default", "--no-venv"],
             input="\n".join(
                 [
                     project_name,
@@ -494,7 +497,7 @@ class TestCLI:
         project_name = "test-project-runserver"
         result = self.runner.invoke(
             fastkit_cli,
-            ["startdemo", "fastapi-default"],
+            ["startdemo", "fastapi-default", "--no-venv"],
             input="\n".join(
                 [
                     project_name,
@@ -511,19 +514,14 @@ class TestCLI:
         assert project_path.exists() and project_path.is_dir()
         assert "Success" in result.output
 
+        # A fake virtual environment: what runserver needs is a .venv with an
+        # interpreter in it (test_startdemo covers the real install).
         venv_path = project_path / ".venv"
-        if not venv_path.exists():
-            print(f"WARNING: Virtual environment not found at {venv_path}")
-            print(f"Project creation output: {result.output}")
+        interpreter = Path(venv_python(venv_path))
+        interpreter.parent.mkdir(parents=True)
+        interpreter.write_text("")
 
         os.chdir(project_path)
-
-        venv_exists = venv_path.exists()
-        assert venv_exists, (
-            f"Virtual environment was not created at {venv_path}. "
-            f"This is required for runserver command. "
-            f"Project creation output: {result.output}"
-        )
 
         # when
         with patch("fastapi_fastkit.cli.subprocess.run") as mock_run:
@@ -537,6 +535,7 @@ class TestCLI:
             print(f"Virtual environment path: {venv_path}")
         assert result.exit_code == 0, f"runserver failed with output: {result.output}"
         assert mock_run.called
+        assert mock_run.call_args[0][0][0] == str(interpreter)
 
     def test_runserver_no_venv_project(self, temp_dir: str) -> None:
         # given
@@ -580,7 +579,7 @@ class TestCLI:
         project_name = "test-project-addroute"
         result = self.runner.invoke(
             fastkit_cli,
-            ["startdemo", "fastapi-default"],
+            ["startdemo", "fastapi-default", "--no-venv"],
             input="\n".join(
                 [
                     project_name,
@@ -627,7 +626,7 @@ class TestCLI:
         project_name = "test-project-addroute-cancel"
         result = self.runner.invoke(
             fastkit_cli,
-            ["startdemo", "fastapi-default"],
+            ["startdemo", "fastapi-default", "--no-venv"],
             input="\n".join(
                 [
                     project_name,
@@ -664,7 +663,7 @@ class TestCLI:
         # First create a project
         result = self.runner.invoke(
             fastkit_cli,
-            ["startdemo", "fastapi-default"],
+            ["startdemo", "fastapi-default", "--no-venv"],
             input="\n".join(
                 [
                     project_name,
@@ -722,7 +721,7 @@ class TestCLI:
         # when
         result = self.runner.invoke(
             fastkit_cli,
-            ["startdemo", "fastapi-default"],
+            ["startdemo", "fastapi-default", "--no-venv"],
             input="\n".join(
                 [
                     "test-project-no-folder",

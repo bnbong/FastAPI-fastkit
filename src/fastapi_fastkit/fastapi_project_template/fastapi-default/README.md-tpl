@@ -2,6 +2,8 @@
 
 Simple CRUD API application using FastAPI
 
+<!-- fastkit:next-steps -->
+
 ## Tech Stack
 
 - Python 3.12+

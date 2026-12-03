@@ -10,6 +10,8 @@ from src.app.domains.items import router as items_router
 
 # fastkit:imports
 
+# One APIRouter collects every domain's router; main.py mounts it under the prefix.
+# https://fastapi.tiangolo.com/tutorial/bigger-applications/
 api_router = APIRouter()
 api_router.include_router(items_router.router)
 # fastkit:routes

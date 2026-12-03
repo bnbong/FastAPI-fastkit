@@ -64,11 +64,16 @@ def _generate_domain_starter_project(
     workspace: Path,
     project_name: str,
     description: str = "Domain starter E2E test",
+    no_venv: bool = False,
 ) -> Path:
-    """Run ``fastkit startdemo fastapi-domain-starter`` and return the project dir."""
+    """Run ``fastkit startdemo fastapi-domain-starter`` and return the project dir.
+
+    ``no_venv`` skips the virtual environment and the dependency install, for
+    tests that only look at the generated files.
+    """
     result = runner.invoke(
         fastkit_cli,
-        ["startdemo", _TEMPLATE_NAME],
+        ["startdemo", _TEMPLATE_NAME, *(["--no-venv"] if no_venv else [])],
         input="\n".join(
             [
                 project_name,
@@ -170,7 +175,7 @@ class TestStartdemoGeneratedPyproject:
         project_name = "marker-check"
 
         project_path = _generate_domain_starter_project(
-            runner, isolated_workspace, project_name
+            runner, isolated_workspace, project_name, no_venv=True
         )
 
         pyproject = project_path / "pyproject.toml"
