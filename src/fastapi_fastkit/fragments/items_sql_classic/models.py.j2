@@ -1,0 +1,24 @@
+{% include "header.j2" %}
+"""The ``Item`` model: one row of the ``items`` table.
+
+Kept apart from the API schemas in ``schemas/items.py``, so the JSON the API
+sends can change without changing the table, and the other way round.
+"""
+
+from sqlalchemy import Double, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from {{ db_module }} import Base
+
+
+class Item(Base):
+    """An item of the example ``/items`` API."""
+
+    __tablename__ = "items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str | None] = mapped_column(String(1000))
+    # Double precision: a plain Float is single precision on MySQL.
+    price: Mapped[float] = mapped_column(Double)
+    category: Mapped[str] = mapped_column(String(50))

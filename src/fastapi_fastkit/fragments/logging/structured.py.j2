@@ -58,6 +58,8 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, default=str)
 
 
+# A middleware runs around every request: this one tags it and its logs with an id.
+# https://fastapi.tiangolo.com/tutorial/middleware/
 class RequestIDMiddleware(BaseHTTPMiddleware):
     """Attach an id to every request and expose it on the response."""
 

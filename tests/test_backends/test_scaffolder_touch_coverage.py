@@ -25,6 +25,11 @@ from fastapi_fastkit.catalog import load_catalog
 from fastapi_fastkit.core.settings import FastkitConfig, settings
 
 _SENTINEL = b"# fastkit sentinel\n"
+#: A settings module a single module's main.py can import from: an in-place
+#: run refuses one that binds no ``settings`` (see
+#: test_single_file_wiring.py), which is not what this test is about.
+_SETTINGS_MODULE = "src/core/config.py"
+_SETTINGS_SENTINEL = _SENTINEL + b"settings = None\n"
 
 #: Files a user's directory commonly has that generation may also touch.
 _USER_FILES = ("README.md", ".env.example")
@@ -156,7 +161,9 @@ def _prefill(root: Path, touched: Dict[str, Optional[Tuple[bytes, int]]]) -> Non
             path.mkdir(parents=True, exist_ok=True)
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(_SENTINEL)
+            path.write_bytes(
+                _SETTINGS_SENTINEL if relpath == _SETTINGS_MODULE else _SENTINEL
+            )
     for relpath in _USER_FILES:
         if not (root / relpath).exists():
             (root / relpath).write_bytes(_SENTINEL)

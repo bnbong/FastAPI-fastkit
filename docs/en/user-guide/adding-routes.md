@@ -52,6 +52,13 @@ Files to modify (1):
 Both layouts generate the same CRUD resource with an in-memory repository
 and tests, and register the router automatically.
 
+In a project with a SQL database the new resource still keeps its records
+in memory, and `addroute` says so. The `items` example shows the SQL-backed
+version: in a `layered` project `src/crud/items.py` with its model in
+`src/models/items.py`, in a `domain` or `production` project the model,
+repository, service and router of `domains/items/`. With Alembic, a revision
+in `alembic/versions/` creates its table.
+
 `classic-layer`:
 
 ```text

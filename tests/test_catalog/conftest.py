@@ -3,7 +3,21 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+import json
+
 import pytest
+
+from fastapi_fastkit.catalog.loader import GUIDE_KEYS
+
+
+def _guide_table() -> str:
+    """A ``[guide]`` table with every key; placeholders where allowed."""
+    lines = ["[guide]"]
+    for key, placeholders in GUIDE_KEYS.items():
+        text = f"{key} text" + "".join(f" {{{name}}}" for name in placeholders)
+        lines.append(f"{key} = {json.dumps(text)}")
+    return "\n".join(lines) + "\n"
+
 
 #: The smallest catalog the loader accepts; tests break one thing at a time.
 MINIMAL_CATALOG = """
@@ -24,6 +38,8 @@ url = "https://fastapi.tiangolo.com/tutorial/testing/"
 id = "hello"
 label = "Hello"
 description = "Hello level"
+read_first = "Read `main.py`."
+extend = "Copy an endpoint."
 template = "fastapi-hello"
 asks_database = false
 concepts = ["testing"]
@@ -32,6 +48,7 @@ concepts = ["testing"]
 id = "prod"
 label = "Production"
 description = "Production level"
+read_first = "Read `src/main.py`."
 preset = "layered"
 asks_database = true
 
@@ -50,11 +67,14 @@ id = "fastapi-hello"
 kind = "level"
 description = "Hello"
 concepts = ["testing"]
+read_first = "Read `main.py`."
+addroute = false
 
 [[templates]]
 id = "fastapi-default"
 kind = "level"
 description = "Default"
+read_first = "Read `src/main.py`."
 
 [[package_managers]]
 id = "pip"
@@ -74,10 +94,14 @@ default = "None"
   id = "SQLite"
   runtime = ["aiosqlite"]
   tags = ["sql"]
+  guide = "SQLite guide."
+  docs = "https://sqlite.org/"
 
   [[axes.options]]
   id = "Mongo"
   runtime = ["pymongo"]
+  guide = "Mongo guide."
+  docs = "https://pymongo.readthedocs.io/"
 
   [[axes.options]]
   id = "None"
@@ -95,6 +119,8 @@ default = "None"
   id = "Users"
   summary = "Users"
   runtime = ["fastapi-users"]
+  guide = "Users guide."
+  docs = "https://fastapi-users.github.io/"
 
   [[axes.options]]
   id = "None"
@@ -113,6 +139,7 @@ default = "Basic"
   id = "Basic"
   dev = ["pytest"]
   concepts = ["testing"]
+  guide = "Basic guide."
 
   [[axes.options]]
   id = "None"
@@ -133,6 +160,8 @@ default = "None"
   [[axes.options]]
   id = "Limits"
   runtime = ["limits"]
+  guide = "Limits guide."
+  docs = "https://limits.readthedocs.io/"
 
   [[axes.options]]
   id = "None"
@@ -148,9 +177,13 @@ default = "None"
 
   [[axes.options]]
   id = "Docker"
+  guide = "Docker guide."
+  docs = "https://docs.docker.com/"
 
   [[axes.options]]
   id = "compose"
+  guide = "Compose guide."
+  docs = "https://docs.docker.com/compose/"
 
   [[axes.options]]
   id = "None"
@@ -181,7 +214,8 @@ id = "note-limits"
 kind = "note"
 when = { utilities = "*" }
 message = "Limits are per process."
-"""
+
+""" + _guide_table()
 
 
 @pytest.fixture

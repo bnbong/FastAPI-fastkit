@@ -35,6 +35,8 @@ async def close_redis() -> None:
     await redis_client.aclose()
 
 
+# A lifespan runs its code after `yield` once, when the application shuts down.
+# https://fastapi.tiangolo.com/advanced/events/
 @asynccontextmanager
 async def redis_lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Close the pool when the application shuts down."""

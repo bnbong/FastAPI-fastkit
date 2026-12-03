@@ -12,7 +12,7 @@ import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Set, Union
+from typing import Dict, List, Optional, Sequence, Set, Tuple, Union
 
 from fastapi_fastkit.backend import main as backend
 from fastapi_fastkit.backend.project_builder.preset_layout import PresetLayoutStrategist
@@ -612,11 +612,32 @@ class ClassicLayeredRouteGenerator(_RouteGenerator):
 
         for relative in ("api", "api/routes", "crud", "schemas"):
             _plan_package_init(plan, os.path.join(package_dir, *relative.split("/")))
+        sql_items = classic_sql_items(project_dir, package_dir)
+        alembic = _has_alembic(project_dir)
+        items_crud = items_model = ""
+        if sql_items is not None:
+            items_crud, items_model = (plan.display(path) for path in sql_items)
         for relative, content in contents.items():
+            if sql_items is not None and relative == "crud":
+                content = _with_classic_sql_items_pointer(
+                    content, items_crud, items_model, alembic
+                )
             target = os.path.join(
                 package_dir, *relative.split("/"), f"{names.route}.py"
             )
             plan.create(target, content)
+        if sql_items is not None:
+            crud = os.path.join(package_dir, "crud", f"{names.route}.py")
+            table = (
+                "; an Alembic revision in alembic/versions/ creates its table"
+                if alembic
+                else ""
+            )
+            plan.note(
+                f"{names.route} keeps its records in memory ({plan.display(crud)}); "
+                f"{items_crud} shows the SQL-backed version, with its model in "
+                f"{items_model}{table}."
+            )
 
         # An envelope project documents errors with its own error_responses().
         _plan_shared_core(plan, package_dir, skip=["responses.py"] if envelope else [])
@@ -635,6 +656,107 @@ class ClassicLayeredRouteGenerator(_RouteGenerator):
             plan=plan,
         )
         _plan_main(plan, project_layout, names)
+
+
+#: Metadata features of the SQL databases the example items API can use.
+_SQL_DATABASE_FEATURES = frozenset(
+    f"database:{name}" for name in ("PostgreSQL", "MySQL", "SQLite")
+)
+
+#: Line of the domain repository's header after which the pointer to the
+#: SQL-backed items goes.
+_MEMORY_HEADER_LINE = "# Data is stored in memory"
+
+
+def _defines_sql_items(project_dir: str, models: str) -> bool:
+    """Whether the project's metadata names a SQL database and ``models``
+    (the module of the example ``Item``) defines a table."""
+    features = read_fastkit_metadata(project_dir).get("features")
+    if not isinstance(features, list) or not _SQL_DATABASE_FEATURES & set(features):
+        return False
+    try:
+        content, _ = read_text_preserving_newlines(models)
+    except (OSError, UnicodeDecodeError):
+        return False
+    return "__tablename__" in content
+
+
+def sql_items_dir(project_dir: str, package_dir: str) -> Optional[str]:
+    """The SQL-backed example items domain of a project, when it has one.
+
+    True for projects generated with a SQL database at the domain level:
+    their metadata names the database and ``domains/items/models.py``
+    defines a table.
+
+    :return: Absolute directory of the items domain, else None
+    """
+    items = os.path.join(package_dir, "domains", "items")
+    if _defines_sql_items(project_dir, os.path.join(items, "models.py")):
+        return items
+    return None
+
+
+def classic_sql_items(project_dir: str, package_dir: str) -> Optional[Tuple[str, str]]:
+    """The SQL-backed example items of a layered project, when it has them.
+
+    True for projects generated with a SQL database at the layered level:
+    their metadata names the database and ``models/items.py`` defines a
+    table.
+
+    :return: Absolute paths of ``crud/items.py`` and ``models/items.py``,
+        else None
+    """
+    models = os.path.join(package_dir, "models", "items.py")
+    if _defines_sql_items(project_dir, models):
+        return os.path.join(package_dir, "crud", "items.py"), models
+    return None
+
+
+def _has_alembic(project_dir: str) -> bool:
+    """Whether the project creates its tables with Alembic revisions."""
+    return os.path.isdir(os.path.join(project_dir, "alembic", "versions"))
+
+
+def _with_sql_items_pointer(content: str, items: str, alembic: bool) -> str:
+    """Add a pointer to the SQL-backed items to a repository's header."""
+    pointer = [f"# {items}/ shows the SQL-backed version (model, repository, service"]
+    if alembic:
+        pointer += [
+            "# and router); an Alembic revision in alembic/versions/ creates",
+            "# its table.",
+        ]
+    else:
+        pointer.append("# and router).")
+    lines = content.split("\n")
+    for index, line in enumerate(lines):
+        if line.startswith(_MEMORY_HEADER_LINE):
+            lines[index + 1 : index + 1] = pointer
+            break
+    return "\n".join(lines)
+
+
+#: Line of the classic CRUD module's header after which the pointer to the
+#: SQL-backed items goes.
+_CLASSIC_MEMORY_HEADER_LINE = "# when the resource needs persistence"
+
+
+def _with_classic_sql_items_pointer(
+    content: str, crud: str, model: str, alembic: bool
+) -> str:
+    """Add a pointer to the SQL-backed items to a CRUD module's header."""
+    pointer = [f"# {crud} shows the SQL-backed version, with its model in"]
+    if alembic:
+        pointer.append(
+            f"# {model}; an Alembic revision in alembic/versions/ creates its table."
+        )
+    else:
+        pointer.append(f"# {model}.")
+    lines = content.split("\n")
+    for index, line in enumerate(lines):
+        if line.startswith(_CLASSIC_MEMORY_HEADER_LINE):
+            lines[index + 1 : index + 1] = pointer
+            break
+    return "\n".join(lines)
 
 
 _DOMAIN_FILES = (
@@ -677,9 +799,28 @@ class DomainRouteGenerator(_RouteGenerator):
         if not plan.exists(domains_init):
             plan.write(domains_init, "")
         domain_dir = os.path.join(domains_dir, names.route)
+        sql_items = sql_items_dir(project_dir, package)
+        alembic = _has_alembic(project_dir)
         for filename in _DOMAIN_FILES:
             content = _render_route_module(templates / f"{filename}-tpl", replacements)
+            if sql_items is not None and filename == "repository.py":
+                content = _with_sql_items_pointer(
+                    content, plan.display(sql_items), alembic
+                )
             plan.create(os.path.join(domain_dir, filename), content)
+        if sql_items is not None:
+            repository = os.path.join(domain_dir, "repository.py")
+            table = (
+                "; an Alembic revision in alembic/versions/ creates its table"
+                if alembic
+                else ""
+            )
+            plan.note(
+                f"{names.route} keeps its records in memory "
+                f"({plan.display(repository)}); {plan.display(sql_items)}/ shows "
+                f"the SQL-backed version (model, repository, service and router)"
+                f"{table}."
+            )
 
         _plan_shared_core(plan, package)
         _plan_tests(
@@ -824,8 +965,8 @@ def _refuse_single_file_project(
         f"This project keeps its whole application in {main_file}, so there is "
         f"no package to add route modules to. Add the endpoint to {main_file} "
         "by hand, next to the existing ones (copy one endpoint and its test), "
-        "or generate a project from a larger starter such as fastapi-default "
-        "(`fastkit list-templates` shows them all)."
+        "or create a project at a later level with `fastkit init --level "
+        "layered` (`fastkit list-templates` lists the templates)."
     )
 
 

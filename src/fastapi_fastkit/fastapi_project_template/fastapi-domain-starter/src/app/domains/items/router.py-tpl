@@ -21,16 +21,24 @@ def get_item_service() -> ItemService:
     return ItemService()
 
 
+# An endpoint that declares `service: ItemServiceDep` gets get_item_service()'s result.
+# https://fastapi.tiangolo.com/tutorial/dependencies/
 ItemServiceDep = Annotated[ItemService, Depends(get_item_service)]
 
 
+# Endpoints raise this HTTPException to answer 404 with a JSON `detail` message.
+# https://fastapi.tiangolo.com/tutorial/handling-errors/
 def _not_found(exc: ItemNotFoundError) -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
 
 
+# The return annotation `Page[ItemRead]` is the response model: it shapes the JSON.
+# https://fastapi.tiangolo.com/tutorial/response-model/
 @router.get("")
 def list_items(
     service: ItemServiceDep,
+    # Arguments that are not in the path are query parameters: ?limit=20&offset=0
+    # https://fastapi.tiangolo.com/tutorial/query-params/
     limit: LimitParam = DEFAULT_LIMIT,
     offset: OffsetParam = 0,
 ) -> Page[ItemRead]:
@@ -43,6 +51,8 @@ def list_items(
     )
 
 
+# `{item_id}` in the path arrives as the `item_id` argument, converted to `int`.
+# https://fastapi.tiangolo.com/tutorial/path-params/
 @router.get("/{item_id}", responses=error_responses(404))
 def get_item(item_id: int, service: ItemServiceDep) -> ItemRead:
     try:
@@ -51,6 +61,8 @@ def get_item(item_id: int, service: ItemServiceDep) -> ItemRead:
         raise _not_found(exc) from exc
 
 
+# `status_code` sets the status of a successful response: 201 Created.
+# https://fastapi.tiangolo.com/tutorial/response-status-code/
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_item(
     payload: ItemCreate,

@@ -1,0 +1,21 @@
+{% include "header.j2" %}
+"""Shared route dependencies."""
+
+from typing import Annotated
+
+from fastapi import Depends
+
+{{ format_imports([
+    "from " ~ db_module ~ " import SessionDep",
+    "from " ~ pkg ~ ".crud.items import ItemStore",
+]) }}
+
+
+def get_item_store(session: SessionDep) -> ItemStore:
+    """Return the item store on this request's database session."""
+    return ItemStore(session)
+
+
+# An endpoint that declares `store: ItemStoreDep` gets what get_item_store() returns.
+# https://fastapi.tiangolo.com/tutorial/dependencies/
+ItemStoreDep = Annotated[ItemStore, Depends(get_item_store)]

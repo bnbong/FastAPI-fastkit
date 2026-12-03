@@ -11,14 +11,47 @@ import re
 import tempfile
 import tomllib
 from pathlib import Path
-from typing import List
+from typing import Any, Dict, List, Tuple
 
+import isort
 import pytest
 
 from fastapi_fastkit.backend.project_builder.config_generator import (
     DynamicConfigGenerator,
+    compose_image_name,
+)
+from fastapi_fastkit.backend.project_builder.preset_layout import (
+    PresetLayoutStrategist,
 )
 from fastapi_fastkit.backend.route_generators import shared_core_source
+from fastapi_fastkit.backend.transducer import copy_and_convert_template
+from fastapi_fastkit.core.settings import FastkitConfig
+
+TEMPLATE_ROOT = Path(FastkitConfig().FASTKIT_TEMPLATE_ROOT)
+
+
+def _overlay(
+    preset: str, config: Dict[str, Any], project: Path
+) -> Tuple[PresetLayoutStrategist, List[str]]:
+    """Deploy the preset's template into ``project`` and run the overlay on it.
+
+    What generation does, without the dependency files and metadata: the
+    template copy, every generated file and the wiring into ``main.py``.
+    """
+    strategist = PresetLayoutStrategist(preset)
+    copy_and_convert_template(
+        str(TEMPLATE_ROOT / strategist.base_template),
+        str(project),
+        skip=strategist.skipped_template_files(config),
+    )
+    generator = DynamicConfigGenerator(
+        {**config, "architecture_preset": preset},
+        str(project),
+        **strategist.generator_options(),
+    )
+    written = generator.generate_all_files()
+    strategist.wire_generated_routers(str(project), config)
+    return strategist, written
 
 
 class TestDynamicConfigGeneratorInitialization:
@@ -36,179 +69,6 @@ class TestDynamicConfigGeneratorInitialization:
         # then
         assert generator.config is not None
         assert generator.project_dir.name == "test-project"
-
-
-class TestGenerateMainPy:
-    """Test cases for generate_main_py method."""
-
-    def test_generate_main_py_minimal(self) -> None:
-        """Test generating main.py with minimal configuration."""
-        # given
-        config = {
-            "project_name": "TestProject",
-            "description": "A test project",
-            "database": {"type": "None"},
-            "authentication": "None",
-            "monitoring": "None",
-            "utilities": [],
-        }
-        generator = DynamicConfigGenerator(config, "/tmp/test")
-
-        # when
-        content = generator.generate_main_py()
-
-        # then
-        assert "from fastapi import FastAPI" in content
-        # CORS is always wired, like the templates' own main.py: the
-        # middleware is only added once BACKEND_CORS_ORIGINS lists an origin.
-        assert "if cors_origins:" in content
-        assert 'allow_credentials="*" not in cors_origins' in content
-        # Configuration comes from the project settings module (.env aware).
-        assert "from src.core.config import settings" in content
-        assert "title=settings.PROJECT_NAME" in content
-        assert "os.getenv" not in content
-        assert 'description="A test project"' in content
-        assert '@app.get("/", tags=["root"])' in content
-        assert "async def root()" in content
-        assert '@app.get("/health", tags=["health"])' in content
-        # No database or cache: no readiness probe.
-        assert "/ready" not in content
-        # Modernized: lifespan context manager, never the removed on_event hook.
-        assert "@asynccontextmanager" in content
-        assert "lifespan=lifespan" in content
-        assert "on_event" not in content
-        # addroute anchors (BRIEF contract).
-        assert "# fastkit:imports" in content
-        assert "# fastkit:routes" in content
-
-    def test_generate_main_py_with_postgresql(self) -> None:
-        """Test generating main.py with PostgreSQL database."""
-        # given
-        config = {
-            "project_name": "TestProject",
-            "description": "Test",
-            "database": {"type": "PostgreSQL"},
-            "authentication": "None",
-            "monitoring": "None",
-            "utilities": [],
-        }
-        generator = DynamicConfigGenerator(config, "/tmp/test")
-
-        # when
-        content = generator.generate_main_py()
-
-        # then
-        # The engine is disposed on shutdown and /ready is mounted.
-        assert "from src.config.database import engine" in content
-        assert "    await engine.dispose()" in content
-        assert "app.include_router(readiness_router)" in content
-
-    def test_generate_main_py_with_mongodb(self) -> None:
-        """Test generating main.py with MongoDB database."""
-        # given
-        config = {
-            "project_name": "TestProject",
-            "description": "Test",
-            "database": {"type": "MongoDB"},
-            "authentication": "None",
-            "monitoring": "None",
-            "utilities": [],
-        }
-        generator = DynamicConfigGenerator(config, "/tmp/test")
-
-        # when
-        content = generator.generate_main_py()
-
-        # then
-        assert "motor_asyncio" not in content
-        assert "from src.config.database import create_mongo_client" in content
-        assert "    app.state.mongo_client = create_mongo_client()" in content
-        assert "    await app.state.mongo_client.close()" in content
-        lifespan = content.split("async def lifespan", 1)[1].split("app = FastAPI")[0]
-        assert lifespan.index("create_mongo_client()") < lifespan.index("yield")
-        assert lifespan.index("yield") < lifespan.index(".close()")
-
-    def test_generate_main_py_with_jwt_auth(self) -> None:
-        """Test generating main.py with JWT authentication."""
-        # given
-        config = {
-            "project_name": "TestProject",
-            "description": "Test",
-            "database": {"type": "None"},
-            "authentication": "JWT",
-            "monitoring": "None",
-            "utilities": [],
-        }
-        generator = DynamicConfigGenerator(config, "/tmp/test")
-
-        # when
-        content = generator.generate_main_py()
-
-        # then: the auth router is mounted under the versioned prefix
-        assert "from src.auth.router import router as auth_router" in content
-        assert (
-            "app.include_router(auth_router, prefix=settings.API_V1_PREFIX)" in content
-        )
-        assert "noqa" not in content
-
-    def test_generate_main_py_with_cors_utility(self) -> None:
-        """Test generating main.py with CORS utility."""
-        # given
-        config = {
-            "project_name": "TestProject",
-            "description": "Test",
-            "database": {"type": "None"},
-            "authentication": "None",
-            "monitoring": "None",
-            "utilities": ["CORS"],
-        }
-        generator = DynamicConfigGenerator(config, "/tmp/test")
-
-        # when
-        content = generator.generate_main_py()
-
-        # then
-        assert "CORSMiddleware" in content
-        assert "allow_origins" in content
-
-    def test_generate_main_py_with_rate_limiting(self) -> None:
-        """Test generating main.py with rate limiting."""
-        # given
-        config = {
-            "project_name": "TestProject",
-            "description": "Test",
-            "database": {"type": "None"},
-            "authentication": "None",
-            "monitoring": "None",
-            "utilities": ["Rate-Limiting"],
-        }
-        generator = DynamicConfigGenerator(config, "/tmp/test")
-
-        # when
-        content = generator.generate_main_py()
-
-        # then
-        assert "from src.rate_limiting import setup_rate_limiting" in content
-        assert "\nsetup_rate_limiting(app)\n" in content
-
-    def test_generate_main_py_with_prometheus(self) -> None:
-        """Test generating main.py with Prometheus monitoring."""
-        # given
-        config = {
-            "project_name": "TestProject",
-            "description": "Test",
-            "database": {"type": "None"},
-            "authentication": "None",
-            "monitoring": "Prometheus",
-            "utilities": [],
-        }
-        generator = DynamicConfigGenerator(config, "/tmp/test")
-
-        # when
-        content = generator.generate_main_py()
-
-        # then
-        assert "Instrumentator" in content or "prometheus" in content.lower()
 
 
 class TestGenerateDatabaseConfig:
@@ -522,7 +382,11 @@ class TestRenderedOutputIsValidPython:
     ASYNC_TASKS = ["None", "Celery", "Dramatiq"]
 
     def test_all_feature_combinations_render_valid_python(self) -> None:
-        """Every artifact of every combination parses and stays coherent."""
+        """Every artifact of every combination parses and stays coherent.
+
+        The combinations take turns on the presets, so every preset's
+        template (and the SQL-backed items of the domain starter) is wired.
+        """
         combinations = itertools.product(
             self.DATABASES,
             self.AUTHS,
@@ -530,8 +394,12 @@ class TestRenderedOutputIsValidPython:
             self.MONITORING,
             self.ASYNC_TASKS,
         )
+        presets = PresetLayoutStrategist.supported_presets()
 
-        for db, auth, with_docker, monitoring, tasks in combinations:
+        for index, (db, auth, with_docker, monitoring, tasks) in enumerate(
+            combinations
+        ):
+            preset = presets[index % len(presets)]
             # given
             config = {
                 "project_name": "MatrixProject",
@@ -549,13 +417,13 @@ class TestRenderedOutputIsValidPython:
                 "testing": "Advanced",
             }
 
-            label = f"{db}/{auth}/{with_docker}/{monitoring}/{tasks}"
+            label = f"{preset}/{db}/{auth}/{with_docker}/{monitoring}/{tasks}"
 
             with tempfile.TemporaryDirectory() as tmp:
-                generator = DynamicConfigGenerator(config, tmp)
-
                 # when
-                written = generator.generate_all_files()
+                strategist, written = _overlay(preset, config, Path(tmp))
+                profile = strategist.profile
+                package = profile.main_py_relpath.rsplit("/", 1)[0]
 
                 # then — every generated Python module is syntactically valid
                 for relative in written:
@@ -565,28 +433,37 @@ class TestRenderedOutputIsValidPython:
                             filename=f"{label}:{relative}",
                         )
 
-                main_py = (Path(tmp) / "src/main.py").read_text(encoding="utf-8")
+                main_py = (Path(tmp) / profile.main_py_relpath).read_text(
+                    encoding="utf-8"
+                )
+                ast.parse(main_py, filename=f"{label}:main.py")
                 assert "# fastkit:imports" in main_py, label
                 assert "# fastkit:routes" in main_py, label
-                assert '@app.get("/health", tags=["health"])' in main_py, label
                 # Caching is always Redis here, so /ready is always mounted.
                 assert "app.include_router(readiness_router)" in main_py, label
                 assert "on_event" not in main_py, label
                 assert "fastapi_pagination" not in main_py, label
+                if profile.sql_items and db in ("PostgreSQL", "MySQL", "SQLite"):
+                    items = (
+                        f"{package}/models/items.py"
+                        if profile.items_layout == "classic"
+                        else f"{package}/domains/items/repository.py"
+                    )
+                    assert items in written, label
 
                 # Every router the app mounts must have been generated.
                 for module, path in (
-                    ("tasks", "src/features/tasks.py"),
-                    ("cache", "src/features/cache.py"),
-                    ("websocket", "src/features/websocket.py"),
-                    ("readiness", "src/features/readiness.py"),
+                    ("tasks", f"{package}/features/tasks.py"),
+                    ("cache", f"{package}/features/cache.py"),
+                    ("websocket", f"{package}/features/websocket.py"),
+                    ("readiness", f"{package}/features/readiness.py"),
                 ):
                     if f"{module}_router" in main_py or f"{module}.router" in main_py:
                         assert path in written, f"{label}: {path} not generated"
 
                 # Every setting a generated module reads is declared, and no
                 # generated module reads the environment directly.
-                declared = _declared_settings(Path(tmp) / "src/core/config.py")
+                declared = _declared_settings(Path(tmp) / profile.settings_relpath)
                 for relative in written:
                     if not relative.endswith(".py"):
                         continue
@@ -613,7 +490,7 @@ class TestRenderedOutputIsValidPython:
                         assert "worker:" in compose_text, label
 
     def test_project_name_with_quotes_is_escaped(self) -> None:
-        """A hostile project name must not break the rendered module."""
+        """A hostile project name must not break the rendered settings module."""
         # given
         config = {
             "project_name": 'Weird "Quoted" Name',
@@ -626,9 +503,10 @@ class TestRenderedOutputIsValidPython:
         generator = DynamicConfigGenerator(config, "/tmp/test")
 
         # when
-        content = generator.generate_main_py()
+        content = generator.generate_settings_module()
 
         # then
+        assert 'PROJECT_NAME: str = "Weird \\"Quoted\\" Name"' in content
         ast.parse(content)
 
     def test_test_config_renders_for_every_testing_choice(self) -> None:
@@ -655,8 +533,12 @@ class TestFeatureModuleGeneration:
 
     @staticmethod
     def _generate(**overrides: object) -> dict:
-        """Render every artifact for a config, keyed by relative path."""
-        config = {
+        """Render every artifact for a config, keyed by relative path.
+
+        ``src/main.py`` is the single-module template's module with the
+        features wired into it.
+        """
+        config: Dict[str, Any] = {
             "project_name": "FeatureProject",
             "description": "Feature coverage",
             "database": {"type": "None"},
@@ -664,7 +546,13 @@ class TestFeatureModuleGeneration:
             "utilities": [],
         }
         config.update(overrides)
-        return DynamicConfigGenerator(config, "/tmp/test").build_artifacts()
+        artifacts = DynamicConfigGenerator(config, "/tmp/test").build_artifacts()
+        with tempfile.TemporaryDirectory() as tmp:
+            _overlay("single-module", config, Path(tmp))
+            artifacts["src/main.py"] = (Path(tmp) / "src" / "main.py").read_text(
+                encoding="utf-8"
+            )
+        return artifacts
 
     def test_celery_generates_worker_and_task_routes(self) -> None:
         """Celery must ship a worker module and the submit/poll routes."""
@@ -912,7 +800,10 @@ class TestFeatureModuleGeneration:
         assert "import redis.asyncio as redis" in module
         assert "async def get_redis(" in module
         assert "redis.from_url(settings.REDIS_URL" in module
-        assert "    await close_redis()" in artifacts["src/main.py"]
+        # The client closes with the app: the module's lifespan router is
+        # included in main.py.
+        assert "lifespan_router = APIRouter(lifespan=" in module
+        assert "app.include_router(database_lifespan)" in artifacts["src/main.py"]
 
     def test_mysql_gets_a_compose_service(self) -> None:
         """MySQL used to be silently dropped from docker-compose."""
@@ -1061,20 +952,12 @@ class TestFeatureModuleGeneration:
             utilities=["CORS", "Rate-Limiting", "WebSocket", "Pagination"],
         )
 
-        # then — first-party imports come last, and each block is sorted.
+        # then — the wired module's imports are what isort writes.
         main_py = artifacts["src/main.py"]
-        body = main_py.split("# fastkit:imports")[0]
-        blocks = [
-            block.strip().splitlines()
-            for block in body.split("\n\n")
-            if block.strip().startswith(("import ", "from "))
-        ]
-        assert len(blocks) == 3, main_py
-        for block in blocks:
-            assert block == sorted(
-                block, key=lambda line: (not line.startswith("import "), line)
-            ), block
-        assert all(line.startswith("from src.") for line in blocks[-1])
+        assert isort.check_code(
+            main_py, profile="black", known_first_party=["src"], show_diff=True
+        )
+        assert "from src.core.config import settings" in main_py
 
 
 class TestMigrationsAndTooling:
@@ -1453,8 +1336,8 @@ class TestGenerateAllFiles:
                 if relative.endswith(".py"):
                     ast.parse(target.read_text(encoding="utf-8"), filename=relative)
 
+            assert "src/main.py" not in written
             for expected in (
-                "src/main.py",
                 "src/worker.py",
                 "src/features/tasks.py",
                 "src/features/cache.py",
@@ -1510,8 +1393,8 @@ class TestGenerateAllFiles:
             # then
             assert planned == written
 
-    def test_include_main_false_preserves_the_template_entrypoint(self) -> None:
-        """Presets that keep their shipped main.py must not have it clobbered."""
+    def test_the_template_entrypoint_is_never_clobbered(self) -> None:
+        """No preset regenerates main.py."""
         # given
         with tempfile.TemporaryDirectory() as tmp:
             main_py = Path(tmp) / "src" / "main.py"
@@ -1520,7 +1403,7 @@ class TestGenerateAllFiles:
             generator = DynamicConfigGenerator(self.FULL_CONFIG, tmp)
 
             # when
-            written = generator.generate_all_files(include_main=False)
+            written = generator.generate_all_files()
 
             # then
             assert "src/main.py" not in written
@@ -1530,17 +1413,8 @@ class TestGenerateAllFiles:
         """A domain-starter layout must import from ``src.app``, not ``src``."""
         # given
         with tempfile.TemporaryDirectory() as tmp:
-            generator = DynamicConfigGenerator(
-                self.FULL_CONFIG,
-                tmp,
-                app_module="src.app.main:app",
-                main_py_relpath="src/app/main.py",
-                db_config_relpath="src/app/core/database.py",
-                auth_package_relpath="src/app/domains/auth",
-            )
-
             # when
-            written = generator.generate_all_files()
+            _, written = _overlay("domain-starter", self.FULL_CONFIG, Path(tmp))
 
             # then
             assert "src/app/worker.py" in written
@@ -1606,8 +1480,8 @@ class TestTestIsolation:
         config = {"database": {"type": "SQLite"}, "testing": "Basic"}
         generator = DynamicConfigGenerator(config, str(tmp_path))
 
-        planned = generator.planned_files(include_main=False)
-        written = generator.generate_all_files(include_main=False)
+        planned = generator.planned_files()
+        written = generator.generate_all_files()
 
         assert "conftest.py" in planned
         assert "conftest.py" in written
@@ -1639,7 +1513,7 @@ class TestGitignore:
             {"database": {"type": "SQLite"}}, str(tmp_path)
         )
 
-        assert ".gitignore" in generator.planned_files(include_main=False)
+        assert ".gitignore" in generator.planned_files()
         assert generator.apply_gitignore() == ".gitignore"
         once = gitignore.read_bytes()
 
@@ -1749,7 +1623,7 @@ class TestMypyOverrides:
         generator = DynamicConfigGenerator(config, str(tmp_path))
 
         assert generator.apply_mypy_configuration() is None
-        assert "pyproject.toml" not in generator.planned_files(include_main=False)
+        assert "pyproject.toml" not in generator.planned_files()
 
     def test_without_pyproject(self, tmp_path: Path) -> None:
         generator = DynamicConfigGenerator({"async_tasks": "Celery"}, str(tmp_path))
@@ -1786,26 +1660,88 @@ class TestDockerDeployment:
         [
             (
                 "PostgreSQL",
-                "DATABASE_URL=${DATABASE_URL:-postgresql+asyncpg://"
+                "DATABASE_URL=postgresql+asyncpg://"
                 "${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}"
-                "@postgres:5432/${POSTGRES_DB:-dbname}}",
+                "@postgres:5432/${POSTGRES_DB:-dbname}",
             ),
             (
                 "MySQL",
-                "DATABASE_URL=${DATABASE_URL:-mysql+aiomysql://"
+                "DATABASE_URL=mysql+aiomysql://"
                 "${MYSQL_USER:-user}:${MYSQL_PASSWORD:-password}"
-                "@mysql:3306/${MYSQL_DATABASE:-dbname}}",
+                "@mysql:3306/${MYSQL_DATABASE:-dbname}",
             ),
-            ("MongoDB", "MONGODB_URL=${MONGODB_URL:-mongodb://mongodb:27017}"),
+            ("MongoDB", "MONGODB_URL=mongodb://mongodb:27017"),
             ("Redis", "REDIS_URL=redis://redis:6379/0"),
         ],
     )
+    @pytest.mark.parametrize("alembic", [False, True])
     def test_app_points_at_the_compose_service(
-        self, tmp_path: Path, database: str, expected: str
+        self, tmp_path: Path, database: str, expected: str, alembic: bool
     ) -> None:
-        compose = self._compose(tmp_path, database={"type": database})
+        """The service URL is fixed in the file: Compose fills ``${...}`` from
+        ``.env``, whose DATABASE_URL points at localhost for the host."""
+        migrations = "Alembic" if alembic else "None"
+        compose = self._compose(
+            tmp_path, database={"type": database}, migrations=migrations
+        )
 
-        assert compose["services"]["app"]["environment"] == [expected]
+        services = compose["services"]
+        assert services["app"]["environment"] == [expected]
+        migrate = alembic and database in ("PostgreSQL", "MySQL")
+        assert ("migrate" in services) is migrate
+        if migrate:
+            assert services["migrate"]["environment"] == [expected]
+
+    @pytest.mark.parametrize(
+        "config",
+        [
+            {"database": {"type": "PostgreSQL"}, "migrations": "Alembic"},
+            {"database": {"type": "MySQL"}, "async_tasks": "Celery"},
+            {"database": {"type": "MongoDB"}, "caching": "Redis"},
+            {"database": {"type": "SQLite"}, "migrations": "Alembic"},
+            {"database": {"type": "Redis"}, "async_tasks": "Dramatiq"},
+        ],
+        ids=lambda config: config["database"]["type"],
+    )
+    def test_no_service_url_comes_from_env_interpolation(
+        self, tmp_path: Path, config: dict
+    ) -> None:
+        self._compose(tmp_path, **config)
+        text = (tmp_path / "docker-compose.yml").read_text(encoding="utf-8")
+
+        for name in ("DATABASE_URL", "MONGODB_URL", "REDIS_URL", "BROKER_URL"):
+            assert "${" + name not in text
+        assert "URLs in\n# .env (for running the app on your machine) do not apply" in (
+            text
+        )
+
+    def test_services_share_one_image_built_once(self, tmp_path: Path) -> None:
+        compose = self._compose(
+            tmp_path,
+            project_name="Shop API",
+            database={"type": "PostgreSQL"},
+            migrations="Alembic",
+            async_tasks="Celery",
+        )
+
+        services = compose["services"]
+        assert services["app"]["build"] == "."
+        for name in ("app", "migrate", "worker"):
+            assert services[name]["image"] == "shop-api-app"
+            assert services[name]["pull_policy"] == "never"
+        # Only the app builds: two builds of one tag leave an untagged copy.
+        assert "build" not in services["migrate"]
+        assert "build" not in services["worker"]
+        assert services["postgres"]["image"] == "postgres:16"
+
+    @pytest.mark.parametrize(
+        ("name", "image"),
+        [("shop", "shop-app"), ("My_Shop 2", "my-shop-2-app"), ("상점", "project-app")],
+    )
+    def test_compose_image_name_is_a_valid_docker_name(
+        self, name: str, image: str
+    ) -> None:
+        assert compose_image_name(name) == image
 
     def test_worker_shares_the_settings_and_skips_the_api_healthcheck(
         self, tmp_path: Path
@@ -1828,15 +1764,21 @@ class TestDockerDeployment:
             assert "healthcheck" in compose["services"][service]
             assert "ports" not in compose["services"][service]
 
-    def test_sqlite_without_services_sets_no_environment(self, tmp_path: Path) -> None:
+    def test_sqlite_points_the_app_at_the_mounted_file(self, tmp_path: Path) -> None:
+        # No server: the URL names the file in the volume, not a .env value.
         compose = self._compose(tmp_path, database={"type": "SQLite"})
 
-        assert "environment" not in compose["services"]["app"]
+        app = compose["services"]["app"]
+        assert app["environment"] == [
+            "DATABASE_URL=sqlite+aiosqlite:////app/data/app.db"
+        ]
+        assert app["volumes"] == ["sqlite_data:/app/data"]
+        assert list(compose["services"]) == ["app"]
 
     def test_dockerfile_checks_health_and_ignores_secrets(self, tmp_path: Path) -> None:
         generator = DynamicConfigGenerator({"deployment": ["Docker"]}, str(tmp_path))
 
-        assert ".dockerignore" in generator.planned_files(include_main=False)
+        assert ".dockerignore" in generator.planned_files()
         generator.generate_docker_files()
 
         dockerfile = (tmp_path / "Dockerfile").read_text(encoding="utf-8")
@@ -1862,7 +1804,7 @@ class TestDockerDeployment:
         )
         generator = DynamicConfigGenerator({"async_tasks": "Celery"}, str(tmp_path))
 
-        assert "pyproject.toml" in generator.planned_files(include_main=False)
+        assert "pyproject.toml" in generator.planned_files()
         generator.apply_mypy_configuration()
 
         parsed = tomllib.loads((tmp_path / "pyproject.toml").read_text("utf-8"))

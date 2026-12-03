@@ -269,6 +269,30 @@ class TestRestoreAfterAFailedInPlaceRun:
         assert (workspace / "notes.txt").read_text() == "unrelated\n"
         assert backups and not any(os.path.exists(path) for path in backups)
 
+    @pytest.mark.parametrize(
+        "error", [RuntimeError("boom"), KeyboardInterrupt()], ids=["error", "ctrl-c"]
+    )
+    def test_a_failure_while_building_the_result_still_restores(
+        self,
+        tmp_path: Path,
+        backups: List[str],
+        error: BaseException,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        # given: everything is written, then the result cannot be built
+        workspace = self._workspace(tmp_path)
+        before = _tree(workspace)
+
+        # when
+        with patch.object(ProjectScaffolder, "_environment", side_effect=error):
+            with pytest.raises(type(error)):
+                ProjectScaffolder(_settings(str(workspace)), _options()).run()
+
+        # then: the copies were still there to restore from
+        assert _tree(workspace) == before
+        assert backups and not any(os.path.exists(path) for path in backups)
+        assert "kept in None" not in capsys.readouterr().out
+
     def test_a_pre_existing_project_folder_is_kept_and_emptied_again(
         self, tmp_path: Path
     ) -> None:
@@ -416,6 +440,22 @@ class TestTargetSnapshot:
 
         assert (tmp_path / "sub" / "a.txt").read_text() == "a\n"
         assert not (tmp_path / "empty").exists()
+        assert not any(os.path.exists(path) for path in backups)
+
+    def test_a_discarded_snapshot_restores_nothing(
+        self, tmp_path: Path, backups: List[str]
+    ) -> None:
+        (tmp_path / "a.txt").write_text("a\n")
+        snapshot = TargetSnapshot.take(str(tmp_path), ["a.txt", "new.txt"])
+        (tmp_path / "a.txt").write_text("generated\n")
+        (tmp_path / "new.txt").write_text("generated\n")
+
+        snapshot.discard()
+
+        assert snapshot.restore() == []
+        assert (tmp_path / "a.txt").read_text() == "generated\n"
+        assert (tmp_path / "new.txt").read_text() == "generated\n"
+        assert snapshot.backup_dir is None
         assert not any(os.path.exists(path) for path in backups)
 
     def test_nothing_to_back_up_needs_no_temporary_directory(

@@ -2,13 +2,19 @@
 # Settings are read at run time, never baked into the image: from .env
 # (fastkit writes one with a unique SECRET_KEY; copy .env.example to .env if
 # it is missing, or delete the env_file entries to pass everything through
-# the environment) and from the variables below, which point the app at the
-# services of this file. Database
+# the environment) and from the environment entries below, which win over
+# .env: they point the containers at the services of this file, so URLs in
+# .env (for running the app on your machine) do not apply here. Database
 # credentials default to development values; override them in the shell or
 # in .env (POSTGRES_PASSWORD=..., MYSQL_PASSWORD=...) before deploying.
+# The app service builds the image {{ image }} from the Dockerfile; the
+# other services run the same image (`docker compose down --rmi local`
+# removes it).
 services:
   app:
     build: .
+    image: {{ image }}
+    pull_policy: never
     ports:
       - "8000:8000"
     env_file:
@@ -19,19 +25,64 @@ services:
       - {{ line }}
 {% endfor %}
 {% endif %}
-{% if depends_on %}
+{% if mounts %}
+    volumes:
+{% for mount in mounts %}
+      - {{ mount }}
+{% endfor %}
+{% endif %}
+{% if depends_on or migrate %}
     depends_on:
 {% for service in depends_on %}
       {{ service }}:
         condition: service_healthy
 {% endfor %}
+{% if migrate %}
+      migrate:
+        condition: service_completed_successfully
+{% endif %}
 {% else %}
     # Add a database service here if needed
+{% endif %}
+{% if migrate %}
+
+  # One-shot job: applies the Alembic migrations with the app image, then
+  # exits; the app starts only after it succeeded. Not part of the app's
+  # start command, where several replicas would run them at the same time.
+  migrate:
+    image: {{ image }}
+    pull_policy: never
+    command: ["alembic", "upgrade", "head"]
+    env_file:
+      - .env
+{% if environment %}
+    environment:
+{% for line in environment %}
+      - {{ line }}
+{% endfor %}
+{% endif %}
+{% if mounts %}
+    volumes:
+{% for mount in mounts %}
+      - {{ mount }}
+{% endfor %}
+{% endif %}
+{% if migrate_depends_on %}
+    depends_on:
+{% for service in migrate_depends_on %}
+      {{ service }}:
+        condition: service_healthy
+{% endfor %}
+{% endif %}
+    # The image's HEALTHCHECK probes the API, which this job does not serve.
+    healthcheck:
+      disable: true
 {% endif %}
 {% if worker_command %}
 
   worker:
-    build: .
+    image: {{ image }}
+    pull_policy: never
     command: {{ worker_command | tojson }}
     env_file:
       - .env
@@ -41,11 +92,21 @@ services:
       - {{ line }}
 {% endfor %}
 {% endif %}
+{% if mounts %}
+    volumes:
+{% for mount in mounts %}
+      - {{ mount }}
+{% endfor %}
+{% endif %}
     depends_on:
 {% for service in depends_on %}
       {{ service }}:
         condition: service_healthy
 {% endfor %}
+{% if migrate %}
+      migrate:
+        condition: service_completed_successfully
+{% endif %}
     # The image's HEALTHCHECK probes the API, which the worker does not serve.
     healthcheck:
       disable: true

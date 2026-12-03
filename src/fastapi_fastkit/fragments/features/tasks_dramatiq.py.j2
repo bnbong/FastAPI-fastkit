@@ -67,6 +67,8 @@ def _task_message(task_id: str) -> Message:
     return example_task.message().copy(message_id=task_id)
 
 
+# A worker runs the queued task later, so the endpoint answers 202 right away.
+# https://fastapi.tiangolo.com/tutorial/background-tasks/
 @router.post(
     "",
     status_code=status.HTTP_202_ACCEPTED,

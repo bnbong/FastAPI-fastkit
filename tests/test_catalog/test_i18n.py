@@ -156,12 +156,18 @@ class TestTranslatableStrings:
             "axes",
             "rules",
             "concepts",
+            "guide",
         }
         assert len(strings["levels"]) == len(CATALOG.levels)
+        hello = CATALOG.level("hello")
         assert strings["levels"]["hello"] == {
             "label": "Hello",
-            "description": CATALOG.level("hello").description,
+            "description": hello.description,
+            "read_first": hello.read_first,
+            "extend": hello.extend,
         }
+        assert "extend" not in strings["levels"]["layered"]
+        assert strings["guide"] == dict(CATALOG.guide)
         assert set(strings["presets"]) == {preset.id for preset in CATALOG.presets}
         assert set(strings["templates"]) == {t.id for t in CATALOG.templates}
         assert set(strings["package_managers"]) == {
@@ -176,6 +182,7 @@ class TestTranslatableStrings:
             for option in axis.options:
                 texts = options.get(option.id, {})
                 assert ("summary" in texts) == (option.summary is not None)
+                assert ("guide" in texts) == (option.guide is not None)
                 assert ("label" in texts) == option.none
 
     def test_skeleton_has_the_database_summaries_and_first_steps(self) -> None:
@@ -184,7 +191,8 @@ class TestTranslatableStrings:
         database = strings["axes"]["database"]["options"]
         assert database["SQLite"] == {
             "summary": "SQLite file through async SQLAlchemy (aiosqlite), no "
-            "server needed"
+            "server needed",
+            "guide": CATALOG.axis("database").option("SQLite").guide,
         }
         assert database["None"] == {"label": "None", "summary": "No database"}
         assert strings["concepts"]["first-steps"] == {"title": "First steps"}

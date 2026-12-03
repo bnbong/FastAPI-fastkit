@@ -11,6 +11,8 @@ class ItemBase(BaseModel):
     category: str = Field(min_length=1, max_length=50)
 
 
+# The POST and PUT endpoints read and validate their JSON body with this model.
+# https://fastapi.tiangolo.com/tutorial/body/
 class ItemCreate(ItemBase):
     """POST and PUT body: every required field must be sent."""
 

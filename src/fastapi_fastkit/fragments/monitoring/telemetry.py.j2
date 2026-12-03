@@ -30,5 +30,7 @@ def setup_telemetry(app: FastAPI) -> TracerProvider:
         exporter = OTLPSpanExporter(endpoint=endpoint)
         provider.add_span_processor(BatchSpanProcessor(exporter))
     trace.set_tracer_provider(provider)
+    # instrument_app adds a middleware that records a span for every request.
+    # https://fastapi.tiangolo.com/tutorial/middleware/
     FastAPIInstrumentor.instrument_app(app, tracer_provider=provider)
     return provider

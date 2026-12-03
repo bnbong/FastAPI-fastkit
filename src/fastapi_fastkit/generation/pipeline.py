@@ -4,13 +4,28 @@
 # ``generate`` never prompts, never runs a subprocess, never looks for
 # installed tools and never prints. Messages the steps used to print are
 # returned as data (``GenerationResult.messages``), and nothing is ever
-# deleted: rolling back a failed run is the caller's decision.
+# deleted: rolling back a failed run is the caller's decision. After the
+# files are written, the project's README gets its next steps (and, in
+# features mode, a section per selected feature), and features mode keeps
+# one concept comment per concept.
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import os
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Union
+from types import MappingProxyType
+from typing import (
+    Any,
+    Dict,
+    Iterable,
+    List,
+    Mapping,
+    Optional,
+    Sequence,
+    Set,
+    Tuple,
+    Union,
+)
 
 from fastapi_fastkit.backend.main import (
     ENV_EXAMPLE_FILE,
@@ -22,31 +37,67 @@ from fastapi_fastkit.backend.main import (
     prepare_dependency_file_for_manager,
     write_fastkit_metadata,
 )
+from fastapi_fastkit.backend.package_managers.pyproject import (
+    PyprojectMergeError,
+    replace_project_version,
+)
 from fastapi_fastkit.backend.project_builder import DynamicConfigGenerator
 from fastapi_fastkit.backend.project_builder.preset_layout import (
     PresetLayoutStrategist,
+    auth_generation_notes,
 )
 from fastapi_fastkit.backend.transducer import (
     TEMPLATE_ONLY_FILES,
     copy_and_convert_template,
     same_file,
 )
+from fastapi_fastkit.catalog import load_catalog
 from fastapi_fastkit.core.settings import settings
+from fastapi_fastkit.generation.concepts import dedupe_concept_comments
 from fastapi_fastkit.generation.dependencies import (
     DependencySet,
     render_dependency_files,
     resolve_dependencies,
 )
 from fastapi_fastkit.generation.errors import GenerationError
+from fastapi_fastkit.generation.guide import (
+    AddrouteLayout,
+    FeatureSection,
+    ItemsApi,
+    ProjectFacts,
+    Step,
+    feature_sections,
+    features_intro,
+    insert_into_readme,
+    next_steps,
+    render_markdown,
+)
 from fastapi_fastkit.generation.metadata import app_module_for, build_metadata
 from fastapi_fastkit.generation.secrets import SecretFactory
 from fastapi_fastkit.generation.spec import GenerationSpec, validate_spec
 from fastapi_fastkit.utils.filemodes import is_executable_path, mark_executable
 from fastapi_fastkit.utils.main import print_info, print_success, print_warning
 from fastapi_fastkit.utils.messages import Message, capture_messages
+from fastapi_fastkit.utils.textio import (
+    read_text_preserving_newlines,
+    write_text_preserving_newlines,
+)
 
 #: ``requirements-dev.txt`` is written next to every generated dependency file.
 REQUIREMENTS_DEV_FILE = "requirements-dev.txt"
+
+#: The README the next-steps block is written into.
+README_FILE = "README.md"
+
+#: The file that carries the project's version.
+PYPROJECT_FILE = "pyproject.toml"
+
+#: Where the example ``/items`` API of a preset's base template keeps its
+#: items when they are not in the database.
+_ITEMS_API: Dict[str, ItemsApi] = {
+    "classic-layered": "file",
+    "domain-starter": "memory",
+}
 
 
 def _core_module_paths() -> List[str]:
@@ -85,6 +136,12 @@ class GenerationResult:
     #: Sorted project-relative POSIX paths this run wrote.
     files: tuple[str, ...]
     messages: tuple[Message, ...]
+    #: What the next steps and feature sections were built from.
+    facts: ProjectFacts
+    #: The next steps for a fresh checkout, as written into README.md.
+    next_steps: tuple[Step, ...]
+    #: The README section of each selected feature (empty in template mode).
+    feature_sections: tuple[FeatureSection, ...]
 
 
 @dataclass(frozen=True)
@@ -112,19 +169,8 @@ def config_generator(
     app_module: str,
 ) -> DynamicConfigGenerator:
     """Build a generator that knows the preset's file layout."""
-    profile = strategist.profile
     return DynamicConfigGenerator(
-        config,
-        project_dir,
-        app_module=app_module,
-        main_py_relpath=profile.main_py_relpath,
-        db_config_relpath=profile.db_config_relpath,
-        auth_package_relpath=profile.auth_package_relpath,
-        settings_relpath=profile.settings_relpath,
-        shipped_paths=(
-            () if strategist.should_regenerate_main else profile.shipped_paths
-        ),
-        provide_pagination=profile.provide_pagination,
+        config, project_dir, app_module=app_module, **strategist.generator_options()
     )
 
 
@@ -137,25 +183,35 @@ def apply_feature_overlay(
     """
     Write the feature-driven modules on top of the deployed template.
 
-    The generator owns the full artifact list; the only preset decision left
-    here is whether the dynamic ``main.py`` overlay replaces the
-    template-shipped entrypoint. Richer presets (classic-layered,
-    domain-starter) keep the template's router-aware ``main.py`` and get the
-    generated features spliced in through its ``# fastkit:`` anchors;
-    whatever cannot be spliced in safely is reported instead.
+    :return: Project-relative paths the generator wrote (see
+        :func:`_apply_overlay`)
+    """
+    written, _generator = _apply_overlay(project_dir, config, strategist, app_module)
+    return written
 
-    :return: Project-relative paths the generator wrote
+
+def _apply_overlay(
+    project_dir: str,
+    config: Dict[str, Any],
+    strategist: PresetLayoutStrategist,
+    app_module: str,
+) -> Tuple[List[str], DynamicConfigGenerator]:
+    """
+    Write the feature-driven modules on top of the deployed template.
+
+    The generator owns the full artifact list. Every preset keeps the
+    template's ``main.py`` and gets the generated features spliced in
+    through its ``# fastkit:`` anchors; whatever cannot be spliced in safely
+    is reported instead.
+
+    :return: Project-relative paths the generator wrote, and the generator
     """
     generator = config_generator(config, project_dir, strategist, app_module)
-    include_main = strategist.should_regenerate_main
+    print_info(
+        f"Preserving template-shipped main.py for preset '{strategist.preset_id}'."
+    )
 
-    if not include_main:
-        print_info(
-            f"Preserving template-shipped main.py for preset "
-            f"'{strategist.preset_id}'."
-        )
-
-    written = generator.generate_all_files(include_main=include_main)
+    written = generator.generate_all_files()
 
     if "Dockerfile" in written or "docker-compose.yml" in written:
         print_success("Generated Docker deployment files")
@@ -168,7 +224,6 @@ def apply_feature_overlay(
         )
     for note in strategist.generation_notes(config):
         print_info(note)
-    strategist.append_readme_notes(project_dir, config)
     for conflict in strategist.auth_route_conflicts(project_dir, config):
         print_warning(conflict, title="Authentication routes")
 
@@ -176,7 +231,140 @@ def apply_feature_overlay(
         print_warning(warning, title="Preset compatibility")
 
     print_success(f"Generated {len(written)} configuration files for selected stack")
-    return list(written)
+    return list(written), generator
+
+
+# ------------------------------------------------------------------
+# Next steps and feature sections
+# ------------------------------------------------------------------
+
+
+def _template_addroute(files: Iterable[str]) -> AddrouteLayout:
+    """What ``fastkit addroute`` generates for a template's tree: ``domain``
+    with a ``domains/`` package, ``classic`` with any other package, else
+    nothing (one module at the project root)."""
+    modules = [path for path in files if path.endswith(".py")]
+    if any("domains" in path.split("/")[:-1] for path in modules):
+        return "domain"
+    if any("/" in path and not path.startswith("tests/") for path in modules):
+        return "classic"
+    return "none"
+
+
+def _feature_notes(
+    config: Dict[str, Any], strategist: PresetLayoutStrategist
+) -> Dict[str, Tuple[str, ...]]:
+    """Where the selected authentication option keeps its accounts (the
+    sentences of ``auth_generation_notes`` after its first line; OAuth2's
+    credentials sentence is already the option's guide text)."""
+    auth = config.get("authentication")
+    if not auth or auth in ("None", "OAuth2"):
+        return {}
+    notes = auth_generation_notes(config, strategist.profile.auth_package_relpath)
+    return {f"authentication:{auth}": tuple(notes[1:])} if notes[1:] else {}
+
+
+def _guide_layout(
+    generator: DynamicConfigGenerator,
+    config: Dict[str, Any],
+    strategist: PresetLayoutStrategist,
+    written: List[str],
+) -> Dict[str, Any]:
+    """The generator's layout facts for the guide (features mode)."""
+    layout: Dict[str, Any] = {"feature_notes": _feature_notes(config, strategist)}
+    layout.update(generator.guide_layout())
+    layout["feature_files"] = generator.feature_files(written)
+    layout["feature_settings"] = generator.feature_settings()
+    return layout
+
+
+def _frozen(mapping: Mapping[str, Iterable[str]]) -> Mapping[str, Tuple[str, ...]]:
+    return MappingProxyType({key: tuple(value) for key, value in mapping.items()})
+
+
+def project_facts(
+    spec: GenerationSpec,
+    app_module: str,
+    files: Iterable[str],
+    layout: Optional[Mapping[str, Any]] = None,
+) -> ProjectFacts:
+    """
+    The facts the guide needs about a generated project.
+
+    :param spec: The spec it was generated from
+    :param app_module: ``module:attribute`` of the app
+    :param files: Project-relative POSIX paths the run wrote
+    :param layout: The generator's layout facts (features mode, see
+        :func:`_guide_layout`); ``None`` in template mode
+    """
+    written = sorted(set(files))
+    catalog = load_catalog()
+    try:
+        template_addroute = catalog.template(spec.template).addroute
+    except KeyError:
+        template_addroute = True
+    has_tests = any(path.startswith("tests/") for path in written)
+    if layout is None:
+        addroute = _template_addroute(written) if template_addroute else "none"
+        return ProjectFacts(
+            template=spec.template,
+            level=spec.level,
+            preset=spec.preset,
+            app_module=app_module,
+            package_manager=spec.package_manager,
+            selection=None,
+            has_env_example=ENV_EXAMPLE_FILE in written,
+            has_tests=has_tests,
+            addroute=addroute,
+            uses_alembic="alembic.ini" in written,
+            project_name=spec.project.name,
+        )
+    preset_addroute: AddrouteLayout = (
+        "domain" if spec.preset == "domain-starter" else "classic"
+    )
+    return ProjectFacts(
+        template=spec.template,
+        level=spec.level,
+        preset=spec.preset,
+        app_module=app_module,
+        package_manager=spec.package_manager,
+        selection=spec.features,
+        has_env_example=ENV_EXAMPLE_FILE in written,
+        has_tests=has_tests,
+        addroute=preset_addroute if template_addroute else "none",
+        sql_items=bool(layout.get("sql_items")),
+        items_api=_ITEMS_API.get(spec.preset or "", "none"),
+        uses_alembic=bool(layout.get("uses_alembic")),
+        services=tuple(layout.get("services") or ()),
+        compose=bool(layout.get("compose")),
+        worker_command=tuple(layout.get("worker_command") or ()),
+        feature_files=_frozen(layout.get("feature_files") or {}),
+        feature_settings=_frozen(layout.get("feature_settings") or {}),
+        feature_notes=_frozen(layout.get("feature_notes") or {}),
+        single_file_split=bool(layout.get("single_file_split")),
+        project_name=spec.project.name,
+    )
+
+
+def write_readme_block(
+    project_dir: str,
+    steps: Sequence[Step],
+    sections: Sequence[FeatureSection],
+    intro: str = "",
+) -> bool:
+    """
+    Put the next steps (and feature sections) into the project's README.md.
+
+    :return: Whether README.md was written (False without a README)
+    """
+    path = os.path.join(project_dir, README_FILE)
+    if not os.path.isfile(path):
+        return False
+    content, newline = read_text_preserving_newlines(path)
+    updated = insert_into_readme(content, render_markdown(steps, sections, intro=intro))
+    if updated != content:
+        write_text_preserving_newlines(path, updated, newline)
+    return True
 
 
 # ------------------------------------------------------------------
@@ -200,13 +388,19 @@ def template_directories(
     spec: GenerationSpec, template_root: Optional[str] = None
 ) -> List[str]:
     """Project-relative POSIX paths of every directory the template copy
-    creates, empty ones included."""
+    creates, empty ones included (not the directories of skipped files)."""
     template_dir = _template_dir(spec, template_root)
+    skipped: Set[str] = set()
+    if spec.features is not None:
+        strategist = PresetLayoutStrategist(spec.preset)
+        skipped = set(strategist.skipped_template_dirs(spec.to_config()))
     found: List[str] = []
     for root, dirs, _files in os.walk(template_dir):
         for name in dirs:
             relative = os.path.relpath(os.path.join(root, name), template_dir)
-            found.append(relative.replace(os.sep, "/"))
+            relative = relative.replace(os.sep, "/")
+            if relative not in skipped:
+                found.append(relative)
     return sorted(found)
 
 
@@ -327,13 +521,22 @@ def _generate(
         )
         if links:
             raise GenerationError(symlink_refusal(project_dir, links))
+        if spec.features is not None:
+            # A kept settings module must serve what main.py will import.
+            conflict = config_generator(
+                config, project_dir, strategist, app_module
+            ).settings_target_conflict()
+            if conflict:
+                raise GenerationError(conflict)
 
     os.makedirs(project_dir, exist_ok=True)
     # An existing .env is the user's secret file; a template shipping one
     # (``.env-tpl``) never replaces it.
-    copied = copy_and_convert_template(
-        template_dir, project_dir, "", skip=(ENV_FILE,) if keep_env else ()
-    )
+    skip = [ENV_FILE] if keep_env else []
+    if spec.features is not None:
+        # SQL-backed items leave the template's in-memory store unused.
+        skip.extend(strategist.skipped_template_files(config))
+    copied = copy_and_convert_template(template_dir, project_dir, "", skip=skip)
     written: List[str] = _relative(project_dir, copied)
 
     project = spec.project
@@ -350,10 +553,19 @@ def _generate(
     if spec.dependency_files == "generated":
         written.extend(render_dependency_files(project_dir, spec, deps))
 
+    layout: Optional[Dict[str, Any]] = None
     if spec.features is not None:
-        written.extend(
-            apply_feature_overlay(project_dir, config, strategist, app_module)
+        overlay, generator = _apply_overlay(project_dir, config, strategist, app_module)
+        written.extend(overlay)
+        layout = _guide_layout(
+            generator, config, strategist, _relative(project_dir, overlay)
         )
+
+    facts = project_facts(spec, app_module, written, layout)
+    steps = next_steps(facts)
+    sections = feature_sections(facts)
+    if write_readme_block(project_dir, steps, sections, features_intro(facts)):
+        written.append(README_FILE)
 
     # After substitution, so placeholders in .env.example are filled in the
     # generated .env too, and after the feature overlay, which appends the
@@ -369,9 +581,14 @@ def _generate(
         # .env.example.
         print_info(ENV_KEPT_MESSAGE)
 
+    if spec.features is not None:
+        dedupe_concept_comments(project_dir, sorted(set(written)), app_module)
+
     metadata = build_metadata(spec, app_module)
     write_fastkit_metadata(project_dir, metadata)
     prepare_dependency_file_for_manager(project_dir, spec.package_manager)
+    if _write_project_version(project_dir, spec.project.version):
+        written.append(PYPROJECT_FILE)
 
     files = tuple(sorted(set(written)))
     for relpath in files:
@@ -388,7 +605,37 @@ def _generate(
         metadata=metadata,
         files=files,
         messages=tuple(sink),
+        facts=facts,
+        next_steps=steps,
+        feature_sections=sections,
     )
+
+
+def _write_project_version(project_dir: str, version: str) -> bool:
+    """
+    Write the spec's version into the generated ``pyproject.toml``.
+
+    Runs after every other pyproject edit (dependency files, metadata,
+    package manager preparation), so no later step writes the template's
+    version back. Without a version nothing is touched.
+
+    :return: Whether the file was changed
+    :raises GenerationError: If the file cannot be updated safely
+    """
+    path = os.path.join(project_dir, PYPROJECT_FILE)
+    if not version or not os.path.isfile(path):
+        return False
+    content, newline = read_text_preserving_newlines(path)
+    try:
+        updated = replace_project_version(content, version)
+    except PyprojectMergeError as e:
+        raise GenerationError(
+            f"Could not set version {version} in {PYPROJECT_FILE}: {e}"
+        ) from e
+    if updated == content:
+        return False
+    write_text_preserving_newlines(path, updated, newline)
+    return True
 
 
 def _template_ships(template_dir: str, relpath: str) -> bool:
@@ -428,11 +675,13 @@ def planned_files(
     if spec.features is not None:
         config = config if config is not None else spec.to_config()
         strategist = PresetLayoutStrategist(spec.preset)
+        skipped = set(strategist.skipped_template_files(config))
+        planned = [p for p in planned if p.replace(os.sep, "/") not in skipped]
         app_module = app_module_for(template_dir, strategist)
         planned.extend(
-            config_generator(config, project_dir, strategist, app_module).planned_files(
-                include_main=strategist.should_regenerate_main
-            )
+            config_generator(
+                config, project_dir, strategist, app_module
+            ).planned_files()
         )
         deployment = config.get("deployment", [])
         if deployment and deployment != ["None"]:
@@ -509,8 +758,10 @@ __all__ = [
     "generate",
     "plan",
     "planned_files",
+    "project_facts",
     "symlink_refusal",
     "symlinked_targets",
     "template_directories",
     "writable_paths",
+    "write_readme_block",
 ]

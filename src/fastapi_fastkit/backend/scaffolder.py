@@ -15,12 +15,13 @@
 import dataclasses
 import os
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Iterable, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Literal, Optional
 
 import click
 from rich.tree import Tree
 
 from fastapi_fastkit.backend.main import (
+    ENV_EXAMPLE_FILE,
     ENV_FILE,
     check_package_manager_supported,
     create_venv_with_manager,
@@ -41,6 +42,7 @@ from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.generation import (
     GenerationError,
     GenerationPlan,
+    GenerationResult,
     GenerationSpec,
     ProjectInfo,
     generate,
@@ -48,6 +50,7 @@ from fastapi_fastkit.generation import (
     spec_from_config,
 )
 from fastapi_fastkit.generation.dependencies import resolve_dependencies
+from fastapi_fastkit.generation.guide import Environment
 from fastapi_fastkit.generation.metadata import app_module_for
 from fastapi_fastkit.generation.metadata import build_metadata as _build_metadata
 from fastapi_fastkit.generation.pipeline import (
@@ -57,6 +60,7 @@ from fastapi_fastkit.generation.pipeline import (
     template_directories,
     writable_paths,
 )
+from fastapi_fastkit.utils import platform
 from fastapi_fastkit.utils.logging import debug_log
 from fastapi_fastkit.utils.main import (
     console,
@@ -73,6 +77,12 @@ VENV_DIR = ".venv"
 
 #: Files creating the virtualenv and installing may write into the project.
 SETUP_ARTIFACTS = ("uv.lock", "poetry.lock", "pdm.lock", ".pdm-python")
+
+#: What a run did about the virtualenv (:attr:`Environment.venv`).
+VenvState = Literal["none", "created", "installed"]
+
+#: What a run did about ``.env`` (:attr:`Environment.env_file`).
+EnvFileState = Literal["written", "kept", "absent"]
 
 
 def replay_messages(messages: Iterable[Message]) -> None:
@@ -216,6 +226,11 @@ class ScaffoldResult:
     dry_run: bool = False
     #: The development part of ``dependencies``.
     dev_dependencies: List[str] = field(default_factory=list)
+    #: What ``generate`` wrote; None for a preview.
+    generation: Optional[GenerationResult] = None
+    #: The state the run left behind (folder, virtualenv, ``.env``), for
+    #: the next steps; None for a preview.
+    environment: Optional[Environment] = None
 
 
 class ProjectScaffolder:
@@ -428,6 +443,8 @@ class ProjectScaffolder:
         venv_kept = self.options.with_venv and os.path.lexists(
             os.path.join(project_dir, VENV_DIR)
         )
+        # Whether the user already had a .env, which generation never replaces.
+        env_existed = os.path.lexists(os.path.join(project_dir, ENV_FILE))
         try:
             # A fact, not a guess: a directory that appears between a check
             # and its creation is treated as the user's.
@@ -453,10 +470,8 @@ class ProjectScaffolder:
             replay_messages(generated.messages)
 
             venv_path = self._setup_environment(project_dir, manager)
-            if snapshot is not None:
-                snapshot.discard()
 
-            return ScaffoldResult(
+            result = ScaffoldResult(
                 project_dir=project_dir,
                 template=self.options.template,
                 app_module=generated.app_module,
@@ -464,12 +479,60 @@ class ProjectScaffolder:
                 metadata=dict(generated.metadata),
                 venv_path=venv_path,
                 dev_dependencies=list(generated.dependencies.dev),
+                generation=generated,
+                environment=self._environment(
+                    project_dir, generated, venv_path, env_existed
+                ),
             )
+            # Last: until here a failure (or Ctrl+C) restores from the copies.
+            if snapshot is not None:
+                snapshot.discard()
+            return result
 
         except BaseException as e:
             debug_log(f"Scaffolding failed, rolling back: {e!r}", "error")
             self._roll_back(project_dir, created_dirs, snapshot, venv_kept)
             raise
+
+    def _environment(
+        self,
+        project_dir: str,
+        generated: GenerationResult,
+        venv_path: str,
+        env_existed: bool,
+    ) -> Environment:
+        """
+        The state a completed run left behind, as the next steps need it.
+
+        :param project_dir: The generated project
+        :param generated: What generation wrote
+        :param venv_path: What :meth:`_setup_environment` returned ("" when
+            no virtualenv was created)
+        :param env_existed: Whether a ``.env`` was there before the run
+        """
+        # A failed creation or installation raises and rolls the run back,
+        # so a run that got here did what its options asked for.
+        venv: VenvState = "none"
+        if venv_path:
+            venv = "installed" if self.options.with_install else "created"
+        env_file: EnvFileState = "absent"
+        if ENV_FILE in generated.files:
+            env_file = "written"
+        elif env_existed and os.path.isfile(
+            os.path.join(project_dir, ENV_EXAMPLE_FILE)
+        ):
+            env_file = "kept"
+        return Environment(
+            folder=(
+                self.options.project_name
+                if self.options.create_project_folder
+                else None
+            ),
+            venv=venv,
+            env_file=env_file,
+            # Looked up on the module, so a test can patch it.
+            windows=platform.is_windows(),
+        )
 
     def _roll_back(
         self,

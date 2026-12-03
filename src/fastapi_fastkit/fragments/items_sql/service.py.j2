@@ -1,0 +1,68 @@
+{% include "header.j2" %}
+"""Items business logic.
+
+Routers call into the service rather than the repository directly, so
+policy and validation rules can grow here without touching transport code
+or persistence.
+"""
+
+{{ format_imports([
+    "from " ~ items_module ~ ".models import Item",
+    "from " ~ items_module ~ ".repository import ItemRepository",
+    "from " ~ items_module ~ ".schemas import ItemCreate, ItemUpdate",
+]) }}
+
+
+class ItemNotFoundError(Exception):
+    """Raised when an item lookup misses."""
+
+    def __init__(self, item_id: int) -> None:
+        super().__init__("Item not found")
+        self.item_id = item_id
+
+
+class ItemService:
+    def __init__(self, repository: ItemRepository) -> None:
+        self._repository = repository
+
+    async def list_page(self, offset: int, limit: int) -> list[Item]:
+        return await self._repository.list_page(offset=offset, limit=limit)
+
+    async def count(self) -> int:
+        return await self._repository.count()
+
+    async def get_item(self, item_id: int) -> Item:
+        item = await self._repository.get(item_id)
+        if item is None:
+            raise ItemNotFoundError(item_id)
+        return item
+
+    async def create_item(self, payload: ItemCreate) -> Item:
+        return await self._repository.add(
+            name=payload.name,
+            price=payload.price,
+            in_stock=payload.in_stock,
+        )
+
+    async def replace_item(self, item_id: int, payload: ItemCreate) -> Item:
+        updated = await self._repository.replace(
+            item_id,
+            name=payload.name,
+            price=payload.price,
+            in_stock=payload.in_stock,
+        )
+        if updated is None:
+            raise ItemNotFoundError(item_id)
+        return updated
+
+    async def update_item(self, item_id: int, payload: ItemUpdate) -> Item:
+        updated = await self._repository.update(
+            item_id, payload.model_dump(exclude_unset=True)
+        )
+        if updated is None:
+            raise ItemNotFoundError(item_id)
+        return updated
+
+    async def delete_item(self, item_id: int) -> None:
+        if not await self._repository.delete(item_id):
+            raise ItemNotFoundError(item_id)

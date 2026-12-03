@@ -5,27 +5,34 @@
 # replace the text fields listed in ``_FIELDS``; a key the overlay leaves out
 # keeps its English text, and a key the base catalog does not have is an
 # error (no orphans). Ids, package names and URLs are never translated.
+# The ``[guide]`` table is flat (``key = "text"``); its placeholders must
+# match the English text.
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import string
 from dataclasses import replace
+from types import MappingProxyType
 from typing import Any, Mapping, TypeVar
 
+from .loader import check_guide_text, guide_placeholders
 from .model import Axis, Catalog, CatalogError, Option
 from .rules import check_message
 
 #: Translatable fields per kind (the overlay's top-level tables).
 _FIELDS: dict[str, tuple[str, ...]] = {
-    "levels": ("label", "description"),
+    "levels": ("label", "description", "read_first", "extend"),
     "presets": ("summary",),
-    "templates": ("description",),
+    "templates": ("description", "read_first", "extend"),
     "package_managers": ("description",),
     "axes": ("label", "description"),
     "rules": ("message",),
     "concepts": ("title",),
 }
-_OPTION_FIELDS = ("label", "summary")
+_OPTION_FIELDS = ("label", "summary", "guide")
+
+#: The flat table of guide texts (``Catalog.guide``).
+_GUIDE = "guide"
 
 _T = TypeVar("_T")
 
@@ -58,7 +65,7 @@ def _text_fields(
 
 def _translated(item: _T, fields: dict[str, str], where: str) -> _T:
     for key in fields:
-        if getattr(item, key) is None:
+        if not getattr(item, key):
             raise CatalogError(
                 f"{where}.{key}: the base catalog has no English text to translate"
             )
@@ -80,6 +87,27 @@ def _overlay_options(axis: Axis, raw: Any, where: str) -> tuple[Option, ...]:
     return tuple(options)
 
 
+def _overlay_guide(catalog: Catalog, raw: Any, where: str) -> Mapping[str, str]:
+    if not isinstance(raw, Mapping):
+        raise CatalogError(f"{where}: expected a table")
+    guide = dict(catalog.guide)
+    for key, text in raw.items():
+        key_where = f"{where}.{key}"
+        if key not in guide:
+            raise CatalogError(f"{key_where}: unknown key")
+        if not isinstance(text, str) or not text:
+            raise CatalogError(f"{key_where}: must be a non-empty string")
+        check_guide_text(key, text, key_where)
+        english = guide_placeholders(guide[key], key_where)
+        if guide_placeholders(text, key_where) != english:
+            raise CatalogError(
+                f"{key_where}: placeholders must match the English text "
+                f"({', '.join(sorted(english)) or 'none'})"
+            )
+        guide[key] = text
+    return MappingProxyType(guide)
+
+
 def apply_overlay(catalog: Catalog, overlay: Mapping[str, Any], lang: str) -> Catalog:
     """
     Return ``catalog`` with the overlay's text applied (pure).
@@ -93,6 +121,9 @@ def apply_overlay(catalog: Catalog, overlay: Mapping[str, Any], lang: str) -> Ca
     """
     changes: dict[str, Any] = {"lang": lang}
     for kind, entries in overlay.items():
+        if kind == _GUIDE:
+            changes[_GUIDE] = _overlay_guide(catalog, entries, f"i18n/{lang}.guide")
+            continue
         if kind not in _FIELDS:
             raise CatalogError(f"i18n/{lang}: unknown table '{kind}'")
         if not isinstance(entries, Mapping):
@@ -129,22 +160,22 @@ def translatable_strings(catalog: Catalog) -> dict[str, Any]:
     """
     The overlay skeleton filled with the catalog's (English) text.
 
-    Covers every translatable field that has text: level labels and
-    descriptions, preset summaries, template and package-manager
-    descriptions, axis labels and descriptions, option summaries and the
-    labels of ``None`` options, rule messages and concept titles.
+    Covers every translatable field that has text: level labels,
+    descriptions and next-steps texts, preset summaries, template
+    descriptions and next-steps texts, package-manager descriptions, axis
+    labels and descriptions, option summaries, guide texts and the labels of
+    ``None`` options, rule messages, concept titles and the guide table.
 
     :param catalog: Catalog to read
-    :return: ``{kind: {id: {field: text}}}``; axes carry an ``options`` table
+    :return: ``{kind: {id: {field: text}}}``; axes carry an ``options``
+        table; ``guide`` is flat: ``{key: text}``
     """
     result: dict[str, Any] = {}
     for kind, fields in _FIELDS.items():
         entries: dict[str, Any] = {}
         for item in getattr(catalog, kind):
             values: dict[str, Any] = {
-                field: getattr(item, field)
-                for field in fields
-                if getattr(item, field) is not None
+                field: getattr(item, field) for field in fields if getattr(item, field)
             }
             if kind == "axes":
                 options: dict[str, Any] = {}
@@ -154,6 +185,8 @@ def translatable_strings(catalog: Catalog) -> dict[str, Any]:
                         texts["label"] = option.label
                     if option.summary is not None:
                         texts["summary"] = option.summary
+                    if option.guide is not None:
+                        texts["guide"] = option.guide
                     if texts:
                         options[option.id] = texts
                 if options:
@@ -161,4 +194,5 @@ def translatable_strings(catalog: Catalog) -> dict[str, Any]:
             if values:
                 entries[item.id] = values
         result[kind] = entries
+    result[_GUIDE] = dict(catalog.guide)
     return result

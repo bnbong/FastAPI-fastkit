@@ -10,14 +10,14 @@
   "runtime": [
     "aiosqlite",
     "email-validator",
-    "fastapi",
+    "fastapi>=0.141.1",
     "pwdlib[argon2]",
     "pydantic",
-    "pydantic-settings",
+    "pydantic-settings>=2.15.0",
     "pyjwt[crypto]",
     "python-multipart",
     "sqlalchemy[asyncio]",
-    "uvicorn"
+    "uvicorn[standard]>=0.52.4"
   ],
   "dev": [],
   "overlay_files": [
@@ -30,9 +30,9 @@
     "src/auth/schemas.py",
     "src/auth/security.py",
     "src/auth/service.py",
-    "src/config/database.py",
     "src/core/__init__.py",
     "src/core/config.py",
+    "src/core/database.py",
     "src/core/pagination.py",
     "src/core/responses.py",
     "src/features/__init__.py",

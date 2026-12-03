@@ -89,7 +89,8 @@ No settings module and no secrets.
 ### `single-file` — script-style prototype (preset `single-module`)
 
 The whole application in one module, with settings and tests next to it.
-`main.py` is regenerated from the features you select.
+`src/main.py` is kept when you select features; the settings move to
+`src/core/config.py` if a generated feature needs them.
 
 - 👤 **Who**: writing a glue script, a small webhook, or a one-day
   prototype that doesn't need package boundaries.
@@ -103,7 +104,9 @@ The "Django-flavoured" layout — code is split horizontally by concern:
 all routers in `api/`, all CRUD logic in `crud/`, all pydantic schemas in
 `schemas/`, all configuration in `core/`. The shipped `main.py` is
 **preserved** (it already wires CORS for you); generated database/auth
-configs land under `src/core/`.
+configs land under `src/core/`. With PostgreSQL, MySQL or SQLite
+(`--database`), the example `items` API stores its records in that database
+(model in `src/models/items.py`); otherwise they stay in a JSON file.
 
 - 👤 **Who**: teams familiar with Django/Rails-style layouts, projects
   with many small endpoints sharing common CRUD plumbing.
@@ -116,6 +119,8 @@ Code is split vertically by **business concept**: each domain owns its
 own router, service, repository, and schemas under
 `src/app/domains/<concept>/`. Comes with a `/health` endpoint and an
 `items` example domain that you copy and rename for each new concept.
+With PostgreSQL, MySQL or SQLite (`--database`), `items` stores its records
+in that database; with MongoDB or Redis they stay in memory.
 The shipped `main.py` (under `src/app/`) is preserved; generated configs
 land under `src/app/core/`.
 
@@ -129,6 +134,7 @@ land under `src/app/core/`.
 The `domain` layout with PostgreSQL, Alembic, JWT login, coverage,
 structured logs, ruff, GitHub Actions and Docker preselected. You can
 change any of them in the customise step, or pass another `--database`.
+The example `items` API stores its records in the selected SQL database.
 
 - 👤 **Who**: people who want a deployable starting point and would rather
   remove what they do not need.
@@ -145,7 +151,6 @@ A side-by-side at a glance.
 | Routers location | (inside `main.py`) | (inside `main.py`) | `src/api/routes/` | `src/app/domains/<concept>/router.py` |
 | Per-domain folders | ❌ | ❌ | ❌ | ✅ |
 | Built-in `/health` endpoint | ❌ | ✅ | ✅ | ✅ |
-| `main.py` regenerated from features | ❌ | ✅ | ❌ | ❌ |
 | CORS pre-wired in `main.py` | no | yes (env-driven) | yes (env-driven) | yes (env-driven) |
 | pyproject-first | ✅ | optional | optional | ✅ |
 | Best for | "one file to read" | "one-file prototype" | "split by concern" | "split by business concept" |

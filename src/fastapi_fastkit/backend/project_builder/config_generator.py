@@ -2,11 +2,13 @@
 # Dynamic configuration file generation based on user selections
 #
 # Turns one interactive-``init`` configuration mapping into the complete set
-# of files a project needs for the features the user picked: ``main.py``,
-# the settings the features read, database / auth modules, background
-# workers and their routes, cache, WebSocket and readiness routers, rate
-# limiting, logging and tracing setup, Alembic migrations, developer tooling
-# and the Docker files.
+# of files a project needs for the features the user picked: the settings
+# the features read, database / auth modules, background workers and their
+# routes, cache, WebSocket and readiness routers, rate limiting, logging and
+# tracing setup, Alembic migrations, developer tooling, the Docker files and
+# (domain starter with a SQL database) the SQL-backed example items API.
+# The template's ``main.py`` is kept; ``preset_layout`` wires the features
+# into it.
 #
 # Every artifact is rendered from a Jinja2 fragment stored in
 # ``src/fastapi_fastkit/fragments``. See ``fragments/README.md`` for the
@@ -20,13 +22,15 @@
 # --------------------------------------------------------------------------
 import ast
 import hashlib
+import io
 import json
 import re
 import sys
-from dataclasses import dataclass, field
+import tokenize
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Collection, Dict, List, Optional, Sequence, Tuple
 
 from jinja2 import Environment, PackageLoader
 
@@ -36,8 +40,13 @@ from fastapi_fastkit.backend.package_managers.pyproject import (
     parse_toml,
     split_toml_tables,
 )
+from fastapi_fastkit.backend.project_builder.preset_layout import (
+    PresetLayoutStrategist,
+    _binds_at_top_level,
+)
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import (
+    MULTI_SELECT_AXES,
     NONE_CHOICE,
     AsyncTaskChoice,
     AuthChoice,
@@ -76,20 +85,24 @@ COMPOSE_DB_SERVICES: Dict[str, str] = {
     DatabaseChoice.REDIS: "redis",
 }
 
-#: Connection settings of the app and worker containers per compose
-#: database service (the host is the service name, not localhost).
+#: Connection settings of the app, migrate and worker containers per compose
+#: database service. The host is the service name, never taken from ``.env``
+#: (Compose interpolates ``${...}`` from ``.env``, where ``DATABASE_URL``
+#: points at localhost for running the app on the host); only the
+#: credentials and the database name are interpolated, as the database
+#: service itself reads them.
 _COMPOSE_DB_ENVIRONMENT: Dict[str, str] = {
     "postgres": (
-        "DATABASE_URL=${DATABASE_URL:-postgresql+asyncpg://"
+        "DATABASE_URL=postgresql+asyncpg://"
         "${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}"
-        "@postgres:5432/${POSTGRES_DB:-dbname}}"
+        "@postgres:5432/${POSTGRES_DB:-dbname}"
     ),
     "mysql": (
-        "DATABASE_URL=${DATABASE_URL:-mysql+aiomysql://"
+        "DATABASE_URL=mysql+aiomysql://"
         "${MYSQL_USER:-user}:${MYSQL_PASSWORD:-password}"
-        "@mysql:3306/${MYSQL_DATABASE:-dbname}}"
+        "@mysql:3306/${MYSQL_DATABASE:-dbname}"
     ),
-    "mongodb": "MONGODB_URL=${MONGODB_URL:-mongodb://mongodb:27017}",
+    "mongodb": "MONGODB_URL=mongodb://mongodb:27017",
 }
 
 #: docker-compose named volume per database service.
@@ -98,6 +111,13 @@ _COMPOSE_DB_VOLUMES: Dict[str, str] = {
     "mysql": "mysql_data",
     "mongodb": "mongo_data",
 }
+
+#: Where the image keeps a SQLite database (the Dockerfile creates the
+#: directory for the app user; docker-compose mounts a volume there).
+_SQLITE_CONTAINER_DIR = "/app/data"
+_SQLITE_CONTAINER_URL = f"sqlite+aiosqlite:///{_SQLITE_CONTAINER_DIR}/app.db"
+#: docker-compose named volume that keeps the SQLite database.
+_COMPOSE_SQLITE_VOLUME = "sqlite_data"
 
 #: Default entrypoint when the caller does not describe the project layout.
 DEFAULT_MAIN_RELPATH = "src/main.py"
@@ -116,6 +136,30 @@ _REDIS_URL = "redis://localhost:6379/0"
 #: The shareable environment file the generated project documents its
 #: variables in. The local ``.env`` is derived from it afterwards.
 ENV_EXAMPLE_RELPATH = ".env.example"
+
+#: Config key of the multi-select deployment choice (not a feature axis).
+DEPLOYMENT_KEY = "deployment"
+
+#: The project README (its structure tree follows SQL-backed items).
+README_RELPATH = "README.md"
+
+#: The example items domain's modules replaced by SQL-backed ones, and the
+#: fragment each is rendered from.
+_ITEMS_SQL_MODULES: Dict[str, Tuple[str, str]] = {
+    "models.py": ("items_sql/models.py.j2", "Items domain: ORM model"),
+    "repository.py": ("items_sql/repository.py.j2", "Items domain: SQL repository"),
+    "service.py": ("items_sql/service.py.j2", "Items domain: service layer"),
+    "router.py": ("items_sql/router.py.j2", "Items domain: HTTP transport"),
+}
+
+#: The classic layout's item modules (relative to the package) replaced or
+#: added by SQL-backed items, and the fragment each is rendered from.
+_ITEMS_SQL_CLASSIC_MODULES: Dict[str, Tuple[str, str]] = {
+    "models/items.py": ("items_sql_classic/models.py.j2", "Item model"),
+    "crud/items.py": ("items_sql_classic/crud.py.j2", "Item CRUD methods"),
+    "api/deps.py": ("items_sql_classic/deps.py.j2", "Shared route dependencies"),
+    "api/routes/items.py": ("items_sql_classic/routes.py.j2", "Item CRUD endpoints"),
+}
 
 #: Auth choices whose module signs tokens or cookies with ``SECRET_KEY``.
 _SIGNING_AUTH_CHOICES = frozenset(
@@ -146,11 +190,86 @@ AUTH_GUARD_METHOD = "_check_auth_settings_for_production"
 #: Line length of the generated code (black / ruff default).
 _LINE_LENGTH = 88
 
+#: Lines of a single module's ``main.py`` around its settings (the settings
+#: model, its helpers and ``settings = Settings()``). The block moves to the
+#: settings module once a generated module imports the settings.
+SETTINGS_START_ANCHOR = "# fastkit:settings-start"
+SETTINGS_END_ANCHOR = "# fastkit:settings-end"
+
+#: The structure-tree lines of the domain starter's README describing the
+#: in-memory store; SQL-backed items replace them (``apply_readme_structure``).
+MEMORY_TREE_LINES: Tuple[str, str] = (
+    "\u2502       \u251c\u2500\u2500 db/",
+    "\u2502       \u2502   \u2514\u2500\u2500 memory.py       "
+    "# in-memory store stand-in for a real DB",
+)
+#: The line SQL-backed items add to the ``core/`` block of that tree.
+DATABASE_TREE_LINE = (
+    "\u2502       \u2502   \u251c\u2500\u2500 database.py     "
+    "# SQLAlchemy engine, session dependency"
+)
+#: The tree's comment on ``domains/items/models.py`` and its SQL wording.
+_ITEMS_MODEL_TREE_COMMENTS = ("# entity dataclass", "# SQLAlchemy model (items table)")
+
+#: fastapi-default's README lines about its JSON file store and what
+#: SQL-backed items put in their place (``apply_readme_structure``). Each
+#: block is replaced only where the README holds it verbatim.
+CLASSIC_README_EDITS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
+    (
+        (
+            "\u2502   \u251c\u2500\u2500 mocks",
+            "\u2502   \u2502   \u2514\u2500\u2500 mock_items.json",
+        ),
+        (
+            "\u2502   \u251c\u2500\u2500 models",
+            "\u2502   \u2502   \u2514\u2500\u2500 items.py",
+        ),
+    ),
+    (
+        ("\u2502   \u2502   \u251c\u2500\u2500 config.py",),
+        (
+            "\u2502   \u2502   \u251c\u2500\u2500 config.py",
+            "\u2502   \u2502   \u251c\u2500\u2500 database.py",
+        ),
+    ),
+    (
+        ("- Initial data loading with mock data",),
+        ("- Items stored in the selected database through async SQLAlchemy",),
+    ),
+    (
+        (
+            "- Integrated test cases (they run against a temporary copy of the "
+            "data, never `src/mocks`)",
+        ),
+        (
+            "- Integrated test cases (they run on an in-memory SQLite database, "
+            "never the configured one)",
+        ),
+    ),
+)
+
 
 def _env_example_declares(content: str, variable: str) -> bool:
     """Whether ``.env.example`` already mentions ``variable``, even commented out."""
     pattern = rf"^[ \t]*#?[ \t]*(?:export[ \t]+)?{re.escape(variable)}[ \t]*="
     return re.search(pattern, content, re.M) is not None
+
+
+#: A variable assignment in an ``.env.example`` block, also commented out.
+_ENV_ASSIGNMENT = re.compile(
+    r"^[ \t]*#?[ \t]*(?:export[ \t]+)?([A-Z][A-Z0-9_]*)[ \t]*="
+)
+
+
+def _env_block_variables(variable: str, lines: Sequence[str]) -> List[str]:
+    """Every variable an ``.env.example`` block assigns, in its order; the
+    block's own ``variable`` first."""
+    names = [variable]
+    for line in lines:
+        match = _ENV_ASSIGNMENT.match(line)
+        if match and match.group(1) not in names:
+            names.append(match.group(1))
+    return names
 
 
 def _name_sort_key(name: str) -> Tuple[int, str]:
@@ -235,27 +354,14 @@ def _dotted(relpath: str) -> str:
     return normalized.replace("/", ".")
 
 
-def _import_group(line: str, first_party_root: str) -> int:
-    """Bucket an import line the way isort's ``profile=black`` would.
+def compose_image_name(project_name: str) -> str:
+    """The image the compose services of a project share: ``<name>-app``.
 
-    ``0`` standard library, ``1`` third party, ``2`` first party. Used to
-    emit an already-sorted import block so the generated ``main.py`` passes
-    ``isort``/``ruff check`` straight out of the generator.
+    Docker image names allow lowercase ASCII letters, digits and
+    separators only, so anything else becomes ``-``.
     """
-    stripped = line.strip()
-    if stripped.startswith("from "):
-        module = stripped.split(" ", 2)[1]
-    elif stripped.startswith("import "):
-        module = stripped.split(" ", 1)[1].split(" as ")[0]
-    else:  # comment lines ride along with the third-party block
-        return 1
-
-    root = module.split(".", 1)[0]
-    if root == first_party_root:
-        return 2
-    if root in sys.stdlib_module_names:
-        return 0
-    return 1
+    slug = re.sub(r"[^a-z0-9]+", "-", project_name.lower()).strip("-")
+    return f"{slug or 'project'}-app"
 
 
 def _slugify(name: str) -> str:
@@ -263,20 +369,6 @@ def _slugify(name: str) -> str:
     slug = "".join(char if char.isalnum() else "-" for char in name.lower())
     slug = "-".join(part for part in slug.split("-") if part)
     return slug or "app"
-
-
-@dataclass
-class MainSections:
-    """The fragments composing one generated ``main.py``."""
-
-    #: Fragments contributing import statements (sorted before rendering).
-    import_fragments: list[str] = field(default_factory=list)
-    #: 4-space-indented statements run by the lifespan before ``yield``.
-    startup_fragments: list[str] = field(default_factory=list)
-    #: 4-space-indented statements run by the lifespan after ``yield``.
-    shutdown_fragments: list[str] = field(default_factory=list)
-    #: Top-level statements placed right after ``app = FastAPI(...)``.
-    setup_fragments: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -308,6 +400,9 @@ class SettingGroup:
 
     title: str
     fields: Tuple[SettingField, ...]
+    #: ``"axis:option"`` of the selection that added the group (the README
+    #: section of that feature lists the fields).
+    feature: str = ""
 
 
 def _str_field(name: str, value: str, *doc: str) -> SettingField:
@@ -911,6 +1006,227 @@ def auth_guard_lines(*, demo_users: bool, secret_key: bool = True) -> List[str]:
     return lines
 
 
+def _comment_line_numbers(content: str, comment: str) -> List[int]:
+    """0-based numbers of the lines that hold only ``comment`` (a real comment).
+
+    Tokenized, so a string that merely contains the text does not count. The
+    module must parse.
+    """
+    tokens = list(tokenize.generate_tokens(io.StringIO(content).readline))
+    lines = content.split("\n")
+    return [
+        token.start[0] - 1
+        for token in tokens
+        if token.type == tokenize.COMMENT
+        and token.string.strip() == comment
+        and lines[token.start[0] - 1].strip() == comment
+    ]
+
+
+def _annotation_names(node: ast.AST) -> set[str]:
+    """Names inside string annotations (``-> "Settings"``) below ``node``."""
+    names: set[str] = set()
+    annotations: List[Optional[ast.expr]] = []
+    for child in ast.walk(node):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            annotations.append(child.returns)
+            arguments = child.args
+            for arg in [
+                *arguments.posonlyargs,
+                *arguments.args,
+                *arguments.kwonlyargs,
+                arguments.vararg,
+                arguments.kwarg,
+            ]:
+                if arg is not None:
+                    annotations.append(arg.annotation)
+        elif isinstance(child, ast.AnnAssign):
+            annotations.append(child.annotation)
+    for annotation in annotations:
+        if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
+            try:
+                parsed = ast.parse(annotation.value, mode="eval")
+            except SyntaxError:
+                continue
+            names.update(n.id for n in ast.walk(parsed) if isinstance(n, ast.Name))
+    return names
+
+
+def _referenced_names(tree: ast.AST) -> set[str]:
+    """Every name the code below ``tree`` reads (string annotations included)."""
+    names = {
+        node.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Store)
+    }
+    return names | _annotation_names(tree)
+
+
+def _bound_names(nodes: Sequence[ast.stmt]) -> set[str]:
+    """Names the top-level statements among ``nodes`` bind."""
+    names: set[str] = set()
+    for node in nodes:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            names.update(
+                alias.asname or alias.name.split(".", 1)[0] for alias in node.names
+            )
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        else:
+            targets: List[ast.expr] = []
+            if isinstance(node, ast.Assign):
+                targets = list(node.targets)
+            elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
+                targets = [node.target]
+            for target in targets:
+                names.update(
+                    n.id
+                    for n in ast.walk(target)
+                    if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
+                )
+    return names
+
+
+def _alias_source(alias: ast.alias) -> str:
+    return f"{alias.name} as {alias.asname}" if alias.asname else alias.name
+
+
+def _prune_unused_imports(content: str, unused: set[str]) -> str:
+    """Remove the top-level imports binding a name of ``unused``.
+
+    ``from x import a, b`` loses only the unused names (and is rewritten,
+    wrapped when long); a statement left without names is removed with the
+    blank line that separated it from the next section when it opened its
+    section, so the import block keeps isort's layout.
+    """
+    tree = ast.parse(content)
+    lines = content.split("\n")
+    replacements: List[Tuple[int, int, List[str]]] = []
+    for node in tree.body:
+        if not isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
+        if isinstance(node, ast.ImportFrom) and node.module == "__future__":
+            continue
+        kept = [
+            alias
+            for alias in node.names
+            if (alias.asname or alias.name.split(".", 1)[0]) not in unused
+        ]
+        if len(kept) == len(node.names):
+            continue
+        start, end = node.lineno - 1, node.end_lineno or node.lineno
+        if not kept:
+            replacements.append((start, end, []))
+        elif isinstance(node, ast.ImportFrom):
+            module = "." * node.level + (node.module or "")
+            statement = _format_from_import(module, [_alias_source(a) for a in kept])
+            replacements.append((start, end, statement.split("\n")))
+        else:
+            replacements.append(
+                (start, end, [f"import {_alias_source(a)}" for a in kept])
+            )
+
+    for start, end, new in reversed(replacements):
+        lines[start:end] = new
+        if new:
+            continue
+        # A removed statement leaves the blank line below it behind; drop it
+        # when it would now follow a blank line, a comment or the file start.
+        opens_section = (
+            start == 0
+            or not lines[start - 1].strip()
+            or (lines[start - 1].lstrip().startswith("#"))
+        )
+        if opens_section and start < len(lines) and not lines[start].strip():
+            del lines[start]
+    return "\n".join(lines)
+
+
+#: The single-module template's header sentence, true until the settings move.
+SINGLE_MODULE_HEADER = (
+    "# The whole application lives in this one module: settings, app and routes."
+)
+
+
+def cut_settings_block(content: str, settings_module: str) -> str:
+    """Move a single module's settings out: ``main.py`` imports them instead.
+
+    Removes the lines from ``# fastkit:settings-start`` to
+    ``# fastkit:settings-end`` (and the blank lines below the end anchor),
+    drops the imports only that block used, and imports ``settings`` from
+    ``settings_module``. The rest of the module is left as it was.
+
+    Args:
+        content: Source of ``main.py`` (``\\n`` line endings)
+        settings_module: Dotted module that now defines ``settings``
+
+    Returns:
+        The updated source
+
+    Raises:
+        SettingsInjectionError: the anchors are missing or misplaced, or the
+            rest of the module uses a name only the block defined
+    """
+    try:
+        original = ast.parse(content)
+    except SyntaxError as exc:
+        raise SettingsInjectionError(
+            f"main.py does not parse ({exc.msg}, line {exc.lineno}); the settings "
+            "could not be moved out of it."
+        ) from exc
+    starts = _comment_line_numbers(content, SETTINGS_START_ANCHOR)
+    ends = _comment_line_numbers(content, SETTINGS_END_ANCHOR)
+    if len(starts) != 1 or len(ends) != 1 or starts[0] >= ends[0]:
+        raise SettingsInjectionError(
+            "The settings could not be moved out of main.py: it needs one "
+            f"'{SETTINGS_START_ANCHOR}' line above one '{SETTINGS_END_ANCHOR}' "
+            "line around the settings; nothing was written."
+        )
+    lines = content.split("\n")
+    start, stop = starts[0], ends[0] + 1
+    while stop < len(lines) and not lines[stop].strip():
+        stop += 1
+    # The blank lines above the block now separate what precedes it from
+    # what follows it: two before a function or class (black), one before
+    # anything else (isort puts one after the imports).
+    while start > 0 and not lines[start - 1].strip():
+        start -= 1
+    following = next(
+        (line.lstrip() for line in lines[stop:] if not line.lstrip().startswith("#")),
+        "",
+    )
+    blank = 2 if following.startswith(("def ", "async def ", "class ", "@")) else 1
+    kept = lines[:start] + [""] * (blank if start else 0) + lines[stop:]
+    remaining = "\n".join(kept)
+    try:
+        tree = ast.parse(remaining)
+    except SyntaxError as exc:
+        raise SettingsInjectionError(
+            "The settings anchors in main.py split a statement; the settings "
+            "could not be moved out of it."
+        ) from exc
+
+    block = [
+        node
+        for node in original.body
+        if start < node.lineno - 1 < ends[0] and not isinstance(node, ast.Expr)
+    ]
+    still_used = _referenced_names(tree)
+    lost = sorted((_bound_names(block) & still_used) - {"settings"})
+    if lost:
+        raise SettingsInjectionError(
+            f"main.py uses {', '.join(lost)} outside its settings block; the "
+            "settings could not be moved out of it."
+        )
+    only_block = _referenced_names(original) - still_used
+    updated = _prune_unused_imports(remaining, only_block)
+
+    # Imported lazily: ``backend.main`` imports this package.
+    from fastapi_fastkit.backend.main import insert_import_line
+
+    return insert_import_line(updated, f"from {settings_module} import settings")
+
+
 def _declares_tool_table(pyproject_text: str, tool: str) -> bool:
     """Whether pyproject text already configures ``[tool.<tool>]``.
 
@@ -950,6 +1266,9 @@ class DynamicConfigGenerator:
         settings_relpath: str = DEFAULT_SETTINGS_RELPATH,
         shipped_paths: Sequence[str] = (),
         provide_pagination: bool = False,
+        settings_in_main: Optional[bool] = None,
+        sql_items: Optional[bool] = None,
+        items_layout: Optional[str] = None,
     ) -> None:
         """
         Initialize config generator.
@@ -967,13 +1286,24 @@ class DynamicConfigGenerator:
                 configuration from it; the fields they need are added to the
                 template's ``Settings`` class, or the module is generated
                 when the template ships none.
-            shipped_paths: Paths a preserved template ``main.py`` already
-                serves (``"/ready"``); the matching generated router is then
-                not created. Ignored when ``main.py`` is regenerated.
+            shipped_paths: Paths the template ``main.py`` already serves
+                (``"/ready"``); the matching generated router is then not
+                created.
             provide_pagination: Whether the shared ``core/pagination.py`` and
                 ``core/responses.py`` are written when the template does not
                 ship them (presets whose base template has no list endpoint
                 of its own).
+            settings_in_main: Whether ``main.py`` holds the settings between
+                the ``# fastkit:settings-start`` / ``-end`` anchors (single
+                module); they move to ``settings_relpath`` once a generated
+                module imports them. None: as the configured preset says.
+            sql_items: Whether the example items API is replaced by a
+                SQL-backed one when a SQL database is selected. None: as the
+                configured preset says.
+            items_layout: ``"domain"`` (``domains/items`` package) or
+                ``"classic"`` (model, CRUD module and routes of the layered
+                layout) for the SQL-backed items. None: as the configured
+                preset says.
         """
         self.config = config
         self.project_dir = Path(project_dir)
@@ -984,6 +1314,21 @@ class DynamicConfigGenerator:
         self.settings_relpath = settings_relpath
         self.shipped_paths = frozenset(shipped_paths)
         self.provide_pagination = provide_pagination
+        preset = str(config.get("architecture_preset") or "").strip()
+        profile = PresetLayoutStrategist(preset).profile if preset else None
+        self.settings_in_main = (
+            (profile is not None and profile.settings_in_main)
+            if settings_in_main is None
+            else settings_in_main
+        )
+        self.sql_items = (
+            (profile is not None and profile.sql_items)
+            if sql_items is None
+            else sql_items
+        )
+        if items_layout is None:
+            items_layout = profile.items_layout if profile is not None else "domain"
+        self.items_layout = items_layout
 
     # ----------------------------------------------------------------- #
     # Layout helpers
@@ -1183,6 +1528,40 @@ class DynamicConfigGenerator:
         return self._database_type in SQL_DATABASES
 
     @property
+    def _uses_sql_items(self) -> bool:
+        """Whether the example items API is generated on the SQL database."""
+        return self.sql_items and self._uses_sql_database
+
+    @property
+    def items_dir(self) -> str:
+        """Project-relative directory of the example items domain."""
+        return f"{self.package_dir}/domains/items"
+
+    @property
+    def items_module(self) -> str:
+        """Dotted import path of the example items domain."""
+        return _dotted(self.items_dir)
+
+    @property
+    def _classic_items(self) -> bool:
+        """Whether the SQL-backed items follow the classic layered layout."""
+        return self.items_layout == "classic"
+
+    @property
+    def items_models_module(self) -> str:
+        """Dotted import path of the module defining the ``Item`` model."""
+        if self._classic_items:
+            return f"{self.pkg}.models.items"
+        return f"{self.items_module}.models"
+
+    @property
+    def _items_table(self) -> str:
+        """Which ``items`` table the initial revision creates ("" for none)."""
+        if not self._uses_sql_items:
+            return ""
+        return self.items_layout
+
+    @property
     def _uses_ruff(self) -> bool:
         """Whether ruff replaces black + isort in the generated tooling."""
         return ToolingChoice.RUFF in self._choices(FeatureAxis.TOOLING)
@@ -1259,118 +1638,6 @@ class DynamicConfigGenerator:
             return ["dramatiq", f"{self.pkg}.worker"]
         return None
 
-    def _main_fragments(self) -> MainSections:
-        """
-        Resolve the fragments composing ``main.py`` for this configuration.
-
-        Setup statements keep a deliberate order: logging first, then auth,
-        rate limiting and instrumentation, then the routers, and CORS last so
-        its middleware wraps every other one (``add_middleware`` puts the
-        latest addition outermost).
-
-        Returns:
-            The fragment paths for each section of the generated module
-        """
-        imports: List[str] = []
-        startup: List[str] = []
-        shutdown: List[str] = []
-        setup: List[str] = []
-
-        def use(name: str, *sections: str) -> None:
-            """Register ``main/imports/<name>.j2`` and ``main/<section>/<name>.j2``."""
-            imports.append(f"main/imports/{name}.j2")
-            targets = {"startup": startup, "shutdown": shutdown, "setup": setup}
-            for section in sections:
-                targets[section].append(f"main/{section}/{name}.j2")
-
-        db_type = self._database_type
-        if db_type in SQL_DATABASES:
-            use("sqlalchemy", "shutdown")
-        elif db_type == DatabaseChoice.MONGODB:
-            use("mongodb", "startup", "shutdown")
-        elif db_type == DatabaseChoice.REDIS:
-            use("redis_db", "shutdown")
-
-        if self._uses_structured_logging:
-            use("structured_logging", "setup")
-        if self._uses_loguru:
-            use("loguru", "setup")
-
-        auth_type = self._auth_type
-        if auth_type in _SESSION_AUTH_CHOICES:
-            use("session_middleware", "setup")
-
-        utilities = self._choices(FeatureAxis.UTILITIES)
-        if UtilityChoice.RATE_LIMITING in utilities:
-            use("rate_limiting", "setup")
-
-        monitoring_type = self._choice(FeatureAxis.MONITORING)
-        if monitoring_type == MonitoringChoice.PROMETHEUS:
-            # Module level, never in the lifespan: instrumenting adds
-            # middleware, which Starlette refuses once the app has started.
-            use("prometheus", "setup")
-        elif monitoring_type == MonitoringChoice.OPENTELEMETRY:
-            use("opentelemetry", "setup")
-
-        if self._choice(FeatureAxis.ASYNC_TASKS) != NONE_CHOICE:
-            use("async_tasks", "setup")
-        if self._uses_redis_cache:
-            use("caching", "setup")
-        if UtilityChoice.WEBSOCKET in utilities:
-            use("websocket", "setup")
-        if self.generates_readiness:
-            use("readiness", "setup")
-        if auth_type != NONE_CHOICE:
-            use("auth", "setup")
-
-        # Always, like every template's main.py: the middleware is only added
-        # when BACKEND_CORS_ORIGINS lists an origin, so without one nothing
-        # changes. The CORS utility additionally documents the variable.
-        use("cors", "setup")
-
-        return MainSections(
-            import_fragments=imports,
-            startup_fragments=startup,
-            shutdown_fragments=shutdown,
-            setup_fragments=setup,
-        )
-
-    def _build_import_groups(self, import_fragments: List[str]) -> List[List[str]]:
-        """
-        Render the import fragments into isort-ordered import blocks.
-
-        Fragments are written independently of each other, so concatenating
-        them verbatim produced a jumbled import block that ``isort`` (and the
-        generated project's own ``make lint``) immediately rejected. Sorting
-        here keeps every fragment free to declare exactly what it needs.
-
-        Args:
-            import_fragments: Fragment paths contributing import statements
-
-        Returns:
-            Standard-library / third-party / first-party blocks, in order
-        """
-        lines: List[str] = [
-            "from collections.abc import AsyncIterator",
-            "from contextlib import asynccontextmanager",
-            "from fastapi import FastAPI",
-            f"from {self.settings_module} import settings",
-        ]
-
-        for fragment in import_fragments:
-            rendered = self._render_module(fragment)
-            lines.extend(line for line in rendered.splitlines() if line.strip())
-
-        first_party_root = self.pkg.split(".", 1)[0]
-        groups: List[List[str]] = [[], [], []]
-        for line in dict.fromkeys(lines):  # dedupe, preserving first sighting
-            groups[_import_group(line, first_party_root)].append(line)
-
-        for group in groups:
-            group.sort(key=lambda line: (not line.startswith("import "), line))
-
-        return [group for group in groups if group]
-
     # ----------------------------------------------------------------- #
     # Settings
     # ----------------------------------------------------------------- #
@@ -1385,6 +1652,7 @@ class DynamicConfigGenerator:
         slug = _slugify(str(self.config.get("project_name", "app")))
 
         db_type = self._database_type
+        db_key = f"{FeatureAxis.DATABASE}:{db_type}"
         if db_type in SQL_DATABASES:
             groups.append(
                 SettingGroup(
@@ -1406,6 +1674,7 @@ class DynamicConfigGenerator:
                             ),
                         ),
                     ),
+                    db_key,
                 )
             )
         elif db_type == DatabaseChoice.MONGODB:
@@ -1430,6 +1699,7 @@ class DynamicConfigGenerator:
                             ("How long an operation waits for a reachable server.",),
                         ),
                     ),
+                    db_key,
                 )
             )
 
@@ -1438,6 +1708,11 @@ class DynamicConfigGenerator:
                 SettingGroup(
                     "Redis",
                     (_str_field("REDIS_URL", _REDIS_URL, "Redis server URL."),),
+                    (
+                        db_key
+                        if db_type == DatabaseChoice.REDIS
+                        else f"{FeatureAxis.CACHING}:{CachingChoice.REDIS}"
+                    ),
                 )
             )
 
@@ -1456,6 +1731,7 @@ class DynamicConfigGenerator:
                             "Where Celery stores task results (empty: the broker).",
                         ),
                     ),
+                    f"{FeatureAxis.ASYNC_TASKS}:{tasks}",
                 )
             )
         elif tasks == AsyncTaskChoice.DRAMATIQ:
@@ -1469,6 +1745,7 @@ class DynamicConfigGenerator:
                             "Dramatiq broker and result backend.",
                         ),
                     ),
+                    f"{FeatureAxis.ASYNC_TASKS}:{tasks}",
                 )
             )
 
@@ -1482,6 +1759,11 @@ class DynamicConfigGenerator:
                             "INFO",
                             "DEBUG, INFO, WARNING, ERROR or CRITICAL.",
                         ),
+                    ),
+                    (
+                        f"{FeatureAxis.LOGGING}:{LoggingChoice.STRUCTURED}"
+                        if self._uses_structured_logging
+                        else f"{FeatureAxis.MONITORING}:{MonitoringChoice.LOGURU}"
                     ),
                 )
             )
@@ -1507,6 +1789,7 @@ class DynamicConfigGenerator:
                             "otlp, or none to record spans without exporting them.",
                         ),
                     ),
+                    f"{FeatureAxis.MONITORING}:{MonitoringChoice.OPENTELEMETRY}",
                 )
             )
 
@@ -1531,6 +1814,7 @@ class DynamicConfigGenerator:
                             "async+redis://localhost:6379/0 (shared, needs limits[async-redis]).",
                         ),
                     ),
+                    f"{FeatureAxis.UTILITIES}:{UtilityChoice.RATE_LIMITING}",
                 )
             )
 
@@ -1635,7 +1919,11 @@ class DynamicConfigGenerator:
             )
         if not fields:
             return None
-        return SettingGroup("Authentication", tuple(fields))
+        return SettingGroup(
+            "Authentication",
+            tuple(fields),
+            f"{FeatureAxis.AUTHENTICATION}:{auth_type}",
+        )
 
     def _base_settings_groups(self) -> List[SettingGroup]:
         """Fields every generated feature may rely on, added when missing."""
@@ -1704,13 +1992,29 @@ class DynamicConfigGenerator:
             )
         )
 
+    def imports_settings_module(self) -> bool:
+        """Whether a generated module imports the project's settings module."""
+        needle = f"from {self.settings_module} import "
+        return any(needle in content for content in self.build_artifacts().values())
+
+    @property
+    def settings_moved(self) -> bool:
+        """Whether the settings move out of ``main.py`` into their own module.
+
+        Only a single module keeps them in ``main.py``; they move once a
+        generated module imports them, since that module cannot import
+        ``main.py`` (which imports it).
+        """
+        return self.settings_in_main and self.imports_settings_module()
+
     def apply_settings_module(self) -> List[str]:
         """
         Make the project's settings module declare every field features read.
 
         A template-shipped module gets the missing fields added to its
         ``Settings`` class (fields it already declares are kept); without
-        one, a complete module is generated.
+        one, a complete module is generated when a generated module imports
+        it.
 
         Returns:
             Project-relative paths written (the settings module, plus the
@@ -1718,6 +2022,8 @@ class DynamicConfigGenerator:
         """
         path = self.project_dir / self.settings_relpath
         if not path.exists():
+            if not self.imports_settings_module():
+                return []
             path.parent.mkdir(parents=True, exist_ok=True)
             written = self._ensure_package(path.parent)
             write_generated_text(path, self.generate_settings_module())
@@ -1806,22 +2112,17 @@ class DynamicConfigGenerator:
     # ----------------------------------------------------------------- #
     # Public generators
     # ----------------------------------------------------------------- #
-    def build_artifacts(self, include_main: bool = True) -> Dict[str, str]:
+    def build_artifacts(self) -> Dict[str, str]:
         """
         Resolve every file this configuration produces.
 
-        Args:
-            include_main: Whether the dynamic ``main.py`` overlay is part of
-                the output. Presets that preserve their template-shipped
-                entrypoint pass ``False``.
+        The template's ``main.py`` is always kept (features are wired into
+        it), so it is never one of them.
 
         Returns:
             Mapping of project-relative path to file content
         """
         artifacts: Dict[str, str] = {}
-
-        if include_main:
-            artifacts[self.main_py_relpath] = self.generate_main_py()
 
         db_config = self.generate_database_config()
         if db_config is not None:
@@ -1833,14 +2134,7 @@ class DynamicConfigGenerator:
         if test_config is not None:
             artifacts["pytest.ini"] = test_config
 
-        # The base template's own test_main.py asserts *its* root message and
-        # health payload. Once the overlay replaces main.py those tests are
-        # wrong, so the matching tests are regenerated with it.
-        if include_main and self._choice(FeatureAxis.TESTING) != NONE_CHOICE:
-            artifacts["tests/test_main.py"] = self._render_module(
-                "test/test_main.py.j2", title="Application entry point tests"
-            )
-
+        artifacts.update(self.generate_items_files())
         artifacts.update(self.generate_feature_modules())
         artifacts.update(self.generate_feature_tests())
         artifacts.update(self.generate_test_isolation())
@@ -1850,17 +2144,14 @@ class DynamicConfigGenerator:
 
         return artifacts
 
-    def planned_files(self, include_main: bool = True) -> List[str]:
+    def planned_files(self) -> List[str]:
         """
         List the project-relative files a run would create, writing nothing.
-
-        Args:
-            include_main: See :meth:`build_artifacts`
 
         Returns:
             Sorted list of project-relative paths
         """
-        planned = set(self.build_artifacts(include_main=include_main))
+        planned = set(self.build_artifacts())
 
         deployment = self.config.get("deployment") or []
         if "Docker" in deployment:
@@ -1878,17 +2169,22 @@ class DynamicConfigGenerator:
             planned.add("pyproject.toml")
         if self._mypy_overrides():
             planned.add("pyproject.toml")
-        if self.env_example_blocks(include_main=include_main):
+        if self.env_example_blocks():
             planned.add(ENV_EXAMPLE_RELPATH)
         if self._gitignore_additions():
             planned.add(".gitignore")
 
         settings_path = self.project_dir / self.settings_relpath
         if not settings_path.exists():
-            planned.add(self.settings_relpath)
-            planned.add(f"{self.settings_relpath.rsplit('/', 1)[0]}/__init__.py")
+            if self.imports_settings_module():
+                planned.add(self.settings_relpath)
+                planned.add(f"{self.settings_relpath.rsplit('/', 1)[0]}/__init__.py")
         elif self._injected_settings(settings_path) is not None:
             planned.add(self.settings_relpath)
+        if self.settings_moved:
+            planned.add(self.main_py_relpath)
+        if self._uses_sql_items:
+            planned.add(README_RELPATH)
         missing_core = self._missing_core_modules()
         for name in missing_core:
             planned.add(f"{self.package_dir}/core/{name}")
@@ -1901,7 +2197,7 @@ class DynamicConfigGenerator:
 
         return sorted(planned)
 
-    def generate_all_files(self, include_main: bool = True) -> List[str]:
+    def generate_all_files(self) -> List[str]:
         """
         Generate every file this configuration implies, on disk.
 
@@ -1909,15 +2205,12 @@ class DynamicConfigGenerator:
         has been deployed. Parent directories are created as needed and
         shell scripts are written executable.
 
-        Args:
-            include_main: See :meth:`build_artifacts`
-
         Returns:
             Sorted list of project-relative paths that were written
         """
         written: List[str] = []
 
-        for relpath, content in self.build_artifacts(include_main=include_main).items():
+        for relpath, content in self.build_artifacts().items():
             target = self.project_dir / relpath
             target.parent.mkdir(parents=True, exist_ok=True)
             write_generated_text(target, content)
@@ -1926,6 +2219,9 @@ class DynamicConfigGenerator:
             written.append(relpath)
 
         written.extend(self.apply_settings_module())
+        if self.settings_moved:
+            written.extend(self.move_settings_out_of_main())
+        written.extend(self.apply_readme_structure())
         written.extend(self.apply_pagination_module())
         written.extend(self.generate_docker_files(app_module=self.app_module))
 
@@ -1942,7 +2238,7 @@ class DynamicConfigGenerator:
         if mypy_target:
             written.append(mypy_target)
 
-        env_example = self.apply_env_example(include_main=include_main)
+        env_example = self.apply_env_example()
         if env_example:
             written.append(env_example)
         gitignore = self.apply_gitignore()
@@ -1987,9 +2283,7 @@ class DynamicConfigGenerator:
         write_text_preserving_newlines(path, content, newline)
         return ".gitignore"
 
-    def env_example_blocks(
-        self, include_main: bool = True
-    ) -> List[Tuple[str, List[str]]]:
+    def env_example_blocks(self) -> List[Tuple[str, List[str]]]:
         """
         ``.env.example`` lines documenting the variables the selection reads.
 
@@ -1999,19 +2293,19 @@ class DynamicConfigGenerator:
         when the local ``.env`` is generated from this file.
 
         Every preset reads these through its settings module (which loads
-        ``.env``), so the blocks do not depend on whether ``main.py`` is
-        regenerated.
-
-        Args:
-            include_main: Accepted for symmetry with :meth:`build_artifacts`;
-                the documented variables are the same either way
+        ``.env``).
 
         Returns:
             ``(variable, lines)`` blocks, in the order they are appended
         """
-        blocks: List[Tuple[str, List[str]]] = []
+        return [(variable, lines) for variable, lines, _feature in self._env_blocks()]
+
+    def _env_blocks(self) -> List[Tuple[str, List[str], str]]:
+        """:meth:`env_example_blocks` with the ``"axis:option"`` of each block."""
+        blocks: List[Tuple[str, List[str], str]] = []
 
         auth_type = self._auth_type
+        auth_key = f"{FeatureAxis.AUTHENTICATION}:{auth_type}"
         if auth_type in _SIGNING_AUTH_CHOICES:
             blocks.append(
                 (
@@ -2021,6 +2315,7 @@ class DynamicConfigGenerator:
                         "# value to .env; never deploy this example value.",
                         "SECRET_KEY=changethis",
                     ],
+                    auth_key,
                 )
             )
             blocks.append(
@@ -2031,6 +2326,7 @@ class DynamicConfigGenerator:
                         "# SECRET_KEY.",
                         "ENVIRONMENT=development",
                     ],
+                    auth_key,
                 )
             )
         if auth_type == AuthChoice.OAUTH2:
@@ -2044,6 +2340,7 @@ class DynamicConfigGenerator:
                         "GITHUB_CLIENT_ID=",
                         "GITHUB_CLIENT_SECRET=",
                     ],
+                    auth_key,
                 )
             )
 
@@ -2057,6 +2354,7 @@ class DynamicConfigGenerator:
                         "# without credentials (no cookies or Authorization headers).",
                         "# BACKEND_CORS_ORIGINS=http://localhost:3000",
                     ],
+                    f"{FeatureAxis.UTILITIES}:{UtilityChoice.CORS}",
                 )
             )
 
@@ -2067,12 +2365,13 @@ class DynamicConfigGenerator:
                         setting.name,
                         [f"# {line}" for line in setting.doc]
                         + [f"# {setting.name}={setting.env_value}"],
+                        group.feature,
                     )
                 )
 
         return blocks
 
-    def apply_env_example(self, include_main: bool = True) -> Optional[str]:
+    def apply_env_example(self) -> Optional[str]:
         """
         Append :meth:`env_example_blocks` to the project's ``.env.example``.
 
@@ -2080,14 +2379,11 @@ class DynamicConfigGenerator:
         comment), so the template's own entries win and re-running is a
         no-op. The file is created when the template ships none.
 
-        Args:
-            include_main: See :meth:`env_example_blocks`
-
         Returns:
             ``".env.example"`` when the file holds the entries, None when the
             selection documents no variable
         """
-        blocks = self.env_example_blocks(include_main=include_main)
+        blocks = self.env_example_blocks()
         if not blocks:
             return None
 
@@ -2110,25 +2406,6 @@ class DynamicConfigGenerator:
         if content != existing:
             write_text_preserving_newlines(path, content, newline)
         return ENV_EXAMPLE_RELPATH
-
-    def generate_main_py(self) -> str:
-        """
-        Generate main.py with selected features.
-
-        Returns:
-            Content of main.py as string
-        """
-        sections = self._main_fragments()
-        return self._render_module(
-            "main.py.j2",
-            title="FastAPI Application Main Entry Point",
-            description=self.config.get("description", ""),
-            version=self.config.get("version", "0.1.0"),
-            import_groups=self._build_import_groups(sections.import_fragments),
-            startup_fragments=sections.startup_fragments,
-            shutdown_fragments=sections.shutdown_fragments,
-            setup_fragments=sections.setup_fragments,
-        )
 
     def generate_database_config(self) -> Optional[str]:
         """
@@ -2221,6 +2498,390 @@ class DynamicConfigGenerator:
                 fragment, title=f"{titles[kind]}: {name.removesuffix('.py')}"
             )
         return files
+
+    def generate_items_files(self) -> Dict[str, str]:
+        """
+        Generate the SQL-backed example items API (domain starter).
+
+        Replaces the template's in-memory ``domains/items`` modules, its
+        ``tests/test_items.py`` and ``tests/conftest.py`` (the tests run on
+        an in-memory SQLite database), and its ``tests/test_pagination.py``,
+        which tested the in-memory store, with the shared pagination tests.
+        Without Alembic the router creates the ``items`` table on startup;
+        with it the initial revision does.
+
+        Returns:
+            Mapping of project-relative path to file content (empty unless
+            the preset stores its items in the selected SQL database)
+        """
+        if not self._uses_sql_items:
+            return {}
+        if self._classic_items:
+            return self._generate_classic_items_files()
+        context = {
+            "items_module": self.items_module,
+            "create_item_table": not self._uses_alembic,
+        }
+        files = {
+            f"{self.items_dir}/{name}": self._render_module(
+                fragment, title=title, **context
+            )
+            for name, (fragment, title) in _ITEMS_SQL_MODULES.items()
+        }
+        files["tests/test_items.py"] = self._render_module(
+            "items_sql/test_items.py.j2", title="Items domain: CRUD tests", **context
+        )
+        files["tests/conftest.py"] = self._render_module(
+            "items_sql/conftest_items_sql.py.j2",
+            title="pytest fixtures",
+            **context,
+        )
+        files["tests/test_pagination.py"] = self._render_module(
+            "test/test_pagination.py.j2", title="Pagination tests"
+        )
+        return files
+
+    def _generate_classic_items_files(self) -> Dict[str, str]:
+        """
+        Generate the SQL-backed items of the classic layered layout.
+
+        Adds the ``Item`` model (``models/items.py``) and replaces the
+        template's JSON-file CRUD module, the item store dependency, the item
+        routes (now ``async def``), ``tests/conftest.py`` and
+        ``tests/test_items.py`` (the tests run on an in-memory SQLite
+        database). The JSON file and its tests are not copied
+        (:meth:`PresetLayoutStrategist.skipped_template_files`).
+
+        Returns:
+            Mapping of project-relative path to file content
+        """
+        context = {"create_item_table": not self._uses_alembic}
+        files = {f"{self.package_dir}/models/__init__.py": ""}
+        for relpath, (fragment, title) in _ITEMS_SQL_CLASSIC_MODULES.items():
+            files[f"{self.package_dir}/{relpath}"] = self._render_module(
+                fragment, title=title, **context
+            )
+        files["tests/test_items.py"] = self._render_module(
+            "items_sql_classic/test_items.py.j2", title="Item endpoint tests", **context
+        )
+        files["tests/conftest.py"] = self._render_module(
+            "items_sql_classic/conftest.py.j2", title="pytest fixtures", **context
+        )
+        return files
+
+    def settings_target_conflict(self) -> Optional[str]:
+        """
+        Why the settings cannot move out of ``main.py``, or None.
+
+        The move cuts the settings block from ``main.py``, which then imports
+        ``settings`` from the settings module. An existing settings module
+        (kept by an in-place run) must therefore already bind ``settings``
+        at module level; fastkit's own module from an earlier run does.
+
+        Returns:
+            The refusal message, or None when the move is safe (or not made)
+        """
+        if not self.settings_moved:
+            return None
+        path = self.project_dir / self.settings_relpath
+        if not path.is_file():
+            return None
+        try:
+            content, _ = read_text_preserving_newlines(path)
+        except (OSError, UnicodeDecodeError):
+            content = ""
+        if _binds_at_top_level(content, "settings"):
+            return None
+        return (
+            f"{self.settings_relpath} already exists and does not define "
+            f"'settings'. Your selections move the settings of "
+            f"{self.main_py_relpath} into {self.settings_relpath}, and "
+            f"{self.main_py_relpath} would import 'settings' from it. Move or "
+            "rename that file, or create the project in a new folder."
+        )
+
+    def move_settings_out_of_main(self) -> List[str]:
+        """
+        Cut the settings block out of a single module's ``main.py``.
+
+        The generated settings module holds the same settings; ``main.py``
+        imports ``settings`` from it (see :func:`cut_settings_block`).
+
+        Returns:
+            ``[main.py]`` when it was rewritten, else nothing (no ``main.py``)
+        """
+        path = self.project_dir / self.main_py_relpath
+        if not path.is_file():
+            return []
+        content, newline = read_text_preserving_newlines(path)
+        updated = cut_settings_block(content, self.settings_module)
+        # The module header must not claim the settings any more.
+        updated = updated.replace(
+            SINGLE_MODULE_HEADER,
+            f"# The app and its routes; the settings are in {self.settings_relpath}.",
+            1,
+        )
+        write_text_preserving_newlines(path, updated, newline)
+        return [self.main_py_relpath]
+
+    def apply_readme_structure(self) -> List[str]:
+        """
+        Make the README's structure tree describe the SQL-backed items.
+
+        The ``db/memory.py`` lines (:data:`MEMORY_TREE_LINES`) go, the
+        ``core/`` block gains ``database.py`` and the items model is described
+        as the ORM model. A README without those lines is left alone.
+
+        Returns:
+            ``["README.md"]`` when it was rewritten, else nothing
+        """
+        path = self.project_dir / README_RELPATH
+        if not (self._uses_sql_items and path.is_file()):
+            return []
+        content, newline = read_text_preserving_newlines(path)
+        lines = content.split("\n")
+        if self._classic_items:
+            return self._apply_classic_readme(path, lines, newline)
+        memory = list(MEMORY_TREE_LINES)
+        start = next(
+            (
+                index
+                for index in range(len(lines) - 1)
+                if lines[index : index + 2] == memory
+            ),
+            None,
+        )
+        if start is None:
+            return []
+        del lines[start : start + 2]
+        core = next(
+            (
+                index
+                for index, line in enumerate(lines)
+                if line.endswith("\u2500 core/")
+            ),
+            None,
+        )
+        if core is not None:
+            at = core + 1
+            if at < len(lines) and "config.py" in lines[at]:
+                at += 1
+            lines.insert(at, DATABASE_TREE_LINE)
+        old, new = _ITEMS_MODEL_TREE_COMMENTS
+        lines = [
+            line.replace(old, new) if "models.py" in line else line for line in lines
+        ]
+        write_text_preserving_newlines(path, "\n".join(lines), newline)
+        return [README_RELPATH]
+
+    @staticmethod
+    def _apply_classic_readme(path: Path, lines: List[str], newline: str) -> List[str]:
+        """Apply :data:`CLASSIC_README_EDITS` to fastapi-default's README.
+
+        A block already replaced (an earlier run) or missing is left alone.
+
+        Returns:
+            ``["README.md"]`` when it was rewritten, else nothing
+        """
+
+        def find(block: Sequence[str]) -> Optional[int]:
+            size = len(block)
+            return next(
+                (
+                    index
+                    for index in range(len(lines) - size + 1)
+                    if lines[index : index + size] == list(block)
+                ),
+                None,
+            )
+
+        changed = False
+        for old, new in CLASSIC_README_EDITS:
+            start = find(old)
+            if start is None or find(new) is not None:
+                continue
+            lines[start : start + len(old)] = list(new)
+            changed = True
+        if not changed:
+            return []
+        write_text_preserving_newlines(path, "\n".join(lines), newline)
+        return [README_RELPATH]
+
+    # ----------------------------------------------------------------- #
+    # What the README's feature sections say (generation.guide)
+    # ----------------------------------------------------------------- #
+    def _selected_keys(self) -> List[str]:
+        """``"axis:option"`` of every selected option, in axis order."""
+        keys: List[str] = []
+        for axis in FeatureAxis:
+            if axis == FeatureAxis.DATABASE:
+                values = [self._database_type]
+            elif axis in MULTI_SELECT_AXES:
+                values = self._choices(axis)
+            elif axis == FeatureAxis.AUTHENTICATION:
+                values = [self._auth_type]
+            else:
+                values = [self._choice(axis)]
+            keys += [f"{axis}:{value}" for value in values if value != NONE_CHOICE]
+        deployment = self.config.get(DEPLOYMENT_KEY) or []
+        keys += [
+            f"{DEPLOYMENT_KEY}:{value}" for value in deployment if value != NONE_CHOICE
+        ]
+        return keys
+
+    def _feature_paths(self) -> Dict[str, str]:
+        """Each overlay path a feature owns -> that feature's ``"axis:option"``.
+
+        Files every feature shares (the settings module, ``core/``,
+        ``features/__init__.py``, ``.env.example``, ``.gitignore``,
+        ``pyproject.toml``, the requirements files, ``README.md``, ``main.py``)
+        belong to none.
+        """
+        selected = set(self._selected_keys())
+        pkg = self.package_dir
+        owned: Dict[str, str] = {}
+
+        def own(key: str, *paths: str) -> None:
+            if key in selected:
+                for path in paths:
+                    owned.setdefault(path, key)
+
+        db_key = f"{FeatureAxis.DATABASE}:{self._database_type}"
+        cache_key = f"{FeatureAxis.CACHING}:{CachingChoice.REDIS}"
+        rate_key = f"{FeatureAxis.UTILITIES}:{UtilityChoice.RATE_LIMITING}"
+        otel_key = f"{FeatureAxis.MONITORING}:{MonitoringChoice.OPENTELEMETRY}"
+        own(db_key, self.db_config_relpath)
+        own(db_key, *self.generate_items_files())
+        readiness = (f"{pkg}/features/readiness.py", "tests/test_readiness.py")
+        own(db_key, *readiness)
+        own(cache_key, *readiness, f"{pkg}/features/cache.py")
+        # The root conftest isolates the database first, then rate limits
+        # and tracing.
+        if self._uses_sql_database:
+            own(db_key, "conftest.py")
+        own(rate_key, "conftest.py")
+        own(otel_key, "conftest.py")
+
+        auth_key = f"{FeatureAxis.AUTHENTICATION}:{self._auth_type}"
+        auth_files = self.generate_auth_files()
+        own(auth_key, *auth_files, "tests/test_auth.py")
+
+        tasks_key = f"{FeatureAxis.ASYNC_TASKS}:{self._choice(FeatureAxis.ASYNC_TASKS)}"
+        own(
+            tasks_key,
+            f"{pkg}/worker.py",
+            f"{pkg}/features/tasks.py",
+            "tests/test_tasks.py",
+        )
+        websocket_key = f"{FeatureAxis.UTILITIES}:{UtilityChoice.WEBSOCKET}"
+        own(websocket_key, f"{pkg}/features/websocket.py", "tests/test_websocket.py")
+        own(rate_key, f"{pkg}/rate_limiting.py", "tests/test_rate_limiting.py")
+        own(
+            f"{FeatureAxis.LOGGING}:{LoggingChoice.STRUCTURED}",
+            f"{pkg}/logging_config.py",
+        )
+        own(
+            f"{FeatureAxis.MONITORING}:{MonitoringChoice.LOGURU}",
+            f"{pkg}/loguru_config.py",
+        )
+        own(otel_key, f"{pkg}/telemetry.py")
+
+        testing_key = f"{FeatureAxis.TESTING}:{self._choice(FeatureAxis.TESTING)}"
+        own(testing_key, "pytest.ini", "tests/factories.py", "tests/test_factories.py")
+        if self.provide_pagination:
+            own(testing_key, "tests/test_pagination.py")
+
+        migrations = self.generate_migration_files()
+        own(f"{FeatureAxis.MIGRATIONS}:{MigrationsChoice.ALEMBIC}", *migrations)
+
+        tooling = {
+            ToolingChoice.RUFF: ("ruff.toml",),
+            ToolingChoice.PRE_COMMIT: (".pre-commit-config.yaml",),
+            ToolingChoice.GITHUB_ACTIONS: (".github/workflows/test.yml",),
+            ToolingChoice.DEVCONTAINER: (".devcontainer/devcontainer.json",),
+            ToolingChoice.MAKEFILE: ("Makefile",),
+        }
+        for choice, paths in tooling.items():
+            own(f"{FeatureAxis.TOOLING}:{choice}", *paths)
+
+        own(f"{DEPLOYMENT_KEY}:Docker", "Dockerfile", ".dockerignore")
+        own(f"{DEPLOYMENT_KEY}:docker-compose", "docker-compose.yml", ".dockerignore")
+        return owned
+
+    def feature_files(self, written: Collection[str]) -> Dict[str, Tuple[str, ...]]:
+        """
+        The written files that belong to each selected feature.
+
+        Args:
+            written: Project-relative POSIX paths the run wrote
+
+        Returns:
+            ``"axis:option"`` -> its files among ``written``, sorted (only
+            features that own at least one written file); every file belongs
+            to one feature at most
+        """
+        owned = self._feature_paths()
+        files: Dict[str, List[str]] = {}
+        for path in sorted(set(written)):
+            key = owned.get(path)
+            if key is not None:
+                files.setdefault(key, []).append(path)
+        return {key: tuple(paths) for key, paths in files.items()}
+
+    def feature_settings(self) -> Dict[str, Tuple[str, ...]]:
+        """
+        The ``.env`` variables each selected feature reads.
+
+        Returns:
+            ``"axis:option"`` -> variable names, in ``.env.example`` order
+        """
+        settings: Dict[str, List[str]] = {}
+        for variable, lines, feature in self._env_blocks():
+            if not feature:
+                continue
+            names = settings.setdefault(feature, [])
+            for name in _env_block_variables(variable, lines):
+                if name not in names:
+                    names.append(name)
+        return {key: tuple(names) for key, names in settings.items() if names}
+
+    def _services(self) -> List[str]:
+        """Servers the selection needs running (display names), in order."""
+        services: List[str] = []
+        db_type = self._database_type
+        if db_type not in (NONE_CHOICE, DatabaseChoice.SQLITE):
+            services.append(db_type)
+        if self._needs_redis_service and DatabaseChoice.REDIS not in services:
+            services.append(DatabaseChoice.REDIS)
+        return services
+
+    def guide_layout(self) -> Dict[str, Any]:
+        """
+        Facts about the generated layout the next steps and README need.
+
+        Returns:
+            ``services`` (servers to start, display names),
+            ``compose_services`` (their docker-compose service names, empty
+            without docker-compose), ``worker_command`` (the background
+            worker's command, empty without one), ``sql_items`` (the example
+            items API stores its items in the database), ``uses_alembic``,
+            ``single_file_split`` (the settings moved out of ``main.py``) and
+            ``compose`` (docker-compose.yml runs the app with its services)
+        """
+        services = self._services()
+        compose: Tuple[str, ...] = ()
+        has_compose = "docker-compose" in (self.config.get(DEPLOYMENT_KEY) or [])
+        if has_compose:
+            compose = tuple(COMPOSE_DB_SERVICES[name] for name in services)
+        return {
+            "services": tuple(services),
+            "compose_services": compose,
+            "compose": has_compose,
+            "worker_command": tuple(self._worker_command() or ()),
+            "sql_items": self._uses_sql_items,
+            "uses_alembic": self._uses_alembic,
+            "single_file_split": self.settings_moved,
+        }
 
     def generate_feature_modules(self) -> Dict[str, str]:
         """
@@ -2377,10 +3038,14 @@ class DynamicConfigGenerator:
         count rate limits in memory, reset before every test.
 
         Returns:
-            ``{"conftest.py": content}``, or nothing without testing or when
-            no generated feature reaches outside the process during tests
+            ``{"conftest.py": content}``, or nothing without testing (unless
+            the SQL-backed items API, whose template tests always run, is
+            generated) or when no generated feature reaches outside the
+            process during tests
         """
-        if self._choice(FeatureAxis.TESTING) == NONE_CHOICE:
+        if self._choice(FeatureAxis.TESTING) == NONE_CHOICE and not (
+            self._uses_sql_items
+        ):
             return {}
         sql = self._uses_sql_database
         otel = self._choice(FeatureAxis.MONITORING) == MonitoringChoice.OPENTELEMETRY
@@ -2435,15 +3100,19 @@ class DynamicConfigGenerator:
                 "migrations/initial_revision.py.j2",
                 revision_id=revision_id,
                 users_table=self._auth_kind if self._has_users_table else "",
+                items_table=self._items_table,
             ),
             "scripts/migrate.sh": self._render_module("migrations/migrate_sh.j2"),
         }
 
     def _model_modules(self) -> List[str]:
         """Generated modules defining ORM models (imported by Alembic)."""
+        modules: List[str] = []
         if self._has_users_table:
-            return [f"{self.auth_module}.models"]
-        return []
+            modules.append(f"{self.auth_module}.models")
+        if self._uses_sql_items:
+            modules.append(self.items_models_module)
+        return modules
 
     def generate_tooling_files(self) -> Dict[str, str]:
         """
@@ -2738,7 +3407,7 @@ class DynamicConfigGenerator:
         if self._database_type == DatabaseChoice.SQLITE:
             dirs.append(
                 {
-                    "dir": "/app/data",
+                    "dir": _SQLITE_CONTAINER_DIR,
                     "comment": "The SQLite database lives in /app/data (mount a "
                     "volume there to keep it).",
                 }
@@ -2749,7 +3418,7 @@ class DynamicConfigGenerator:
         """Generate Dockerfile content with a layout-aware uvicorn target."""
         env_lines: List[str] = []
         if self._database_type == DatabaseChoice.SQLITE:
-            env_lines.append("DATABASE_URL=sqlite+aiosqlite:////app/data/app.db")
+            env_lines.append(f"DATABASE_URL={_SQLITE_CONTAINER_URL}")
         return self._render(
             "docker/dockerfile.j2",
             title="Dockerfile",
@@ -2781,7 +3450,15 @@ class DynamicConfigGenerator:
             depends_on.append("redis")
             volumes.append("redis_data")
 
+        # SQLite has no server: the database file lives in the containers, in
+        # a named volume so it survives recreating them. The URL is set here,
+        # not left to .env, because it must name the mounted directory.
+        mounts: List[str] = []
         environment: List[str] = []
+        if self._database_type == DatabaseChoice.SQLITE:
+            mounts.append(f"{_COMPOSE_SQLITE_VOLUME}:{_SQLITE_CONTAINER_DIR}")
+            volumes.append(_COMPOSE_SQLITE_VOLUME)
+            environment.append(f"DATABASE_URL={_SQLITE_CONTAINER_URL}")
         if db_service in _COMPOSE_DB_ENVIRONMENT:
             environment.append(_COMPOSE_DB_ENVIRONMENT[db_service])
         if self._database_type == DatabaseChoice.REDIS or self._uses_redis_cache:
@@ -2792,6 +3469,11 @@ class DynamicConfigGenerator:
         elif tasks == AsyncTaskChoice.DRAMATIQ:
             environment.append("DRAMATIQ_BROKER_URL=redis://redis:6379/0")
 
+        # With Alembic the tables come from the migrations, so a one-shot
+        # ``migrate`` service applies them before the app starts. Never in
+        # the app's start command: several replicas would race.
+        migrate_depends_on = [db_service] if db_service else []
+
         return self._render(
             "docker/docker_compose.j2",
             title="docker-compose.yml",
@@ -2801,6 +3483,10 @@ class DynamicConfigGenerator:
             depends_on=depends_on,
             volumes=volumes,
             environment=environment,
+            mounts=mounts,
+            migrate=self._uses_alembic,
+            migrate_depends_on=migrate_depends_on,
+            image=compose_image_name(str(self.config.get("project_name") or "")),
         )
 
     def generate_test_config(self) -> Optional[str]:

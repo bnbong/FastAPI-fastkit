@@ -11,6 +11,7 @@
 # --------------------------------------------------------------------------
 import ast
 import ipaddress
+import json
 import os
 import re
 import textwrap
@@ -51,6 +52,8 @@ from fastapi_fastkit.core.settings import (
     FeatureAxis,
 )
 from fastapi_fastkit.core.settings import TestingChoice as Tier
+from fastapi_fastkit.generation import ProjectInfo, generate
+from fastapi_fastkit.generation.levels import ProjectChoice, choice_spec
 
 TEMPLATES = Path(fastapi_fastkit.__file__).parent / "fastapi_project_template"
 
@@ -856,9 +859,164 @@ class TestDockerFiles:
         for line in compose["services"]["app"]["environment"]:
             name, _, value = line.partition("=")
             assert name.endswith("_URL")
-            assert value and not value.startswith("${" + name + "}")
-            assert value.startswith(("redis://", "${" + name + ":-"))
+            # A literal service URL: Compose would fill ${NAME...} from .env,
+            # whose URLs point at localhost for running the app on the host.
+            assert value and not value.startswith("${")
+            assert value.startswith(
+                ("redis://", "postgresql+asyncpg://", "mysql+aiomysql://", "mongodb://")
+            )
         assert compose["services"]["app"]["env_file"] == [".env"]
+
+
+# Every database, with and without Alembic: (database, migrations).
+_COMPOSE_BRANCHES = [
+    (db, migrations)
+    for db in ("None", "PostgreSQL", "MySQL", "SQLite", "MongoDB", "Redis")
+    for migrations in ("None", "Alembic")
+]
+
+
+class TestComposeMigrations:
+    """docker-compose.yml applies the Alembic migrations before the app."""
+
+    def _compose(self, tmp_path: Path, **config: Any) -> Dict[str, Any]:
+        generator = DynamicConfigGenerator(
+            {"deployment": ["Docker", "docker-compose"], **config},
+            str(tmp_path),
+            main_py_relpath="src/app/main.py",
+        )
+        generator.generate_docker_files(app_module=generator.app_module)
+        text = (tmp_path / "docker-compose.yml").read_text(encoding="utf-8")
+        return {"text": text, **yaml.safe_load(text)}
+
+    @pytest.mark.parametrize(("db", "migrations"), _COMPOSE_BRANCHES)
+    def test_one_shot_migrate_service_exactly_with_alembic_on_sql(
+        self, tmp_path: Path, db: str, migrations: str
+    ) -> None:
+        # when
+        compose = self._compose(tmp_path, database={"type": db}, migrations=migrations)
+
+        # then
+        services = compose["services"]
+        app = services["app"]
+        migrates = migrations == "Alembic" and db in ("PostgreSQL", "MySQL", "SQLite")
+        assert ("migrate" in services) is migrates
+        assert "alembic" not in json.dumps(app)  # never in the app's start
+        app_depends = app.get("depends_on", {})
+        if not migrates:
+            assert "migrate" not in app_depends
+            return
+        migrate = services["migrate"]
+        # One image: the app builds it, migrate runs it.
+        assert app["build"] == "." and "build" not in migrate
+        assert migrate["image"] == app["image"]
+        assert migrate["pull_policy"] == app["pull_policy"] == "never"
+        assert migrate["command"] == ["alembic", "upgrade", "head"]
+        assert migrate["env_file"] == app["env_file"] == [".env"]
+        assert migrate["environment"] == app["environment"]
+        assert migrate["healthcheck"] == {"disable": True}
+        assert "ports" not in migrate and "restart" not in migrate
+        assert app_depends["migrate"] == {"condition": "service_completed_successfully"}
+        server = {"PostgreSQL": "postgres", "MySQL": "mysql"}.get(db)
+        if server:
+            assert migrate["depends_on"] == {server: {"condition": "service_healthy"}}
+            assert app_depends[server] == {"condition": "service_healthy"}
+            assert any(
+                line.startswith("DATABASE_URL=") and f"@{server}:" in line
+                for line in migrate["environment"]
+            )
+        else:
+            assert "depends_on" not in migrate
+
+    @pytest.mark.parametrize("migrations", ["None", "Alembic"])
+    def test_sqlite_keeps_its_file_in_a_volume(
+        self, tmp_path: Path, migrations: str
+    ) -> None:
+        compose = self._compose(
+            tmp_path, database={"type": "SQLite"}, migrations=migrations
+        )
+
+        services = compose["services"]
+        url = "DATABASE_URL=sqlite+aiosqlite:////app/data/app.db"
+        names = ["app", "migrate"] if migrations == "Alembic" else ["app"]
+        assert [name for name in services] == names
+        for name in names:
+            assert services[name]["volumes"] == ["sqlite_data:/app/data"]
+            assert services[name]["environment"] == [url]
+        assert compose["volumes"] == {"sqlite_data": None}
+        # the same file the Dockerfile points at, in the directory it creates
+        dockerfile = (tmp_path / "Dockerfile").read_text(encoding="utf-8")
+        assert f"ENV {url}" in dockerfile
+        assert "chown -R app:app /app/data" in dockerfile
+
+    @pytest.mark.parametrize("db", ["PostgreSQL", "SQLite"])
+    def test_worker_waits_for_the_migrations_too(self, tmp_path: Path, db: str) -> None:
+        services = self._compose(
+            tmp_path,
+            database={"type": db},
+            migrations="Alembic",
+            async_tasks="Celery",
+        )["services"]
+
+        worker = services["worker"]
+        assert worker["depends_on"]["migrate"] == {
+            "condition": "service_completed_successfully"
+        }
+        assert worker["depends_on"]["redis"] == {"condition": "service_healthy"}
+        assert worker.get("volumes") == services["app"].get("volumes")
+        assert services["migrate"].get("depends_on", {}).keys() <= {"postgres"}
+
+    @pytest.mark.parametrize("deployment", [["Docker"], ["docker-compose"]])
+    def test_migrations_need_compose_for_a_migrate_service(
+        self, tmp_path: Path, deployment: List[str]
+    ) -> None:
+        generator = DynamicConfigGenerator(
+            {
+                "deployment": deployment,
+                "database": {"type": "PostgreSQL"},
+                "migrations": "Alembic",
+            },
+            str(tmp_path),
+        )
+        written = generator.generate_docker_files(app_module=generator.app_module)
+
+        if "docker-compose" in deployment:
+            compose = yaml.safe_load(
+                (tmp_path / "docker-compose.yml").read_text(encoding="utf-8")
+            )
+            assert "migrate" in compose["services"]
+        else:
+            assert "docker-compose.yml" not in written
+
+    def test_the_image_holds_what_the_migration_needs(self, tmp_path: Path) -> None:
+        # given: the production level (PostgreSQL, Alembic, docker-compose)
+        spec = choice_spec(ProjectChoice(ProjectInfo(name="shop"), level="production"))
+
+        # when
+        generate(spec, tmp_path / "shop", secret_factory=lambda: "k" * 43)
+
+        # then
+        root = tmp_path / "shop"
+        requirements = (root / "requirements.txt").read_text(encoding="utf-8")
+        assert "alembic" in requirements.split()
+        dockerfile = (root / "Dockerfile").read_text(encoding="utf-8")
+        assert "COPY requirements.txt ." in dockerfile
+        assert "COPY alembic.ini ./" in dockerfile
+        assert "COPY alembic/ alembic/" in dockerfile
+        ignored = (root / ".dockerignore").read_text(encoding="utf-8").splitlines()
+        assert not {"alembic", "alembic/", "alembic.ini", "*.ini"} & set(ignored)
+        compose = yaml.safe_load(
+            (root / "docker-compose.yml").read_text(encoding="utf-8")
+        )
+        assert compose["services"]["migrate"]["command"] == [
+            "alembic",
+            "upgrade",
+            "head",
+        ]
+        ini = (root / "alembic.ini").read_text(encoding="utf-8")
+        assert "script_location = alembic" in ini
+        env_py = (root / "alembic" / "env.py").read_text(encoding="utf-8")
+        assert "settings.DATABASE_URL" in env_py
 
 
 # --------------------------------------------------------------------------
@@ -870,38 +1028,27 @@ class TestItemsStoreNote:
     @pytest.mark.parametrize(
         ("preset", "db", "fragment"),
         [
-            ("domain-starter", "PostgreSQL", "in process memory"),
-            ("classic-layered", "SQLite", "JSON file"),
+            # SQL-backed items at the domain level: no note.
+            ("domain-starter", "PostgreSQL", ""),
+            ("domain-starter", "MongoDB", "only for PostgreSQL, MySQL and SQLite"),
+            ("domain-starter", "Redis", "keeps its items in memory"),
+            # SQL-backed items at the layered level too.
+            ("classic-layered", "SQLite", ""),
+            ("classic-layered", "MongoDB", "JSON file"),
+            ("classic-layered", "Redis", "JSON file"),
             ("domain-starter", "None", ""),
             ("single-module", "SQLite", ""),
         ],
     )
-    def test_summary_and_readme(
-        self, tmp_path: Path, preset: str, db: str, fragment: str
-    ) -> None:
+    def test_summary_note(self, preset: str, db: str, fragment: str) -> None:
+        # The README says the same in its database section (generation/guide.py).
         strategist = PresetLayoutStrategist(preset)
         config = {"database": {"type": db}}
-        readme = tmp_path / "README.md"
-        readme.write_bytes(b"# Project\r\n")
 
         note = strategist.items_store_note(config)
-        changed = strategist.append_readme_notes(str(tmp_path), config)
 
         assert (fragment in note) and bool(note) is bool(fragment)
         assert (note in strategist.generation_notes(config)) is bool(fragment)
-        assert changed is bool(fragment)
-        text = readme.read_bytes().decode("utf-8")
-        if fragment:
-            assert note in text
-            assert text.count("\n") == text.count("\r\n")
-            assert strategist.append_readme_notes(str(tmp_path), config) is False
-
-    def test_missing_readme_is_left_alone(self, tmp_path: Path) -> None:
-        strategist = PresetLayoutStrategist("domain-starter")
-
-        assert not strategist.append_readme_notes(
-            str(tmp_path), {"database": {"type": "SQLite"}}
-        )
 
 
 # --------------------------------------------------------------------------
@@ -1047,13 +1194,3 @@ class TestInjectionHelpersEdgeCases:
         updated = ensure_import("from . import local\n\nx = 1\n", "import secrets")
 
         assert updated.index("import secrets") < updated.index("from . import local")
-
-    def test_readme_without_final_newline(self, tmp_path: Path) -> None:
-        (tmp_path / "README.md").write_text("# Project", encoding="utf-8")
-        strategist = PresetLayoutStrategist("domain-starter")
-
-        assert strategist.append_readme_notes(
-            str(tmp_path), {"database": {"type": "SQLite"}}
-        )
-        text = (tmp_path / "README.md").read_text(encoding="utf-8")
-        assert text.startswith("# Project\n\n## Notes\n")

@@ -30,7 +30,6 @@ import fastapi_fastkit
 from fastapi_fastkit.backend.project_builder.config_generator import (
     PUBLIC_EXAMPLE_SECRET_KEYS,
     DynamicConfigGenerator,
-    get_environment,
 )
 from fastapi_fastkit.backend.project_builder.config_schema import ConfigSchemaError
 from fastapi_fastkit.backend.project_builder.preset_layout import (
@@ -128,21 +127,22 @@ def _template_main(preset: str) -> str:
 def _generated_main(preset: str, config: Dict[str, Any], tmp: Path) -> str:
     """The ``main.py`` a project of ``preset`` ends up with for ``config``."""
     strategist = PresetLayoutStrategist(preset)
-    profile = strategist.profile
-    if profile.regenerate_main:
-        return DynamicConfigGenerator(
-            config, str(tmp), main_py_relpath=profile.main_py_relpath
-        ).generate_main_py()
-
-    main_path = tmp / profile.main_py_relpath
+    main_path = tmp / strategist.profile.main_py_relpath
     main_path.parent.mkdir(parents=True, exist_ok=True)
     main_path.write_text(_template_main(preset), encoding="utf-8")
     strategist.wire_generated_routers(str(tmp), config)
     return main_path.read_text(encoding="utf-8")
 
 
-def _render_cors_fragment() -> str:
-    return get_environment().get_template("main/setup/cors.j2").render()
+def _cors_block(preset: str) -> ast.If:
+    """The module-level ``if settings.all_cors_origins:`` block of a template."""
+    (block,) = [
+        node
+        for node in ast.parse(_template_main(preset)).body
+        if isinstance(node, ast.If)
+        and ast.unparse(node.test) == "settings.all_cors_origins"
+    ]
+    return block
 
 
 def _parse_origins_function() -> Any:
@@ -168,15 +168,16 @@ class _RecordingApp:
         self.middleware.append({"cls": cls, **options})
 
 
-def _run_cors_setup(origins: List[str]) -> _RecordingApp:
-    """Execute the rendered CORS setup with a stub app and stub settings."""
+def _run_cors_setup(origins: List[str], preset: str) -> _RecordingApp:
+    """Execute a template's CORS block with a stub app and stub settings."""
     app = _RecordingApp()
     namespace = {
         "settings": SimpleNamespace(all_cors_origins=origins),
         "app": app,
         "CORSMiddleware": "CORSMiddleware",
     }
-    exec(compile(_render_cors_fragment(), "cors.j2", "exec"), namespace)
+    module = ast.Module([_cors_block(preset)], [])
+    exec(compile(module, "main.py", "exec"), namespace)
     return app
 
 
@@ -237,24 +238,7 @@ class TestNoAppMutationInLifespan:
             label = f"{preset}/{db}/{auth}/{monitoring}/{caching}/{tasks}/{logging}"
             assert app_calls_inside_lifespan(source) == [], label
 
-    def test_prometheus_is_instrumented_at_module_level(self) -> None:
-        source = DynamicConfigGenerator(
-            _config(monitoring="Prometheus"), "/tmp/test"
-        ).generate_main_py()
-
-        tree = ast.parse(source)
-        module_level = [
-            ast.unparse(node) for node in tree.body if isinstance(node, ast.Expr)
-        ]
-        assert (
-            "Instrumentator().instrument(app).expose(app, tags=['monitoring'])"
-            in module_level
-        )
-        assert app_calls_inside_lifespan(source) == []
-        # After the app exists, so the statement has something to instrument.
-        assert source.index("app = FastAPI(") < source.index("Instrumentator()")
-
-    @pytest.mark.parametrize("preset", ["classic-layered", "domain-starter"])
+    @pytest.mark.parametrize("preset", PRESETS)
     def test_preserved_main_gets_prometheus_at_module_level(
         self, preset: str, tmp_path: Path
     ) -> None:
@@ -278,10 +262,9 @@ class TestNoAppMutationInLifespan:
 
 
 class TestCorsSetup:
-    def test_rendered_setup_has_no_wildcard_with_credentials(self) -> None:
-        source = DynamicConfigGenerator(
-            _config(utilities=["CORS"]), "/tmp/test"
-        ).generate_main_py()
+    @pytest.mark.parametrize("preset", PRESETS)
+    def test_template_setup_has_no_wildcard_with_credentials(self, preset: str) -> None:
+        source = _template_main(preset)
         tree = ast.parse(source)
 
         calls = [
@@ -294,45 +277,39 @@ class TestCorsSetup:
         ]
         assert len(calls) == 1
         keywords = {kw.arg: kw.value for kw in calls[0].keywords}
-        assert ast.unparse(keywords["allow_origins"]) == "cors_origins"
+        # Origins come from the settings module (which reads .env), not os.
+        assert ast.unparse(keywords["allow_origins"]) == "settings.all_cors_origins"
         assert not (
             isinstance(keywords["allow_credentials"], ast.Constant)
             and keywords["allow_credentials"].value is True
         )
-        assert '["*"],  # Configure' not in source
-        assert "BACKEND_CORS_ORIGINS" in source
-        # Origins come from the settings module (which reads .env), not os.
-        assert "settings.all_cors_origins" in source
         assert "os.getenv" not in source
 
-    def test_middleware_is_added_only_when_origins_are_configured(self) -> None:
-        source = DynamicConfigGenerator(
-            _config(utilities=["CORS"]), "/tmp/test"
-        ).generate_main_py()
-        tree = ast.parse(source)
+    @pytest.mark.parametrize("preset", PRESETS)
+    def test_middleware_is_added_only_when_origins_are_configured(
+        self, preset: str
+    ) -> None:
+        tree = ast.parse(_template_main(preset))
 
-        guarded = [
-            node
-            for node in tree.body
-            if isinstance(node, ast.If) and ast.unparse(node.test) == "cors_origins"
-        ]
-        assert len(guarded) == 1
-        assert "add_middleware" in ast.unparse(guarded[0])
+        assert "add_middleware" in ast.unparse(_cors_block(preset))
         module_calls = [
             ast.unparse(node) for node in tree.body if isinstance(node, ast.Expr)
         ]
         assert not any("CORSMiddleware" in call for call in module_calls)
 
-    @pytest.mark.parametrize("origins", [[], [""]])
-    def test_unset_or_empty_origins_add_no_middleware(self, origins: List[str]) -> None:
-        # [""] is what a template's all_cors_origins used to return when only
-        # an empty CLIENT_ORIGIN was set.
-        app = _run_cors_setup(origins)
+    @pytest.mark.parametrize("preset", PRESETS)
+    def test_unset_origins_add_no_middleware(self, preset: str) -> None:
+        # Blank entries never reach all_cors_origins: parse_cors drops them
+        # (see test_generated_settings_parse_comma_lists_and_json).
+        app = _run_cors_setup([], preset)
 
         assert app.middleware == []
 
-    def test_listed_origins_allow_credentials(self) -> None:
-        app = _run_cors_setup(["http://localhost:3000", "https://app.example.com"])
+    @pytest.mark.parametrize("preset", PRESETS)
+    def test_listed_origins_allow_credentials(self, preset: str) -> None:
+        app = _run_cors_setup(
+            ["http://localhost:3000", "https://app.example.com"], preset
+        )
 
         (middleware,) = app.middleware
         assert middleware["allow_origins"] == [
@@ -341,9 +318,12 @@ class TestCorsSetup:
         ]
         assert middleware["allow_credentials"] is True
 
+    @pytest.mark.parametrize("preset", PRESETS)
     @pytest.mark.parametrize("origins", [["*"], ["http://localhost:3000", "*"]])
-    def test_wildcard_origin_never_allows_credentials(self, origins: List[str]) -> None:
-        app = _run_cors_setup(origins)
+    def test_wildcard_origin_never_allows_credentials(
+        self, origins: List[str], preset: str
+    ) -> None:
+        app = _run_cors_setup(origins, preset)
 
         (middleware,) = app.middleware
         assert "*" in middleware["allow_origins"]
@@ -392,10 +372,10 @@ class TestCorsSetup:
         """Every preset reads BACKEND_CORS_ORIGINS from its settings (.env)."""
         generator = DynamicConfigGenerator(_config(utilities=["CORS"]), str(tmp_path))
 
-        assert [name for name, _ in generator.env_example_blocks(False)] == [
+        assert [name for name, _ in generator.env_example_blocks()] == [
             "BACKEND_CORS_ORIGINS"
         ]
-        assert ".env.example" in generator.planned_files(include_main=False)
+        assert ".env.example" in generator.planned_files()
 
 
 # --------------------------------------------------------------------------

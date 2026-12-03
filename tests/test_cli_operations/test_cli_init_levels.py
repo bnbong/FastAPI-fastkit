@@ -4,6 +4,7 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+import re
 from pathlib import Path
 from typing import List
 
@@ -41,6 +42,20 @@ def _default_answers(level_id: str) -> List[str]:
     return answers
 
 
+def _without_next_level_step(readme: bytes) -> bytes:
+    """A level project's README without its ``next_level`` step, which a
+    ``--template`` project does not have; fails when the step is missing."""
+    text = load_catalog().guide["next_level"]
+    step = re.compile(
+        rb"^\d+\. " + re.escape(text.encode()) + rb"\r?\n\r?\n"
+        rb" +```bash\r?\n +fastkit init --level [a-z-]+\r?\n +```\r?\n",
+        re.MULTILINE,
+    )
+    stripped, count = step.subn(b"", readme)
+    assert count == 1, readme.decode()
+    return stripped
+
+
 def _template_of(level_id: str) -> str:
     catalog = load_catalog()
     level = catalog.level(level_id)
@@ -74,7 +89,10 @@ def test_every_level_through_the_default_path(level_id: str, tmp_path: Path) -> 
         expected.append("Database")
     expected += ["Features", "Author", "Package manager", "Location", "Environment"]
     assert rows == expected
-    assert "To start your project, run 'fastkit runserver'" in flat(result.output)
+    output = flat(result.output)
+    assert "To start your project" not in output
+    assert "Next steps 1. Go to the project folder. cd demo" in output
+    assert "fastkit runserver" in output
 
 
 @pytest.mark.parametrize("level_id", ["hello", "single-file", "layered", "domain"])
@@ -94,16 +112,19 @@ def test_untouched_levels_equal_the_template(level_id: str, tmp_path: Path) -> N
     )
 
     # then: template mode, byte for byte (pyproject's metadata may differ in
-    # the recorded preset only)
+    # the recorded preset only; the level's README has one more next step)
     assert from_level.exit_code == 0, from_level.output
     assert from_template.exit_code == 0, from_template.output
     left = tree(by_level / "demo")
     right = tree(by_template / "demo")
     assert left.keys() == right.keys()
     for path in left:
-        if path == "pyproject.toml":
+        if path in ("pyproject.toml", "README.md"):
             continue
         assert left[path] == right[path], path
+    next_level = load_catalog().guide["next_level"].encode()
+    assert next_level not in right["README.md"]
+    assert _without_next_level_step(left["README.md"]) == right["README.md"]
     assert "None added: the template's own code and tests" in flat(from_level.output)
 
 

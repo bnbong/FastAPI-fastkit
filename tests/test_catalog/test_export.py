@@ -37,6 +37,7 @@ class TestDumps:
             "axes",
             "rules",
             "concepts",
+            "guide",
         ]
         assert data["fastkit_version"] == __version__
         assert data["lang"] == "en"
@@ -60,7 +61,7 @@ class TestDumps:
         )
         assert production["bundle"]["deployment"] == ["Docker", "docker-compose"]
         rule = next(r for r in data["rules"] if r["id"] == "sqlite-for-tests")
-        assert rule["when"] == {"testing": ["*"], "database": ["PostgreSQL", "MySQL"]}
+        assert rule["when"] == {"database": ["PostgreSQL", "MySQL"]}
 
     def test_nothing_machine_specific(self) -> None:
         text = dumps(CATALOG)

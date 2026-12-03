@@ -10,6 +10,8 @@ from src.app.core.config import settings
 
 # fastkit:imports
 
+# `app` is the FastAPI application that uvicorn serves: `uvicorn src.app.main:app`.
+# https://fastapi.tiangolo.com/tutorial/first-steps/
 app = FastAPI(
     title=settings.PROJECT_NAME,
     description="<description>",
@@ -17,6 +19,8 @@ app = FastAPI(
 )
 
 if settings.all_cors_origins:
+    # CORSMiddleware lets web pages from the listed origins call this API.
+    # https://fastapi.tiangolo.com/tutorial/cors/
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.all_cors_origins,

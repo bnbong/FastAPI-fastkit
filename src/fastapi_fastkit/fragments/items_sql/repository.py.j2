@@ -1,0 +1,70 @@
+{% include "header.j2" %}
+"""Data access for the ``items`` table.
+
+Each write method is one transaction: it commits on its own, so a request
+never reports success for a change that was not stored. The service layer
+never sees SQL.
+"""
+
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from {{ items_module }}.models import Item
+
+
+class ItemRepository:
+    """Every SQL statement touching ``items`` lives here."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def list_page(self, offset: int, limit: int) -> list[Item]:
+        """Up to ``limit`` items after skipping ``offset``, in id order."""
+        result = await self.session.scalars(
+            select(Item).order_by(Item.id).offset(offset).limit(limit)
+        )
+        return list(result)
+
+    async def count(self) -> int:
+        total = await self.session.scalar(select(func.count()).select_from(Item))
+        return total or 0
+
+    async def get(self, item_id: int) -> Item | None:
+        return await self.session.get(Item, item_id)
+
+    async def add(self, name: str, price: float, in_stock: bool = True) -> Item:
+        """Store a new item and commit; the database hands out its id."""
+        item = Item(name=name, price=price, in_stock=in_stock)
+        self.session.add(item)
+        await self.session.commit()
+        await self.session.refresh(item)
+        return item
+
+    async def replace(
+        self, item_id: int, name: str, price: float, in_stock: bool
+    ) -> Item | None:
+        """Overwrite every field of one item and commit; None when it is unknown."""
+        return await self.update(
+            item_id, {"name": name, "price": price, "in_stock": in_stock}
+        )
+
+    async def update(self, item_id: int, changes: dict[str, Any]) -> Item | None:
+        """Apply already-validated partial ``changes`` and commit."""
+        item = await self.get(item_id)
+        if item is None:
+            return None
+        for field, value in changes.items():
+            setattr(item, field, value)
+        await self.session.commit()
+        return item
+
+    async def delete(self, item_id: int) -> bool:
+        """Delete one item and commit; False when it is unknown."""
+        item = await self.get(item_id)
+        if item is None:
+            return False
+        await self.session.delete(item)
+        await self.session.commit()
+        return True

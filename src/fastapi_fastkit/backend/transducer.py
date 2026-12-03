@@ -204,7 +204,11 @@ def _process_directory_tree(
             else os.path.join(target_path, relative_path)
         )
 
-        _ensure_directory_exists(destination_dir)
+        # A directory is created for the files copied into it (or when the
+        # template ships it empty), so one whose every file is skipped is
+        # not left behind empty.
+        if not files and not dirs:
+            _ensure_directory_exists(destination_dir)
 
         # Process files in current directory
         for file in files:
@@ -221,6 +225,7 @@ def _process_directory_tree(
                 debug_log(f"Keeping the existing {relative_file}", "debug")
                 continue
             src_file = os.path.join(root, file)
+            _ensure_directory_exists(destination_dir)
             dst_file = _copy_template_file(src_file, destination_dir, file)
             if dst_file:
                 copied.append(dst_file)

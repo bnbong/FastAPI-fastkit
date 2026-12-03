@@ -1792,12 +1792,14 @@ def statement_present(content: str, statement: str) -> bool:
     matter); otherwise as text with the comments removed.
     """
     try:
-        wanted = [ast.dump(node) for node in ast.parse(statement.strip()).body]
+        wanted_nodes = ast.parse(statement.strip()).body
         tree = ast.parse(content)
     except SyntaxError:
         return statement.strip() in code_without_comments(content)
-    if not wanted:
+    if not wanted_nodes:
         return True
+    wanted = [ast.dump(node) for node in wanted_nodes]
+    wanted_types = [type(node) for node in wanted_nodes]
     # A copy in a branch that never runs (``if TYPE_CHECKING:``) does not
     # count; one inside a function does (an app factory), and so does one in
     # any block of a ``try`` / ``for`` / ``while`` (``else``, ``finally``,
@@ -1819,9 +1821,14 @@ def statement_present(content: str, statement: str) -> bool:
                 if isinstance(block, list)
             ]
         for block in blocks:
-            dumped = [ast.dump(child) for child in block if isinstance(child, ast.stmt)]
-            for start in range(len(dumped) - len(wanted) + 1):
-                if dumped[start : start + len(wanted)] == wanted:
+            statements = [child for child in block if isinstance(child, ast.stmt)]
+            for start in range(len(statements) - len(wanted) + 1):
+                window = statements[start : start + len(wanted)]
+                # Node types first: dumping every statement (a whole Settings
+                # class) is what made this slow.
+                if [type(node) for node in window] != wanted_types:
+                    continue
+                if [ast.dump(node) for node in window] == wanted:
                     return True
     return False
 

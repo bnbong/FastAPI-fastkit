@@ -6,6 +6,7 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import json
+import tomllib
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -300,3 +301,67 @@ def test_config_without_package_manager_reads_the_machine_default(
     assert result.exit_code == 0, result.output
     assert "pip (uv is not installed)" in flat(result.output)
     assert read_fastkit_metadata(str(tmp_path / "api"))["package_manager"] == "pip"
+
+
+@pytest.mark.parametrize(
+    "config, saved_name",
+    [
+        (dict(LEGACY, version="1.4.0"), "saved.json"),
+        (
+            {"project_name": "from_file", "level": "domain", "version": "1.4.0"},
+            "saved.toml",
+        ),
+    ],
+    ids=["1.x", "2.0"],
+)
+def test_config_version_reaches_pyproject_and_survives_save_config(
+    config: Dict[str, Any], saved_name: str, tmp_path: Path
+) -> None:
+    # given
+    path = _write(tmp_path, config)
+    saved = tmp_path / saved_name
+
+    # when: generate from the file and save the config back
+    first = run_init(
+        tmp_path, ["--config", str(path), "--no-venv", "--save-config", str(saved)]
+    )
+    # ... then generate again from the saved file
+    second_dir = tmp_path / "again"
+    second_dir.mkdir()
+    second = run_init(second_dir, ["--config", str(saved), "--no-venv"])
+
+    # then
+    assert first.exit_code == 0, first.output
+    assert second.exit_code == 0, second.output
+    for root in (tmp_path, second_dir):
+        pyproject = tomllib.loads(
+            (root / "from_file" / "pyproject.toml").read_text(encoding="utf-8")
+        )
+        assert pyproject["project"]["version"] == "1.4.0"
+    assert tree(tmp_path / "from_file") == tree(second_dir / "from_file")
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        dict(LEGACY, version="one"),
+        {"project_name": "api", "level": "layered", "version": "one"},
+    ],
+    ids=["1.x", "2.0"],
+)
+def test_invalid_config_version_is_a_config_error(
+    config: Dict[str, Any], tmp_path: Path
+) -> None:
+    path = _write(tmp_path, config)
+
+    result = run_init(tmp_path, ["--config", str(path), "--no-venv"])
+
+    assert result.exit_code != 0
+    # The panel wraps the long temporary path, so compare without spaces.
+    expected = (
+        f"Invalid project config '{path}': Config key 'version' must be a PEP 440 "
+        "version such as 1.0.0, got 'one'"
+    )
+    assert "".join(expected.split()) in "".join(flat(result.output).split())
+    assert not (tmp_path / "api").exists()
+    assert not (tmp_path / "from_file").exists()

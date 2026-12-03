@@ -32,6 +32,7 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi_fastkit.catalog import evaluate, load_catalog, selection_from_config
@@ -220,6 +221,7 @@ def _normalize(
     errors.extend(_normalize_deployment(config, normalized))
     errors.extend(_normalize_string_list(config, normalized, "custom_packages"))
     errors.extend(_normalize_string_list(config, normalized, "all_dependencies"))
+    errors.extend(_normalize_version(config, normalized))
     if check_combinations:
         errors.extend(combination_errors(normalized))
 
@@ -403,6 +405,56 @@ def _normalize_package_manager(
         ]
 
     normalized["package_manager"] = manager
+    return []
+
+
+#: A PEP 440 version (the pattern of the ``packaging`` library, which
+#: fastkit does not depend on), matched case-insensitively.
+_PEP440_VERSION = re.compile(
+    r"""
+    v?
+    (?:(?P<epoch>[0-9]+)!)?
+    (?P<release>[0-9]+(?:\.[0-9]+)*)
+    (?P<pre>[-_\.]?(?:a|b|c|rc|alpha|beta|pre|preview)[-_\.]?[0-9]*)?
+    (?P<post>(?:-[0-9]+)|(?:[-_\.]?(?:post|rev|r)[-_\.]?[0-9]*))?
+    (?P<dev>[-_\.]?dev[-_\.]?[0-9]*)?
+    (?:\+(?P<local>[a-z0-9]+(?:[-_\.][a-z0-9]+)*))?
+    """,
+    re.VERBOSE | re.IGNORECASE,
+)
+
+
+def version_error(value: Any) -> Optional[str]:
+    """
+    Why ``value`` is not a usable project version, or ``None`` when it is.
+
+    A version is a PEP 440 string (an integer is read as one); it becomes
+    ``[project].version`` of the generated ``pyproject.toml``.
+    """
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        hint = ' (quote it: version: "1.10")' if isinstance(value, float) else ""
+        return (
+            f"Config key 'version' must be a string{hint}, got "
+            f"{type(value).__name__}"
+        )
+    if not _PEP440_VERSION.fullmatch(str(value).strip()):
+        return (
+            f"Config key 'version' must be a PEP 440 version such as 1.0.0, "
+            f"got '{value}'"
+        )
+    return None
+
+
+def _normalize_version(config: Dict[str, Any], normalized: Dict[str, Any]) -> List[str]:
+    """Validate ``version``; ``null`` and ``""`` mean "not set"."""
+    raw = config.get("version")
+    if raw is None or raw == "":
+        return []
+    error = version_error(raw)
+    if error:
+        normalized.pop("version", None)
+        return [error]
+    normalized["version"] = str(raw).strip()
     return []
 
 

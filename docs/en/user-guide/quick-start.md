@@ -62,7 +62,30 @@ Installing dependencies with UV...
 
 ---> 100%
 
-✨ FastAPI project 'my-first-app' from 'fastapi-default' has been created.
+╭──────────────────────────────── Success ─────────────────────────────────╮
+│ ✨ Created .env from .env.example with a unique SECRET_KEY (git-ignored; │
+│ share .env.example instead)                                              │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────── Success ─────────────────────────────────╮
+│ ✨ FastAPI project 'my-first-app' from 'fastapi-default' has been        │
+│ created and saved to /home/jane/work!                                    │
+╰──────────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────── Next steps ─────────────────────────────────╮
+│ 1. Go to the project folder.                                                 │
+│      cd my-first-app                                                         │
+│ 2. Review .env: fastkit wrote it from .env.example with a unique SECRET_KEY. │
+│ 3. Start the development server and open http://127.0.0.1:8000/docs.         │
+│      fastkit runserver                                                       │
+│ 4. Run the tests.                                                            │
+│      uv run pytest                                                           │
+│ 5. Add a resource with its route, schemas, data layer and tests.             │
+│      fastkit addroute orders                                                 │
+│ 6. Read `src/main.py`, then `src/api/routes/items.py`, `src/crud/items.py`   │
+│    and `src/schemas/items.py`.                                               │
+│ 7. When you want more structure, create a project at the next level.         │
+│      fastkit init --level domain                                             │
+│ README.md lists the steps for a fresh checkout of the project.               │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 </div>

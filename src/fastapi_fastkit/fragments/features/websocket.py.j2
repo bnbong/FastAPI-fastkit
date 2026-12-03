@@ -65,6 +65,8 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
+# A WebSocket endpoint keeps the connection open and exchanges messages both ways.
+# https://fastapi.tiangolo.com/advanced/websockets/
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
     """Echo each text message to its sender and relay it to the other clients."""

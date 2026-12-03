@@ -35,5 +35,7 @@ def reset_domain_stores() -> Generator[None, None, None]:
 
 @pytest.fixture
 def client() -> Generator[TestClient, None, None]:
+    # TestClient sends requests straight to the app, without starting a server.
+    # https://fastapi.tiangolo.com/tutorial/testing/
     with TestClient(app) as c:
         yield c

@@ -90,6 +90,8 @@ def client_key(host: str | None) -> str:
     return str(address)
 
 
+# A middleware sees every request before the endpoints and can answer it itself.
+# https://fastapi.tiangolo.com/tutorial/middleware/
 class RateLimitMiddleware:
     """Apply one limit to every HTTP request (WebSocket traffic is not counted)."""
 

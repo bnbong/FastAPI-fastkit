@@ -13,4 +13,6 @@ def get_item_store() -> ItemStore:
     return item_store
 
 
+# An endpoint that declares `store: ItemStoreDep` gets what get_item_store() returns.
+# https://fastapi.tiangolo.com/tutorial/dependencies/
 ItemStoreDep = Annotated[ItemStore, Depends(get_item_store)]

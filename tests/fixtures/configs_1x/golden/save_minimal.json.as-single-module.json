@@ -7,10 +7,10 @@
   "package_manager": "poetry",
   "app_module": "src.main:app",
   "runtime": [
-    "fastapi",
+    "fastapi>=0.141.1",
     "pydantic",
-    "pydantic-settings",
-    "uvicorn"
+    "pydantic-settings>=2.15.0",
+    "uvicorn[standard]>=0.52.4"
   ],
   "dev": [
     "httpx",
@@ -22,7 +22,6 @@
     "pytest.ini",
     "requirements-dev.txt",
     "src/core/__init__.py",
-    "src/core/config.py",
     "src/core/pagination.py",
     "src/core/responses.py",
     "tests/test_pagination.py"

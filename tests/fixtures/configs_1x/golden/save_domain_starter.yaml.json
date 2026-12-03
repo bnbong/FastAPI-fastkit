@@ -18,14 +18,15 @@
     "alembic",
     "asyncpg",
     "email-validator",
-    "fastapi",
+    "fastapi>=0.141.1",
     "pwdlib[argon2]",
-    "pydantic",
-    "pydantic-settings",
+    "pydantic-settings>=2.15.0",
+    "pydantic>=2.13.5",
     "pyjwt[crypto]",
+    "python-dotenv>=1.2.3",
     "python-multipart",
     "sqlalchemy[asyncio]",
-    "uvicorn"
+    "uvicorn[standard]>=0.52.4"
   ],
   "dev": [
     "aiosqlite",

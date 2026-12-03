@@ -20,6 +20,8 @@ from {{ settings_module }} import settings
 
 def add_session_middleware(app: FastAPI) -> None:
     """Install the session middleware on ``app`` (call it before CORS)."""
+    # A middleware runs around every request; this one keeps the session in a cookie.
+    # https://fastapi.tiangolo.com/tutorial/middleware/
     app.add_middleware(
         SessionMiddleware,
         secret_key=settings.SECRET_KEY,

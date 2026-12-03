@@ -24,6 +24,8 @@ Pick this template when you want:
 
 If you don't need a database, start with `fastapi-domain-starter`.
 
+<!-- fastkit:next-steps -->
+
 ## Stack
 
 - FastAPI 0.141 / Starlette

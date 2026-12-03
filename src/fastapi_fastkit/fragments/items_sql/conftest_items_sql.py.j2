@@ -1,0 +1,101 @@
+{% include "header.j2" %}
+"""pytest fixtures.
+
+Every test runs on a fresh in-memory SQLite database (``engine``): the
+requests of a test share it through the ``get_db`` override, and the
+configured database is never touched.
+"""
+
+from collections.abc import AsyncIterator, Generator
+from importlib import import_module
+from pkgutil import iter_modules
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.pool import StaticPool
+
+{% set first_party = [
+    "from " ~ pkg ~ " import domains",
+    "from " ~ main_module ~ " import app",
+    "from " ~ db_module ~ " import Base, get_db",
+    "from " ~ items_module ~ ".models import Item",
+] %}
+{% if create_item_table %}
+{% set first_party = first_party + ["from " ~ items_module ~ " import router as items_routes"] %}
+{% endif %}
+{{ format_imports(first_party) }}
+
+
+def reset_stores() -> None:
+    """Call ``service.reset_store()`` of every domain package that has one.
+
+    Domains added later (``fastkit addroute <name>``) keep their records in
+    memory and follow this convention, so each test starts from empty stores
+    without edits here. The SQL-backed items start empty with every test's
+    fresh database instead.
+    """
+    for module in iter_modules(domains.__path__, prefix=f"{domains.__name__}."):
+        if module.ispkg:
+            domain = import_module(module.name)
+            reset = getattr(getattr(domain, "service", None), "reset_store", None)
+            if reset is not None:
+                reset()
+
+
+@pytest.fixture(autouse=True)
+def reset_domain_stores() -> Generator[None, None, None]:
+    reset_stores()
+    yield
+    reset_stores()
+
+
+@pytest.fixture
+def engine() -> AsyncEngine:
+    """A fresh in-memory SQLite database; the configured one is never touched."""
+    return create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+
+
+@pytest.fixture
+def sessions(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    return async_sessionmaker(engine, expire_on_commit=False)
+
+
+@pytest.fixture
+def client(
+    engine: AsyncEngine,
+    sessions: async_sessionmaker[AsyncSession],
+{% if create_item_table %}
+    monkeypatch: pytest.MonkeyPatch,
+{% endif %}
+) -> Generator[TestClient, None, None]:
+    async def get_test_db() -> AsyncIterator[AsyncSession]:
+        async with sessions() as session:
+            yield session
+
+    async def create_tables() -> None:
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all, tables=[Item.__table__])
+{% if create_item_table %}
+
+    async def skip_startup_ddl() -> None:
+        """The startup hook would create the table in the configured database."""
+
+    monkeypatch.setattr(items_routes, "create_item_table", skip_startup_ddl)
+{% endif %}
+
+    app.dependency_overrides[get_db] = get_test_db
+    try:
+        # TestClient sends requests straight to the app, without starting a server.
+        # https://fastapi.tiangolo.com/tutorial/testing/
+        with TestClient(app) as c:
+            c.portal.call(create_tables)
+            yield c
+            c.portal.call(engine.dispose)
+    finally:
+        app.dependency_overrides.pop(get_db, None)

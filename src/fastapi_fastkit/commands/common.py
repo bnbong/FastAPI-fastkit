@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple, cast
 import click
 from click import Context
 
+from fastapi_fastkit.backend.interactive.next_steps import render_next_steps
 from fastapi_fastkit.backend.main import get_deployment_success_message
 from fastapi_fastkit.backend.project_builder.config_schema import (
     ConfigSchemaError,
@@ -25,6 +26,8 @@ from fastapi_fastkit.backend.scaffolder import (
 )
 from fastapi_fastkit.catalog import load_catalog
 from fastapi_fastkit.core.settings import FastkitConfig
+from fastapi_fastkit.generation.guide import next_steps
+from fastapi_fastkit.generation.pipeline import README_FILE
 from fastapi_fastkit.generation.spec import (
     is_choice_config,
     is_template_name,
@@ -151,8 +154,8 @@ def scaffold(
         scripted callers can tell a failed run from a successful one. A user
         declining the in-place overwrite prompt is a cancel, not a failure,
         and keeps exit status 0.
-    :param report: Print the success message; a caller that reports the
-        result itself passes False.
+    :param report: Print the success message and the next steps; a caller
+        that reports the result itself passes False.
     :return: The scaffold result, or None when generation failed, was
         cancelled or was only previewed.
     """
@@ -185,7 +188,25 @@ def scaffold(
                 options.create_project_folder,
             )
         )
+        report_next_steps(result)
     return result
+
+
+def report_next_steps(result: ScaffoldResult) -> None:
+    """
+    Print the "Next steps" panel for a project a run created: true for that
+    run (folder, virtualenv, ``.env``) and the current OS.
+
+    :param result: A real run's result; a preview has nothing to report
+    """
+    if result.generation is None or result.environment is None:
+        return
+    environment = result.environment
+    render_next_steps(
+        next_steps(result.generation.facts, environment),
+        windows=environment.windows,
+        readme=README_FILE in result.generation.files,
+    )
 
 
 def load_config_file(

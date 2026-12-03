@@ -62,6 +62,8 @@ CorsOrigins = Annotated[
 ]
 
 
+# BaseSettings fills each field from an environment variable or .env, else its default.
+# https://fastapi.tiangolo.com/advanced/settings/
 class Settings(BaseSettings):
     """Project configuration."""
 
