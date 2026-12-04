@@ -68,7 +68,7 @@ $ fastkit init --template fastapi-auth-jwt --project-name accounts
 | GET | `/api/v1/users` | List Users |
 | GET | `/api/v1/users/{user_id}` | Read User |
 
-准备工作：首次运行不需要任何准备。应用使用本地的 SQLite 文件（`.env` 中的 `DATABASE_URL=sqlite:///./app.db`），fastkit 已经生成了 `.env`，并写入了唯一的 `SECRET_KEY`。“Next steps”面板会在首次启动之前运行 `uv run alembic upgrade head`。README 介绍了如何通过 `DATABASE_URL` 改用 PostgreSQL，以及如何通过 `FIRST_SUPERUSER_EMAIL` 和 `FIRST_SUPERUSER_PASSWORD` 预先创建一个超级用户。
+准备工作：首次运行不需要任何准备。应用使用本地的 SQLite 文件（`.env` 中的 `DATABASE_URL=sqlite:///./app.db`），fastkit 已经生成了 `.env`，并写入了唯一的 `SECRET_KEY`。“Next steps”面板列出了首次启动之前要运行的 `uv run alembic upgrade head`。README 介绍了如何通过 `DATABASE_URL` 改用 PostgreSQL，以及如何通过 `FIRST_SUPERUSER_EMAIL` 和 `FIRST_SUPERUSER_PASSWORD` 预先创建一个超级用户。
 
 <!-- fastkit:generated concepts security-jwt,dependencies,sql-databases -->
 

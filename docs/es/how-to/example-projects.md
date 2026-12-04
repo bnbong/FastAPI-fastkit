@@ -68,7 +68,7 @@ $ fastkit init --template fastapi-auth-jwt --project-name accounts
 | GET | `/api/v1/users` | List Users |
 | GET | `/api/v1/users/{user_id}` | Read User |
 
-Preparación: ninguna para una primera ejecución. La aplicación usa un archivo SQLite local (`DATABASE_URL=sqlite:///./app.db` en `.env`), y fastkit escribió `.env` con una `SECRET_KEY` única. El panel «Next steps» ejecuta `uv run alembic upgrade head` antes del primer arranque. El README explica cómo pasar a PostgreSQL con `DATABASE_URL` y cómo crear un superusuario inicial con `FIRST_SUPERUSER_EMAIL` y `FIRST_SUPERUSER_PASSWORD`.
+Preparación: ninguna para una primera ejecución. La aplicación usa un archivo SQLite local (`DATABASE_URL=sqlite:///./app.db` en `.env`), y fastkit escribió `.env` con una `SECRET_KEY` única. El panel «Next steps» muestra `uv run alembic upgrade head` como paso previo al primer arranque. El README explica cómo pasar a PostgreSQL con `DATABASE_URL` y cómo crear un superusuario inicial con `FIRST_SUPERUSER_EMAIL` y `FIRST_SUPERUSER_PASSWORD`.
 
 <!-- fastkit:generated concepts security-jwt,dependencies,sql-databases -->
 
