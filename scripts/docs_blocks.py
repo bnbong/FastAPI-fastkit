@@ -40,8 +40,11 @@ OPEN = re.compile(r"^<!-- fastkit:generated ([a-z][a-z0-9-]*)(?: +(\S.*?))? *-->
 CLOSE = "<!-- /fastkit:generated -->"
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
-#: Fixed words of the rendered blocks, by language. Stage 7 adds the six
-#: locales; a missing language or key falls back to English.
+#: Fixed words and sentence patterns of the rendered blocks, by language.
+#: Every language-dependent piece of a rendering is here, punctuation and
+#: list joins included. A translated language has every key of "en" with
+#: the same placeholders (tests/test_docs/test_locale_parity.py); a language
+#: without an entry, or a missing key, falls back to English.
 HEADINGS: Dict[str, Dict[str, str]] = {
     "en": {
         "level": "Level",
@@ -49,7 +52,7 @@ HEADINGS: Dict[str, Dict[str, str]] = {
         "template": "Template",
         "database_question": "Database question",
         "read_first": "Read first",
-        "preset": "preset",
+        "preset_template": "{template} (preset {preset})",
         "yes_default": "Yes (default: {default})",
         "no": "No",
         "option": "Option",
@@ -71,8 +74,10 @@ HEADINGS: Dict[str, Dict[str, str]] = {
         "rule_adds": "{when} adds {packages}.",
         "rule_note": "{when}: {message}",
         "any": "any {axis}",
-        "or": "or",
-        "and": "and",
+        "selection": "{axis} {values}",
+        "separator": ", ",
+        "join_or": "{items} or {last}",
+        "join_and": "{items} and {last}",
         "dev_package": "{package} (dev)",
         "package_manager": "Package manager",
         "dependency_file": "Dependency file",
@@ -191,8 +196,8 @@ def _code(value: str) -> str:
     return f"`{value}`"
 
 
-def _codes(values: Sequence[str]) -> str:
-    return ", ".join(_code(v) for v in values)
+def _codes(values: Sequence[str], lang: str) -> str:
+    return _text(lang, "separator").join(_code(v) for v in values)
 
 
 def _no_args(name: str, args: str) -> None:
@@ -208,8 +213,8 @@ def render_levels(args: str, lang: str) -> str:
     for level in catalog.levels:
         if level.preset:
             preset = catalog.preset(level.preset)
-            template = (
-                f"{_code(preset.template)} ({_text(lang, 'preset')} {_code(preset.id)})"
+            template = _text(lang, "preset_template").format(
+                template=_code(preset.template), preset=_code(preset.id)
             )
         else:
             template = _code(level.template or "")
@@ -265,8 +270,8 @@ def render_features(args: str, lang: str) -> str:
                 [
                     _code(option.id),
                     summary,
-                    _codes(option.runtime),
-                    _codes(option.dev),
+                    _codes(option.runtime, lang),
+                    _codes(option.dev, lang),
                     link,
                 ]
             )
@@ -280,7 +285,8 @@ def render_features(args: str, lang: str) -> str:
 def _join(values: Sequence[str], lang: str, word: str = "or") -> str:
     if len(values) < 2:
         return "".join(values)
-    return ", ".join(values[:-1]) + f" {_text(lang, word)} " + values[-1]
+    items = _text(lang, "separator").join(values[:-1])
+    return _text(lang, f"join_{word}").format(items=items, last=values[-1])
 
 
 def _selection(
@@ -292,7 +298,8 @@ def _selection(
         if choices == ("*",):
             parts.append(_text(lang, "any").format(axis=label))
         else:
-            parts.append(f"{label} {_join([_code(c) for c in choices], lang)}")
+            values = _join([_code(c) for c in choices], lang)
+            parts.append(_text(lang, "selection").format(axis=label, values=values))
     return _join(parts, lang, "and")
 
 

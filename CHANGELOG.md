@@ -115,6 +115,7 @@ Every 401 carries `WWW-Authenticate`, and each project reads its configuration f
 
 - The documentation is reorganised into Start, Learn, How-to, Reference and Contributing; the Learn track follows one project from `hello` to `production`, and old page addresses redirect to their new pages.
 - CLI reference tables and help texts are generated from the catalog and the CLI, and the configuration-file and environment-variable sections that described settings fastkit never read are removed.
+- The documentation translation script leaves code and generated blocks untouched, skips hand-translated pages and fails when a page could not be translated; its workflow offers only the provider the script supports.
 
 ### Upgrade notes for existing projects
 

@@ -56,7 +56,7 @@ Middleware setup, such as `setup_logging(app)` for structured logging, goes abov
 
 fastkit changes a template's `main.py` only by adding import lines and single statements at the two comment lines. It does not rewrite template code or the template's lifespan: a feature that needs startup or shutdown work brings it in its own router. The one exception is `single-file`: when a generated module needs the settings, fastkit moves them from `src/main.py` to `src/core/config.py` and prints a note, because the module would otherwise import `src.main`.
 
-## Features
+## Features {#features}
 
 <!-- fastkit:generated features -->
 
@@ -208,7 +208,7 @@ Container deployment files. Select with `--feature deployment=OPTION`; several o
 
 <!-- /fastkit:generated -->
 
-## FastAPI concepts
+## FastAPI concepts {#fastapi-concepts}
 
 <!-- fastkit:generated concepts -->
 

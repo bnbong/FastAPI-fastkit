@@ -183,12 +183,41 @@ def test_bad_blocks_are_refused(name: str, args: str, message: str) -> None:
         blocks.render(name, args, "en")
 
 
-def test_missing_locale_headings_fall_back_to_english() -> None:
-    assert (
-        blocks.render("package-managers", "", "de")
-        .split("\n")[1]
-        .startswith("| Package manager |")
+def test_missing_locale_headings_fall_back_to_english(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(blocks.HEADINGS, "de", {"check": "Prüfung"})
+    header = blocks.render("package-managers", "", "de").split("\n")[1]
+    assert header.startswith("| Package manager |")
+    monkeypatch.delitem(blocks.HEADINGS, "de")
+    header = blocks.render("package-managers", "", "de").split("\n")[1]
+    assert header.startswith("| Package manager |")
+
+
+def test_locale_headings_set_words_punctuation_and_joins(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Joins, separators and sentence patterns come from HEADINGS, so a
+    # language such as Japanese can drop the spaces around them.
+    monkeypatch.setitem(
+        blocks.HEADINGS,
+        "ja",
+        {
+            "separator": "、",
+            "join_or": "{items}または{last}",
+            "join_and": "{items}と{last}",
+            "selection": "{axis}が{values}",
+            "rule_requires": "{when}には{require}が必要です。",
+            "preset_template": "{template}(プリセット {preset})",
+        },
     )
+    rules = blocks.render("rules", "", "ja")
+    assert "`PostgreSQL`、`MySQL`または`SQLite`が必要です。" in rules
+    assert " or " not in rules and ", " not in rules
+    levels = blocks.render("levels", "", "ja")
+    assert "`fastapi-default`(プリセット `classic-layered`)" in levels
+    features = blocks.render("features", "", "ja")
+    assert "`, `" not in features
 
 
 # ------------------------------------------------- check and rewrite modes

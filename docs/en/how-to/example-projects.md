@@ -16,7 +16,7 @@ Besides the five levels, fastkit ships five example projects. Each one shows a s
 
 The endpoint lists come from the `/openapi.json` of each project, started with `uv run uvicorn` right after `uv sync`. Every example also answers `GET /health` with `{"status":"ok"}`, which the tables leave out.
 
-## fastapi-custom-response
+## fastapi-custom-response {#fastapi-custom-response}
 
 One response envelope for every JSON answer, errors included: `timestamp`, `status`, `code`, `path` and `message`. Exception handlers wrap `HTTPException`, validation errors and unhandled exceptions in the same envelope. The items live in a JSON file (`src/mocks/mock_items.json`), read and written asynchronously. It needs no setup beyond `uv sync`. The request after the table shows a 404 in the envelope.
 
@@ -46,7 +46,7 @@ $ curl -s http://127.0.0.1:8000/api/v1/items/999
 
 <!-- /fastkit:generated -->
 
-## fastapi-auth-jwt
+## fastapi-auth-jwt {#fastapi-auth-jwt}
 
 Accounts with access and refresh tokens. Refresh tokens rotate on every use, passwords are hashed with Argon2id, and dependencies guard routes by role and by scope. Users are stored with SQLModel; the login, register and refresh endpoints are rate limited.
 
@@ -78,7 +78,7 @@ Setup: none for a first run. The app uses a local SQLite file (`DATABASE_URL=sql
 
 <!-- /fastkit:generated -->
 
-## fastapi-sqlmodel
+## fastapi-sqlmodel {#fastapi-sqlmodel}
 
 SQLModel over an async engine, Alembic migrations, a generic CRUD base class and paginated list endpoints. One `DATABASE_URL` selects SQLite, PostgreSQL or MySQL, and the tests stay on SQLite.
 
@@ -115,7 +115,7 @@ For PostgreSQL or MySQL, the README section "Use PostgreSQL or MySQL" starts a l
 
 <!-- /fastkit:generated -->
 
-## fastapi-mcp
+## fastapi-mcp {#fastapi-mcp}
 
 A FastAPI app whose item endpoints are also MCP (Model Context Protocol) tools: `list_items`, `get_item`, `create_item`, `replace_item`, `update_item` and `delete_item`. Users log in with the OAuth2 password flow. Item reads are public; writes need the owner's token.
 
@@ -155,7 +155,7 @@ Setup: the user store is empty until you plug in your own (`get_users_db()` in `
 
 <!-- /fastkit:generated -->
 
-## fastapi-llm-agent
+## fastapi-llm-agent {#fastapi-llm-agent}
 
 A Claude chat agent that streams its reply over server-sent events and runs a tool-call loop with two bundled tools (`calculator`, `current_time`). Conversations are kept in memory behind an interface you can replace. The tests replace the Anthropic client with a scripted fake, so they need no key and no network.
 

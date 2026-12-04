@@ -16,6 +16,33 @@ ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
 EN = DOCS / "en"
 
+#: Languages whose docs/<lang>/ still holds the 1.x pages. The parity checks
+#: (test_locale_parity.py) run for every other language; a language's
+#: translation pull request removes it from this tuple.
+PENDING_LOCALES: Tuple[str, ...] = ("ko", "ja", "zh", "es", "fr", "de")
+
+#: Pages that are the same file in every language (changelog.md only
+#: includes the English CHANGELOG.md).
+SAME_IN_EVERY_LOCALE: Tuple[str, ...] = ("changelog.md",)
+
+#: English texts a translated page keeps unchanged, by page: table rows or
+#: sentences that are the API's or a tool's own words. The parity checks
+#: report any other English sentence of four words or more, and any table
+#: row with such a cell, that a translated page leaves in English. Add an
+#: entry here, reviewed, instead of rewording a text that must stay English.
+UNCHANGED_IN_TRANSLATIONS: Dict[str, Tuple[str, ...]] = {
+    # Endpoint summaries as the example projects' OpenAPI documents show them.
+    "how-to/example-projects.md": (
+        "| GET | `/api/v1/items/{item_id}` | Get item by ID |",
+        "| GET | `/api/v1/users/me/scopes` | Read Current User Scopes |",
+        "| POST | `/api/v1/auth/token` | Get an access token |",
+        "| GET | `/api/v1/users/me` | Get the current user |",
+        "| GET | `/api/v1/users` | List users (superusers only) |",
+        "| PATCH | `/api/v1/items/{item_id}` | Update some fields of an item |",
+        "| GET | `/api/v1/mcp-server` | Describe the MCP server |",
+    ),
+}
+
 
 def load_script(name: str, path: Path) -> ModuleType:
     """Import a script that is not part of a package from its file."""
@@ -37,6 +64,20 @@ def redirects() -> ModuleType:
     return load_script(
         "fastkit_docs_redirects", ROOT / "scripts" / "mkdocs_hooks" / "redirects.py"
     )
+
+
+def translate_script() -> ModuleType:
+    return load_script("fastkit_translate", ROOT / "scripts" / "translate.py")
+
+
+def locales() -> Tuple[str, ...]:
+    """Every docs language except English."""
+    return tuple(lang for lang in docs_blocks().LANGUAGES if lang != "en")
+
+
+def converted_locales() -> Tuple[str, ...]:
+    """The languages whose pages must match the English ones."""
+    return tuple(lang for lang in locales() if lang not in PENDING_LOCALES)
 
 
 def english_pages() -> List[str]:
