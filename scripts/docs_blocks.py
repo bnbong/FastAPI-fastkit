@@ -259,6 +259,49 @@ HEADINGS: Dict[str, Dict[str, str]] = {
         "title": "Título",
         "severity": "Gravedad",
     },
+    "fr": {
+        "level": "Niveau",
+        "description": "Description",
+        "template": "Template",
+        "database_question": "Question sur la base de données",
+        "read_first": "À lire en premier",
+        "preset_template": "{template} (preset {preset})",
+        "yes_default": "Oui (par défaut : {default})",
+        "no": "Non",
+        "option": "Option",
+        "summary": "Résumé",
+        "runtime": "Paquets d'exécution",
+        "dev": "Paquets de développement",
+        "link": "En savoir plus",
+        "docs": "Documentation",
+        "built_in": "Inclus dans chaque projet.",
+        "description_end": ". ",
+        "select_database": "Pour choisir une option, utilisez `--database OPTION`.",
+        "select_feature": "Pour choisir une option, utilisez `--feature {axis}=OPTION`.",
+        "select_feature_multi": (
+            "Pour choisir une option, utilisez `--feature {axis}=OPTION` ; "
+            "séparez plusieurs options par des virgules."
+        ),
+        # The axis label is a capitalised menu label, so it is quoted in « »
+        # after the values; the infinitive subject keeps the verb singular
+        # and avoids any article or elision before the inserted values.
+        "rule_requires": "Choisir {when} nécessite {require}.",
+        "rule_implies": "Choisir {when} sélectionne aussi {add}.",
+        "rule_adds": "Choisir {when} ajoute {packages}.",
+        "rule_note": "Avec {when} : {message}",
+        "any": "n'importe quelle option dans « {axis} »",
+        "selection": "{values} dans « {axis} »",
+        "separator": ", ",
+        "join_or": "{items} ou {last}",
+        "join_and": "{items} et {last}",
+        "join_selections": "{items} et {last}",
+        "dev_package": "{package} (pour le développement)",
+        "package_manager": "Gestionnaire de paquets",
+        "dependency_file": "Fichier de dépendances",
+        "check": "Vérification",
+        "title": "Titre",
+        "severity": "Gravité",
+    },
 }
 
 #: HEADINGS keys a language may set to an empty or whitespace-only text:
@@ -506,9 +549,9 @@ def _rule_text(catalog: "Catalog", rule: "Rule", lang: str) -> str:
         return _text(lang, "rule_adds").format(
             when=when, packages=_join(packages, lang, "and")
         )
-    # Note messages start with a label ("Info: ", Chinese "提示：") for the
-    # CLI; the list item says what the note is about instead.
-    message = re.sub(r"^[^\s:：]{1,12}(?::\s+|：\s*)", "", rule.message or "")
+    # Note messages start with a label ("Info: ", French "Info : ", Chinese
+    # "提示：") for the CLI; the list item says what the note is about instead.
+    message = re.sub(r"^[^\s:：]{1,12} ?(?::\s+|：\s*)", "", rule.message or "")
     return _text(lang, "rule_note").format(when=when, message=message)
 
 

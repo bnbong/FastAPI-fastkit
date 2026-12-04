@@ -252,8 +252,14 @@ def _note_rule(message: str) -> Any:
         ("Info: Redis is shared.", "Redis is shared."),
         ("提示：缓存和任务队列共用 Redis。", "缓存和任务队列共用 Redis。"),
         ("情報: Redis を共有します。", "Redis を共有します。"),
+        # French puts a space before the colon of the label.
+        ("Info : Redis est partagé.", "Redis est partagé."),
         # A message without a label is kept whole.
         ("Redis is shared: one server.", "Redis is shared: one server."),
+        (
+            "Redis est partagé : un seul serveur.",
+            "Redis est partagé : un seul serveur.",
+        ),
         (
             "缓存和任务队列共用 Redis：一个服务器。",
             "缓存和任务队列共用 Redis：一个服务器。",
@@ -278,6 +284,12 @@ def test_rule_note_of_the_catalog_reads_without_its_label() -> None:
     chinese = blocks.render("rules", "", "zh").splitlines()[-1]
     assert "提示" not in chinese
     assert chinese.endswith("时，缓存和任务队列都将使用 Redis（共享依赖）。")
+    french = blocks.render("rules", "", "fr").splitlines()[-1]
+    assert "Info" not in french
+    assert french.endswith(
+        "» : Redis sera utilisé à la fois pour le cache et pour la file de tâches "
+        "(dépendance partagée)."
+    )
 
 
 def test_selections_have_their_own_join(monkeypatch: pytest.MonkeyPatch) -> None:
