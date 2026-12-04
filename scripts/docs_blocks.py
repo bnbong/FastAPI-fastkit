@@ -125,6 +125,49 @@ HEADINGS: Dict[str, Dict[str, str]] = {
         "title": "제목",
         "severity": "심각도",
     },
+    "ja": {
+        "level": "レベル",
+        "description": "説明",
+        "template": "テンプレート",
+        "database_question": "データベースの質問",
+        "read_first": "最初に読むファイル",
+        "preset_template": "{template}(プリセット {preset})",
+        "yes_default": "あり(既定値: {default})",
+        "no": "なし",
+        "option": "オプション",
+        "summary": "概要",
+        "runtime": "実行時のパッケージ",
+        "dev": "開発用のパッケージ",
+        "link": "詳しく見る",
+        "docs": "ドキュメント",
+        "built_in": "すべてのプロジェクトに組み込まれています。",
+        # The Japanese axis descriptions end with their own 。, and Japanese
+        # puts no space between sentences.
+        "description_end": "",
+        "select_database": "オプションは `--database OPTION` で指定します。",
+        "select_feature": "オプションは `--feature {axis}=OPTION` で指定します。",
+        "select_feature_multi": (
+            "オプションは `--feature {axis}=OPTION` で指定します。複数の"
+            "オプションはカンマで区切ります。"
+        ),
+        # Each selection is quoted in 「」, so the particles that follow it
+        # need no space, whether it ends with a code span or with a word.
+        "rule_requires": "{when}には、{require}が必要です。",
+        "rule_implies": "{when}を選ぶと、{add}も選択されます。",
+        "rule_adds": "{when}を選ぶと、{packages} が追加されます。",
+        "rule_note": "{when}を選んだ場合、{message}",
+        "any": "「任意の{axis}」",
+        "selection": "「{axis}の {values}」",
+        "separator": "、",
+        "join_or": "{items} または {last}",
+        "join_and": "{items}、{last}",
+        "dev_package": "開発用の {package}",
+        "package_manager": "パッケージマネージャー",
+        "dependency_file": "依存関係ファイル",
+        "check": "チェック",
+        "title": "タイトル",
+        "severity": "重大度",
+    },
 }
 
 #: HEADINGS keys a language may set to an empty or whitespace-only text:

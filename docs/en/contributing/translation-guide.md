@@ -47,7 +47,7 @@ Level descriptions, feature labels and summaries, rule messages, concept titles 
 ```toml title="src/fastapi_fastkit/catalog/i18n/ko.toml"
 [levels."hello"]
 label = "Hello"
-description = "main.py 하나에 엔드포인트 3개, 메모리 데이터, 테스트가 들어 있습니다."
+description = "main.py 하나에 엔드포인트 3개와 메모리 데이터가 들어 있고, 테스트도 함께 제공됩니다."
 ```
 
 The overlays feed the generated blocks and the web generator page. To see every key to translate, print the English skeleton:

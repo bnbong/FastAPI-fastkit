@@ -47,7 +47,7 @@ $ python scripts/docs_blocks.py --check
 ```toml title="src/fastapi_fastkit/catalog/i18n/ko.toml"
 [levels."hello"]
 label = "Hello"
-description = "main.py 하나에 엔드포인트 3개, 메모리 데이터, 테스트가 들어 있습니다."
+description = "main.py 하나에 엔드포인트 3개와 메모리 데이터가 들어 있고, 테스트도 함께 제공됩니다."
 ```
 
 오버레이는 생성 블록과 웹 생성기 페이지에 텍스트를 제공합니다. 번역해야 할 모든 키를 보려면 영어 골격(skeleton)을 출력하세요.

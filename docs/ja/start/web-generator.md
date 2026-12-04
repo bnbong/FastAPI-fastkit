@@ -4,8 +4,8 @@ hide:
 ---
 # Web ジェネレーター
 
-ブラウザ上で fastkit のプロジェクトを作成できます。このページは fastkit のジェネレーターそのものを [Pyodide](https://pyodide.org/) で実行するため、ダウンロードする zip には、選んだオプションで実行した
-`fastkit init ... --no-venv` と同じファイルが入っています。入力した内容がブラウザの外に出ることはありません。
+ブラウザー上で fastkit のプロジェクトを作成できます。このページは fastkit のジェネレーターそのものを [Pyodide](https://pyodide.org/) で実行するため、ダウンロードする zip には、選んだオプションで実行した
+`fastkit init ... --no-venv` と同じファイルが入っています。入力した内容がブラウザーの外に出ることはありません。
 
 <div id="fastkit-generator" class="fkg" data-fkg-schema="1">
 <noscript>このページには JavaScript が必要です。JavaScript を使えない場合は、fastkit をインストールして <code>fastkit init</code> を実行してください。

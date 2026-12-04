@@ -208,7 +208,7 @@ def test_domain_postgresql_without_venv(tmp_path: Path) -> None:
             "Go to the project folder. cd api",
             "Create the virtual environment and install the dependencies. uv sync",
             ENV_WRITTEN,
-            "Start PostgreSQL and point the URL settings in .env at it.",
+            "Start PostgreSQL, then set the URL settings in .env to match.",
             RUN,
             "Run the tests. uv run pytest",
             EXTEND_DOMAIN,
@@ -237,7 +237,7 @@ def test_production_with_installed_venv(setup: Setup, tmp_path: Path) -> None:
         numbered(
             "Go to the project folder. cd shop",
             ENV_WRITTEN,
-            "Start PostgreSQL and point the URL settings in .env at it.",
+            "Start PostgreSQL, then set the URL settings in .env to match.",
             "Create the database tables. uv run alembic upgrade head",
             "Start the development server and open http://127.0.0.1:8000/docs. "
             "Or run it in containers with Docker Compose: "
