@@ -14,7 +14,7 @@ fastkit には、5 つのレベルのほかに 5 つのサンプルプロジェ�
 
 <!-- /fastkit:generated -->
 
-エンドポイントの一覧は、各プロジェクトで `uv sync` を実行した直後に `uv run uvicorn` で起動し、その `/openapi.json` から取得したものです。どのサンプルも `GET /health` に `{"status":"ok"}` で応答しますが、表には載せていません。
+エンドポイントの一覧は、各プロジェクトを `uv sync` の直後に `uv run uvicorn` で起動し、その `/openapi.json` から取得したものです。どのサンプルも `GET /health` に `{"status":"ok"}` で応答しますが、表には載せていません。
 
 ## fastapi-custom-response {#fastapi-custom-response}
 
@@ -146,7 +146,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/mcp
 401
 ```
 
-準備として、ユーザーストアは独自のものを組み込むまで(`src/auth/users.py` の `get_users_db()`)空のままです。ローカルで試す場合は、`.env` で `ENABLE_DEMO_USERS=true` にすると、パスワードが公開されている 3 つのデモアカウントが有効になります(`development` 以外の環境では拒否されます)。MCP のエンドポイントは、ユーザーの JWT か、`.env` の `MCP_API_KEY` に設定したキーを受け付けます。両方の使い方は README の "MCP Authentication" セクションにあります。
+準備として、ユーザーストアは独自のものを組み込むまで(`src/auth/users.py` の `get_users_db()`)空のままです。ローカルで試す場合は、`.env` で `ENABLE_DEMO_USERS=true` にすると、パスワードが公開されている 3 つのデモアカウントが有効になります(`development` 以外の環境では、デモアカウントの有効化は拒否されます)。MCP のエンドポイントは、ユーザーの JWT か、`.env` の `MCP_API_KEY` に設定したキーを受け付けます。両方の使い方は README の "MCP Authentication" セクションにあります。
 
 <!-- fastkit:generated concepts security-jwt,dependencies -->
 

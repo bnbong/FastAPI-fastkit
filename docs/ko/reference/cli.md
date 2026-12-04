@@ -46,7 +46,7 @@ Commands:
 
 ## fastkit init
 
-레벨이나 번들 템플릿(`--template`), 저장해 둔 구성(`--config`)으로 프로젝트를 만듭니다. 프로젝트 이름이 그 프로젝트가 사용하는 의존성의 이름과 같으면 생성을 거부합니다. 예를 들어 `--template fastapi-sqlmodel`로 만드는 프로젝트의 이름을 `sqlmodel`로 지으면, 패키지 관리자가 그 패키지를 설치하지 않기 때문입니다. 옵션을 실제로 사용하는 방법은 [레벨 고르기](../how-to/choose-a-level.md)와 [기능 커스터마이즈하기](../how-to/customise-features.md)에서 설명합니다.
+레벨이나 번들 템플릿(`--template`), 저장해 둔 설정 파일(`--config`)로 프로젝트를 만듭니다. `--template fastapi-sqlmodel`로 만드는 프로젝트의 이름이 `sqlmodel`인 경우처럼, 프로젝트 이름이 그 프로젝트가 사용하는 의존성의 이름과 같으면 생성을 거부합니다. 이름이 같으면 패키지 관리자가 그 패키지를 설치하지 않기 때문입니다. 옵션을 실제로 사용하는 방법은 [레벨 고르기](../how-to/choose-a-level.md)와 [기능 커스터마이즈하기](../how-to/customise-features.md)에서 설명합니다.
 
 <!-- fastkit:generated cli init -->
 
@@ -177,7 +177,7 @@ Packages
 
 ## fastkit addroute
 
-프로젝트에 리소스(라우트, 스키마, 데이터 계층, 테스트)를 추가하고 그 라우터를 등록합니다. `single-file` 프로젝트에서는 라우트에 필요한 `src/api`, `src/crud`, `src/schemas`, `src/core` 패키지도 함께 만듭니다. `hello` 프로젝트에는 라우트를 추가하지 않으며, 대신 `main.py`에 엔드포인트를 직접 추가하라고 안내합니다. 자세한 과정은 [앱 확장하기](../learn/extend.md)에서 단계별로 설명합니다.
+프로젝트에 리소스(라우트, 스키마, 데이터 계층, 테스트)를 추가하고 그 라우터를 등록합니다. `single-file` 프로젝트에서는 라우트에 필요한 `src/api`, `src/crud`, `src/schemas`, `src/core` 패키지도 함께 만듭니다. `hello` 프로젝트에는 리소스를 추가하지 않으며, 대신 `main.py`에 엔드포인트를 직접 추가하라고 안내합니다. 자세한 과정은 [앱 확장하기](../learn/extend.md)에서 단계별로 설명합니다.
 
 <!-- fastkit:generated cli addroute -->
 

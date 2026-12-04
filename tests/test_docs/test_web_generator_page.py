@@ -254,7 +254,9 @@ def test_stylesheet_is_in_extra_css_and_script_is_not_global() -> None:
     assert "  - css/web-generator.css" in [
         line.rstrip() for line in extra_css.splitlines()
     ]
-    extra_js = text.split("extra_javascript:", 1)[1]
+    extra_js = (
+        text.split("extra_javascript:", 1)[1] if "extra_javascript:" in text else ""
+    )
     assert "web-generator" not in extra_js
 
 

@@ -6,7 +6,7 @@ Cette page parcourt le fichier `main.py` du projet `shop` créé dans [Générer
 
 Lisez `main.py` de haut en bas. La première fois que le fichier utilise une notion de FastAPI, un commentaire d'une ou deux lignes l'explique et se termine par le lien vers la page du tutoriel FastAPI qui la traite. Chaque notion n'est commentée qu'une seule fois : un endpoint plus loin qui fait la même chose n'a donc pas de commentaire.
 
-Pour suivre, démarrez le serveur dans le dossier du projet avec `fastkit runserver` et envoyez les requêtes ci-dessous depuis un second terminal. Les articles sont gardés en mémoire : si vous avez déjà créé des articles dans `/docs`, redémarrez d'abord le serveur. Sinon, vos identifiants différeront de ceux de cette page : utilisez alors l'identifiant renvoyé par votre requête POST. Vous pouvez aussi envoyer les mêmes requêtes depuis <http://127.0.0.1:8000/docs> avec « Try it out ».
+Pour suivre, démarrez le serveur dans le dossier du projet avec `fastkit runserver` et envoyez les requêtes ci-dessous depuis un second terminal. Les articles sont gardés en mémoire : si vous avez déjà créé des articles dans `/docs`, redémarrez d'abord le serveur. Si vous ne le redémarrez pas, vos identifiants différeront de ceux de cette page : utilisez alors l'identifiant renvoyé par votre requête POST. Vous pouvez aussi envoyer les mêmes requêtes depuis <http://127.0.0.1:8000/docs> avec « Try it out ».
 
 ## L'application et les modèles
 

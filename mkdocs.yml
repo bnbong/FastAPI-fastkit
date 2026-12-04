@@ -292,19 +292,14 @@ markdown_extensions:
   - admonition
   - pymdownx.details
   # PyMdown Extensions
-  - pymdownx.highlight:  # necessary for code blocks & termynal
+  - pymdownx.highlight:  # necessary for code blocks
       anchor_linenums: true
       line_spans: __span
       pygments_lang_class: true
-  - pymdownx.inlinehilite  # necessary for code blocks & termynal
-  - pymdownx.snippets  # necessary for code blocks & termynal
-  - pymdownx.superfences  # necessary for code blocks & termynal
+  - pymdownx.inlinehilite  # necessary for code blocks
+  - pymdownx.snippets
+  - pymdownx.superfences  # necessary for code blocks
 
 extra_css:
-  - css/termynal.css
   - css/custom.css
   - css/web-generator.css
-
-extra_javascript:
-  - js/termynal.js
-  - js/custom.js

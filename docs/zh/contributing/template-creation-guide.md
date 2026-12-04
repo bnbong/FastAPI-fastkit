@@ -6,7 +6,7 @@
 
 每个模板都是 `src/fastapi_fastkit/fastapi_project_template/` 下的一个文件夹，以模板 id 命名（`fastapi-<purpose>`，例如 `fastapi-auth-jwt`）。同一目录下的 `modules/` 不是模板：其中存放的是 `fastkit addroute` 写入的文件。
 
-fastkit 复制模板时，以 `-tpl` 结尾的文件会去掉这个后缀：`src/main.py-tpl` 变成 `src/main.py`，`.env.example-tpl` 变成 `.env.example`。每个 Python 文件都必须以 `.py-tpl` 结尾；只要有一个普通的 `.py` 文件，检查就会失败。生成项目时，会替换复制后文件中的四个占位符：`<project_name>`、`<author>`、`<author_email>` 和 `<description>`。
+fastkit 复制模板时，以 `-tpl` 结尾的文件会去掉这个后缀：`src/main.py-tpl` 变成 `src/main.py`，`.env.example-tpl` 变成 `.env.example`。每个 Python 文件都必须以 `.py-tpl` 结尾；只要有一个不带 `-tpl` 后缀的 `.py` 文件，检查就会失败。生成项目时，会替换复制后文件中的四个占位符：`<project_name>`、`<author>`、`<author_email>` 和 `<description>`。
 
 一个模板至少需要：
 
@@ -103,7 +103,7 @@ app = FastAPI(
 ```
 
 - 第一行是一句话，并且不提及 fastkit；第二行只有 URL，并且必须是 catalog 中某个 `[[concepts]]` 条目的 URL。两行都不超过 88 列。
-- 一个模板中每个概念最多链接一次。`level` 模板中注释的 id 必须与它在 catalog 中的 `concepts` 列表完全一致；`example` 模板中的注释必须包含在它的列表中。
+- 一个模板中每个概念最多链接一次。`level` 模板中注释的 id 必须与它在 catalog 中的 `concepts` 列表完全一致；`example` 模板中注释的 id 必须包含在它的列表中。
 - 该注释块紧贴在代码上方：不能放在 import 块内部，也不能放在装饰器和它所装饰的函数之间。
 - `modules/` 下的文件不带概念注释。
 

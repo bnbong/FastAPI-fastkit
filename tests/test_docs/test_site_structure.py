@@ -1,7 +1,8 @@
 # --------------------------------------------------------------------------
 # Test cases for the structure of the English documentation: the nav and the
 # pages agree, the Learn pages link the FastAPI documentation through
-# generated blocks, and pages hold no termy blocks or PR references.
+# generated blocks, and pages hold no PR references. No page in any
+# language uses termy blocks, whose assets were removed.
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
@@ -11,10 +12,12 @@ from typing import List
 import pytest
 
 from .docs_support import (
+    DOCS,
     EN,
     ROOT,
     docs_blocks,
     english_pages,
+    locales,
     nav,
     nav_pages,
     read,
@@ -113,8 +116,22 @@ def test_fastapi_links_come_from_the_catalog() -> None:
 
 
 def test_no_termy_blocks() -> None:
-    found = [page for page in english_pages() if 'class="termy"' in read(EN / page)]
+    # The terminal animation assets are gone, so a termy block in any
+    # language would render as a plain code block.
+    found = [
+        f"{lang}/{page}"
+        for lang in ("en",) + locales()
+        for page in english_pages()
+        if (DOCS / lang / page).is_file() and "termy" in read(DOCS / lang / page)
+    ]
     assert not found, found
+
+
+def test_no_terminal_animation_assets() -> None:
+    mkdocs = read(ROOT / "mkdocs.yml")
+    assert "termynal" not in mkdocs
+    for name in ("css/termynal.css", "js/termynal.js", "js/custom.js"):
+        assert not (DOCS / name).exists(), name
 
 
 def _pr_references(text: str) -> List[str]:

@@ -125,7 +125,7 @@ HTTP/1.1 422 Unprocessable Entity
 
 ## async def o def
 
-Todos los endpoints de `main.py` son funciones `async def`. Dentro de `async def` puedes usar `await` con otro código asíncrono, como un driver de base de datos asíncrono o un cliente HTTP asíncrono, y el servidor atiende otros requests mientras uno espera. Estos endpoints solo leen y escriben en un diccionario, así que nunca esperan. Usa un `def` normal cuando un endpoint llama a una biblioteca que bloquea (uno que no se usa con `await`): FastAPI lo ejecuta entonces en un pool de hilos, de modo que no retiene los demás requests.
+Todos los endpoints de `main.py` son funciones `async def`. Dentro de `async def` puedes usar `await` con otro código asíncrono, como un driver de base de datos asíncrono o un cliente HTTP asíncrono, y el servidor atiende otros requests mientras uno espera. Estos endpoints solo leen y escriben en un diccionario, así que nunca esperan. Usa un `def` normal cuando un endpoint llama a una biblioteca que bloquea (una que no se usa con `await`): FastAPI lo ejecuta entonces en un pool de hilos, de modo que no retiene los demás requests.
 
 ## Documentación de FastAPI
 

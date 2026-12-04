@@ -103,7 +103,7 @@ app = FastAPI(
 ```
 
 - La première ligne est une seule phrase et ne nomme pas fastkit ; la seconde ligne contient l'URL seule, qui doit être l'URL d'une entrée `[[concepts]]` du catalogue. Les deux lignes tiennent en 88 colonnes.
-- Un template renvoie vers chaque concept au plus une fois. Les identifiants des commentaires d'un template `level` doivent être exactement ceux de sa liste `concepts` dans le catalogue ; les commentaires d'un template `example` doivent figurer dans sa liste.
+- Un template renvoie vers chaque concept au plus une fois. Les identifiants des commentaires d'un template `level` doivent être exactement ceux de sa liste `concepts` dans le catalogue ; les identifiants des commentaires d'un template `example` doivent figurer dans sa liste.
 - Le bloc se place juste au-dessus du code : ni à l'intérieur d'un bloc d'imports, ni entre un décorateur et sa fonction.
 - Les fichiers sous `modules/` ne portent aucun commentaire de concept.
 

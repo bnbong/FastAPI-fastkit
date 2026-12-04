@@ -117,7 +117,7 @@ async def read_root(
 
 FastAPI no escucha los requests por sí mismo. El servidor es uvicorn: acepta las conexiones HTTP y pasa cada request a `app` mediante ASGI, la interfaz estándar entre los servidores web de Python y las aplicaciones. `fastkit runserver` inicia uvicorn con `main:app`, que significa «el objeto `app` de `main.py`».
 
-A partir de los paths, las anotaciones de tipos y los tipos de retorno, FastAPI escribe una descripción OpenAPI de tu API: un documento JSON en `/openapi.json` que enumera cada endpoint, sus parámetros y sus responses. Las páginas de `/docs` y `/redoc` se construyen a partir de ese documento. Muestran lo que FastAPI puede leer del código: los paths, los parámetros, los modelos y los códigos de estado que declaras. Un response que solo lanzas dentro de una función, como el 404 de `read_item`, no aparece a menos que lo declares.
+A partir de los paths, las anotaciones de tipos y los tipos de retorno, FastAPI escribe una descripción OpenAPI de tu API: un documento JSON en `/openapi.json` que enumera cada endpoint, sus parámetros y sus responses. Las páginas de `/docs` y `/redoc` se construyen a partir de ese documento. Muestran lo que FastAPI puede leer del código: los paths, los parámetros, los modelos y los códigos de estado que declaras. Un response que solo produces al lanzar una excepción dentro de una función, como el 404 de `read_item`, no aparece a menos que lo declares.
 
 ## Documentación de FastAPI
 

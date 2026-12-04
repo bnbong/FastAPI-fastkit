@@ -161,7 +161,7 @@ UserRepositoryDep = Annotated[UserRepository, Depends(get_user_repository)]
 
 `uv run pytest -q` meldet jetzt `91 passed`: die 74 Tests, die das Projekt mitgebracht hat, und 17 neue in `tests/test_users.py`.
 
-Zwischen `hello` und `layered` liegt die Stufe `single-file`: die ganze Anwendung in einer einzigen `src/main.py`, dazu Einstellungen und Tests. Dort legt `fastkit addroute` bei der ersten Verwendung die Pakete `api`, `crud`, `schemas` und `core` rund um `src/main.py` an.
+Zwischen `hello` und `layered` liegt die Stufe `single-file`: Die ganze Anwendung steckt in einer einzigen `src/main.py`, und das Projekt enthält außerdem Einstellungen und Tests. Dort legt `fastkit addroute` bei der ersten Verwendung die Pakete `api`, `crud`, `schemas` und `core` rund um `src/main.py` an.
 
 ## FastAPI-Dokumentation
 

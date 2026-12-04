@@ -16,7 +16,7 @@
 
 <!-- /fastkit:generated -->
 
-`hello`는 `fastapi-hello`를 그대로 복사하며 기능 옵션을 받지 않습니다. 나머지 레벨은 각각 프리셋 하나를 지정하고, 그 프리셋이 프로젝트의 출발점이 되는 템플릿을 지정합니다. `production`은 `domain-starter` 프리셋 위에 PostgreSQL, Alembic, JWT, Coverage, 구조화된 로깅, ruff, GitHub Actions, Docker, docker-compose를 고정으로 선택한 구성입니다. 이 선택은 기능 커스터마이즈 단계에서 바꾸거나 `--feature`로 바꿀 수 있습니다. fastkit 1.x에서 저장한 구성 파일에 `minimal` 프리셋이 지정되어 있어도 그대로 불러올 수 있습니다. 이제 `minimal`은 `single-module`을 뜻합니다.
+`hello`는 `fastapi-hello`를 그대로 복사하며 기능 옵션을 받지 않습니다. 나머지 레벨은 각각 프리셋 하나를 지정하고, 그 프리셋이 프로젝트의 출발점이 되는 템플릿을 지정합니다. `production`은 `domain-starter` 프리셋에 PostgreSQL, Alembic, JWT, Coverage, 구조화된 로깅, ruff, GitHub Actions, Docker, docker-compose를 미리 선택해 둔 구성입니다. 이 선택은 기능 커스터마이즈 단계에서 바꾸거나 `--feature`로 바꿀 수 있습니다. fastkit 1.x에서 저장한 설정 파일에 `minimal` 프리셋이 지정되어 있어도 그대로 불러올 수 있습니다. 이제 `minimal`은 `single-module`을 뜻합니다.
 
 ## 생성된 파일이 놓이는 위치
 
@@ -30,7 +30,7 @@
 | 준비 상태 프로브(데이터베이스나 Redis 캐시를 사용할 때) | `src/features/readiness.py` | `src/features/readiness.py` | `src/app/features/readiness.py` |
 | 페이지네이션 | 기능을 선택한 경우 `src/core/pagination.py` | `src/core/pagination.py` | `src/app/core/pagination.py` |
 
-생성된 모듈은 설정 모듈에서 구성을 읽고, 설정 모듈은 `.env`를 불러옵니다. `layered`, `domain`, `production` 레벨에서 PostgreSQL, MySQL, SQLite 중 하나를 선택하면 예제 `/items` API가 아이템을 그 데이터베이스에 저장합니다. MongoDB나 Redis를 선택하면 예제 API는 자체 저장소를 계속 사용하며, fastkit은 이 사실을 안내 메시지와 `README.md`에 적어 둡니다.
+생성된 모듈은 설정 모듈에서 설정값을 읽고, 설정 모듈은 `.env`를 불러옵니다. `layered`, `domain`, `production` 레벨에서 PostgreSQL, MySQL, SQLite 중 하나를 선택하면 예제 `/items` API가 아이템을 그 데이터베이스에 저장합니다. MongoDB나 Redis를 선택하면 예제 API는 자체 저장소를 계속 사용하며, fastkit은 이 사실을 안내 메시지와 `README.md`에 적어 둡니다.
 
 ## 테스트 도구와 린트 도구
 

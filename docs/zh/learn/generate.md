@@ -117,7 +117,7 @@ async def read_root(
 
 FastAPI 本身并不监听请求。负责这件事的服务器是 uvicorn：它接受 HTTP 连接，并通过 ASGI 把每个请求交给 `app`。ASGI 是 Python Web 服务器与应用之间的标准接口。`fastkit runserver` 会以 `main:app` 启动 uvicorn，意思是“`main.py` 中的 `app` 对象”。
 
-FastAPI 会根据路径、类型提示和返回类型，为你的 API 编写一份 OpenAPI 描述。它是位于 `/openapi.json` 的 JSON 文档，列出每个端点及其参数和响应。`/docs` 和 `/redoc` 两个页面就是根据这份文档生成的。它们展示的是 FastAPI 能从代码中读到的内容，也就是你声明的路径、参数、模型和状态码。如果某个响应只是在函数内部抛出，例如 `read_item` 的 404，那么除非你声明它，否则它不会出现在文档中。
+FastAPI 会根据路径、类型提示和返回类型，为你的 API 编写一份 OpenAPI 描述。它是位于 `/openapi.json` 的 JSON 文档，列出每个端点及其参数和响应。`/docs` 和 `/redoc` 两个页面就是根据这份文档生成的。它们展示的是 FastAPI 能从代码中读到的内容，也就是你声明的路径、参数、模型和状态码。如果某个响应只来自函数内部抛出的异常，例如 `read_item` 的 404，那么除非你声明它，否则它不会出现在文档中。
 
 ## FastAPI 文档
 

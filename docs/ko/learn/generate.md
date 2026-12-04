@@ -56,7 +56,7 @@ Create the project? [Y/n]:
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-Author 행의 값은 `git config`에서 가져옵니다(이 예시에서는 git에 이름이 설정되어 있지 않았습니다). fastkit은 `shop/.venv`에 가상 환경을 만들고 그 안에 패키지를 설치했습니다. Next steps 패널은 앞으로 할 일을 정리한 목록이며, 프로젝트의 `README.md`에도 같은 내용이 들어 있습니다. `fastkit init --no-venv`로 실행하면 fastkit은 파일만 만듭니다. 이 경우에는 git에서 프로젝트를 클론했을 때와 마찬가지로 프로젝트 폴더에서 `uv sync`를 실행해 `.venv`를 나중에 만듭니다.
+Author 행의 값은 `git config`에서 가져옵니다(이 예시에서는 git에 작성자 이름이 설정되어 있지 않았습니다). fastkit은 `shop/.venv`에 가상 환경을 만들고 그 안에 패키지를 설치했습니다. Next steps 패널은 앞으로 할 일을 정리한 목록이며, 프로젝트의 `README.md`에도 같은 내용이 들어 있습니다. `fastkit init --no-venv`로 실행하면 fastkit은 파일만 만듭니다. 이 경우에는 git에서 프로젝트를 클론했을 때와 마찬가지로 프로젝트 폴더에서 `uv sync`를 실행해 `.venv`를 나중에 만듭니다.
 
 ## fastkit이 만든 파일
 
