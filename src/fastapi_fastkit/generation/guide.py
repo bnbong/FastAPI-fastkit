@@ -180,11 +180,15 @@ def _next_level(catalog: Catalog, level: Level) -> Optional[str]:
     return ids[position + 1] if position + 1 < len(ids) else None
 
 
-def _join(names: Sequence[str]) -> str:
-    """``("A",)`` -> ``A``; ``("A", "B", "C")`` -> ``A, B and C``."""
+def _join(names: Sequence[str], guide: Mapping[str, str]) -> str:
+    """
+    ``("A",)`` -> ``A``; ``("A", "B", "C")`` -> ``A, B and C`` in English,
+    with the separator and the last join of the guide's language.
+    """
     if len(names) <= 1:
         return "".join(names)
-    return f"{', '.join(names[:-1])} and {names[-1]}"
+    items = guide["list_separator"].join(names[:-1])
+    return guide["list_and"].format(items=items, last=names[-1])
 
 
 # ------------------------------------------------------------------
@@ -267,7 +271,9 @@ def _services_step(facts: ProjectFacts, guide: Mapping[str, str]) -> Optional[St
     # No ``docker compose up -d <service>``: the generated docker-compose.yml
     # does not publish the database ports, so the app run on the host could
     # not reach them.
-    return Step("services", guide["services"].format(services=_join(facts.services)))
+    return Step(
+        "services", guide["services"].format(services=_join(facts.services, guide))
+    )
 
 
 def _extend_step(

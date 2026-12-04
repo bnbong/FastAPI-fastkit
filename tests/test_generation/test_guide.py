@@ -901,3 +901,28 @@ def test_browser_modules_import_only_the_catalog_layer(
     ]
     assert imported
     assert offenders == []
+
+
+@pytest.mark.parametrize(
+    "lang, services, expected",
+    [
+        ("en", ("PostgreSQL",), "Start PostgreSQL and"),
+        ("en", ("PostgreSQL", "Redis"), "Start PostgreSQL and Redis and"),
+        (
+            "en",
+            ("PostgreSQL", "MongoDB", "Redis"),
+            "Start PostgreSQL, MongoDB and Redis",
+        ),
+        ("ko", ("PostgreSQL", "Redis"), "필요한 서비스(PostgreSQL 및 Redis)를"),
+        ("ja", ("PostgreSQL", "MongoDB", "Redis"), "PostgreSQL、MongoDBとRedis を起動"),
+        ("de", ("PostgreSQL", "Redis"), "Starte PostgreSQL und Redis"),
+    ],
+)
+def test_services_are_listed_in_the_guide_language(
+    lang: str, services: Tuple[str, ...], expected: str
+) -> None:
+    catalog = load_catalog(lang)
+    facts = replace(DOMAIN_PG, services=services)
+    steps = next_steps(facts, catalog=catalog)
+    text = next(step.text for step in steps if step.id == "services")
+    assert text.startswith(expected)

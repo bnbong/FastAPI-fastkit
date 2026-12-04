@@ -19,7 +19,7 @@ EN = DOCS / "en"
 #: Languages whose docs/<lang>/ still holds the 1.x pages. The parity checks
 #: (test_locale_parity.py) run for every other language; a language's
 #: translation pull request removes it from this tuple.
-PENDING_LOCALES: Tuple[str, ...] = ("ko", "ja", "zh", "es", "fr", "de")
+PENDING_LOCALES: Tuple[str, ...] = ("ja", "zh", "es", "fr", "de")
 
 #: Pages that are the same file in every language (changelog.md only
 #: includes the English CHANGELOG.md).
@@ -123,3 +123,24 @@ def nav() -> List[Tuple[Tuple[str, ...], str]]:
 
 def nav_pages() -> List[str]:
     return [page for _, page in nav()]
+
+
+def nav_labels() -> List[str]:
+    """Every section and page label of the mkdocs.yml nav, in nav order."""
+    labels: List[str] = []
+    for path, _ in nav():
+        labels.extend(label for label in path if label not in labels)
+    return labels
+
+
+def nav_translations(lang: str) -> Dict[str, str]:
+    """The ``nav_translations`` of ``lang`` in the mkdocs.yml i18n plugin."""
+    import yaml
+
+    config = yaml.safe_load(read(ROOT / "mkdocs.yml"))
+    for plugin in config.get("plugins", []):
+        if isinstance(plugin, dict) and "i18n" in plugin:
+            for language in plugin["i18n"]["languages"]:
+                if language.get("locale") == lang:
+                    return dict(language.get("nav_translations") or {})
+    return {}

@@ -646,12 +646,39 @@ def check_locale(docs: Path, lang: str) -> List[str]:
     return problems
 
 
+def nav_problems(
+    lang: str,
+    labels: Iterable[str],
+    translations: Mapping[str, str],
+    complete: bool = True,
+) -> List[str]:
+    """
+    The ``nav_translations`` of ``lang`` in mkdocs.yml against the nav: no
+    label the nav lacks, and with ``complete`` every section and page label.
+    """
+    labels = list(labels)
+    problems = [
+        f"mkdocs.yml: nav_translations of '{lang}' lacks '{label}'; "
+        f"add its translation"
+        for label in labels
+        if complete and not str(translations.get(label) or "").strip()
+    ]
+    problems.extend(
+        f"mkdocs.yml: nav_translations of '{lang}' has '{label}', which the "
+        f"nav lacks; remove it"
+        for label in translations
+        if label not in labels
+    )
+    return problems
+
+
 def headings_problems(
     lang: str, headings: Mapping[str, Mapping[str, str]], complete: bool = True
 ) -> List[str]:
     """
     ``HEADINGS[lang]`` of scripts/docs_blocks.py against the English entry:
-    no unknown key, the same placeholders, and with ``complete`` every key.
+    no unknown key, the same placeholders, no blank text except for the
+    keys of ``BLANK_ALLOWED``, and with ``complete`` every key.
     """
     english = headings["en"]
     entry = headings.get(lang)
@@ -681,6 +708,6 @@ def headings_problems(
                     f"HEADINGS['{lang}']['{key}'] must use the placeholders "
                     f"{sorted(want)}, not {sorted(have)}"
                 )
-            if not entry[key].strip():
+            if not entry[key].strip() and key not in docs_blocks().BLANK_ALLOWED:
                 problems.append(f"HEADINGS['{lang}']['{key}'] is empty")
     return problems

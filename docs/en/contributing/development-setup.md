@@ -70,7 +70,7 @@ The pre-commit hooks run the same isort, black and mypy commands, plus whitespac
 - Every `subprocess` call passes `encoding="utf-8", errors="replace"`.
 - Platform differences (Windows paths of virtual environments, executables, console encoding, file removal) go through `src/fastapi_fastkit/utils/platform.py`.
 - Tests must pass on Windows: no hard-coded `/tmp`, no expected paths joined with `/`, a POSIX-only skip for `chmod` tests. To test a Windows branch, patch the check in `src/fastapi_fastkit/utils/platform.py`; never patch `os.name`.
-- Keep each file's line endings: several files in the repository use CRLF.
+- Keep each file's line endings.
 - New code comes with behaviour tests.
 
 ### Options and generated code

@@ -224,7 +224,11 @@ base_dependencies = []
 """
     + "\n".join(f'{key} = "{key}"' for key in GUIDE_KEYS if not GUIDE_KEYS[key])
     + "\n"
-    + "\n".join(f'{key} = "{{services}}"' for key in GUIDE_KEYS if GUIDE_KEYS[key])
+    + "\n".join(
+        f'{key} = "' + "".join(f"{{{name}}}" for name in sorted(GUIDE_KEYS[key])) + '"'
+        for key in GUIDE_KEYS
+        if GUIDE_KEYS[key]
+    )
     + """
 
 [[levels]]
