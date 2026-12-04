@@ -53,7 +53,7 @@ class TestBundledGuide:
     def test_every_guide_key_has_text(self) -> None:
         assert set(CATALOG.guide) == set(GUIDE_KEYS)
         assert CATALOG.guide["services"] == (
-            "Start {services} and point the URL settings in .env at it."
+            "Start {services}, then set the URL settings in .env to match."
         )
 
     def test_levels_and_templates_have_read_first(self) -> None:

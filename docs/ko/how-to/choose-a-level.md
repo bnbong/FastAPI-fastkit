@@ -23,8 +23,8 @@
 
 | 레벨 | 설명 | 템플릿 | 데이터베이스 질문 | 먼저 읽을 파일 |
 | --- | --- | --- | --- | --- |
-| `hello` | main.py 하나에 엔드포인트 3개, 메모리 데이터, 테스트가 들어 있습니다. | `fastapi-hello` | 아니요 | `main.py`를 위에서 아래로 읽어 보세요. 각 주석에는 해당 코드를 설명하는 FastAPI 튜토리얼 페이지의 링크가 있습니다. |
-| `single-file` | 설정과 테스트를 포함한 앱 전체가 모듈 하나에 들어 있습니다. | `fastapi-single-module`(프리셋 `single-module`) | 예(기본값: None) | `src/main.py`를 읽어 보세요. 설정, 앱, 라우트가 모듈 하나에 모여 있습니다. |
+| `hello` | main.py 하나에 엔드포인트 3개와 메모리 데이터가 들어 있고, 테스트도 함께 제공됩니다. | `fastapi-hello` | 아니요 | `main.py`를 위에서 아래로 읽어 보세요. 각 주석에는 해당 코드를 설명하는 FastAPI 튜토리얼 페이지의 링크가 있습니다. |
+| `single-file` | 앱 전체를 모듈 하나에 담은 구조이며, 설정과 테스트도 함께 제공됩니다. | `fastapi-single-module`(프리셋 `single-module`) | 예(기본값: None) | `src/main.py`를 읽어 보세요. 설정, 앱, 라우트가 모듈 하나에 모여 있습니다. |
 | `layered` | 라우트, CRUD, 스키마, 코어 설정이 계층별로 나뉘어 있습니다. | `fastapi-default`(프리셋 `classic-layered`) | 예(기본값: None) | `src/main.py`를 읽은 다음 `src/api/routes/items.py`, `src/crud/items.py`, `src/schemas/items.py`를 읽어 보세요. |
 | `domain` | 도메인마다 라우터, 서비스, 리포지토리를 담은 패키지가 하나씩 있습니다. | `fastapi-domain-starter`(프리셋 `domain-starter`) | 예(기본값: None) | `src/app/main.py`를 읽은 다음 `src/app/domains/items/`의 `router.py`, `service.py`, `repository.py`를 읽어 보세요. |
 | `production` | 도메인형에 PostgreSQL, Alembic, JWT, CI, Docker를 더한 구성입니다. | `fastapi-domain-starter`(프리셋 `domain-starter`) | 예(기본값: PostgreSQL) | `src/app/main.py`를 읽은 다음 `src/app/domains/items/`를 읽어 보세요. README.md에 선택한 기능이 하나씩 설명되어 있습니다. |

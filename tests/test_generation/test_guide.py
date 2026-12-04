@@ -275,7 +275,7 @@ class TestDesignCases:
             ("env", GUIDE["env_written"], ()),
             (
                 "services",
-                "Start PostgreSQL and point the URL settings in .env at it.",
+                "Start PostgreSQL, then set the URL settings in .env to match.",
                 (),
             ),
             ("run", GUIDE["run"], ("fastkit runserver",)),
@@ -299,7 +299,7 @@ class TestDesignCases:
             ("env", GUIDE["env_written"], ()),
             (
                 "services",
-                "Start PostgreSQL and point the URL settings in .env at it.",
+                "Start PostgreSQL, then set the URL settings in .env to match.",
                 (),
             ),
             ("migrate", GUIDE["migrate"], ("uv run alembic upgrade head",)),
@@ -485,8 +485,8 @@ class TestConditions:
         step = next(s for s in next_steps(facts) if s.id == "services")
 
         assert step.text == (
-            "Start PostgreSQL, MongoDB and Redis and point the URL settings in "
-            ".env at it."
+            "Start PostgreSQL, MongoDB and Redis, then set the URL settings in "
+            ".env to match."
         )
         assert step.commands == ()
 
@@ -906,15 +906,19 @@ def test_browser_modules_import_only_the_catalog_layer(
 @pytest.mark.parametrize(
     "lang, services, expected",
     [
-        ("en", ("PostgreSQL",), "Start PostgreSQL and"),
-        ("en", ("PostgreSQL", "Redis"), "Start PostgreSQL and Redis and"),
+        ("en", ("PostgreSQL",), "Start PostgreSQL, then"),
+        ("en", ("PostgreSQL", "Redis"), "Start PostgreSQL and Redis, then"),
         (
             "en",
             ("PostgreSQL", "MongoDB", "Redis"),
             "Start PostgreSQL, MongoDB and Redis",
         ),
         ("ko", ("PostgreSQL", "Redis"), "필요한 서비스(PostgreSQL 및 Redis)를"),
-        ("ja", ("PostgreSQL", "MongoDB", "Redis"), "PostgreSQL、MongoDBとRedis を起動"),
+        (
+            "ja",
+            ("PostgreSQL", "MongoDB", "Redis"),
+            "PostgreSQL、MongoDB と Redis を起動",
+        ),
         ("de", ("PostgreSQL", "Redis"), "Starte PostgreSQL und Redis"),
     ],
 )
