@@ -224,9 +224,29 @@ plugins:
             Start: Start
             Learn: Lernen
             How-to: Anleitungen
-            Contributing: Beitragen
+            Contributing: Mitwirken
             Reference: Referenz
             Changelog: Änderungsprotokoll
+            Installation: Installation
+            Generate: Anwendung erzeugen
+            Understand: Code verstehen
+            Extend: Anwendung erweitern
+            Test: Anwendung testen
+            Migrate: Zur Domänenstruktur wechseln
+            Deploy: In Produktion deployen
+            Choose a Level: Stufe wählen
+            Customise Features: Features anpassen
+            Scripts and Config Files: Skripte und Konfigurationsdateien
+            Example Projects: Beispielprojekte
+            Check a Project: Projekt prüfen
+            Upgrade from 1.x: Von 1.x aktualisieren
+            Troubleshooting: Fehlerbehebung
+            CLI: CLI
+            Levels and Features: Stufen und Features
+            Generated Projects: Erzeugte Projekte
+            Development Setup: Entwicklungsumgebung
+            Template Guide: Template-Leitfaden
+            Translation Guide: Übersetzungsleitfaden
 
 nav:
   - Home: index.md
