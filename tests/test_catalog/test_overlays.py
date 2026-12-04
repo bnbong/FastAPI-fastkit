@@ -42,6 +42,7 @@ ALLOWED_EVERYWHERE = frozenset(
         ("axes", "tooling", "options", "pre-commit", "summary"),  # file name
         ("axes", "tooling", "options", "github-actions", "summary"),  # file name
         ("axes", "tooling", "options", "devcontainer", "summary"),  # file name
+        ("guide", "list_separator"),  # punctuation: many languages use ", "
     }
 )
 

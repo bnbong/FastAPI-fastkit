@@ -60,6 +60,9 @@ GUIDE_KEYS: Mapping[str, frozenset[str]] = MappingProxyType(
             "env_written": (),
             "env_kept": (),
             "services": ("services",),
+            # How ``{services}`` lists several names: "A, B and C".
+            "list_separator": (),
+            "list_and": ("items", "last"),
             "migrate": (),
             "worker": (),
             "run": (),

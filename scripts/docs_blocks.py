@@ -84,8 +84,54 @@ HEADINGS: Dict[str, Dict[str, str]] = {
         "check": "Check",
         "title": "Title",
         "severity": "Severity",
-    }
+    },
+    "ko": {
+        "level": "레벨",
+        "description": "설명",
+        "template": "템플릿",
+        "database_question": "데이터베이스 질문",
+        "read_first": "먼저 읽을 파일",
+        "preset_template": "{template}(프리셋 {preset})",
+        "yes_default": "예(기본값: {default})",
+        "no": "아니요",
+        "option": "옵션",
+        "summary": "요약",
+        "runtime": "런타임 패키지",
+        "dev": "개발 패키지",
+        "link": "더 알아보기",
+        "docs": "문서",
+        "built_in": "모든 프로젝트에 기본으로 들어 있습니다.",
+        # The Korean axis descriptions end with their own period.
+        "description_end": " ",
+        "select_database": "옵션은 `--database OPTION`으로 지정합니다.",
+        "select_feature": "옵션은 `--feature {axis}=OPTION`으로 지정합니다.",
+        "select_feature_multi": (
+            "옵션은 `--feature {axis}=OPTION`으로 지정하며, 여러 옵션은 "
+            "쉼표로 구분합니다."
+        ),
+        "rule_requires": "{when} 옵션을 사용하려면 {require} 옵션이 필요합니다.",
+        "rule_implies": "{when} 옵션을 선택하면 {add} 옵션도 함께 선택됩니다.",
+        "rule_adds": "{when} 옵션을 선택하면 {packages} 패키지가 추가됩니다.",
+        "rule_note": "{when} 옵션을 선택한 경우: {message}",
+        "any": "아무 {axis}",
+        "selection": "{axis} {values}",
+        "separator": ", ",
+        "join_or": "{items} 또는 {last}",
+        "join_and": "{items} 및 {last}",
+        "dev_package": "{package}(개발용)",
+        "package_manager": "패키지 관리자",
+        "dependency_file": "의존성 파일",
+        "check": "검사",
+        "title": "제목",
+        "severity": "심각도",
+    },
 }
+
+#: HEADINGS keys a language may set to an empty or whitespace-only text:
+#: ``description_end`` follows an axis description, and a language whose
+#: descriptions end with their own punctuation needs only a space or
+#: nothing there.
+BLANK_ALLOWED = frozenset({"description_end"})
 
 
 class BlockError(Exception):
@@ -172,7 +218,10 @@ def find_blocks(text: str) -> List[Block]:
 
 
 def _text(lang: str, key: str) -> str:
-    return HEADINGS.get(lang, {}).get(key) or HEADINGS["en"][key]
+    # A key the language defines is used as it is, even when it is blank
+    # (only the BLANK_ALLOWED keys may be; the docs tests check the rest).
+    entry = HEADINGS.get(lang, {})
+    return entry[key] if key in entry else HEADINGS["en"][key]
 
 
 def _catalog(lang: str) -> "Catalog":

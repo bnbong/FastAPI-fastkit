@@ -48,8 +48,10 @@ def translate_nav_item(
     text: str, target_lang: str, api_key: str = "", provider: str = "openai"
 ) -> str:
     """Translate a navigation item to target language."""
-    # Section labels and the few page labels mkdocs.yml translates (the same
-    # words as its nav_translations); other page labels stay English.
+    # The labels mkdocs.yml already translates (the same words as its
+    # nav_translations). A translated language lists every section and page
+    # label of the nav; a label missing from both falls back to the API, or
+    # to the English text without an API key.
     translations = {
         "ko": {
             "Home": "홈",
@@ -60,6 +62,26 @@ def translate_nav_item(
             "Reference": "레퍼런스",
             "Contributing": "기여하기",
             "Changelog": "변경 로그",
+            "Installation": "설치",
+            "Generate": "생성하기",
+            "Understand": "이해하기",
+            "Extend": "확장하기",
+            "Test": "테스트하기",
+            "Migrate": "도메인 구조로 옮기기",
+            "Deploy": "배포하기",
+            "Choose a Level": "레벨 고르기",
+            "Customise Features": "기능 커스터마이즈하기",
+            "Scripts and Config Files": "스크립트와 설정 파일",
+            "Example Projects": "예제 프로젝트",
+            "Check a Project": "프로젝트 검사하기",
+            "Upgrade from 1.x": "1.x에서 업그레이드하기",
+            "Troubleshooting": "문제 해결",
+            "CLI": "CLI",
+            "Levels and Features": "레벨과 기능",
+            "Generated Projects": "생성된 프로젝트",
+            "Development Setup": "개발 환경 설정",
+            "Template Guide": "템플릿 가이드",
+            "Translation Guide": "번역 가이드",
         },
         "ja": {
             "Home": "ホーム",

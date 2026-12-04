@@ -94,7 +94,7 @@ The menu labels come from `nav` in `mkdocs.yml`. Each language lists its transla
             Start: 시작하기
 ```
 
-A label that is not listed stays in English. When the English `nav` gets a new section or page label that should be translated, add it to all six languages. `mkdocs.yml` uses CRLF line endings; keep them.
+A label that is not listed stays in English, so a translated language lists every section and page label of the `nav`; `tests/test_docs/test_locale_parity.py` checks it. When the English `nav` gets a new label, add it to every translated language. Keep the line endings of `mkdocs.yml` as they are.
 
 ## Machine translation
 

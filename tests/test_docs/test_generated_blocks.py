@@ -194,6 +194,22 @@ def test_missing_locale_headings_fall_back_to_english(
     assert header.startswith("| Package manager |")
 
 
+def test_blank_locale_heading_is_used_without_english_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A language whose axis descriptions end with their own punctuation
+    # sets description_end to a space or to nothing.
+    from fastapi_fastkit.catalog import load_catalog
+
+    description = load_catalog("de").axis("database").description
+    for value in ("", " "):
+        monkeypatch.setitem(blocks.HEADINGS, "de", {"description_end": value})
+        german = blocks.render("features", "", "de")
+        assert f"\n{description}{value}Select with `--database OPTION`.\n" in german
+    english = blocks.render("features", "", "en")
+    assert "\nDatabase and ORM selection. Select with `--database OPTION`.\n" in english
+
+
 def test_locale_headings_set_words_punctuation_and_joins(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

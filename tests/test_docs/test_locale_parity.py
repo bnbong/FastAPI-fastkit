@@ -24,6 +24,8 @@ from .docs_support import (
     docs_blocks,
     english_pages,
     locales,
+    nav_labels,
+    nav_translations,
     read,
     redirects,
 )
@@ -32,6 +34,7 @@ from .parity import (
     fragment_problems,
     headings_problems,
     is_external,
+    nav_problems,
     normalise,
     parse_page,
     sentences,
@@ -65,6 +68,34 @@ def test_generated_block_words_of_a_language(lang: str) -> None:
     complete = lang not in PENDING_LOCALES
     problems = headings_problems(lang, blocks.HEADINGS, complete=complete)
     assert not problems, "\n".join(problems)
+
+
+@pytest.mark.parametrize("lang", locales())
+def test_menu_labels_of_a_language(lang: str) -> None:
+    # A translated language translates every section and page label of the
+    # menu; a pending one may list some, but only labels the nav has.
+    complete = lang not in PENDING_LOCALES
+    problems = nav_problems(
+        lang, nav_labels(), nav_translations(lang), complete=complete
+    )
+    assert not problems, "\n".join(problems)
+
+
+def test_nav_problems_name_missing_and_unknown_labels() -> None:
+    labels = ["Home", "Start", "Installation"]
+    translations = {"Home": "홈", "Start": " ", "Old Page": "옛 페이지"}
+    assert nav_problems("ko", labels, translations) == [
+        "mkdocs.yml: nav_translations of 'ko' lacks 'Start'; add its translation",
+        "mkdocs.yml: nav_translations of 'ko' lacks 'Installation'; add its "
+        "translation",
+        "mkdocs.yml: nav_translations of 'ko' has 'Old Page', which the nav "
+        "lacks; remove it",
+    ]
+    assert nav_problems("ko", labels, translations, complete=False) == [
+        "mkdocs.yml: nav_translations of 'ko' has 'Old Page', which the nav "
+        "lacks; remove it",
+    ]
+    assert "Installation" in nav_labels() and "Start" in nav_labels()
 
 
 def test_english_fragment_links_resolve() -> None:
@@ -779,3 +810,16 @@ def test_headings_entry_must_have_every_key_and_placeholder() -> None:
     assert headings_problems("ja", headings, complete=False) == []
     headings["ko"] = {"level": " ", "any": "모든 {axis}", "or": "{items} 또는 {last}"}
     assert headings_problems("ko", headings) == ["HEADINGS['ko']['level'] is empty"]
+
+
+def test_headings_entry_may_leave_only_allowed_keys_blank() -> None:
+    english = {"level": "Level", "description_end": ". "}
+    for blank in ("", " "):
+        headings = {
+            "en": english,
+            "ko": {"level": "레벨", "description_end": blank},
+        }
+        assert headings_problems("ko", headings) == []
+        headings["ko"] = {"level": blank, "description_end": blank}
+        assert headings_problems("ko", headings) == ["HEADINGS['ko']['level'] is empty"]
+    assert blocks.BLANK_ALLOWED == frozenset({"description_end"})
