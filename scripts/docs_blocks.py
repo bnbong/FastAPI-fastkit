@@ -302,6 +302,49 @@ HEADINGS: Dict[str, Dict[str, str]] = {
         "title": "Titre",
         "severity": "Gravité",
     },
+    "de": {
+        "level": "Stufe",
+        "description": "Beschreibung",
+        "template": "Template",
+        "database_question": "Frage nach der Datenbank",
+        "read_first": "Zuerst lesen",
+        "preset_template": "{template} (Preset {preset})",
+        "yes_default": "Ja (Defaultwert: {default})",
+        "no": "Nein",
+        "option": "Option",
+        "summary": "Zusammenfassung",
+        "runtime": "Laufzeitpakete",
+        "dev": "Entwicklungspakete",
+        "link": "Mehr erfahren",
+        "docs": "Dokumentation",
+        "built_in": "In jedem Projekt enthalten.",
+        "description_end": ". ",
+        "select_database": "Wähle eine Option mit `--database OPTION`.",
+        "select_feature": "Wähle eine Option mit `--feature {axis}=OPTION`.",
+        "select_feature_multi": (
+            "Wähle eine Option mit `--feature {axis}=OPTION`; mehrere Optionen "
+            "trennst du durch Kommas."
+        ),
+        # The axis label is quoted in „“ after the values, so no article,
+        # case ending or compound depends on it; "Die Auswahl von" keeps the
+        # verb singular whatever the selections are.
+        "rule_requires": "Die Auswahl von {when} erfordert {require}.",
+        "rule_implies": "Die Auswahl von {when} wählt auch {add} aus.",
+        "rule_adds": "Die Auswahl von {when} fügt {packages} hinzu.",
+        "rule_note": "Bei {when}: {message}",
+        "any": "eine beliebige Option unter „{axis}“",
+        "selection": "{values} unter „{axis}“",
+        "separator": ", ",
+        "join_or": "{items} oder {last}",
+        "join_and": "{items} und {last}",
+        "join_selections": "{items} und {last}",
+        "dev_package": "{package} (für die Entwicklung)",
+        "package_manager": "Paketmanager",
+        "dependency_file": "Abhängigkeitsdatei",
+        "check": "Prüfung",
+        "title": "Titel",
+        "severity": "Schweregrad",
+    },
 }
 
 #: HEADINGS keys a language may set to an empty or whitespace-only text:

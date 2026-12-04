@@ -1,838 +1,161 @@
 # Entwicklungsumgebung einrichten
 
-Ein umfassender Leitfaden zum Einrichten einer Entwicklungsumgebung für Beiträge zu FastAPI-fastkit.
+Diese Seite zeigt, wie du das Repository von FastAPI-fastkit einrichtest, seine Tests und Prüfungen ausführst, seine Coderegeln einhältst, die Dokumentation mit dem Web-Generator baust und ein Release vorbereitest. Wie Pull Requests ablaufen, beschreibt `CONTRIBUTING.md` im Repository.
 
 ## Voraussetzungen
 
-Bevor Sie starten, stellen Sie sicher, dass Sie haben:
+- Python 3.12 oder neuer (`requires-python = ">=3.12"`).
+- git.
+- PDM, das die CI-Workflows verwenden, oder uv. pip funktioniert ebenfalls.
+- Node.js (die CI verwendet Version 22), nur um den Web-Generator mit der Kommandozeile zu vergleichen.
 
-- **Python 3.12 oder höher** installiert
-- **Git** installiert und konfiguriert
-- **Grundkenntnisse** in Python und FastAPI
-- **Einen Texteditor oder eine IDE** (VS Code, PyCharm usw.)
+## Installieren
 
-## Schnelles Setup mit Makefile
-
-FastAPI-fastkit bietet ein Makefile für einfaches Entwicklungs-Setup:
-
-<div class="termy">
+Klone das Repository und installiere fastkit im Editable-Modus zusammen mit den Entwicklerwerkzeugen:
 
 ```console
 $ git clone https://github.com/bnbong/FastAPI-fastkit.git
 $ cd FastAPI-fastkit
-$ make install-dev
-Setting up development environment...
-Creating virtual environment...
-Installing dependencies...
-Installing pre-commit hooks...
-✅ Development environment ready!
+$ pdm install -G dev -G test-runtime
+$ pdm run pre-commit install
 ```
 
-</div>
+Mit uv führst du `uv sync --extra dev --group test-runtime` aus. Mit pip erstellst und aktivierst du eine virtuelle Umgebung und führst dann `make dev-setup` aus: Das Target aktualisiert pip, installiert fastkit mit `pip install -e ".[dev]"`, installiert die Abhängigkeiten der Dokumentation aus `requirements-docs.txt` und führt `pre-commit install` aus. Für die Laufzeittests kommt `pip install --group test-runtime` hinzu (pip 25.1 oder neuer).
 
-Dieser einzelne Befehl:
+Die Entwicklerwerkzeuge haben in `pyproject.toml` und in beiden Lockdateien dieselben Versionen: black 26.10.1, isort 9.0.1, mypy 2.3.1 und ruff 0.17.6. Die pre-commit-Hooks pinnen black, isort und mypy auf dieselben Versionen. Nach einem Pull bringst du deine Umgebung mit `pdm sync -G dev --clean` (oder `uv sync --extra dev`) auf diesen Stand.
 
-- Installiert das Paket im Editable-Modus mit Dev-Abhängigkeiten
-- Richtet Pre-Commit-Hooks ein
-- Konfiguriert Entwicklungstools
+Die Tests, die erzeugte Anwendungen starten, brauchen FastAPI und einige weitere Pakete. Diese stellt die Abhängigkeitsgruppe `test-runtime` bereit; ohne sie werden diese Tests übersprungen. Die CI installiert die Gruppe mit `pdm install -G dev -G test-runtime`, und lokal kannst du `pdm sync -G dev -G test-runtime --clean`, `uv sync --extra dev --group test-runtime` oder `pip install --group test-runtime` (pip 25.1 oder neuer) verwenden.
 
-!!! note
+## Die Tests ausführen
 
-    Sie sollten eine virtuelle Umgebung erstellen und aktivieren, bevor Sie diesen Befehl ausführen.
-
-## Manuelles Setup
-
-Wenn Sie ein manuelles Setup bevorzugen oder das Makefile auf Ihrem System nicht funktioniert:
-
-### 1. Repository klonen
-
-<div class="termy">
+`pytest` führt vom Wurzelverzeichnis des Repositorys aus die ganze Testsuite aus (`testpaths = ["tests"]`). Mit `extended` markierte Tests sind langsamere End-to-End-Tests; lass sie weg, solange du an einer Änderung arbeitest:
 
 ```console
-$ git clone https://github.com/bnbong/FastAPI-fastkit.git
-$ cd FastAPI-fastkit
+$ pdm run pytest -m "not extended"
+$ pdm run pytest tests/test_docs -q
 ```
 
-</div>
+`make test` führt `pytest` aus, und `make test-coverage` führt es mit Messung der Testabdeckung aus (`--cov-fail-under=80`) und schreibt `htmlcov/` und `coverage.xml`. Der Workflow „Test and Coverage“ führt die Testsuite unter Ubuntu mit Python 3.12, 3.13 und 3.14 und unter Windows mit Python 3.12 und 3.14 aus. Ein zweiter Job führt sie so aus, dass implizite Textkodierungen zu Fehlern werden, und noch einmal unter einer C-Locale ohne UTF-8.
 
-### 2. Virtuelle Umgebung erstellen
-
-<div class="termy">
+## Prüfungen
 
 ```console
-$ python -m venv .venv
-$ source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-```
-
-</div>
-
-### 3. Abhängigkeiten installieren
-
-<div class="termy">
-
-```console
-# Install package in editable mode with development dependencies
-$ pip install -e ".[dev]"
-
-# Or install from requirements files
-$ pip install -r requirements.txt
-$ pip install -r requirements-dev.txt
-```
-
-</div>
-
-### 4. Pre-Commit-Hooks einrichten
-
-<div class="termy">
-
-```console
-$ pre-commit install
-pre-commit installed at .git/hooks/pre-commit
-```
-
-</div>
-
-### 5. Installation überprüfen
-
-<div class="termy">
-
-```console
-$ fastkit --version
-fastapi-fastkit, version 1.2.1
-
-$ python -m pytest tests/
-======================== test session starts ========================
-collected 45 items
-tests/test_cli.py::test_init_command PASSED
-tests/test_templates.py::test_template_listing PASSED
-...
-======================== 45 passed in 2.34s ========================
-```
-
-</div>
-
-## Entwicklungstools
-
-Die Entwicklungsumgebung enthält mehrere Tools zur Code-Qualität:
-
-### Einzeilen-Befehle
-
-mit Makefile:
-
-```console
-$ make format lint
-Running isort...
-Running black...
-Running mypy...
-✅ All checks passed!
-```
-
-mit den mitgelieferten Skripten:
-
-```console
-$ ./scripts/format.sh
-$ ./scripts/lint.sh
-```
-
-### Code-Formatierung
-
-**Black** — Code-Formatter:
-
-<div class="termy">
-
-```console
-$ black src/ tests/
-reformatted src/main.py
-reformatted tests/test_cli.py
+$ make lint
+Running isort check...
+isort --sp pyproject.toml --check .
+Skipped 5 files
+Running black check...
+black --config pyproject.toml --check .
 All done! ✨ 🍰 ✨
+253 files would be left unchanged.
+Running mypy check...
+mypy --config-file pyproject.toml src
+Success: no issues found in 98 source files
 ```
 
-</div>
-
-**isort** — Import-Sortierer:
-
-<div class="termy">
-
-```console
-$ isort src/ tests/
-Fixing import order in src/main.py
-```
-
-</div>
-
-### Code-Linting
-
-**mypy** — Typprüfung:
-
-<div class="termy">
-
-```console
-$ mypy src/
-Success: no issues found in 12 source files
-```
-
-</div>
-
-## Verfügbare Make-Befehle
-
-Das Projekt-Makefile bietet praktische Befehle für gängige Entwicklungsaufgaben:
-
-### Setup-Befehle
-
-| Befehl | Beschreibung |
-|---------|-------------|
-| `make install` | Paket im Produktionsmodus installieren |
-| `make install-dev` | Paket mit Dev-Abhängigkeiten installieren |
-| `make install-test` | Paket für Tests installieren (deinstallieren + neu installieren) |
-| `make uninstall` | Paket deinstallieren |
-| `make clean` | Build-Artefakte und Cache-Dateien löschen |
-
-### Befehle zur Code-Qualität
-
-| Befehl | Beschreibung |
-|---------|-------------|
-| `make format` | Code mit black und isort formatieren |
-| `make format-check` | Formatierung prüfen, ohne Änderungen vorzunehmen |
-| `make lint` | Alle Linting-Prüfungen ausführen (isort, black, mypy) |
-
-### Test-Befehle
-
-| Befehl | Beschreibung |
-|---------|-------------|
-| `make test` | Alle Tests ausführen |
-| `make test-verbose` | Tests mit ausführlicher Ausgabe ausführen |
-| `make test-coverage` | Tests mit Coverage-Bericht ausführen |
-| `make coverage-report` | Detaillierten Coverage-Bericht erzeugen (FORMAT=html/xml/json/all) |
-
-### Befehle zur Vorlagen-Inspektion
-
-| Befehl | Beschreibung |
-|---------|-------------|
-| `make inspect-templates` | Alle Vorlagen inspizieren |
-| `make inspect-templates-verbose` | Mit ausführlicher Ausgabe inspizieren |
-| `make inspect-template` | Eine oder mehrere Vorlagen inspizieren (Parameter TEMPLATES) |
-
-Das zugrunde liegende Skript kennt drei Flags, die beim Iterieren nützlich sind: `--offline` (überspringt die PyPI-Aktualitätsabfragen), `--no-smoke` (überspringt das Starten des generierten Projekts mit uvicorn — der langsamste Schritt) und `--mypy` (Typprüfung des generierten Projekts; optional, weil sie langsam ist). Was jede Prüfung genau tut, beschreibt [Qualitätssicherung der Vorlagen](../reference/template-quality-assurance.md).
-
-```console
-$ python scripts/inspect-templates.py --templates fastapi-sqlmodel --offline --no-smoke
-```
-
-### Generierter Code liegt in Jinja2-Fragmenten
-
-Alles, was `fastkit init --interactive` in ein Projekt schreibt — `main.py`, Datenbank- und Auth-Module, Docker-Dateien, die pytest-Konfiguration — wird aus Vorlagen unter `src/fastapi_fastkit/fragments/` gerendert und nicht in Python aus Strings zusammengesetzt. `main.py.j2` codiert keine Funktion fest: Es iteriert über die Listen `import_fragments`, `lifespan_fragments` und `setup_fragments`, die `DynamicConfigGenerator` liefert, und bindet jedes Fragment ein, sodass sich Funktionen frei kombinieren lassen.
-
-Eine Funktion hinzuzufügen, sieht ungefähr so aus:
-
-1. Legen Sie die Bausteine in `main/imports/`, `main/lifespan/` und/oder `main/setup/` ab (Lifespan-Fragmente sind um vier Leerzeichen eingerückt, die anderen beiden nicht).
-2. Registrieren Sie sie in `DynamicConfigGenerator._main_fragments()`, abgesichert durch die passende Konfigurationsabfrage.
-3. Für ein eigenständiges Modul fügen Sie `<area>/<feature>.py.j2` hinzu und rendern es mit `self._render(...)`.
-4. Erweitern Sie die Kombinationsmatrix in `tests/test_backends/test_project_builder_config_generator.py` — sie prüft, dass sich jede gerenderte Python-Datei mit `ast.parse` parsen lässt.
-
-Zwei Einschränkungen, über die man leicht stolpert: Jedes Fragment muss mit einem abschließenden Zeilenumbruch enden (die Umgebung wird mit `keep_trailing_newline=True` erstellt), und `main.py.j2` muss seine Anker `# fastkit:imports` / `# fastkit:routes` behalten — `fastkit addroute` fügt an ihnen ein.
-
-Das maßgebliche Vorgehen ist direkt neben den Fragmenten dokumentiert, in [`src/fastapi_fastkit/fragments/README.md`](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/fragments/README.md).
-
-### Dokumentations-Befehle
-
-| Befehl | Beschreibung |
-|---------|-------------|
-| `make serve-docs` | Dokumentation lokal bereitstellen |
-| `make build-docs` | Dokumentation bauen |
-
-### Übersetzungs-Befehle
-
-| Befehl | Beschreibung |
-|---------|-----------|
-| `make translate` | Dokumentation übersetzen (Parameter LANG, PROVIDER, MODEL) |
-
-### Beispiele
-
-<div class="termy">
-
-```console
-# Format code and run all checks
-$ make format lint
-Running isort...
-Running black...
-Running mypy...
-✅ All checks passed!
-
-# Run tests with coverage
-$ make test-coverage
-======================== test session starts ========================
-collected 45 items
-tests/test_cli.py::test_init_command PASSED
-...
-======================== 45 passed in 2.34s ========================
-
----------- coverage: platform darwin, python 3.12.1-final-0 ----------
-Name                     Stmts   Miss  Cover
---------------------------------------------
-src/main.py                 45      2    96%
-src/cli.py                  89      5    94%
-src/templates.py            67      3    96%
---------------------------------------------
-TOTAL                      201     10    95%
-
-# Generate HTML coverage report
-$ make coverage-report FORMAT=html
-🌐 Opening HTML coverage report in browser...
-
-# Translate documentation to Korean
-$ make translate LANG=ko PROVIDER=github MODEL=gpt-4o-mini
-Starting translation...
-Running: python scripts/translate.py --target-lang ko --api-provider github --model gpt-4o-mini
-```
-
-</div>
-
-## Projektstruktur
-
-Die Projektstruktur zu verstehen, ist für die Entwicklung entscheidend:
-
-```bash
-FastAPI-fastkit/
-├── src/
-│   ├── fastapi_fastkit/
-│   │   ├── __main__.py                      # Entry point of the application
-│   │   ├── backend/
-│   │   │   ├── inspector.py                 # FastAPI-fastkit template inspector
-│   │   │   ├── interactive/
-│   │   │   │   ├── config_builder.py        # Configuration builder for interactive mode
-│   │   │   │   ├── prompts.py               # Prompts for interactive mode
-│   │   │   │   ├── selectors.py             # Selectors logic for interactive mode
-│   │   │   │   └── validators.py            # User input validators for interactive mode
-│   │   │   ├── main.py                      # Backend's logic entry point
-│   │   │   ├── package_managers/
-│   │   │   │   ├── base.py                  # Base class for package managers
-│   │   │   │   ├── factory.py               # Factory for package managers
-│   │   │   │   ├── pdm_manager.py           # PDM package manager
-│   │   │   │   ├── pip_manager.py           # pip package manager
-│   │   │   │   ├── poetry_manager.py        # Poetry package manager
-│   │   │   │   └── uv_manager.py            # uv package manager
-│   │   │   ├── project_builder/
-│   │   │   │   ├── config_generator.py      # Configuration generator for project builder
-│   │   │   │   └── dependency_collector.py  # Dependency collector for project builder
-│   │   │   └── transducer.py                # Transducer for project builder
-│   │   ├── cli.py                           # FastAPI-fastkit main CLI entry point
-│   │   ├── core/
-│   │   │   ├── exceptions.py                # Exception handling
-│   │   │   └── settings.py                  # Settings configuration
-│   │   ├── fastapi_project_template/
-│   │   │   ├── PROJECT_README_TEMPLATE.md   # fastkit template project base README file
-│   │   │   ├── README.md                    # fastkit template README
-│   │   │   ├── fastapi-custom-response/
-│   │   │   ├── fastapi-default/
-│   │   │   ├── fastapi-empty/
-│   │   │   ├── fastapi-hello/
-│   │   │   ├── fastapi-mcp/
-│   │   │   ├── fastapi-single-module/
-│   │   │   └── modules/
-│   │   │       ├── api/
-│   │   │       │   └── routes/
-│   │   │       ├── crud/
-│   │   │       └── schemas/
-│   │   ├── py.typed
-│   │   └── utils/
-│   │       ├── logging.py                   # Logging configuration
-│   │       └── main.py                      # FastAPI-fastkit main entry point
-│   └── logs
-├── tests
-│   ├── conftest.py                          # pytest configuration
-│   ├── test_backends/
-│   ├── test_cli_operations/
-│   ├── test_core.py
-│   ├── test_rich/
-│   ├── test_templates/
-│   └── test_utils.py
-├── uv.lock
-├── docs/                                    # Documentation
-├── scripts/                                 # Development scripts
-├── mkdocs.yml
-├── overrides/                               # mkdocs overrides
-├── pdm.lock
-├── pyproject.toml
-├── requirements-docs.txt                    # requirements for documentation
-├── requirements.txt                         # requirements for development
-├── CHANGELOG.md
-├── CITATION.cff
-├── CODE_OF_CONDUCT.md
-├── CONTRIBUTING.md
-├── LICENSE
-├── MANIFEST.in
-├── Makefile
-├── README.md
-├── SECURITY.md
-└── env.example                              # environment example(configures translation AI model env vars)
-```
-
-### Wichtige Verzeichnisse
-
-- **`src/fastapi_fastkit/`** — Hauptquellcode des Pakets
-    - **`cli.py`** — Haupteinstiegspunkt des CLI
-    - **`backend/`** — zentrale Backend-Logik
-        - **`inspection/`** — Pipeline zur Vorlagen-Inspektion (context, checks, consistency, freshness, smoke, lint, report)
-        - **`inspector.py`** — Fassade über `inspection/`, beibehalten für den historischen Importpfad
-        - **`interactive/`** — Komponenten des interaktiven Modus (Prompts, Selectors, Validators)
-        - **`package_managers/`** — Implementierungen der Paketmanager (pip, uv, pdm, poetry)
-        - **`project_builder/`** — Hilfsfunktionen zum Projektbau, einschließlich des fragmentbasierten Konfigurationsgenerators
-        - **`scaffolder.py`** — die Generierungspipeline, die `init` und `startdemo` gemeinsam nutzen
-        - **`transducer.py`** — Vorlagen-Transducer
-    - **`core/`** — zentrale Konfiguration und Exceptions
-    - **`fragments/`** — Jinja2-Fragmente, die in generierte Projekte gerendert werden (siehe oben)
-    - **`fastapi_project_template/`** — Projektvorlagen (fastapi-default, fastapi-domain-starter usw.)
-    - **`utils/`** — gemeinsame Hilfsfunktionen
-- **`tests/`** — Test-Suite
-    - **`test_backends/`** — Backend-spezifische Tests
-    - **`test_cli_operations/`** — Tests der CLI-Operationen
-    - **`test_templates/`** — Tests des Vorlagensystems
-- **`docs/`** — Dokumentation (MkDocs)
-    - Nutzerhandbücher, Tutorials und API-Referenz
-
-## Entwicklungs-Workflow
-
-### 1. Feature-Branch erstellen
-
-<div class="termy">
-
-```console
-$ git checkout -b feature/add-new-template
-Switched to a new branch 'feature/add-new-template'
-```
-
-</div>
-
-### 2. Änderungen vornehmen
-
-Code bearbeiten, Funktionen ergänzen, Bugs beheben…
-
-### 3. Tests und Prüfungen ausführen
-
-<div class="termy">
-
-```console
-$ make dev-check
-Running all quality checks...
-Running all tests...
-✅ All tests passed!
-```
-
-</div>
-
-### 4. Änderungen committen
-
-Pre-Commit-Hooks laufen automatisch:
-
-<div class="termy">
-
-```console
-$ git add .
-$ git commit -m "Add new FastAPI template with authentication"
-format...................................................................Passed
-isort-check..............................................................Passed
-black-fix................................................................Passed
-mypy.....................................................................Passed
-[feature/add-new-template abc1234] Add new FastAPI template with authentication
-```
-
-</div>
-
-### 5. Pushen und Pull-Request erstellen
-
-<div class="termy">
-
-```console
-$ git push origin feature/add-new-template
-$ gh pr create --title "Add new FastAPI template with authentication"
-```
-
-</div>
-
-## Testen
-
-### Tests ausführen
-
-**Alle Tests:**
-
-<div class="termy">
-
-```console
-$ make test
-# or
-$ python -m pytest
-```
-
-</div>
-
-**Bestimmte Testdatei:**
-
-<div class="termy">
-
-```console
-$ python -m pytest tests/test_cli.py -v
-```
-
-</div>
-
-**Mit Coverage:**
-
-<div class="termy">
-
-```console
-$ make test-coverage
-# or
-$ python -m pytest --cov=src --cov-report=html
-```
-
-</div>
-
-### Tests schreiben
-
-Bei neuen Funktionen immer Tests beifügen:
-
-```python
-# tests/test_commands/test_new_feature.py
-import pytest
-from fastapi_fastkit.commands.new_feature import NewFeatureCommand
-
-class TestNewFeatureCommand:
-    def test_command_success(self):
-        """Test successful command execution"""
-        command = NewFeatureCommand()
-        result = command.execute(valid_args)
-        assert result.success is True
-        assert result.message == "Feature executed successfully"
-
-    def test_command_validation_error(self):
-        """Test command with invalid arguments"""
-        command = NewFeatureCommand()
-        with pytest.raises(ValueError, match="Invalid argument"):
-            command.execute(invalid_args)
-
-    def test_command_edge_case(self):
-        """Test edge case handling"""
-        command = NewFeatureCommand()
-        result = command.execute(edge_case_args)
-        assert result.success is True
-        assert "warning" in result.message.lower()
-```
-
-### Test-Kategorien
-
-**Unit-Tests** — einzelne Funktionen und Klassen testen:
-
-```python
-def test_validate_project_name():
-    assert validate_project_name("valid-name") is True
-    assert validate_project_name("invalid name!") is False
-```
-
-**Integrationstests** — Interaktionen zwischen Befehlen testen:
-
-```python
-def test_init_command_creates_project(tmp_path):
-    result = runner.invoke(cli, ['init'], input='test-project\n...')
-    assert result.exit_code == 0
-    assert (tmp_path / "test-project").exists()
-```
-
-**End-to-End-Tests** — komplette Flüsse testen:
-
-```python
-def test_full_project_creation_workflow(tmp_path):
-    # Create project
-    result = runner.invoke(cli, ['init'], input='...')
-    assert result.exit_code == 0
-
-    # Add route
-    result = runner.invoke(cli, ['addroute', 'test-project', 'users'])
-    assert result.exit_code == 0
-
-    # Verify files exist
-    assert (tmp_path / "test-project" / "src" / "api" / "routes" / "users.py").exists()
-```
+| Befehl | Was er tut |
+| --- | --- |
+| `make format` | Sortiert die Importe mit isort und formatiert mit black. |
+| `make format-check` | Zeigt, was `make format` ändern würde, ohne etwas zu ändern. |
+| `make lint` | isort und black im Prüfmodus, danach `mypy src` (strikt). |
+| `make dev-check` | `make format-check`, `make lint` und `make test`. |
+| `make dev-setup` | Installiert mit pip fastkit samt Entwicklerwerkzeugen, die Abhängigkeiten der Dokumentation und die pre-commit-Hooks. |
+| `make help` | Listet alle Targets auf. |
+
+Die pre-commit-Hooks führen dieselben Befehle für isort, black und mypy aus, dazu Prüfungen auf Leerraum, Dateiende, YAML und TOML.
+
+## Coderegeln
+
+- Code unter `src/fastapi_fastkit/` (außerhalb der Templates) liest und schreibt Textdateien über `src/fastapi_fastkit/utils/textio.py`. Dieses Modul setzt UTF-8 und behält die Zeilenenden ausdrücklich bei oder setzt sie ausdrücklich.
+- Jeder Aufruf von `subprocess` übergibt `encoding="utf-8", errors="replace"`.
+- Unterschiede zwischen Plattformen (Windows-Pfade virtueller Umgebungen, ausführbare Dateien, Kodierung der Konsole, Löschen von Dateien) laufen über `src/fastapi_fastkit/utils/platform.py`.
+- Die Tests müssen unter Windows bestehen: kein fest eingetragenes `/tmp`, keine erwarteten Pfade, die mit `/` zusammengesetzt sind, und für Tests mit `chmod` ein Skip, der sie auf POSIX beschränkt. Um einen Windows-Zweig zu testen, patchst du die Prüfung in `src/fastapi_fastkit/utils/platform.py`; patche niemals `os.name`.
+- Behalte die Zeilenenden jeder Datei bei.
+- Neuer Code kommt mit Tests, die sein Verhalten prüfen.
+
+### Optionen und erzeugter Code
+
+Die Optionen, die `fastkit init` anbietet, ihre Pakete und die Regeln zwischen ihnen stammen aus `src/fastapi_fastkit/catalog/catalog.toml`. Eine neue Option gehört dort in ihre Feature-Gruppe und in die passende Optionsliste in `src/fastapi_fastkit/core/settings.py`; `tests/test_catalog/test_agreement.py` schlägt fehl, wenn die beiden nicht übereinstimmen.
+
+Die Dateien, die Features zu einem Projekt hinzufügen, sind Jinja2-Templates unter `src/fastapi_fastkit/fragments/`, niemals in Python zusammengesetzte Strings. `src/fastapi_fastkit/fragments/README.md` beschreibt den Aufbau und die Schritte, mit denen du ein Feature hinzufügst. Jedes Fragment endet mit einem Zeilenumbruch.
 
 ## Dokumentation
 
-### Dokumentation lokal bereitstellen
-
-<div class="termy">
+Die Website wird mit MkDocs und Material gebaut. Installiere die Abhängigkeiten der Dokumentation mit `pdm install -G docs` oder `pip install -r requirements-docs.txt` und baue die Website dann so, wie es die CI tut:
 
 ```console
-$ make serve-docs
-INFO     -  Building documentation...
-INFO     -  Cleaning site directory
-INFO     -  Documentation built in 0.43 seconds
-INFO     -  [14:30:00] Serving on http://127.0.0.1:8000/
+$ mkdocs build --strict -d site
 ```
 
-</div>
+`make serve-docs` stellt die Website unter `http://127.0.0.1:8000/` bereit, während du die Seiten bearbeitest; `make build-docs` baut ohne `--strict`. Die englischen Seiten liegen in `docs/en/`; um die anderen Sprachen geht es im [Übersetzungsleitfaden](translation-guide.md).
 
-### Dokumentation bauen
+### Generierte Blöcke
 
-<div class="termy">
+Referenztabellen und Hilfetexte stehen in der Seite zwischen zwei Kommentarzeilen und werden aus dem Katalog und dem CLI erzeugt:
+
+```markdown
+<!-- fastkit:generated cli init -->
+...
+<!-- /fastkit:generated -->
+```
+
+Bearbeite niemals den Inhalt eines Blocks. Nachdem du den Katalog, den Hilfetext eines Befehls oder die doctor-Prüfungen geändert hast, oder nachdem du einen Block hinzugefügt hast (die zwei Kommentarzeilen ohne etwas dazwischen), führst du das Skript aus:
 
 ```console
-$ make build-docs
-INFO     -  Building documentation...
-INFO     -  Documentation built in 0.43 seconds
+$ python scripts/docs_blocks.py
+$ python scripts/docs_blocks.py --check
 ```
 
-</div>
+Der erste Befehl schreibt jeden veralteten Block neu; `--check` listet die veralteten Blöcke auf und endet mit Exit-Status 1, und `--lang ko` beschränkt beide Befehle auf eine Sprache. `tests/test_docs` schlägt fehl, solange ein Block veraltet ist.
 
-### Dokumentation schreiben
+### Regeln für die Seiten
 
-Die Dokumentation wird in Markdown verfasst und mit MkDocs gebaut. Beispielstruktur:
+`tests/test_docs` prüft auch die englischen Seiten:
 
-**Vorlage für einen Funktions-Leitfaden:**
+- Jede Seite unter `docs/en/` steht in der `nav` von `mkdocs.yml`, und jeder Eintrag der `nav` existiert.
+- Links auf die FastAPI-Dokumentation verwenden die Adressen der Katalogkonzepte (die generierten `concepts`-Blöcke) oder eine Adresse, die in `tests/test_docs/test_site_structure.py` aufgeführt ist.
+- Keine Nummern von Pull Requests oder Issues.
 
-````markdown
-# New Feature Guide
+Setze in ```` ```console ````-Blöcken `$ ` vor jeden Befehl und beginne nie eine Zeile mit `# `: Der Kopierbutton kopiert eine solche Zeile als Befehl. Schreibe Kommentare stattdessen hinter den Befehl.
 
-This guide explains how to use the new feature.
+### Wenn du eine Seite verschiebst oder löschst
 
-## Prerequisites
+Trage den alten Pfad in `REDIRECTS` in `scripts/mkdocs_hooks/redirects.py` ein, mit der neuen Adresse als Wert. Nach jedem Build schreibt der Hook in jeder Sprache unter der alten Adresse eine Seite, die die Leser zur neuen Adresse weiterleitet. `tests/test_docs/test_redirects.py` prüft, dass kein alter Pfad mehr als Seite existiert und dass jedes Ziel existiert.
 
-- FastAPI-fastkit installed
-- Basic Python knowledge
+### Seite des Web-Generators
 
-## Usage
+Die Seite `docs/en/start/web-generator.md` führt fastkit mit Pyodide im Browser aus. Sie lädt Dateien, die `scripts/web_generator/build_assets.py` aus dem Wheel von fastkit baut. Baue diese Dateien also, bevor du dir die Seite in der Vorschau ansiehst. Für den Vergleich weiter unten brauchst du Node.js (die CI verwendet 22) und eine virtuelle Umgebung, in die du fastkit neu installieren kannst, denn das Wheel ersetzt eine Editable-Installation.
 
-<div class="termy">
-
-```console
-$ fastkit new-feature --option value
-✅ Feature executed successfully!
+```bash
+python -m pip wheel --no-deps -w dist .
+python -m pip install dist/fastapi_fastkit-*.whl
+python scripts/web_generator/build_assets.py --wheel dist/fastapi_fastkit-*.whl \
+    --out docs/en/assets/fastkit-generator
+make serve-docs
 ```
 
-</div>
+Öffne dann `/start/web-generator/` auf dem lokalen Server. Der erste Build lädt Pyodide nach `.cache/web-generator` herunter und prüft jede Datei gegen die festgelegten Prüfsummen (`--no-cache` umgeht den Cache). `docs/en/assets/fastkit-generator/` und `.cache/web-generator/` werden von git ignoriert und nie committet. Ohne die Assets zeigt die Seite eine Meldung, dass die Dateien des Generators nicht gebaut sind.
 
-!!! tip "Pro Tip"
-    Use `--help` to see all available options.
-````
+Um zu prüfen, dass die Seite dieselben Projekte erzeugt wie die Kommandozeile, schickst du jeden Fall der Fixture-Datei durch den Generator der Seite in Node und durch den Befehl `fastkit` des installierten Wheels:
 
-Für eine ausführliche Referenz zu `mkdocs-material` siehe [mkdocs-material-Dokumentation](https://squidfunk.github.io/mkdocs-material/reference/admonitions/).
-
-## Code-Stil-Richtlinien
-
-### Python-Codestil
-
-Folgen Sie [PEP 8](https://www.python.org/dev/peps/pep-0008/) mit folgenden Regeln:
-
-- **Zeilenlänge**: 88 Zeichen (Black-Standard)
-- **Imports**: mit isort organisiert
-- **Type Hints**: für alle öffentlichen Funktionen erforderlich
-- **Docstrings**: Google-Style für alle öffentlichen APIs
-
-### Beispiel
-
-```python
-from typing import List, Optional
-from pathlib import Path
-
-def create_project_structure(
-    project_name: str,
-    template_path: Path,
-    output_dir: Optional[Path] = None,
-) -> List[Path]:
-    """Create project structure from template.
-
-    Args:
-        project_name: Name of the project to create
-        template_path: Path to the template directory
-        output_dir: Output directory, defaults to current directory
-
-    Returns:
-        List of created file paths
-
-    Raises:
-        ValueError: If project_name is invalid
-        FileNotFoundError: If template_path doesn't exist
-    """
-    if not project_name.isidentifier():
-        raise ValueError(f"Invalid project name: {project_name}")
-
-    if not template_path.exists():
-        raise FileNotFoundError(f"Template not found: {template_path}")
-
-    # Implementation here...
-    return created_files
+```bash
+python scripts/web_generator/compare_with_cli.py \
+    --assets docs/en/assets/fastkit-generator \
+    --cases tests/fixtures/web_generator/cases.json
 ```
 
-## Umgebungsvariablen
+Mit `--only 01-hello,03-layered` führst du nur einige Fälle aus (verwende die IDs aus der Fixture), und mit `--keep DIR` behältst du beide Ausgaben. Um ein Zip, das du von der Seite heruntergeladen hast, mit dem daneben angezeigten Befehl zu vergleichen, verwendest du `compare_with_cli.py --zip demo.zip -- init --project-name demo ...`. Um eine gebaute Website zu prüfen, führst du `mkdocs build --strict -d site` und danach `python scripts/web_generator/check_site.py site` aus.
 
-Für die Entwicklung können Sie folgende Umgebungsvariablen setzen:
+Die Strings der Seite liegen für jede Sprache in `docs/js/web-generator-strings/<lang>.json`, und die Texte zu Stufen und Features stammen aus den Katalog-Overlays in `src/fastapi_fastkit/catalog/i18n/`. `tests/test_docs` prüft, dass jede Sprache dieselben Schlüssel und Platzhalter hat.
 
-| Variable | Beschreibung | Standard |
-|----------|-------------|---------|
-| `FASTKIT_DEBUG` | Debug-Logging aktivieren | `False` |
-| `FASTKIT_DEV_MODE` | Entwicklungs-Funktionen aktivieren | `False` |
-| `FASTKIT_TEMPLATE_DIR` | Verzeichnis für eigene Vorlagen | Eingebaute Vorlagen |
-| `FASTKIT_CONFIG_DIR` | Konfigurationsverzeichnis | `~/.fastkit` |
-| `TRANSLATION_API_KEY` | API-Schlüssel für Übersetzungen (verwenden Sie ein GitHub-PAT, wenn Sie den [GitHub-KI-Modell-Anbieter](https://github.com/marketplace/models/azure-openai) nutzen) | `None` |
+In der CI läuft der Workflow „Web generator“ bei Pull Requests, die `src/`, `docs/`, `README.md`, `CHANGELOG.md`, die Skripte für Dokumentation und Web-Generator, `pyproject.toml` oder `mkdocs.yml` ändern, und bei Pushes auf `main`. Er baut das Wheel und die Assets, vergleicht jeden Fall mit der Kommandozeile, baut die Dokumentationswebsite im Strict-Modus und prüft die Seite in allen sieben Sprachen. Das Deployment der Dokumentation wiederholt den Build und den Vergleich, bevor es mit `mkdocs gh-deploy --strict` veröffentlicht.
 
-<div class="termy">
+## Pull Requests
 
-```console
-$ export FASTKIT_DEBUG=true
-$ export FASTKIT_DEV_MODE=true
-$ fastkit init
-DEBUG: Loading configuration from /home/user/.fastkit/
-DEBUG: Available templates: ['fastapi-default', ...]
-```
+Beginne den Titel des Pull Requests mit einem Tag aus `CONTRIBUTING.md`: `[FEAT]`, `[FIX]`, `[DOCS]`, `[STYLE]`, `[TEST]`, `[REFACTOR]` oder `[CHORE]`, zum Beispiel `[FIX] Fix virtual environment activation in Windows`. Führe vor dem Push `make dev-check` aus. Ein Pull Request, der ein Template ändert, führt außerdem die Template-Inspektion aus, die im [Template-Leitfaden](template-creation-guide.md#checks) beschrieben ist.
 
-</div>
+## Releases
 
-Für weitere Einstellungen zu Umgebungsvariablen siehe das Modul [@settings.py](https://github.com/bnbong/FastAPI-fastkit/blob/main/src/fastapi_fastkit/core/settings.py).
-
-## Fehlerbehebung
-
-### Häufige Probleme
-
-**1. Pre-Commit-Hooks schlagen fehl:**
-
-<div class="termy">
-
-```console
-$ git commit -m "Fix bug"
-black....................................................................Failed
-hookid: black
-
-Files were modified by this hook. Additional output:
-
-would reformat src/cli.py
-```
-
-</div>
-
-**Lösung:** Formatter ausführen und erneut committen:
-
-<div class="termy">
-
-```console
-$ make format
-$ git add .
-$ git commit -m "Fix bug"
-```
-
-</div>
-
-**2. Tests schlagen bei unterschiedlichen Python-Versionen fehl:**
-
-**Lösung:** tox verwenden, um mehrere Python-Versionen zu testen:
-
-<div class="termy">
-
-```console
-$ pip install tox
-$ tox
-py38: commands succeeded
-py39: commands succeeded
-py310: commands succeeded
-py311: commands succeeded
-py312: commands succeeded
-```
-
-</div>
-
-**3. Import-Fehler in der Entwicklung:**
-
-**Lösung:** Paket im Editable-Modus installieren:
-<div class="termy">
-
-```console
-$ pip install -e .
-```
-
-</div>
-
-### Hilfe bekommen
-
-- **[GitHub Issues](https://github.com/bnbong/FastAPI-fastkit/issues)**: Bugs und Feature-Requests melden
-- **[GitHub Discussions](https://github.com/bnbong/FastAPI-fastkit/discussions)**: Fragen stellen und Ideen teilen
-- **Dokumentation**: siehe [Benutzerhandbuch](../user-guide/installation.md)
-
-## Beitrags-Richtlinien
-
-### Vor dem Einreichen einer PR
-
-1. **Alle Prüfungen ausführen:** `make dev-check`
-2. **Dokumentation aktualisieren**, falls nötig
-3. **Tests** für neue Funktionen hinzufügen
-4. **Commit-Konventionen** befolgen
-
-### Format der Commit-Nachricht
-
-```
-type(scope): brief description
-
-Longer description if needed
-
-Fixes #123
-```
-
-**Typen:**
-
-- `feat`: neue Funktion
-- `fix`: Bugfix
-- `docs`: Dokumentationsänderungen
-- `style`: Code-Stil-Änderungen
-- `refactor`: Refactoring
-- `test`: Tests hinzufügen/ändern
-- `chore`: Wartungsaufgaben
-
-**Beispiele:**
-
-```
-feat(cli): add new template command
-
-Add support for creating projects from custom templates.
-The command accepts a template path and creates a new
-project with the specified configuration.
-
-Fixes #45
-
-fix(templates): handle missing template files gracefully
-
-When a template file is missing, show a clear error message
-instead of crashing with a stack trace.
-
-Fixes #67
-```
-
-## Release-Prozess
-
-Für Maintainer sieht der Release-Prozess so aus:
-
-1. **Version aktualisieren** in `setup.py` und `__init__.py`
-2. **CHANGELOG.md aktualisieren**
-3. **Release-PR erstellen**
-4. **Release nach dem Merge taggen**
-5. **GitHub Actions** baut und veröffentlicht automatisch
-
-<div class="termy">
-
-```console
-$ git tag v1.2.0
-$ git push origin v1.2.0
-```
-
-</div>
-
-## Nächste Schritte
-
-Nachdem Ihre Entwicklungsumgebung eingerichtet ist:
-
-1. **[Code erkunden](https://github.com/bnbong/FastAPI-fastkit/tree/main/src/fastapi_fastkit)**, um die Architektur zu verstehen
-2. **Test-Suite ausführen**, um sicherzustellen, dass alles funktioniert
-3. **Ein [Issue](https://github.com/bnbong/FastAPI-fastkit/issues)** auf GitHub auswählen
-4. **Sich an [Discussions](https://github.com/bnbong/FastAPI-fastkit/discussions)** beteiligen, um sich mit anderen Mitwirkenden zu vernetzen
-
-Viel Spaß beim Programmieren! 🚀
-
-!!! tip "Entwicklungs-Tipps"
-    - Vor dem Committen `make dev-check` ausführen
-    - Tests zuerst schreiben (TDD-Ansatz)
-    - Commits klein und fokussiert halten
-    - Dokumentation mit neuen Funktionen aktualisieren
+1. Setze `__version__` in `src/fastapi_fastkit/__init__.py`; die Paketversion wird von dort gelesen.
+2. Trage das Release in `CHANGELOG.md` unter einer Überschrift `## vX.Y.Z` ein. Jeder Eintrag besteht aus ein oder zwei Sätzen, ohne Nummern von Pull Requests und ohne Namen interner Funktionen.
+3. Veröffentliche ein GitHub-Release. Der Workflow „Distribute“ schreibt dann den Release-Tag in `src/fastapi_fastkit/__init__.py`, baut das Paket mit PDM und veröffentlicht es auf PyPI.

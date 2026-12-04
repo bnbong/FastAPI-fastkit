@@ -290,6 +290,12 @@ def test_rule_note_of_the_catalog_reads_without_its_label() -> None:
         "» : Redis sera utilisé à la fois pour le cache et pour la file de tâches "
         "(dépendance partagée)."
     )
+    german = blocks.render("rules", "", "de").splitlines()[-1]
+    assert "Info" not in german
+    assert german.endswith(
+        "“: Redis wird sowohl für das Caching als auch für die Task-Warteschlange "
+        "verwendet (gemeinsame Abhängigkeit)."
+    )
 
 
 def test_selections_have_their_own_join(monkeypatch: pytest.MonkeyPatch) -> None:
