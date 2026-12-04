@@ -93,12 +93,14 @@ def test_callback_with_a_forged_state_is_rejected(api: TestClient) -> None:
 
 def _state(api: TestClient) -> str:
     response = api.get(f"{AUTH_URL}/login/github", follow_redirects=False)
-    return parse_qs(urlparse(response.headers["location"]).query)["state"][0]
+    state: str = parse_qs(urlparse(response.headers["location"]).query)["state"][0]
+    return state
 
 
 def _redirect_uri(response: Any) -> str:
     query = parse_qs(urlparse(response.headers["location"]).query)
-    return query["redirect_uri"][0]
+    redirect_uri: str = query["redirect_uri"][0]
+    return redirect_uri
 
 
 class StubResponse:

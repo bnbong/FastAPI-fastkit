@@ -27,6 +27,7 @@ import json
 import re
 import sys
 import tokenize
+import tomllib
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -36,8 +37,10 @@ from jinja2 import Environment, PackageLoader
 
 from fastapi_fastkit.backend.package_managers.pyproject import (
     PyprojectMergeError,
+    _statements,
     parse_toml,
     split_toml_tables,
+    toml_string,
 )
 from fastapi_fastkit.backend.project_builder.preset_layout import (
     PresetLayoutStrategist,
@@ -61,6 +64,7 @@ from fastapi_fastkit.core.settings import (
     UtilityChoice,
 )
 from fastapi_fastkit.utils.filemodes import is_executable_path, mark_executable
+from fastapi_fastkit.utils.output import print_warning
 from fastapi_fastkit.utils.textio import (
     read_text_preserving_newlines,
     write_generated_text,
@@ -1244,6 +1248,116 @@ def _declares_tool_table(pyproject_text: str, tool: str) -> bool:
         )
 
 
+#: Array keys whose entries are merged (the template's entries kept, the
+#: generated ones added) instead of replaced.
+_UNION_KEYS = frozenset({"filterwarnings"})
+
+
+def _table(document: Dict[str, Any], name: str) -> Optional[Dict[str, Any]]:
+    """The table at the dotted ``name`` of a parsed document, if any."""
+    current: Any = document
+    for part in name.split("."):
+        if not isinstance(current, dict) or part not in current:
+            return None
+        current = current[part]
+    return current if isinstance(current, dict) else None
+
+
+def _statement_at(text: str, key: str) -> Any:
+    return next((st for st in _statements(text, True) if st.key == key), None)
+
+
+def _insert_statement(text: str, statement: str) -> str:
+    """Add a statement after the table's last one (before the blank lines
+    and comments that lead to the next table)."""
+    found = _statements(text, True)
+    at = found[-1].line_end if found else text.find("\n") + 1 or len(text)
+    if at and not text[:at].endswith("\n"):
+        statement = "\n" + statement
+    return text[:at] + statement.rstrip("\n") + "\n" + text[at:]
+
+
+def _extend_array(text: str, name: str, key: str, extra: List[Any]) -> str:
+    """Append entries to the array value of ``key`` in the block of table
+    ``name``, keeping its other entries and comments; rewrite the statement
+    when appending does not give the expected array (a comment after the
+    last entry, for example)."""
+    statement = _statement_at(text, key)
+    current = tomllib.loads(text[statement.key_start : statement.value_end])[key]
+    close = statement.value_end - 1
+    before = text[statement.key_start : close].rstrip()
+    comma = "" if before.endswith((",", "[")) else ","
+    added = "".join(f"\n    {toml_string(str(item))}," for item in extra)
+    candidate = (
+        text[: statement.key_start] + before + comma + added + "\n" + text[close:]
+    )
+    try:
+        table = _table(tomllib.loads(candidate), name) or {}
+    except tomllib.TOMLDecodeError:
+        table = {}
+    if table.get(key) == [*current, *extra]:
+        return candidate
+    entries = "".join(f"    {toml_string(str(item))},\n" for item in [*current, *extra])
+    return (
+        text[: statement.key_start]
+        + f"{key} = [\n{entries}]"
+        + text[statement.value_end :]
+    )
+
+
+def merge_tool_settings(existing: str, snippet: str) -> str:
+    """
+    Merge the tables of ``snippet`` into a ``pyproject.toml`` text, key by key.
+
+    A table ``existing`` lacks is appended as ``snippet`` writes it. In a
+    table it has, a key it lacks is added after its last statement, a key
+    with another value gets the snippet's value, and ``filterwarnings``
+    keeps its entries and gains the missing ones. Keys only ``existing``
+    sets, its comments (also those before the next table) and a key that
+    already has the value stay as they are, so merging twice changes
+    nothing. A table defined with dotted keys or inline is left alone.
+
+    :raises PyprojectMergeError: if either text is not valid TOML, or the
+        result is not
+    """
+    current = parse_toml(existing)
+    wanted = parse_toml(snippet)
+    split = split_toml_tables(existing)
+    names: List[Optional[str]] = [name for name, _text in split]
+    texts: List[str] = [text for _name, text in split]
+    for name, block_text in split_toml_tables(snippet):
+        if name is None:
+            continue
+        want = _table(wanted, name) or {}
+        have = _table(current, name)
+        index = names.index(name) if name in names else None
+        if index is None:
+            if have is not None:
+                continue
+            texts[-1] = texts[-1].rstrip("\n") + "\n\n" if texts[-1].strip() else ""
+            names.append(name)
+            texts.append(block_text.strip("\n") + "\n")
+            continue
+        assert have is not None
+        text = texts[index]
+        for key, value in want.items():
+            source = _statement_at(block_text, key)
+            line = block_text[source.key_start : source.value_end]
+            if key not in have:
+                text = _insert_statement(text, line)
+            elif key in _UNION_KEYS and isinstance(have[key], list):
+                extra = [item for item in value if item not in have[key]]
+                if extra:
+                    text = _extend_array(text, name, key, extra)
+            elif have[key] != value:
+                old = _statement_at(text, key)
+                text = text[: old.key_start] + line + text[old.value_end :]
+        texts[index] = text
+    merged = "".join(texts)
+    parse_toml(merged)
+    return merged
+
+
 class DynamicConfigGenerator:
     """
     Generates configuration files based on project config.
@@ -2130,10 +2244,6 @@ class DynamicConfigGenerator:
 
         artifacts.update(self.generate_auth_files())
 
-        test_config = self.generate_test_config()
-        if test_config is not None:
-            artifacts["pytest.ini"] = test_config
-
         artifacts.update(self.generate_items_files())
         artifacts.update(self.generate_feature_modules())
         artifacts.update(self.generate_feature_tests())
@@ -2161,7 +2271,7 @@ class DynamicConfigGenerator:
         if self._needs_dockerignore():
             planned.add(".dockerignore")
 
-        if self._uses_ruff:
+        if self._uses_ruff or self.generate_test_config() is not None:
             planned.add("pyproject.toml")
         if self._needs_black_config and (self.project_dir / "pyproject.toml").exists():
             planned.add("pyproject.toml")
@@ -2225,6 +2335,9 @@ class DynamicConfigGenerator:
         written.extend(self.apply_pagination_module())
         written.extend(self.generate_docker_files(app_module=self.app_module))
 
+        test_target = self.apply_test_configuration()
+        if test_target:
+            written.append(test_target)
         if self._uses_ruff:
             written.append(self.apply_ruff_configuration())
         elif self._needs_black_config:
@@ -2787,7 +2900,7 @@ class DynamicConfigGenerator:
         own(otel_key, f"{pkg}/telemetry.py")
 
         testing_key = f"{FeatureAxis.TESTING}:{self._choice(FeatureAxis.TESTING)}"
-        own(testing_key, "pytest.ini", "tests/factories.py", "tests/test_factories.py")
+        own(testing_key, "tests/factories.py", "tests/test_factories.py")
         if self.provide_pagination:
             own(testing_key, "tests/test_pagination.py")
 
@@ -2865,8 +2978,10 @@ class DynamicConfigGenerator:
             without docker-compose), ``worker_command`` (the background
             worker's command, empty without one), ``sql_items`` (the example
             items API stores its items in the database), ``uses_alembic``,
-            ``single_file_split`` (the settings moved out of ``main.py``) and
+            ``single_file_split`` (the settings moved out of ``main.py``),
             ``compose`` (docker-compose.yml runs the app with its services)
+            and ``compose_development`` (``.env`` makes those containers run
+            in development mode)
         """
         services = self._services()
         compose: Tuple[str, ...] = ()
@@ -2881,6 +2996,7 @@ class DynamicConfigGenerator:
             "sql_items": self._uses_sql_items,
             "uses_alembic": self._uses_alembic,
             "single_file_split": self.settings_moved,
+            "compose_development": has_compose and self.env_sets_development,
         }
 
     def generate_feature_modules(self) -> Dict[str, str]:
@@ -3487,29 +3603,91 @@ class DynamicConfigGenerator:
             migrate=self._uses_alembic,
             migrate_depends_on=migrate_depends_on,
             image=compose_image_name(str(self.config.get("project_name") or "")),
+            env_development=self.env_sets_development,
         )
+
+    @property
+    def env_sets_development(self) -> bool:
+        """
+        Whether the project's ``.env.example`` (and so the ``.env`` written
+        from it) sets ``ENVIRONMENT=development`` on an active line.
+
+        docker-compose.yml reads ``.env`` through ``env_file``, and that
+        value wins over the image's ``ENV ENVIRONMENT=production``.
+        """
+        path = self.project_dir / ENV_EXAMPLE_RELPATH
+        if not path.exists():
+            return False
+        content, _ = read_text_preserving_newlines(path)
+        return re.search(r"^ENVIRONMENT=development[ \t]*$", content, re.M) is not None
 
     def generate_test_config(self) -> Optional[str]:
         """
-        Generate pytest configuration.
+        Render the pytest (and coverage) tables for ``pyproject.toml``.
+
+        pytest reads ``[tool.pytest.ini_options]`` only when no
+        ``pytest.ini`` exists, and coverage.py never reads ``pytest.ini``,
+        so both tools are configured in ``pyproject.toml``, next to the
+        rest of the project's tool settings.
 
         Returns:
-            Content of pytest.ini or None
+            TOML text (``[tool.pytest.ini_options]``, plus
+            ``[tool.coverage.run]`` / ``[tool.coverage.report]`` for the
+            ``Coverage`` and ``Advanced`` tiers), or None without testing
         """
         testing_type = self._choice(FeatureAxis.TESTING)
 
         if testing_type == NONE_CHOICE:
             return None
 
-        with_coverage = (
-            TestingChoice.COVERAGE in testing_type
-            or TestingChoice.ADVANCED in testing_type
-        )
+        with_coverage = testing_type in (TestingChoice.COVERAGE, TestingChoice.ADVANCED)
         return self._render(
-            "test/pytest_ini.j2",
-            title="pytest configuration",
+            "test/pytest_toml.j2",
             with_coverage=with_coverage,
+            source=self.package_dir.split("/", 1)[0],
+            async_sqlalchemy=self._uses_sql_database,
         )
+
+    def apply_test_configuration(self) -> Optional[str]:
+        """
+        Merge :meth:`generate_test_config` into ``pyproject.toml``
+        (:func:`merge_tool_settings`: key by key, the template's other keys,
+        warning filters and comments kept). Without a ``pyproject.toml`` the
+        file is created with these tables only.
+
+        A ``pytest.ini`` / ``.pytest.ini`` (or, for the coverage tables, a
+        ``.coveragerc``) already in the project wins over ``pyproject.toml``;
+        it is the user's file and is kept, with a warning saying so.
+
+        Returns:
+            ``"pyproject.toml"`` when it was written, None without testing
+        """
+        snippet = self.generate_test_config()
+        if snippet is None:
+            return None
+        self._warn_about_shadowing_files(snippet)
+        pyproject = self.project_dir / "pyproject.toml"
+        if not pyproject.exists():
+            write_generated_text(pyproject, snippet.lstrip("\n"))
+            return "pyproject.toml"
+        existing, newline = read_text_preserving_newlines(pyproject)
+        merged = merge_tool_settings(existing, snippet)
+        if merged != existing:
+            write_text_preserving_newlines(pyproject, merged, newline)
+        return "pyproject.toml"
+
+    def _warn_about_shadowing_files(self, snippet: str) -> None:
+        """Warn about existing files the tools read before ``pyproject.toml``."""
+        readers = [("pytest", name) for name in ("pytest.ini", ".pytest.ini")]
+        if "[tool.coverage." in snippet:
+            readers.append(("coverage.py", ".coveragerc"))
+        for tool, name in readers:
+            if (self.project_dir / name).is_file():
+                print_warning(
+                    f"{name} is kept, and {tool} reads it instead of the "
+                    f"settings fastkit wrote to pyproject.toml. Move what you "
+                    f"still need from {name} into pyproject.toml and delete it."
+                )
 
 
 __all__ = [

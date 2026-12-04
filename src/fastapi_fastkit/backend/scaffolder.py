@@ -14,10 +14,12 @@
 # --------------------------------------------------------------------------
 import dataclasses
 import os
+import re
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Iterable, List, Literal, Optional
+from typing import Any, Callable, Dict, Iterable, List, Literal, Optional, Tuple
 
 import click
+from rich.text import Text
 from rich.tree import Tree
 
 from fastapi_fastkit.backend.main import (
@@ -45,6 +47,7 @@ from fastapi_fastkit.generation import (
     GenerationResult,
     GenerationSpec,
     ProjectInfo,
+    dependency_name_conflict,
     generate,
     plan,
     spec_from_config,
@@ -85,8 +88,42 @@ VenvState = Literal["none", "created", "installed"]
 EnvFileState = Literal["written", "kept", "absent"]
 
 
-def replay_messages(messages: Iterable[Message]) -> None:
-    """Print messages that generation recorded, in order."""
+#: Generation messages about its own internal steps. They say nothing a
+#: person acts on (the summary, the success message and the next steps cover
+#: what was created), so they are printed only with ``--debug``. Warnings,
+#: errors and the notes about the selected features are always printed.
+INTERNAL_STEP_MESSAGES: Tuple["re.Pattern[str]", ...] = tuple(
+    re.compile(pattern)
+    for pattern in (
+        r"Injected (metadata|project name) into ",
+        r"Project metadata injected successfully$",
+        r"Preserving template-shipped main\.py for preset ",
+        r"Generated \d+ configuration files for selected stack$",
+        r"Generated dependency file with \d+ packages$",
+        r"Updated (pyproject\.toml|setup\.py) with \d+ dependencies$",
+        r"Set .+ in pyproject\.toml for (Poetry|PDM)$",
+        r"Generated Docker deployment files$",
+        r"Wired generated features into ",
+    )
+)
+
+
+def is_internal_step(message: Message) -> bool:
+    """Whether ``message`` reports one of generation's internal steps."""
+    return message.level in ("info", "success") and any(
+        pattern.match(message.text) for pattern in INTERNAL_STEP_MESSAGES
+    )
+
+
+def replay_messages(messages: Iterable[Message], verbose: bool = True) -> None:
+    """
+    Print messages that generation recorded, in order.
+
+    :param messages: The recorded messages
+    :param verbose: Also print the internal-step messages
+        (:data:`INTERNAL_STEP_MESSAGES`); without it they only go to the
+        debug log
+    """
     printers: Dict[str, Callable[..., None]] = {
         "info": print_info,
         "success": print_success,
@@ -94,7 +131,40 @@ def replay_messages(messages: Iterable[Message]) -> None:
         "error": print_error,
     }
     for message in messages:
+        if not verbose and is_internal_step(message):
+            debug_log(message.text, "info")
+            continue
         printers[message.level](message.text, title=message.title)
+
+
+def name_clash_message(project_name: str, requirement: str) -> str:
+    """
+    The refusal for a project named like one of its dependencies.
+
+    A project named like one of its own dependencies (``sqlmodel`` with the
+    sqlmodel template) is taken for that package by the installer: the
+    dependency is skipped and the app fails on import. The rule itself is
+    the generation API's (``dependency_name_conflict``), shared with the web
+    generator's form.
+
+    :param project_name: The project's name
+    :param requirement: The clashing requirement, as declared
+    """
+    return (
+        f"The project name '{project_name}' is also the name of one of "
+        f"its dependencies ({requirement}): the package manager "
+        "would take the project for that package and not install it, "
+        "so the app could not import it. Choose another project name."
+    )
+
+
+def spec_name_clash(spec: GenerationSpec, template_root: str) -> Optional[str]:
+    """The refusal message when ``spec``'s project is named like one of its
+    dependencies (``dependency_name_conflict``), or None."""
+    requirement = dependency_name_conflict(spec, template_root)
+    if requirement is None:
+        return None
+    return name_clash_message(spec.project.name, requirement)
 
 
 class ScaffoldCancelled(BackendExceptions):
@@ -255,6 +325,23 @@ class ProjectScaffolder:
     # ----------------------------------------------------------------
 
     @property
+    def verbose(self) -> bool:
+        """Whether internal steps are printed too (``--debug``)."""
+        return bool(getattr(self.settings, "DEBUG_MODE", False))
+
+    def _files_created_message(
+        self, project_dir: str, generated: GenerationResult
+    ) -> str:
+        """The progress line once the project's files are written."""
+        count = len(generated.files)
+        noun = "file" if count == 1 else "files"
+        if self.options.create_project_folder:
+            where = f"the new folder '{self.options.project_name}'"
+        else:
+            where = f"'{project_dir}'"
+        return f"Created {count} project {noun} in {where}."
+
+    @property
     def project_dir(self) -> str:
         """Where the project lands, given the folder-creation choice."""
         if self.options.create_project_folder:
@@ -358,8 +445,11 @@ class ProjectScaffolder:
 
         planned = self._plan()
         dependencies = planned.dependencies.all()
+        clash = spec_name_clash(self.spec(), self.settings.FASTKIT_TEMPLATE_ROOT)
+        if clash:
+            raise BackendExceptions(clash)
 
-        tree = Tree(f"[bold]{self.project_dir}[/bold]")
+        tree = Tree(Text(str(self.project_dir), style="bold"))
         for relative_path in planned.files:
             _add_tree_path(tree, relative_path)
         console.print("\n[bold]Files that would be created:[/bold]")
@@ -368,7 +458,8 @@ class ProjectScaffolder:
         packages_tree = Tree("[bold]Packages[/bold]")
         if dependencies:
             for dependency in dependencies:
-                packages_tree.add(dependency)
+                # Text, not markup: ``uvicorn[standard]`` keeps its extra.
+                packages_tree.add(Text(dependency))
         else:
             packages_tree.add("[dim](none — template ships no dependency list)[/dim]")
         console.print(
@@ -417,6 +508,9 @@ class ProjectScaffolder:
             return self.preview()
 
         # Before anything is written or asked.
+        clash = spec_name_clash(self.spec(), self.settings.FASTKIT_TEMPLATE_ROOT)
+        if clash:
+            raise BackendExceptions(clash)
         manager = self._effective_package_manager()
         if self.options.with_venv:
             # An installed tool that cannot handle the generated project
@@ -428,13 +522,14 @@ class ProjectScaffolder:
         if not self._confirm_overwrites(paths):
             raise ScaffoldCancelled("Project creation aborted by user.")
 
-        click.echo(
-            deployment_message(
-                self.settings.USER_WORKSPACE,
-                self.options.project_name,
-                self.options.create_project_folder,
+        if self.verbose:
+            click.echo(
+                deployment_message(
+                    self.settings.USER_WORKSPACE,
+                    self.options.project_name,
+                    self.options.create_project_folder,
+                )
             )
-        )
 
         project_dir = os.path.abspath(self.project_dir)
         created_dirs: List[str] = []
@@ -465,9 +560,10 @@ class ProjectScaffolder:
                     template_root=self.settings.FASTKIT_TEMPLATE_ROOT,
                 )
             except GenerationError as e:
-                replay_messages(e.messages)
+                replay_messages(e.messages, verbose=self.verbose)
                 raise
-            replay_messages(generated.messages)
+            replay_messages(generated.messages, verbose=self.verbose)
+            print_success(self._files_created_message(project_dir, generated))
 
             venv_path = self._setup_environment(project_dir, manager)
 
@@ -638,7 +734,7 @@ class ProjectScaffolder:
             f"{len(links)} symbolic link(s):"
         )
         for relative_path in links:
-            console.print(f"  [yellow]{relative_path}[/yellow]")
+            console.print(Text(f"  {relative_path}", style="yellow"))
         raise BackendExceptions(symlink_refusal(self.project_dir, links))
 
     def existing_targets(self, paths: Optional[List[str]] = None) -> List[str]:
@@ -691,7 +787,7 @@ class ProjectScaffolder:
             f"file(s) in '{self.project_dir}':"
         )
         for relative_path in clashes:
-            console.print(f"  [yellow]{relative_path}[/yellow]")
+            console.print(Text(f"  {relative_path}", style="yellow"))
 
         if self.options.assume_yes:
             print_warning("Proceeding without confirmation (--yes).")
@@ -731,15 +827,17 @@ class ProjectScaffolder:
                     project_dir, config, self.strategist, self.app_module
                 )
             finally:
-                replay_messages(list(messages))
+                replay_messages(list(messages), verbose=self.verbose)
 
     def _setup_environment(
         self, project_dir: str, manager: Optional[str] = None
     ) -> str:
         """Create the virtualenv and install dependencies, honouring opt-outs."""
         manager = manager or self.options.package_manager
+        # The summary already says what --no-venv / --no-install leave out.
         if not self.options.with_venv:
-            print_info("Skipping virtual environment creation (--no-venv).")
+            if self.verbose:
+                print_info("Skipping virtual environment creation (--no-venv).")
             if self.options.with_install:
                 print_warning(
                     "Dependencies are not installed without a virtual environment."
@@ -749,7 +847,8 @@ class ProjectScaffolder:
         venv_path = create_venv_with_manager(project_dir, manager)
 
         if not self.options.with_install:
-            print_info("Skipping dependency installation (--no-install).")
+            if self.verbose:
+                print_info("Skipping dependency installation (--no-install).")
             return venv_path
 
         install_dependencies_with_manager(project_dir, venv_path, manager)
@@ -781,7 +880,7 @@ def _add_tree_path(tree: Tree, relative_path: str) -> None:
                 existing = child
                 break
         node = existing if existing is not None else node.add(f"[bold]{part}/[/bold]")
-    node.add(parts[-1])
+    node.add(Text(parts[-1]))
 
 
 __all__ = [
@@ -790,5 +889,8 @@ __all__ = [
     "ScaffoldOptions",
     "ScaffoldResult",
     "cleanup_failed_project",
+    "is_internal_step",
+    "name_clash_message",
     "replay_messages",
+    "spec_name_clash",
 ]

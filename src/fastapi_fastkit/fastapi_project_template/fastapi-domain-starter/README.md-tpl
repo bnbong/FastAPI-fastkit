@@ -127,6 +127,8 @@ Errors use FastAPI's `{"detail": "..."}` body, e.g. `{"detail": "Item not found"
 $ bash scripts/test.sh
 # or directly:
 $ pytest
+# with a coverage report of src/ (settings in pyproject.toml):
+$ pytest --cov
 ```
 
 ## Configuration
@@ -157,7 +159,7 @@ environment in a framework-like structure.
 
 For an end-to-end walkthrough of this template — the generated tree,
 the bundled `items` example, and how to add your next domain — see the
-[**Domain-oriented Project tutorial**](https://bnbong.github.io/FastAPI-fastkit/tutorial/domain-starter/).
+[**Domain-oriented Project tutorial**](https://bnbong.github.io/FastAPI-fastkit/learn/migrate/).
 
 ### Template Information
 - Template creator: [bnbong](mailto:bbbong9@gmail.com)

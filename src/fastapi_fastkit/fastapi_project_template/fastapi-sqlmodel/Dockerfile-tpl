@@ -43,4 +43,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
 #   docker run -p 8000:8000 -e SECRET_KEY=... -v app-data:/app/data <image>
 # A DATABASE_URL you pass (for example with --env-file .env, whose default is
 # ./app.db) replaces the one above: keep SQLite files under /app/data.
+# Create the tables with the same settings before the first start:
+#   docker run --rm -e SECRET_KEY=... -v app-data:/app/data <image> alembic upgrade head
 CMD ["uvicorn", "src.app.main:app", "--host", "0.0.0.0", "--port", "8000"]

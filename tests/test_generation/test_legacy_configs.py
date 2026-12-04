@@ -6,7 +6,8 @@
 # files). ``golden/<fixture>.json`` records what the stage-2 tree (the last
 # one with 1.x semantics) planned for each: template, preset, features,
 # package manager, entrypoint, dependencies and the files the feature
-# overlay adds. Configs that named ``minimal`` (or no preset) now get the
+# overlay adds, less ``pytest.ini`` (the pytest and coverage settings now go
+# into ``pyproject.toml``). Configs that named ``minimal`` (or no preset) now get the
 # single-module preset; they are compared with
 # ``golden/<fixture>.as-single-module.json``, captured from the same config
 # with ``architecture_preset = "single-module"``.

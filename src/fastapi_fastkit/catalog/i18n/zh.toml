@@ -139,13 +139,16 @@ label = "后台任务"
 description = "选择后台任务的处理方式。"
 
 [axes."async_tasks".options."Celery"]
+summary = "以 Redis 为消息代理的 Celery worker。"
 guide = "提供 Celery 工作进程，以及把任务放入 Redis 队列的 `/api/v1/tasks` 端点；工作进程需要与 API 分开运行。"
 
 [axes."async_tasks".options."Dramatiq"]
+summary = "以 Redis 为消息代理的 Dramatiq worker。"
 guide = "提供 Dramatiq 工作进程，以及把任务放入 Redis 队列的 `/api/v1/tasks` 端点；工作进程需要与 API 分开运行。"
 
 [axes."async_tasks".options."None"]
 label = "无"
+summary = "不使用后台任务队列。"
 
 [axes."testing"]
 label = "测试"
@@ -172,10 +175,12 @@ label = "缓存"
 description = "选择响应和数据缓存。"
 
 [axes."caching".options."Redis"]
+summary = "在 Redis 上缓存响应（fastapi-cache2）。"
 guide = "使用基于 Redis 的 fastapi-cache2 缓存响应；`/api/v1/cache` 下的路由器演示了装饰器的用法。"
 
 [axes."caching".options."None"]
 label = "无"
+summary = "不使用缓存。"
 
 [axes."monitoring"]
 label = "监控"
@@ -377,6 +382,7 @@ tables_startup = "数据表会在应用启动时创建（因为没有选择迁�
 compose_urls = "在容器中，这些服务的 URL 来自 `docker-compose.yml`;`.env` 中的 URL 用于在你自己的机器上运行应用。"
 compose_migrate = "应用启动之前，一次性的 `migrate` 服务会应用 Alembic 迁移。"
 compose_sqlite = "SQLite 数据库文件保存在 `sqlite_data` 卷中。"
+compose_environment = "`.env` 中的 `ENVIRONMENT=development` 优先于镜像的 `ENVIRONMENT=production`，因此 `docker compose up` 以开发模式运行应用。要以生产模式运行，请在 `app` 服务的 `environment:` 下添加 `ENVIRONMENT=production`：这里的条目优先于 `.env`。"
 read_single_file_split = "阅读 `src/main.py` 了解应用和路由，再阅读 `src/core/config.py` 了解设置。"
 read_layered_sql_items = "先阅读 `src/main.py`，再阅读 `src/api/routes/items.py`、`src/crud/items.py`、`src/models/items.py` 和 `src/schemas/items.py`。"
 single_file_split = "你选择的功能新增了读取设置的模块，因此设置已从 `src/main.py` 移到 `src/core/config.py`;`src/main.py` 保留应用和路由，并引入这些功能。"

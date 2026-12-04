@@ -99,7 +99,7 @@ If you don't need a database, start with `fastapi-domain-starter`.
 $ uv venv && uv pip install -r requirements-dev.txt
 # or: uv sync
 
-# apply migrations
+# create the tables: Alembic owns the schema
 $ bash scripts/migrate.sh
 
 # launch the dev server
@@ -107,6 +107,13 @@ $ bash scripts/run-server.sh
 # or directly:
 $ uvicorn src.app.main:app --reload
 ```
+
+Run the migrations again after pulling new ones or adding your own (see
+"Adding a domain"). `CREATE_TABLES_ON_STARTUP=true` in `.env` creates the
+tables from the models when the app starts instead; use it only for a
+throwaway SQLite database that you never migrate, because `alembic upgrade
+head` then fails on the tables that already exist (delete `app.db` to start
+over).
 
 > **Windows:** activate the virtualenv with `.venv\Scripts\activate` instead of
 > `source .venv/bin/activate`. `fastkit runserver` starts the dev server on every
@@ -166,13 +173,12 @@ SQLite needs no setup. To switch, install one driver and change
    `pdm install -G postgresql`.
 
 3. In `.env`, replace `DATABASE_URL` with the matching commented line from
-   `.env.example` and set `CREATE_TABLES_ON_STARTUP=false`, so that Alembic
-   owns the schema:
+   `.env.example` (keep `CREATE_TABLES_ON_STARTUP=false`: Alembic owns the
+   schema):
 
    ```bash
    DATABASE_URL=postgresql+asyncpg://app:local-dev-only@127.0.0.1:5432/app
    # DATABASE_URL=mysql+asyncmy://app:local-dev-only@127.0.0.1:3306/app
-   CREATE_TABLES_ON_STARTUP=false
    ```
 
 4. Create the tables and start the app; `GET /ready` now checks that

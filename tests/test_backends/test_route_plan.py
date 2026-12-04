@@ -483,7 +483,7 @@ def test_generated_router_declares_the_rest_contract(
     assert ast.unparse(router_call) == (
         "APIRouter(prefix='/health_checks', tags=['health_checks'])"
     )
-    not_found = "error_responses(status.HTTP_404_NOT_FOUND)"
+    not_found = "error_responses(404)"
     expected = {
         "list_health_checks": ("get", "", None, "Page[HealthCheckRead]", None),
         "create_health_check": (
@@ -531,7 +531,9 @@ def test_generated_router_declares_the_rest_contract(
             path,
             status,
         )
-        assert route["response_model"] == model
+        # The return annotation is the response model, as in the templates'
+        # own items routes: no response_model= in the decorator.
+        assert route["response_model"] is None
         assert route["responses"] == responses
         assert route["returns"] == (model or "None")
     assert routes["list_health_checks"]["params"][-2:] == ["limit", "offset"]

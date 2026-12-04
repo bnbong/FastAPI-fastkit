@@ -40,7 +40,7 @@ def not_found() -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
 
 
-@router.get("", response_model=Page[<entity_class>Read])
+@router.get("")
 def list_<new_route>(
     service: <entity_class>ServiceDep,
     limit: LimitParam = DEFAULT_LIMIT,
@@ -56,11 +56,7 @@ def list_<new_route>(
     )
 
 
-@router.post(
-    "",
-    response_model=<entity_class>Read,
-    status_code=status.HTTP_201_CREATED,
-)
+@router.post("", status_code=status.HTTP_201_CREATED)
 def create_<entity_snake>(
     payload: <entity_class>Create,
     request: Request,
@@ -78,8 +74,7 @@ def create_<entity_snake>(
     "/{<entity_snake>_id}",
     name=GET_ROUTE_NAME,
     summary="Get <entity_heading>",
-    response_model=<entity_class>Read,
-    responses=error_responses(status.HTTP_404_NOT_FOUND),
+    responses=error_responses(404),
 )
 def get_<entity_snake>(
     <entity_snake>_id: int,
@@ -91,11 +86,7 @@ def get_<entity_snake>(
         raise not_found() from exc
 
 
-@router.put(
-    "/{<entity_snake>_id}",
-    response_model=<entity_class>Read,
-    responses=error_responses(status.HTTP_404_NOT_FOUND),
-)
+@router.put("/{<entity_snake>_id}", responses=error_responses(404))
 def replace_<entity_snake>(
     <entity_snake>_id: int,
     payload: <entity_class>Create,
@@ -109,11 +100,7 @@ def replace_<entity_snake>(
     return <entity_class>Read.model_validate(entity)
 
 
-@router.patch(
-    "/{<entity_snake>_id}",
-    response_model=<entity_class>Read,
-    responses=error_responses(status.HTTP_404_NOT_FOUND),
-)
+@router.patch("/{<entity_snake>_id}", responses=error_responses(404))
 def update_<entity_snake>(
     <entity_snake>_id: int,
     payload: <entity_class>Update,
@@ -130,7 +117,7 @@ def update_<entity_snake>(
 @router.delete(
     "/{<entity_snake>_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses=error_responses(status.HTTP_404_NOT_FOUND),
+    responses=error_responses(404),
 )
 def delete_<entity_snake>(
     <entity_snake>_id: int,

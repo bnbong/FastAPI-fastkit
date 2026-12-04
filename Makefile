@@ -102,11 +102,13 @@ serve-docs: ## Serve documentation locally
 	mkdocs serve
 
 # Development workflow commands
+# docs is a dependency group, not an extra: install its export,
+# requirements-docs.txt, as the docs workflow does.
 dev-setup: ## Set up development environment from scratch
 	@echo "Setting up development environment..."
 	pip install --upgrade pip
 	pip install -e ".[dev]"
-	pip install -e ".[docs]" || pip install -r requirements-docs.txt
+	pip install -r requirements-docs.txt
 	pre-commit install
 	@echo "Development environment setup complete!"
 

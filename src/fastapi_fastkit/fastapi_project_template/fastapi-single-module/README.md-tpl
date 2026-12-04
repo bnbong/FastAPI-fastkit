@@ -22,9 +22,8 @@ Mount business routers under `settings.API_V1_PREFIX` (default `/api/v1`).
 .
 ├── README.md
 ├── requirements.txt      # runtime packages
-├── requirements-dev.txt  # requirements.txt plus pytest and httpx
-├── pyproject.toml
-├── setup.cfg
+├── requirements-dev.txt  # requirements.txt plus the test and lint tools
+├── pyproject.toml        # project metadata and tool settings
 ├── src/
 │   ├── __init__.py
 │   └── main.py
@@ -37,10 +36,26 @@ Mount business routers under `settings.API_V1_PREFIX` (default `/api/v1`).
 
 ## Run
 ```bash
-# Install dependencies (requirements-dev.txt adds the test tools)
+# Install dependencies (requirements-dev.txt adds the test and lint tools)
 pip install -r requirements-dev.txt
 
 uvicorn src.main:app --reload
+```
+
+## Test
+```bash
+pytest
+
+# With a coverage report of src/ (settings in pyproject.toml)
+pytest --cov
+```
+
+## Lint
+```bash
+black --check .
+isort --check-only .
+mypy src
+ruff check .
 ```
 
 ## Requirements

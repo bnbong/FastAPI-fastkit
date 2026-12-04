@@ -32,7 +32,12 @@ from fastapi_fastkit.backend.main import (
     read_template_stack,
 )
 from fastapi_fastkit.backend.project_builder.config_schema import ConfigSchemaError
-from fastapi_fastkit.backend.scaffolder import ScaffoldOptions, ScaffoldResult
+from fastapi_fastkit.backend.scaffolder import (
+    ScaffoldOptions,
+    ScaffoldResult,
+    name_clash_message,
+    spec_name_clash,
+)
 from fastapi_fastkit.catalog import load_catalog
 from fastapi_fastkit.commands import defaults
 from fastapi_fastkit.commands.common import (
@@ -42,6 +47,7 @@ from fastapi_fastkit.commands.common import (
     validate_template_name,
 )
 from fastapi_fastkit.core.settings import FastkitConfig
+from fastapi_fastkit.generation import choice_dependency_conflict
 from fastapi_fastkit.generation.errors import ChoiceError, SpecError
 from fastapi_fastkit.generation.levels import (
     ProjectChoice,
@@ -265,6 +271,26 @@ def _fail(ctx: Context, message: str) -> None:
     """Print one error panel and exit with status 1."""
     print_error(message)
     ctx.exit(1)
+
+
+def _refuse_name_clash(
+    ctx: Context,
+    spec: GenerationSpec,
+    template_root: str,
+    choice: Optional[ProjectChoice] = None,
+) -> None:
+    """Stop before the summary when the project is named like a dependency.
+
+    The rule is the generation API's, the one the web generator uses.
+    """
+    if choice is not None:
+        requirement = choice_dependency_conflict(choice, template_root=template_root)
+        if requirement is not None:
+            _fail(ctx, name_clash_message(choice.project.name, requirement))
+        return
+    clash = spec_name_clash(spec, template_root)
+    if clash:
+        _fail(ctx, clash)
 
 
 @dataclass
@@ -678,10 +704,11 @@ def init(
     if template is not None and level is not None:
         _fail(ctx, "Use --template or --level, not both.")
     if template is not None and level_flags:
+        verb = "applies" if len(level_flags) == 1 else "apply"
         _fail(
             ctx,
             f"--template copies the template as it is; {_joined(level_flags)} "
-            "apply to levels.",
+            f"{verb} to levels.",
         )
     if author_email and not validate_email_format(author_email):
         _fail(ctx, f"Invalid author email format: '{author_email}'")
@@ -842,6 +869,7 @@ def init(
             )
 
     spec = check(choice)
+    _refuse_name_clash(ctx, spec, settings.FASTKIT_TEMPLATE_ROOT, choice)
     render_project_summary(
         _summary_for(
             choice,
@@ -945,6 +973,7 @@ def _init_from_config(
     valid, reason = validate_project_name(name)
     if not valid:
         _fail(ctx, f"Invalid project name: {reason}")
+    _refuse_name_clash(ctx, spec, settings.FASTKIT_TEMPLATE_ROOT, choice)
     new_folder = not in_place
     if new_folder and not dry_run and os.path.exists(os.path.join(workspace, name)):
         _fail(ctx, f"Project '{name}' already exists.")

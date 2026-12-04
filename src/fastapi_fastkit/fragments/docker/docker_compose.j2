@@ -10,6 +10,12 @@
 # The app service builds the image {{ image }} from the Dockerfile; the
 # other services run the same image (`docker compose down --rmi local`
 # removes it).
+{% if env_development %}
+# .env sets ENVIRONMENT=development, and env_file values win over the image's
+# ENVIRONMENT=production: `docker compose up` runs the app in development
+# mode. For production mode add ENVIRONMENT=production under the app
+# service's environment: key (entries there win over .env).
+{% endif %}
 services:
   app:
     build: .

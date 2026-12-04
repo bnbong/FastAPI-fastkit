@@ -121,6 +121,9 @@ class ProjectFacts:
     #: The generated ``docker-compose.yml`` runs the app with its services
     #: (features mode; a template's own compose file is not that).
     compose: bool = False
+    #: ``.env`` sets ``ENVIRONMENT=development``, which the compose
+    #: containers read: they run in development mode.
+    compose_development: bool = False
     #: ``()`` or the worker command (``("celery", "-A", ...)``).
     worker_command: tuple[str, ...] = ()
     #: ``"axis:option"`` -> the files of that option.
@@ -413,6 +416,8 @@ def _compose_sentences(facts: ProjectFacts, guide: Mapping[str, str]) -> list[st
         sentences.append(guide["compose_migrate"])
     if "SQLite" in _selected((facts.selection or {}).get("database")):
         sentences.append(guide["compose_sqlite"])
+    if facts.compose_development:
+        sentences.append(guide["compose_environment"])
     return sentences
 
 

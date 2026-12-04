@@ -9,8 +9,8 @@ hide:
 
 <div id="fastkit-generator" class="fkg" data-fkg-schema="1">
 <noscript>이 페이지를 사용하려면 JavaScript가 필요합니다. JavaScript를 사용할 수 없다면 fastkit을 설치한 다음 <code>fastkit init</code>을 실행하세요.
-자세한 방법은 <a href="../../user-guide/installation/">설치</a> 문서를 참고하세요.</noscript>
+자세한 방법은 <a href="../installation/">설치</a> 문서를 참고하세요.</noscript>
 <p class="fkg-static">생성기를 시작하는 중입니다…</p>
-<p class="fkg-static-failed" hidden>생성기를 불러오지 못했습니다. 대신 fastkit을 설치하고 <code>fastkit init</code>을 실행하세요. 자세한 방법은 <a href="../../user-guide/installation/">설치</a> 문서를 참고하세요.</p>
+<p class="fkg-static-failed" hidden>생성기를 불러오지 못했습니다. 대신 fastkit을 설치하고 <code>fastkit init</code>을 실행하세요. 자세한 방법은 <a href="../installation/">설치</a> 문서를 참고하세요.</p>
 </div>
 <script type="module" src="../../js/web-generator.mjs"></script>

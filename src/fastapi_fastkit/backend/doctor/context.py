@@ -594,6 +594,22 @@ class ProjectContext:
             raise self._git_error("ls-files", result)
         return sorted(item for item in self._decode(result.stdout).split("\0") if item)
 
+    def git_index_text(self, path: str) -> Optional[str]:
+        """The text of a project-relative file as the git index holds it.
+
+        :return: The content (newlines as stored), or None when the file is
+            not in the index or is not UTF-8
+        :raises GitUnavailable: when git cannot run here
+        """
+        self.git_root()
+        result = self._run_git("show", f":./{path}")
+        if result.returncode != 0 or not isinstance(result.stdout, bytes):
+            return None
+        try:
+            return result.stdout.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+
     def git_ignored(self, paths: Sequence[str]) -> Set[str]:
         """Which project-relative ``paths`` the repository's ignore rules match.
 

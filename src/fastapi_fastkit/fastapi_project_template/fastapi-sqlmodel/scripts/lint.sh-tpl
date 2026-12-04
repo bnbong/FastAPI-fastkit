@@ -4,3 +4,4 @@ set -x
 black . --check
 isort . --check-only
 mypy src tests
+ruff check .

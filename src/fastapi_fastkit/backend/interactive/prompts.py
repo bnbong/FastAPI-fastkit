@@ -11,9 +11,11 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 
 import click
+from rich.markup import escape
+from rich.text import Text
 
 from fastapi_fastkit.catalog import Axis, Option, load_catalog
 from fastapi_fastkit.core.settings import NONE_CHOICE, FeatureAxis, MigrationsChoice
@@ -324,7 +326,7 @@ def prompt_utilities_selection(
 
     for i, option in enumerate(options, 1):
         desc = descriptions.get(option, "")
-        console.print(f"  [cyan]{i}[/cyan]. {option} {desc}")
+        console.print(f"  [cyan]{i}[/cyan]. {escape(option)} {escape(desc)}")
 
     return _multi_select(options, preselected)
 
@@ -389,11 +391,16 @@ def prompt_migrations_selection(
     else:
         is_sql = "sql" in database.tags
 
-    options = _option_texts(axis, lambda option: "")
-    options[MigrationsChoice.ALEMBIC] += (
-        " [bold green](recommended for SQL databases)[/bold green]"
-        if is_sql
-        else " [yellow](needs a relational database)[/yellow]"
+    options: Dict[str, Union[str, Text]] = dict(_option_texts(axis, lambda option: ""))
+    # The catalog text prints as it is; only the hint is styled.
+    options[MigrationsChoice.ALEMBIC] = Text(
+        str(options[MigrationsChoice.ALEMBIC])
+    ).append(
+        *(
+            (" (recommended for SQL databases)", "bold green")
+            if is_sql
+            else (" (needs a relational database)", "yellow")
+        )
     )
 
     render_selection_table("Migration Options", options)
@@ -435,7 +442,8 @@ def prompt_tooling_selection(
     options = [option.id for option in offered]
     for i, option in enumerate(options, 1):
         console.print(
-            f"  [cyan]{i}[/cyan]. {option} [dim]{descriptions.get(option, '')}[/dim]"
+            f"  [cyan]{i}[/cyan]. {escape(option)} "
+            f"[dim]{escape(descriptions.get(option, ''))}[/dim]"
         )
 
     return _multi_select(options, preselected)
@@ -462,7 +470,7 @@ def prompt_deployment_options(default: Sequence[str] = ()) -> List[str]:
 
     for i, option in enumerate(options, 1):
         desc = descriptions.get(option, "")
-        console.print(f"  [cyan]{i}[/cyan]. {option} - {desc}")
+        console.print(f"  [cyan]{i}[/cyan]. {escape(option)} - {escape(desc)}")
 
     if "docker-compose" in default:
         default_option: Optional[str] = "docker-compose"

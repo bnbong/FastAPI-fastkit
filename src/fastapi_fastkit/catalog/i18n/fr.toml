@@ -139,13 +139,16 @@ label = "Tâches en arrière-plan"
 description = "Traitement des tâches en arrière-plan"
 
 [axes."async_tasks".options."Celery"]
+summary = "Worker Celery avec Redis comme broker"
 guide = "Un worker Celery et des endpoints `/api/v1/tasks` qui mettent des tâches en file d'attente dans Redis ; lancez le worker à côté de l'API."
 
 [axes."async_tasks".options."Dramatiq"]
+summary = "Worker Dramatiq avec Redis comme broker"
 guide = "Un worker Dramatiq et des endpoints `/api/v1/tasks` qui mettent des tâches en file d'attente dans Redis ; lancez le worker à côté de l'API."
 
 [axes."async_tasks".options."None"]
 label = "Aucune"
+summary = "Pas de file de tâches en arrière-plan"
 
 [axes."testing"]
 label = "Tests"
@@ -172,10 +175,12 @@ label = "Cache"
 description = "Cache des réponses et des données"
 
 [axes."caching".options."Redis"]
+summary = "Mise en cache des réponses dans Redis (fastapi-cache2)"
 guide = "Mise en cache des réponses avec fastapi-cache2 sur Redis ; le routeur sous `/api/v1/cache` montre le décorateur."
 
 [axes."caching".options."None"]
 label = "Aucun"
+summary = "Pas de cache"
 
 [axes."monitoring"]
 label = "Supervision"
@@ -377,6 +382,7 @@ tables_startup = "Les tables sont créées au démarrage de l'application (aucun
 compose_urls = "Dans les conteneurs, les URL de ces services proviennent de `docker-compose.yml` ; les URL de `.env` servent à exécuter l'application sur votre machine."
 compose_migrate = "Un service `migrate` à exécution unique applique les migrations Alembic avant le démarrage de l'application."
 compose_sqlite = "Le fichier de la base de données SQLite est conservé dans le volume `sqlite_data`."
+compose_environment = "`.env` définit `ENVIRONMENT=development`, qui l'emporte sur le `ENVIRONMENT=production` de l'image : `docker compose up` exécute donc l'application en mode développement. Pour le mode production, ajoutez `ENVIRONMENT=production` sous `environment:` du service `app` : ces entrées l'emportent sur `.env`."
 read_single_file_split = "Lisez `src/main.py` pour l'application et ses routes, puis `src/core/config.py` pour la configuration."
 read_layered_sql_items = "Lisez `src/main.py`, puis `src/api/routes/items.py`, `src/crud/items.py`, `src/models/items.py` et `src/schemas/items.py`."
 single_file_split = "Vos choix ajoutent des modules qui lisent la configuration ; elle est donc passée de `src/main.py` à `src/core/config.py`. `src/main.py` garde l'application et ses routes, et inclut les fonctionnalités."

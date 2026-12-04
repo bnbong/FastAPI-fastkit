@@ -17,7 +17,12 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
     "httpx>=0.28.1",
+    "black>=26.10.1",
+    "isort>=9.0.1",
+    "mypy>=2.3.1",
+    "ruff>=0.17.6",
 ]
 
 [tool.fastapi-fastkit]
@@ -99,3 +104,21 @@ known-first-party = ["src"]
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+filterwarnings = [
+    # starlette's TestClient prefers `httpx2` and warns when it falls back to httpx;
+    # only that advisory notice (a UserWarning subclass) is silenced.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning",
+]
+
+[tool.coverage.run]
+# `pytest --cov` measures the application code in src/ and lists the lines
+# the tests never ran.
+source = ["src"]
+
+[tool.coverage.report]
+show_missing = true

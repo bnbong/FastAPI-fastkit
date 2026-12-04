@@ -8,6 +8,10 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+from fastapi_fastkit.generation.dependencies import (
+    choice_dependency_conflict,
+    dependency_name_conflict,
+)
 from fastapi_fastkit.generation.errors import ChoiceError, GenerationError, SpecError
 from fastapi_fastkit.generation.levels import (
     ProjectChoice,
@@ -49,6 +53,7 @@ __all__ = [
     "ProjectInfo",
     "SecretFactory",
     "SpecError",
+    "choice_dependency_conflict",
     "choice_from_config",
     "choice_spec",
     "choice_to_config",
@@ -56,6 +61,7 @@ __all__ = [
     "default_database",
     "default_secret_factory",
     "default_selection",
+    "dependency_name_conflict",
     "effective_selection",
     "generate",
     "level_ids",

@@ -19,7 +19,6 @@
     "pytest-asyncio"
   ],
   "overlay_files": [
-    "pytest.ini",
     "requirements-dev.txt"
   ]
 }

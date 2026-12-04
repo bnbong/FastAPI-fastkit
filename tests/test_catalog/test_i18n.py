@@ -90,7 +90,7 @@ class TestApplyOverlay:
             ),
             # Orphan: the base option has no summary to translate.
             (
-                {"axes": {"async_tasks": {"options": {"Celery": {"summary": "x"}}}}},
+                {"axes": {"tooling": {"options": {"None": {"summary": "x"}}}}},
                 "no English text",
             ),
             (

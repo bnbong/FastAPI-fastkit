@@ -579,8 +579,12 @@ class TestRunserverBranches(TestCLIBase):
         ):
             result = self.runner.invoke(fastkit_cli, ["runserver"], input="Y\n")
 
-        # then
-        assert "Failed to start FastAPI server" in result.output
+        # then: a short error and the server's exit status, no traceback
+        assert "The FastAPI server stopped with exit status 1" in " ".join(
+            result.output.split()
+        )
+        assert "Traceback" not in result.output
+        assert result.exit_code == 1
 
     def test_file_not_found_with_venv_reports_uvicorn_missing_in_venv(
         self, tmp_path: Path

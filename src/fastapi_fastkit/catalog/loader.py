@@ -78,6 +78,7 @@ GUIDE_KEYS: Mapping[str, frozenset[str]] = MappingProxyType(
             "compose_urls": (),
             "compose_migrate": (),
             "compose_sqlite": (),
+            "compose_environment": (),
             "read_single_file_split": (),
             "read_layered_sql_items": (),
             "single_file_split": (),

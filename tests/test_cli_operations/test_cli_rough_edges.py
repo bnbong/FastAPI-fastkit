@@ -294,6 +294,7 @@ class TestRunserverWithoutVenv:
             patch("fastapi_fastkit.cli.subprocess.run") as run,
             patch("fastapi_fastkit.cli._current_python_has_uvicorn", return_value=True),
         ):
+            run.return_value.returncode = 0
             result = runner.invoke(fastkit_cli, ["runserver"], input="y\n")
 
         assert result.exit_code == 0, result.output

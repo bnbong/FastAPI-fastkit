@@ -26,7 +26,6 @@
   ],
   "overlay_files": [
     "conftest.py",
-    "pytest.ini",
     "requirements-dev.txt",
     "src/core/database.py",
     "src/features/__init__.py",

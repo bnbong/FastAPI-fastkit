@@ -2,8 +2,10 @@
 # Items domain — end-to-end coverage of the CRUD endpoints.
 # --------------------------------------------------------------------------
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from src.app.core.config import settings
 from src.app.domains.items.repository import ItemRepository
@@ -11,28 +13,34 @@ from src.app.domains.items.repository import ItemRepository
 ITEMS_URL = f"{settings.API_V1_PREFIX}/items"
 
 
-def _create(client, name="Sticker", price=2.5, in_stock=True):
+def _create(
+    client: TestClient,
+    name: str = "Sticker",
+    price: float = 2.5,
+    in_stock: bool = True,
+) -> dict[str, Any]:
     response = client.post(
         ITEMS_URL, json={"name": name, "price": price, "in_stock": in_stock}
     )
     assert response.status_code == 201
-    return response.json()
+    created: dict[str, Any] = response.json()
+    return created
 
 
-def test_list_items_starts_empty(client):
+def test_list_items_starts_empty(client: TestClient) -> None:
     response = client.get(ITEMS_URL)
 
     assert response.status_code == 200
     assert response.json() == {"items": [], "total": 0, "limit": 20, "offset": 0}
 
 
-def test_collection_path_has_no_trailing_slash_redirect(client):
+def test_collection_path_has_no_trailing_slash_redirect(client: TestClient) -> None:
     response = client.get(ITEMS_URL, follow_redirects=False)
 
     assert response.status_code == 200
 
 
-def test_list_items_paginates_in_id_order(client):
+def test_list_items_paginates_in_id_order(client: TestClient) -> None:
     created = [_create(client, name=f"item-{n}") for n in range(5)]
 
     response = client.get(ITEMS_URL, params={"limit": 2, "offset": 1})
@@ -48,7 +56,7 @@ def test_list_items_paginates_in_id_order(client):
     ]
 
 
-def test_list_items_offset_past_the_end_is_empty(client):
+def test_list_items_offset_past_the_end_is_empty(client: TestClient) -> None:
     _create(client)
 
     body = client.get(ITEMS_URL, params={"offset": 10}).json()
@@ -61,13 +69,15 @@ def test_list_items_offset_past_the_end_is_empty(client):
     "params",
     [{"limit": 0}, {"limit": 101}, {"offset": -1}, {"limit": "many"}],
 )
-def test_list_items_rejects_out_of_range_pagination(client, params):
+def test_list_items_rejects_out_of_range_pagination(
+    client: TestClient, params: dict[str, Any]
+) -> None:
     response = client.get(ITEMS_URL, params=params)
 
     assert response.status_code == 422
 
 
-def test_create_returns_201_with_resolvable_location(client):
+def test_create_returns_201_with_resolvable_location(client: TestClient) -> None:
     response = client.post(
         ITEMS_URL,
         json={"name": "Sticker", "price": 2.5, "in_stock": True},
@@ -85,14 +95,14 @@ def test_create_returns_201_with_resolvable_location(client):
     assert read_response.json() == created
 
 
-def test_get_unknown_item_returns_404(client):
+def test_get_unknown_item_returns_404(client: TestClient) -> None:
     response = client.get(f"{ITEMS_URL}/999")
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Item not found"}
 
 
-def test_replace_item(client):
+def test_replace_item(client: TestClient) -> None:
     created = _create(client, name="Mug", price=9.0)
 
     response = client.put(
@@ -109,7 +119,7 @@ def test_replace_item(client):
     }
 
 
-def test_put_is_a_full_replacement(client):
+def test_put_is_a_full_replacement(client: TestClient) -> None:
     created = _create(client, name="Mug", price=9.0)
 
     response = client.put(f"{ITEMS_URL}/{created['id']}", json={"name": "Mug v2"})
@@ -118,7 +128,7 @@ def test_put_is_a_full_replacement(client):
     assert client.get(f"{ITEMS_URL}/{created['id']}").json() == created
 
 
-def test_put_resets_omitted_optional_fields_to_defaults(client):
+def test_put_resets_omitted_optional_fields_to_defaults(client: TestClient) -> None:
     created = _create(client, name="Mug", price=9.0, in_stock=False)
 
     response = client.put(
@@ -129,14 +139,14 @@ def test_put_resets_omitted_optional_fields_to_defaults(client):
     assert response.json()["in_stock"] is True
 
 
-def test_replace_unknown_item_returns_404(client):
+def test_replace_unknown_item_returns_404(client: TestClient) -> None:
     response = client.put(f"{ITEMS_URL}/999", json={"name": "Mug", "price": 1.0})
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Item not found"}
 
 
-def test_patch_updates_only_sent_fields(client):
+def test_patch_updates_only_sent_fields(client: TestClient) -> None:
     created = _create(client, name="Mug", price=9.0, in_stock=True)
 
     response = client.patch(f"{ITEMS_URL}/{created['id']}", json={"price": 12.0})
@@ -145,7 +155,7 @@ def test_patch_updates_only_sent_fields(client):
     assert response.json() == {**created, "price": 12.0}
 
 
-def test_patch_rejects_explicit_null_without_mutating(client):
+def test_patch_rejects_explicit_null_without_mutating(client: TestClient) -> None:
     created = _create(client, name="Mug", price=9.0)
 
     response = client.patch(
@@ -156,14 +166,14 @@ def test_patch_rejects_explicit_null_without_mutating(client):
     assert client.get(f"{ITEMS_URL}/{created['id']}").json() == created
 
 
-def test_patch_unknown_item_returns_404(client):
+def test_patch_unknown_item_returns_404(client: TestClient) -> None:
     response = client.patch(f"{ITEMS_URL}/999", json={"price": 1.0})
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Item not found"}
 
 
-def test_delete_item(client):
+def test_delete_item(client: TestClient) -> None:
     created = _create(client, name="Keychain", price=4.0)
 
     delete_response = client.delete(f"{ITEMS_URL}/{created['id']}")
@@ -174,14 +184,14 @@ def test_delete_item(client):
     assert follow_up.status_code == 404
 
 
-def test_delete_unknown_item_returns_404(client):
+def test_delete_unknown_item_returns_404(client: TestClient) -> None:
     response = client.delete(f"{ITEMS_URL}/999")
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Item not found"}
 
 
-def test_create_item_validates_payload(client):
+def test_create_item_validates_payload(client: TestClient) -> None:
     response = client.post(
         ITEMS_URL,
         json={"name": "", "price": -1.0},
@@ -190,7 +200,7 @@ def test_create_item_validates_payload(client):
     assert response.status_code == 422
 
 
-def test_concurrent_creates_get_unique_ids():
+def test_concurrent_creates_get_unique_ids() -> None:
     repository = ItemRepository()
 
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -202,7 +212,7 @@ def test_concurrent_creates_get_unique_ids():
     assert repository.count() == 200
 
 
-def test_openapi_declares_item_error_responses(client):
+def test_openapi_declares_item_error_responses(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
     item_path = paths[f"{ITEMS_URL}/{{item_id}}"]
 

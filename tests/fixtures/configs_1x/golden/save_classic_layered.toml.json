@@ -28,7 +28,6 @@
   ],
   "overlay_files": [
     "conftest.py",
-    "pytest.ini",
     "requirements-dev.txt",
     "src/auth/__init__.py",
     "src/auth/dependencies.py",

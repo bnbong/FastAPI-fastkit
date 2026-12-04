@@ -32,6 +32,7 @@ dev = [
     "black>=26.10.1",
     "isort>=9.0.1",
     "mypy>=2.3.1",
+    "ruff>=0.17.6",
 ]
 
 [dependency-groups]
@@ -42,6 +43,7 @@ dev = [
     "black>=26.10.1",
     "isort>=9.0.1",
     "mypy>=2.3.1",
+    "ruff>=0.17.6",
 ]
 
 [tool.fastapi-fastkit]

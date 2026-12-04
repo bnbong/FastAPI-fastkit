@@ -139,13 +139,16 @@ label = "백그라운드 작업"
 description = "백그라운드 작업 처리를 선택합니다."
 
 [axes."async_tasks".options."Celery"]
+summary = "Redis를 브로커로 쓰는 Celery 워커입니다."
 guide = "Celery 워커와, Redis에 작업을 등록하는 `/api/v1/tasks` 엔드포인트를 제공합니다. 워커는 API와 별도로 실행해야 합니다."
 
 [axes."async_tasks".options."Dramatiq"]
+summary = "Redis를 브로커로 쓰는 Dramatiq 워커입니다."
 guide = "Dramatiq 워커와, Redis에 작업을 등록하는 `/api/v1/tasks` 엔드포인트를 제공합니다. 워커는 API와 별도로 실행해야 합니다."
 
 [axes."async_tasks".options."None"]
 label = "없음"
+summary = "백그라운드 작업 큐를 사용하지 않습니다."
 
 [axes."testing"]
 label = "테스트"
@@ -172,10 +175,12 @@ label = "캐싱"
 description = "응답과 데이터 캐싱을 선택합니다."
 
 [axes."caching".options."Redis"]
+summary = "Redis에 응답을 캐싱합니다(fastapi-cache2)."
 guide = "Redis에서 동작하는 fastapi-cache2로 응답을 캐싱합니다. `/api/v1/cache` 아래의 라우터에서 데코레이터 사용법을 볼 수 있습니다."
 
 [axes."caching".options."None"]
 label = "없음"
+summary = "캐싱을 사용하지 않습니다."
 
 [axes."monitoring"]
 label = "모니터링"
@@ -377,6 +382,7 @@ tables_startup = "앱이 시작될 때 테이블이 만들어집니다(마이그
 compose_urls = "컨테이너 안에서는 이 서비스들의 URL을 `docker-compose.yml`에서 가져옵니다. `.env`의 URL은 내 컴퓨터에서 앱을 실행할 때 사용합니다."
 compose_migrate = "앱이 시작되기 전에 일회성 `migrate` 서비스가 Alembic 마이그레이션을 적용합니다."
 compose_sqlite = "SQLite 데이터베이스 파일은 `sqlite_data` 볼륨에 보관됩니다."
+compose_environment = "`.env`에 설정된 `ENVIRONMENT=development`가 이미지의 `ENVIRONMENT=production`보다 우선하므로, `docker compose up`은 앱을 개발 모드로 실행합니다. 프로덕션 모드로 실행하려면 `app` 서비스의 `environment:`에 `ENVIRONMENT=production`을 추가하세요. 여기에 적은 항목은 `.env`보다 우선합니다."
 read_single_file_split = "앱과 라우트는 `src/main.py`에서, 설정은 `src/core/config.py`에서 읽어 보세요."
 read_layered_sql_items = "`src/main.py`를 읽은 다음 `src/api/routes/items.py`, `src/crud/items.py`, `src/models/items.py`, `src/schemas/items.py`를 읽어 보세요."
 single_file_split = "선택한 기능이 설정을 읽는 모듈을 추가하기 때문에, 설정을 `src/main.py`에서 `src/core/config.py`로 옮겼습니다. `src/main.py`에는 앱과 라우트가 남아 있고, 기능도 여기에서 포함합니다."

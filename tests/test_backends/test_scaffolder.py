@@ -404,8 +404,9 @@ class TestScaffolderOnTheGenerationApi:
         def record(level: str) -> Any:
             return lambda message, title="": order.append(f"{level}:{message}")
 
-        # when
+        # when: --debug prints the internal steps too
         with (
+            patch.object(self.settings, "DEBUG_MODE", True),
             patch("fastapi_fastkit.backend.scaffolder.print_info", record("info")),
             patch(
                 "fastapi_fastkit.backend.scaffolder.print_success", record("success")
@@ -422,12 +423,48 @@ class TestScaffolderOnTheGenerationApi:
         )
         assert order[-1] == "info:Skipping virtual environment creation (--no-venv)."
 
+    def test_default_run_prints_progress_not_internal_steps(self) -> None:
+        # given
+        scaffolder = ProjectScaffolder(
+            self.settings,
+            _options(template="fastapi-single-module", dependencies=["fastapi"]),
+        )
+        order: List[str] = []
+
+        def record(level: str) -> Any:
+            return lambda message, title="": order.append(f"{level}:{message}")
+
+        # when
+        with (
+            patch.object(self.settings, "DEBUG_MODE", False),
+            patch("fastapi_fastkit.backend.scaffolder.print_info", record("info")),
+            patch(
+                "fastapi_fastkit.backend.scaffolder.print_success", record("success")
+            ),
+            patch("fastapi_fastkit.backend.scaffolder.click.echo") as echo,
+        ):
+            result = scaffolder.run()
+
+        # then
+        assert result.generation is not None
+        count = len(result.generation.files)
+        assert order[-1] == (
+            f"success:Created {count} project files in the new folder 'scaffold-test'."
+        )
+        # The .env note stays; the internal steps do not.
+        assert order[:-1] == [
+            "success:Created .env from .env.example with a unique SECRET_KEY "
+            "(git-ignored; share .env.example instead)"
+        ]
+        echo.assert_not_called()
+
     def test_generation_failure_replays_messages_and_rolls_back(self) -> None:
         # given
         scaffolder = ProjectScaffolder(self.settings, _options())
 
-        # when
+        # when (--debug: the internal steps are replayed too)
         with (
+            patch.object(self.settings, "DEBUG_MODE", True),
             patch(
                 "fastapi_fastkit.generation.pipeline.write_fastkit_metadata",
                 side_effect=OSError("disk full"),

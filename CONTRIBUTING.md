@@ -478,7 +478,7 @@ make translate LANG=ko PROVIDER=openai MODEL=gpt-4
 python scripts/translate.py --target-lang ko --api-provider openai
 
 # Translate specific files (paths relative to docs/en/)
-python scripts/translate.py --target-lang ko --files index.md user-guide/installation.md --api-provider openai
+python scripts/translate.py --target-lang ko --files index.md start/installation.md --api-provider openai
 
 # Translate without creating PR (for local testing)
 python scripts/translate.py --target-lang ko --no-pr --api-provider openai

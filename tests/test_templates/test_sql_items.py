@@ -529,7 +529,6 @@ def test_feature_files_and_settings_for_domain_postgresql(tmp_path: Path) -> Non
             "tests/test_pagination.py",
             "tests/test_readiness.py",
         ),
-        "testing:Coverage": ("pytest.ini",),
     }
     assert settings == {"database:PostgreSQL": ("DATABASE_URL", "DB_ECHO")}
     assert generator.guide_layout() == {
@@ -540,6 +539,7 @@ def test_feature_files_and_settings_for_domain_postgresql(tmp_path: Path) -> Non
         "sql_items": True,
         "uses_alembic": False,
         "single_file_split": False,
+        "compose_development": False,
     }
 
 

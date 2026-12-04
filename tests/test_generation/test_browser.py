@@ -156,6 +156,38 @@ def test_project_name_problem_params() -> None:
     )
 
 
+def test_a_name_that_is_also_a_dependency_is_a_problem() -> None:
+    assert problems_of({"project_name": "fastapi"}) == [
+        {
+            "field": "project_name",
+            "code": "dependency",
+            "params": {"name": "fastapi", "package": "fastapi>=0.141.1"},
+        }
+    ]
+    sqlmodel = {"project_name": "sqlmodel", "level": "layered", "customise": True}
+    assert browser.choice_from_form(sqlmodel).project.name == "sqlmodel"
+    # A package the selection adds counts as well.
+    redis = {**sqlmodel, "project_name": "redis", "features": {"caching": "Redis"}}
+    assert codes(redis) == [("project_name", "dependency")]
+    checked = browser.check_form({"project_name": "fastapi"})
+    assert checked["ok"] is False
+    assert checked["problems"][0]["code"] == "dependency"
+
+
+def test_a_rule_error_is_not_hidden_by_the_name_check() -> None:
+    data = {
+        "project_name": "app",
+        "level": "layered",
+        "customise": True,
+        "features": {"authentication": "FastAPI-Users"},
+    }
+
+    checked = browser.check_form(data)
+
+    assert checked["problems"] == []
+    assert checked["rule_errors"]
+
+
 def test_level_problems() -> None:
     assert codes(form(level=5)) == [("level", "type")]
     assert problems_of(form(level="expert")) == [

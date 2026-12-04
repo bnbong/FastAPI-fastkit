@@ -3,12 +3,14 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+import dataclasses
 from unittest.mock import patch
 
 import click
 import pytest
 
 from fastapi_fastkit.backend.interactive import prompts
+from fastapi_fastkit.catalog import load_catalog
 from fastapi_fastkit.core.settings import FastkitConfig
 
 
@@ -401,13 +403,12 @@ class TestCatalogDrivenPrompts:
 
     @patch("fastapi_fastkit.backend.interactive.prompts.click.prompt")
     @patch("fastapi_fastkit.backend.interactive.prompts.render_selection_table")
-    def test_prompts_without_summaries_show_packages(
-        self, mock_render, mock_prompt
-    ) -> None:
-        """Axes with no catalog summary keep the ``Packages: ...`` text."""
+    def test_prompts_show_the_catalog_summaries(self, mock_render, mock_prompt) -> None:
+        """Every offered option has a summary, None options included."""
         # given
         mock_prompt.return_value = 1
         settings = FastkitConfig()
+        catalog = load_catalog()
 
         # when
         tasks = prompts.prompt_async_tasks_selection(settings)
@@ -417,14 +418,43 @@ class TestCatalogDrivenPrompts:
         assert (tasks, caching) == ("Celery", "Redis")
         task_options = mock_render.call_args_list[0].args[1]
         cache_options = mock_render.call_args_list[1].args[1]
-        assert task_options == {
+        for axis_id, shown in (
+            ("async_tasks", task_options),
+            ("caching", cache_options),
+        ):
+            axis = catalog.axis(axis_id)
+            assert shown == {option.id: option.summary for option in axis.options}
+            assert all(shown.values())
+        # "None" is the default of both prompts.
+        assert [c.kwargs["default"] for c in mock_prompt.call_args_list] == [3, 2]
+
+    @patch("fastapi_fastkit.backend.interactive.prompts.click.prompt")
+    @patch("fastapi_fastkit.backend.interactive.prompts.render_selection_table")
+    def test_prompts_without_summaries_show_packages(
+        self, mock_render, mock_prompt
+    ) -> None:
+        """An option without a catalog summary keeps the ``Packages: ...`` text."""
+        # given
+        mock_prompt.return_value = 1
+        axis = load_catalog().axis("async_tasks")
+        bare = dataclasses.replace(
+            axis,
+            options=tuple(
+                dataclasses.replace(option, summary=None) for option in axis.options
+            ),
+        )
+
+        # when
+        with patch.object(prompts, "_axis", return_value=bare):
+            tasks = prompts.prompt_async_tasks_selection(FastkitConfig())
+
+        # then
+        assert tasks == "Celery"
+        assert mock_render.call_args_list[0].args[1] == {
             "Celery": "Packages: celery[redis], redis[hiredis]",
             "Dramatiq": "Packages: dramatiq[redis], redis[hiredis]",
             "None": "Packages: None",
         }
-        assert cache_options["None"] == "Packages: None"
-        # "None" is the default of both prompts.
-        assert [c.kwargs["default"] for c in mock_prompt.call_args_list] == [3, 2]
 
     @patch("fastapi_fastkit.backend.interactive.prompts.click.prompt")
     @patch("fastapi_fastkit.backend.interactive.prompts.render_selection_table")

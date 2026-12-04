@@ -27,7 +27,7 @@ def api(
 
     async def create_tables() -> None:
         async with engine.begin() as connection:
-            await connection.run_sync(Base.metadata.create_all, tables=[User.__table__])
+            await connection.run_sync(Base.metadata.create_all, tables=[User.__table__])  # type: ignore[list-item]
 {% if create_tables %}
 
     async def skip_startup_ddl() -> None:
@@ -39,6 +39,7 @@ def api(
     app.dependency_overrides[get_db] = get_test_db
     try:
         with TestClient(app) as client:
+            assert client.portal is not None
             client.portal.call(create_tables)
             yield client
             client.portal.call(engine.dispose)
@@ -54,7 +55,11 @@ def deactivate(
         async with sessions() as session:
             assert await UserRepository(session).set_active(user_id, False)
 
-    return lambda user_id: api.portal.call(run, user_id)
+    def deactivate_user(user_id: str) -> None:
+        assert api.portal is not None
+        api.portal.call(run, user_id)
+
+    return deactivate_user
 {% else %}
 {% set repo_type = "FakeUserRepository" if backend == "mongo" else "UserRepository" %}
 {% if backend == "mongo" %}
@@ -123,7 +128,11 @@ def api(users: {{ repo_type }}) -> Iterator[TestClient]:
 
 @pytest.fixture
 def deactivate(api: TestClient, users: {{ repo_type }}) -> Callable[[str], None]:
-    return lambda user_id: api.portal.call(users.set_active, user_id, False)
+    def deactivate_user(user_id: str) -> None:
+        assert api.portal is not None
+        api.portal.call(users.set_active, user_id, False)
+
+    return deactivate_user
 {% endif %}
 {% if rate_limit %}
 

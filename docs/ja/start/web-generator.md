@@ -9,8 +9,8 @@ hide:
 
 <div id="fastkit-generator" class="fkg" data-fkg-schema="1">
 <noscript>このページには JavaScript が必要です。JavaScript を使えない場合は、fastkit をインストールして <code>fastkit init</code> を実行してください。
-詳しくは<a href="../../user-guide/installation/">インストール</a>を参照してください。</noscript>
+詳しくは<a href="../installation/">インストール</a>を参照してください。</noscript>
 <p class="fkg-static">ジェネレーターを起動しています…</p>
-<p class="fkg-static-failed" hidden>ジェネレーターを読み込めませんでした。代わりに fastkit をインストールして <code>fastkit init</code> を実行してください。詳しくは<a href="../../user-guide/installation/">インストール</a>を参照してください。</p>
+<p class="fkg-static-failed" hidden>ジェネレーターを読み込めませんでした。代わりに fastkit をインストールして <code>fastkit init</code> を実行してください。詳しくは<a href="../installation/">インストール</a>を参照してください。</p>
 </div>
 <script type="module" src="../../js/web-generator.mjs"></script>

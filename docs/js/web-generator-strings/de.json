@@ -19,6 +19,7 @@
   "name_characters": "Verwende nur Buchstaben, Ziffern, Unterstriche (_) und Bindestriche (-), ohne Leerzeichen.",
   "name_digit": "Der Name darf nicht mit einer Ziffer beginnen.",
   "name_keyword": "„{name}“ ist ein reserviertes Wort in Python. Wähle einen anderen Namen.",
+  "name_dependency": "„{name}“ ist auch der Name eines Pakets, von dem dieses Projekt abhängt, daher würde dieses Paket nicht installiert. Wähle einen anderen Namen.",
   "field_level": "Stufe",
   "field_level_help": "Fang klein an: Jede Stufe fügt dem Projekt mehr Struktur hinzu.",
   "field_database": "Datenbank",

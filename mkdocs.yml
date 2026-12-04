@@ -37,6 +37,7 @@ theme:
     - search.suggest
     - announce.dismiss
     - toc.follow
+    - content.code.copy
   logo: img/FastAPI-fastkit_logo.png
   favicon: img/FastAPI-fastkit_logo.png
   language: en
@@ -60,8 +61,9 @@ plugins:
           nav_translations:
             Home: 홈
             Web Generator: 웹 생성기
-            User Guide: 사용자 가이드
-            Tutorial: 튜토리얼
+            Start: 시작하기
+            Learn: 배우기
+            How-to: 실전 가이드
             Contributing: 기여하기
             Reference: 레퍼런스
             Changelog: 변경 로그
@@ -71,8 +73,9 @@ plugins:
           nav_translations:
             Home: ホーム
             Web Generator: Webジェネレーター
-            User Guide: ユーザーガイド
-            Tutorial: チュートリアル
+            Start: はじめに
+            Learn: 学ぶ
+            How-to: ハウツー
             Contributing: 貢献
             Reference: リファレンス
             Changelog: 変更履歴
@@ -82,8 +85,9 @@ plugins:
           nav_translations:
             Home: 首页
             Web Generator: 网页生成器
-            User Guide: 用户指南
-            Tutorial: 教程
+            Start: 开始
+            Learn: 学习
+            How-to: 操作指南
             Contributing: 贡献
             Reference: 参考
             Changelog: 更新日志
@@ -93,8 +97,9 @@ plugins:
           nav_translations:
             Home: Inicio
             Web Generator: Generador web
-            User Guide: Guía del Usuario
-            Tutorial: Tutorial
+            Start: Empezar
+            Learn: Aprender
+            How-to: Guías prácticas
             Contributing: Contribuir
             Reference: Referencia
             Changelog: Registro de Cambios
@@ -104,8 +109,9 @@ plugins:
           nav_translations:
             Home: Accueil
             Web Generator: Générateur web
-            User Guide: Guide de l'Utilisateur
-            Tutorial: Tutoriel
+            Start: Démarrer
+            Learn: Apprendre
+            How-to: Guides pratiques
             Contributing: Contribuer
             Reference: Référence
             Changelog: Journal des Modifications
@@ -115,44 +121,46 @@ plugins:
           nav_translations:
             Home: Startseite
             Web Generator: Web-Generator
-            User Guide: Benutzerhandbuch
-            Tutorial: Tutorial
+            Start: Start
+            Learn: Lernen
+            How-to: Anleitungen
             Contributing: Beitragen
             Reference: Referenz
             Changelog: Änderungsprotokoll
 
 nav:
   - Home: index.md
-  - Web Generator: start/web-generator.md
-  - User Guide:
-    - Installation: user-guide/installation.md
-    - Quick Start: user-guide/quick-start.md
-    - Choosing a Starter: user-guide/choosing-a-starter.md
-    - Creating Projects: user-guide/creating-projects.md
-    - Adding Routes: user-guide/adding-routes.md
-    - Using Templates: user-guide/using-templates.md
-    - CLI Reference: user-guide/cli-reference.md
-  - Tutorial:
-    - Getting Started: tutorial/getting-started.md
-    - Your First Project: tutorial/first-project.md
-    - Implementing Basic API Server: tutorial/basic-api-server.md
-    - Domain-oriented Project (Domain Starter): tutorial/domain-starter.md
-    - JWT Authentication: tutorial/auth-jwt.md
-    - Async Persistence with SQLModel: tutorial/sqlmodel.md
-    - Streaming LLM Agent: tutorial/llm-agent.md
-    - Implementing Custom Response Handling: tutorial/custom-response-handling.md
-    - Implementing MCP Server: tutorial/mcp-integration.md
+  - Start:
+    - Installation: start/installation.md
+    - Web Generator: start/web-generator.md
+  - Learn:
+    - Generate: learn/generate.md
+    - Understand: learn/understand.md
+    - Extend: learn/extend.md
+    - Test: learn/test.md
+    - Migrate: learn/migrate.md
+    - Deploy: learn/deploy.md
+  - How-to:
+    - Choose a Level: how-to/choose-a-level.md
+    - Customise Features: how-to/customise-features.md
+    - Scripts and Config Files: how-to/scripts-and-config.md
+    - Example Projects: how-to/example-projects.md
+    - Check a Project: how-to/doctor.md
+    - Upgrade from 1.x: how-to/upgrade-from-1x.md
+    - Troubleshooting: how-to/troubleshooting.md
+  - Reference:
+    - CLI: reference/cli.md
+    - Levels and Features: reference/levels-and-features.md
+    - Generated Projects: reference/generated-projects.md
   - Contributing:
     - Development Setup: contributing/development-setup.md
-    - Code Guidelines: contributing/code-guidelines.md
-    - Template Creation Guide: contributing/template-creation-guide.md
+    - Template Guide: contributing/template-creation-guide.md
     - Translation Guide: contributing/translation-guide.md
-  - Reference:
-    - FAQ: reference/faq.md
-    - Architecture Preset Matrix: reference/preset-feature-matrix.md
-    - Template Quality Assurance: reference/template-quality-assurance.md
-    - Translation Status: reference/translation-status.md
   - Changelog: changelog.md
+
+# Writes redirect pages for moved documentation addresses (see the file).
+hooks:
+  - scripts/mkdocs_hooks/redirects.py
 
 markdown_extensions:
   # Python Markdown

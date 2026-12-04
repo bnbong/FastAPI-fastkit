@@ -9,8 +9,9 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import os
+import re
 import tomllib
-from typing import Any, Dict, Iterable, List, Sequence
+from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 from fastapi_fastkit.backend.main import (
     _parse_setup_dependencies,
@@ -40,6 +41,7 @@ from fastapi_fastkit.backend.project_builder.dependency_collector import (
     unconditional_names,
 )
 from fastapi_fastkit.core.settings import settings
+from fastapi_fastkit.generation.levels import ProjectChoice, choice_spec
 from fastapi_fastkit.generation.spec import GenerationSpec
 from fastapi_fastkit.utils.logging import debug_log
 from fastapi_fastkit.utils.output import print_success
@@ -55,10 +57,23 @@ DEPENDENCY_FILES: tuple[str, ...] = (
 )
 
 
+#: The distribution name at the start of a PEP 508 requirement: it ends at
+#: whitespace, ``[``, ``(``, ``@``, ``;`` or a version operator.
+_REQUIREMENT_NAME = re.compile(r"\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)")
+
+
 def requirement_name(requirement: str) -> str:
-    """Canonical distribution name of a PEP 508 requirement string."""
-    name, _extras, _spec, _marker = _parse_pip_requirement(requirement.strip())
-    return canonical_package_name(name)
+    """
+    Canonical distribution name of a PEP 508 requirement string.
+
+    Extras, version specifiers (also the legacy ``pkg (>=1)`` form), direct
+    references (``pkg @ https://...``) and markers are not part of the name.
+    Text that does not start with a valid name is normalised as it is.
+    """
+    match = _REQUIREMENT_NAME.match(requirement)
+    if match is None:
+        return canonical_package_name(requirement.strip())
+    return canonical_package_name(match.group(1))
 
 
 def has_specifier(requirement: str) -> bool:
@@ -164,6 +179,50 @@ def resolve_dependencies(
     return DependencySet.from_lists(
         [*floors, *collected.runtime, *extra.runtime], [*collected.dev, *extra.dev]
     )
+
+
+def dependency_name_conflict(
+    spec: GenerationSpec, template_root: str = ""
+) -> Optional[str]:
+    """
+    The dependency of a spec's project that has the project's own name.
+
+    A project named like one of its dependencies (``sqlmodel`` for the
+    sqlmodel template) cannot be installed: ``[project].name`` is that
+    distribution, so the installer takes the project itself for the package
+    and the app fails to import it. Names are compared after PEP 503
+    normalisation (``SQL_Model`` equals ``sql-model``); runtime and
+    development dependencies both count.
+
+    :param spec: The spec (``spec.project.name`` is the name checked)
+    :param template_root: Template directory root (default: the bundled
+        templates)
+    :return: The dependency's requirement string as declared, or None
+    """
+    name = canonical_package_name(spec.project.name)
+    deps = resolve_dependencies(spec, template_root)
+    # Features mode keeps the template's own declarations (its dev tools in
+    # the dev group too), which resolve_dependencies leaves out.
+    root = template_root or settings.FASTKIT_TEMPLATE_ROOT
+    template = template_dependencies(os.path.join(root, spec.template))
+    declared = (*deps.runtime, *deps.dev, *template.runtime, *template.dev)
+    for requirement in declared:
+        if requirement_name(requirement) == name:
+            return requirement
+    return None
+
+
+def choice_dependency_conflict(
+    choice: ProjectChoice, *, template_root: Optional[str] = None
+) -> Optional[str]:
+    """
+    :func:`dependency_name_conflict` for a level or template choice.
+
+    :raises ChoiceError: When the choice cannot be generated
+        (:func:`fastapi_fastkit.generation.levels.choice_spec`)
+    """
+    spec = choice_spec(choice, template_root=template_root)
+    return dependency_name_conflict(spec, template_root or "")
 
 
 def _pyproject_template_dependencies(path: str) -> DependencySet | None:
@@ -336,7 +395,9 @@ def render_dependency_files(
 __all__ = [
     "DEPENDENCY_FILES",
     "DependencySet",
+    "choice_dependency_conflict",
     "classify",
+    "dependency_name_conflict",
     "has_specifier",
     "legacy_leftovers",
     "merge_dev_group",

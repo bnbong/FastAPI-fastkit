@@ -19,6 +19,7 @@
   "name_characters": "Use only letters, digits, underscores (_) and hyphens (-), without spaces.",
   "name_digit": "The name cannot start with a digit.",
   "name_keyword": "“{name}” is a reserved word in Python. Choose another name.",
+  "name_dependency": "“{name}” is also the name of a package this project depends on, so that package would not be installed. Choose another name.",
   "field_level": "Level",
   "field_level_help": "Start small: each level adds more structure to the project.",
   "field_database": "Database",
