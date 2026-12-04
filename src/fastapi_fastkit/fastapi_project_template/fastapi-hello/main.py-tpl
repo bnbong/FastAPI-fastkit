@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 app = FastAPI(title="<project_name>")
 
 
-# A pydantic model describes and validates the JSON body of a request.
+# An argument typed with a pydantic model (`item: Item`) is the validated JSON body.
 # https://fastapi.tiangolo.com/tutorial/body/
 class Item(BaseModel):
     name: str = Field(min_length=1, max_length=100)
@@ -27,7 +27,7 @@ items: dict[int, StoredItem] = {}
 
 @app.get("/")
 async def read_root(
-    # An argument that is not in the path is a query parameter: /?name=Ada
+    # A str, int or bool argument not in the path is a query parameter: /?name=Ada
     # https://fastapi.tiangolo.com/tutorial/query-params/
     name: Annotated[str, Query(min_length=1, max_length=50)] = "World",
 ) -> dict[str, str]:

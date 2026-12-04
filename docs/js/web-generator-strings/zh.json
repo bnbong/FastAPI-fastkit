@@ -19,6 +19,7 @@
   "name_characters": "只能使用字母、数字、下划线（_）和连字符（-），不能包含空格。",
   "name_digit": "名称不能以数字开头。",
   "name_keyword": "“{name}”是 Python 的保留字，请换一个名称。",
+  "name_dependency": "“{name}”也是此项目所依赖的某个包的名称，因此该包不会被安装。请换一个名称。",
   "field_level": "级别",
   "field_level_help": "从小处开始：每提高一个级别，项目就多一层结构。",
   "field_database": "数据库",

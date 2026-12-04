@@ -62,7 +62,7 @@ def client(
 
     async def create_seeded_tables() -> None:
         async with engine.begin() as connection:
-            await connection.run_sync(Base.metadata.create_all, tables=[Item.__table__])
+            await connection.run_sync(Base.metadata.create_all, tables=[Item.__table__])  # type: ignore[list-item]
         async with sessions() as session:
             session.add_all(Item(**item) for item in SEED_ITEMS)
             await session.commit()
@@ -79,6 +79,7 @@ def client(
         # TestClient sends requests straight to the app, without starting a server.
         # https://fastapi.tiangolo.com/tutorial/testing/
         with TestClient(app) as c:
+            assert c.portal is not None
             c.portal.call(create_seeded_tables)
             yield c
             c.portal.call(engine.dispose)

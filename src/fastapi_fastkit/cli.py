@@ -9,6 +9,7 @@
 import atexit
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 from typing import Any, List, Optional, Union
@@ -42,9 +43,10 @@ from fastapi_fastkit.commands.common import (
 )
 from fastapi_fastkit.commands.init import init
 from fastapi_fastkit.commands.startdemo import startdemo
+from fastapi_fastkit.core import settings as core_settings
 from fastapi_fastkit.core.exceptions import BackendExceptions, CLIExceptions
 from fastapi_fastkit.core.settings import FastkitConfig
-from fastapi_fastkit.utils.logging import get_logger, setup_logging
+from fastapi_fastkit.utils.logging import debug_log, get_logger, setup_logging
 from fastapi_fastkit.utils.main import console as utils_console
 from fastapi_fastkit.utils.main import (
     create_info_table,
@@ -54,6 +56,7 @@ from fastapi_fastkit.utils.main import (
     print_success,
     print_warning,
     read_fastkit_metadata,
+    read_project_name,
 )
 from fastapi_fastkit.utils.platform import configure_stdio, rmtree_force, venv_python
 
@@ -92,6 +95,15 @@ def _log_to_stderr() -> None:
             handler.console = _stderr_console()
 
 
+#: The password part of ``scheme://user:password@host`` in an argument.
+_URL_CREDENTIALS = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://[^\s/@:]*:)[^\s/@]*@")
+
+
+def redacted_argv(argv: List[str]) -> List[str]:
+    """The command line with URL passwords replaced by ``***`` (for logs)."""
+    return [_URL_CREDENTIALS.sub(r"\1***@", argument) for argument in argv]
+
+
 class _FastkitGroup(click.Group):
     """Root command group that makes the console safe before any output.
 
@@ -116,7 +128,15 @@ Start here:
 
 
 @click.group(cls=_FastkitGroup, epilog=_START_HERE_EPILOG)
-@click.option("--debug/--no-debug", default=False)
+@click.option(
+    "--debug/--no-debug",
+    default=False,
+    help=(
+        "Show every internal step and diagnostic, and keep a copy of the "
+        "session in fastkit's log file. Put it before the command: fastkit "
+        "--debug init."
+    ),
+)
 @click.version_option(__version__, prog_name="fastapi-fastkit")
 @click.pass_context
 def fastkit_cli(ctx: Context, debug: bool) -> Union["Command", None]:
@@ -136,6 +156,10 @@ def fastkit_cli(ctx: Context, debug: bool) -> Union["Command", None]:
         settings.set_debug_mode()
 
     ctx.obj["settings"] = settings
+    # Code that has no context reads the module-level settings (debug_log,
+    # the package managers): give it this run's mode, also when it is off, so
+    # one run never inherits another's.
+    core_settings.settings.set_debug_mode(settings.DEBUG_MODE)
 
     # Setup logging and get debug capture if debug mode is enabled
     debug_capture = setup_logging(settings=settings)
@@ -147,7 +171,7 @@ def fastkit_cli(ctx: Context, debug: bool) -> Union["Command", None]:
         debug_capture.__enter__()
         # Log CLI invocation
         logger = get_logger()
-        logger.info(f"CLI invoked with debug mode: {' '.join(sys.argv)}")
+        logger.info(f"CLI invoked with debug mode: {' '.join(redacted_argv(sys.argv))}")
 
         # Register cleanup function for when the CLI exits
         def cleanup_debug_capture() -> None:
@@ -369,7 +393,8 @@ def addroute(
         table = create_info_table(
             "Adding New Route",
             {
-                "Project": project_name,
+                # The name the project records; its folder when it has none.
+                "Project": read_project_name(actual_project_dir) or project_name,
                 "Route Name": route_name,
                 **plan.details,
                 "Target Directory": actual_project_dir,
@@ -469,8 +494,9 @@ def deleteproject(ctx: Context, project_name: str) -> None:
         print_success(f"Project '{project_name}' has been deleted successfully!")
 
     except Exception as e:
-        logger = get_logger()
-        logger.exception(f"Error during project deletion: {e}")
+        # No traceback on the console: the message says what went wrong.
+        if getattr(settings, "DEBUG_MODE", False):
+            get_logger().debug("deleteproject failed", exc_info=e)
         print_error(f"Error during project deletion: {e}")
         ctx.exit(1)
 
@@ -556,6 +582,8 @@ def doctor(
                   remediation}],
       fix       null, or {dry_run, planned [{path, check, summary,
                  new_file, diff}], applied [path], failed [{path, reason}]},
+      unreadable [{path, reason}]  (files that could not be read or
+                 parsed; the checks that needed them have status error),
       exit_code
     When doctor cannot run: {schema_version, fastkit_version, error,
     exit_code}. With json, --fix needs --yes or --dry-run.
@@ -823,15 +851,15 @@ def runserver(
                 os.pathsep.join([project_dir, existing]) if existing else project_dir
             )
 
-        # Run the server with the configured environment
-        subprocess.run(command, check=True, env=env)
+        # Run the server with the configured environment. Its own output
+        # (uvicorn's error, e.g. "address already in use") is on the terminal.
+        returncode = subprocess.run(command, env=env, check=False).returncode
     except subprocess.CalledProcessError as e:
-        logger = get_logger()
-        logger.exception(f"Failed to start FastAPI server: {e}")
-        print_error(f"Failed to start FastAPI server.\n{e}")
+        returncode = e.returncode
     except FileNotFoundError as e:
-        logger = get_logger()
-        logger.exception(f"FileNotFoundError when starting server: {e}")
+        # Never log the traceback: its frames hold ``env``, the whole
+        # environment (tokens included).
+        debug_log(f"FileNotFoundError when starting server: {e}", "error")
         if interpreter:
             print_error(
                 "Failed to run Python from the virtual environment. Make sure uvicorn is installed in the project's virtual environment."
@@ -841,6 +869,32 @@ def runserver(
                 "Failed to run the current Python to start uvicorn. Create the "
                 "project's virtual environment and run 'fastkit runserver' again."
             )
+        ctx.exit(1)
+    except OSError as e:
+        # PermissionError (an interpreter that is not executable) and the
+        # like: one line, no traceback (its frames hold ``env``).
+        debug_log(f"OSError when starting server: {e}", "error")
+        print_error(f"Could not start the server with {command[0]}: {e.strerror or e}")
+        ctx.exit(1)
+
+    if returncode != 0:
+        debug_log(f"The server process exited with status {returncode}", "error")
+        print_error(
+            f"The FastAPI server stopped with exit status {returncode}; its "
+            "messages above say why."
+        )
+        ctx.exit(_exit_status(returncode))
+
+
+def _exit_status(returncode: int) -> int:
+    """The exit status that reports a failed child process.
+
+    A positive status is passed on; a child killed by a signal (a negative
+    status on POSIX) gives 128 + the signal number, as a shell reports it.
+    """
+    if returncode > 0:
+        return returncode
+    return 128 + (-returncode) if returncode < 0 else 1
 
 
 fastkit_cli.add_command(init)

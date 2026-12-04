@@ -19,6 +19,7 @@
   "name_characters": "Utilisez uniquement des lettres, des chiffres, des tirets bas (_) et des tirets (-), sans espaces.",
   "name_digit": "Le nom ne peut pas commencer par un chiffre.",
   "name_keyword": "« {name} » est un mot réservé de Python. Choisissez un autre nom.",
+  "name_dependency": "« {name} » est aussi le nom d'un paquet dont dépend ce projet, donc ce paquet ne serait pas installé. Choisissez un autre nom.",
   "field_level": "Niveau",
   "field_level_help": "Commencez petit : chaque niveau ajoute de la structure au projet.",
   "field_database": "Base de données",

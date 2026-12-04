@@ -1,5 +1,10 @@
 
 
+def make_settings(**values: Any) -> Settings:
+    """Settings from explicit values; a developer's .env is never read."""
+    return Settings(_env_file=None, **values)  # type: ignore[call-arg]
+
+
 @pytest.mark.parametrize("environment", ["staging", "production"])
 def test_outside_development_a_missing_secret_key_is_refused(
     monkeypatch: pytest.MonkeyPatch, environment: str
@@ -7,7 +12,7 @@ def test_outside_development_a_missing_secret_key_is_refused(
     monkeypatch.delenv("SECRET_KEY", raising=False)
 
     with pytest.raises(ValidationError, match=f"ENVIRONMENT={environment}"):
-        Settings(_env_file=None, ENVIRONMENT=environment)
+        make_settings(ENVIRONMENT=environment)
 
 
 @pytest.mark.parametrize("environment", ["staging", "production"])
@@ -16,28 +21,26 @@ def test_outside_development_public_example_keys_are_refused(
     environment: str, key: str
 ) -> None:
     with pytest.raises(ValidationError, match="SECRET_KEY"):
-        Settings(_env_file=None, ENVIRONMENT=environment, SECRET_KEY=key)
+        make_settings(ENVIRONMENT=environment, SECRET_KEY=key)
 
 
 @pytest.mark.parametrize("environment", ["staging", "production"])
 def test_outside_development_a_short_key_is_refused(environment: str) -> None:
     with pytest.raises(ValidationError, match="at least 32 bytes"):
-        Settings(_env_file=None, ENVIRONMENT=environment, SECRET_KEY="secret")
+        make_settings(ENVIRONMENT=environment, SECRET_KEY="secret")
 
 
 @pytest.mark.parametrize("environment", ["staging", "production"])
 def test_outside_development_a_real_key_starts(environment: str) -> None:
     key = secrets.token_urlsafe(32)
 
-    configured = Settings(_env_file=None, ENVIRONMENT=environment, SECRET_KEY=key)
+    configured = make_settings(ENVIRONMENT=environment, SECRET_KEY=key)
 
     assert configured.SECRET_KEY == key
 
 
 @pytest.mark.filterwarnings("ignore:SECRET_KEY is a public example value")
 def test_development_starts_with_an_example_key() -> None:
-    configured = Settings(
-        _env_file=None, ENVIRONMENT="development", SECRET_KEY="changethis"
-    )
+    configured = make_settings(ENVIRONMENT="development", SECRET_KEY="changethis")
 
     assert configured.SECRET_KEY == "changethis"

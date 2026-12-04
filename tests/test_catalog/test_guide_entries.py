@@ -87,6 +87,16 @@ class TestBundledGuide:
                 assert option.guide
                 assert option.concepts or (option.docs or "").startswith("https://")
 
+    def test_options_people_can_pick_have_a_summary(self) -> None:
+        """The docs tables, the web page and the prompts show no empty cell:
+        every offered option has a summary, and so does the ``None`` option
+        of a single-choice axis (a multi-choice axis offers no ``None``)."""
+        for axis in CATALOG.axes:
+            for option in axis.options:
+                if option.built_in or (option.none and axis.multi):
+                    continue
+                assert option.summary, f"{axis.id}: {option.id}"
+
     def test_dependencies_with_yield_concept(self) -> None:
         concept = CATALOG.concept("dependencies-with-yield")
 

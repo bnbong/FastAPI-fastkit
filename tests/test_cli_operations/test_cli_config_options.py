@@ -402,7 +402,14 @@ class TestLayoutAwareCommands:
         route_content = (project_path / "src" / "api" / "routes" / "user.py").read_text(
             encoding="utf-8"
         )
-        assert "from src.crud.user import (" in route_content
+        # The repository dependency joins the example items one in api/deps.py.
+        assert "from src.api.deps import UserRepositoryDep" in route_content
+        deps_content = (project_path / "src" / "api" / "deps.py").read_text(
+            encoding="utf-8"
+        )
+        assert "from src.crud.user import UserRepository, get_user_repository" in (
+            deps_content
+        )
         assert "from src.schemas.user import (" in route_content
         assert "import *" not in route_content
         assert _unresolved_project_imports(project_path) == []

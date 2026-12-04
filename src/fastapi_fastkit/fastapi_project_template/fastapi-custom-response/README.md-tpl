@@ -10,7 +10,7 @@ A FastAPI-based REST API demonstrating asynchronous processing and standardized 
 - FastAPI + uvicorn
 - Pydantic 2 & pydantic-settings
 - pytest, pytest-asyncio
-- mypy + black + isort
+- mypy + black + isort + ruff (`scripts/lint.sh` runs all four)
 - aiofiles (async file handling)
 
 ## Project Structure

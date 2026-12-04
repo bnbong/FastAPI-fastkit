@@ -59,3 +59,40 @@ def cli_machine_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     monkeypatch.setattr(cli_defaults, "git_identity", lambda: ("", ""))
     monkeypatch.setattr(cli_defaults, "default_package_manager", lambda: ("uv", ""))
+
+
+#: The debug log location ``FastkitConfig`` picks by default (next to the
+#: package, ``src/logs/fastkit.log`` in a source checkout).
+_DEFAULT_LOG_FILE = os.path.normcase(
+    os.path.abspath(
+        os.path.join(FastkitConfig.FASTKIT_PROJECT_ROOT, "logs", "fastkit.log")
+    )
+)
+_writable_log_file_path = FastkitConfig._writable_log_file_path
+
+
+@pytest.fixture(autouse=True)
+def debug_log_in_tmp(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> str:
+    """
+    Fixture that keeps every ``--debug`` run's log file out of the checkout.
+
+    ``FastkitConfig`` writes the debug log next to the package, which in a
+    source checkout is the developer's own ``src/logs/fastkit.log``. The
+    default location is redirected to pytest's temp directory; any other
+    path (the tests of the fallback logic, tests that choose their own log
+    file) goes through the real function.
+    """
+    log_file = str(tmp_path_factory.mktemp("fastkit_logs") / "fastkit.log")
+
+    def redirected(preferred: str) -> str:
+        if os.path.normcase(os.path.abspath(preferred)) == _DEFAULT_LOG_FILE:
+            return log_file
+        return _writable_log_file_path(preferred)
+
+    monkeypatch.setattr(
+        FastkitConfig, "_writable_log_file_path", staticmethod(redirected)
+    )
+    monkeypatch.setattr(FastkitConfig, "LOG_FILE_PATH", log_file)
+    return log_file

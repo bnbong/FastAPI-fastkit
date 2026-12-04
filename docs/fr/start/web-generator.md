@@ -10,8 +10,8 @@ Créez un projet fastkit dans votre navigateur. Cette page exécute le générat
 
 <div id="fastkit-generator" class="fkg" data-fkg-schema="1">
 <noscript>Cette page nécessite JavaScript. Sans lui, installez fastkit et lancez <code>fastkit init</code> :
-consultez <a href="../../user-guide/installation/">Installation</a>.</noscript>
+consultez <a href="../installation/">Installation</a>.</noscript>
 <p class="fkg-static">Le générateur démarre…</p>
-<p class="fkg-static-failed" hidden>Le générateur n'a pas pu se charger. Installez plutôt fastkit et lancez <code>fastkit init</code> : consultez <a href="../../user-guide/installation/">Installation</a>.</p>
+<p class="fkg-static-failed" hidden>Le générateur n'a pas pu se charger. Installez plutôt fastkit et lancez <code>fastkit init</code> : consultez <a href="../installation/">Installation</a>.</p>
 </div>
 <script type="module" src="../../js/web-generator.mjs"></script>

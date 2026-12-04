@@ -101,7 +101,7 @@ def _not_found(exc: ItemNotFoundError) -> HTTPException:
 @router.get("")
 async def list_items(
     service: ItemServiceDep,
-    # Arguments that are not in the path are query parameters: ?limit=20&offset=0
+    # int and str arguments not in the path are query parameters: ?limit=20&offset=0
     # https://fastapi.tiangolo.com/tutorial/query-params/
     limit: LimitParam = DEFAULT_LIMIT,
     offset: OffsetParam = 0,

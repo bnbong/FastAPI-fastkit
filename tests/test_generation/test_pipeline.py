@@ -22,6 +22,7 @@ from fastapi_fastkit.generation import (
     plan,
     seeded_secret_factory,
 )
+from fastapi_fastkit.generation.dependencies import requirement_name
 from fastapi_fastkit.utils.messages import Message
 
 TEMPLATE_ROOT = Path(FastkitConfig().FASTKIT_TEMPLATE_ROOT)
@@ -363,7 +364,10 @@ def test_ci_lint_step_relies_on_ruff_from_the_dev_requirements(
     # then
     workflow = (tmp_path / "p" / ".github" / "workflows" / "test.yml").read_text()
     dev_requirements = (tmp_path / "p" / "requirements-dev.txt").read_text()
-    assert "ruff" in dev_requirements.splitlines()
+    # The template declares ruff with its floor (``ruff>=...``).
+    assert "ruff" in {
+        requirement_name(line) for line in dev_requirements.splitlines()[1:]
+    }
     assert "pip install -r requirements-dev.txt" in workflow
     assert "pip install ruff" not in workflow
     assert workflow.index("requirements-dev.txt") < workflow.index("ruff check .")
@@ -441,3 +445,57 @@ def test_the_in_memory_store_stays_otherwise(features: object, tmp_path: Path) -
     assert "src/app/db/memory.py" in result.files
     assert "src/app/db" in template_directories(spec)
     assert set(plan(spec, tmp_path / "other").files) == set(result.files)
+
+
+# ------------------------------------------------ empty description / author
+
+
+@pytest.mark.parametrize(
+    "template, readme_line",
+    [
+        ("fastapi-hello", "**p**\n"),
+        ("fastapi-auth-jwt", "> Generated project: **p**\n"),
+        ("fastapi-sqlmodel", "> Generated project: **p**\n"),
+        ("fastapi-llm-agent", "> Generated project: **p**\n"),
+    ],
+)
+def test_an_empty_description_leaves_no_dangling_separator(
+    tmp_path: Path, template: str, readme_line: str
+) -> None:
+    generate(GenerationSpec(ProjectInfo("p"), template), tmp_path / "p")
+
+    readme = (tmp_path / "p" / "README.md").read_text(encoding="utf-8")
+    pyproject = (tmp_path / "p" / "pyproject.toml").read_text(encoding="utf-8")
+    assert readme_line in readme
+    assert "**p**: " not in readme and "**p** —" not in readme
+    assert tomllib.loads(pyproject)["project"]["description"] == (
+        "[FastAPI-fastkit templated]"
+    )
+    # Empty author and email leave no empty author entry either.
+    assert "authors" not in tomllib.loads(pyproject)["project"]
+
+
+def test_a_description_keeps_the_separators(tmp_path: Path) -> None:
+    generate(
+        GenerationSpec(ProjectInfo("p", description="A shop"), "fastapi-hello"),
+        tmp_path / "p",
+    )
+
+    readme = (tmp_path / "p" / "README.md").read_text(encoding="utf-8")
+    pyproject = tomllib.loads((tmp_path / "p" / "pyproject.toml").read_text("utf-8"))
+    assert "**p**: A shop\n" in readme
+    assert pyproject["project"]["description"] == "[FastAPI-fastkit templated] A shop"
+
+
+def test_empty_description_cleanup_skips_binary_files(tmp_path: Path) -> None:
+    from fastapi_fastkit.generation.pipeline import _drop_empty_description
+
+    binary = tmp_path / "logo.png"
+    binary.write_bytes(b"\x89PNG\xff\xfe<description>")
+    text = tmp_path / "README.md"
+    text.write_text("**x**: <description>\nkeep <description>\n", encoding="utf-8")
+
+    _drop_empty_description([str(binary), str(text), str(tmp_path / "missing")])
+
+    assert binary.read_bytes() == b"\x89PNG\xff\xfe<description>"
+    assert text.read_text(encoding="utf-8") == "**x**\nkeep <description>\n"

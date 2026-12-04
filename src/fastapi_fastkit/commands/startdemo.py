@@ -4,14 +4,18 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import os
-from typing import Any
+from typing import Any, Optional
 
 import click
 from click import Context
 
-from fastapi_fastkit.backend.interactive.validators import validate_project_name
+from fastapi_fastkit.backend.interactive.validators import (
+    validate_email_format,
+    validate_project_name,
+)
 from fastapi_fastkit.backend.main import ask_create_project_folder, read_template_stack
-from fastapi_fastkit.backend.scaffolder import ScaffoldOptions
+from fastapi_fastkit.backend.scaffolder import ScaffoldOptions, spec_name_clash
+from fastapi_fastkit.commands import defaults
 from fastapi_fastkit.commands.common import (
     console,
     scaffold,
@@ -19,9 +23,59 @@ from fastapi_fastkit.commands.common import (
     validate_template_name,
 )
 from fastapi_fastkit.core.settings import FastkitConfig
+from fastapi_fastkit.generation.spec import GenerationSpec, ProjectInfo
 from fastapi_fastkit.utils.logging import get_logger
-from fastapi_fastkit.utils.main import create_info_table, print_error, validate_email
+from fastapi_fastkit.utils.main import create_info_table, print_error
 from fastapi_fastkit.utils.platform import stdin_is_interactive
+
+#: Shown for an empty author, email or description (as ``init`` does).
+NOT_SET = "(not set)"
+
+
+def _answer(
+    value: Optional[str],
+    question: str,
+    default: str,
+    assume_yes: bool,
+    use_defaults: bool,
+) -> str:
+    """The option's value, else the default (``use_defaults``), else asked.
+
+    With -y, a question that gets no answer (end of input) takes the default.
+    """
+    if value is not None:
+        return value
+    if use_defaults:
+        return default
+    try:
+        return str(click.prompt(question))
+    except click.exceptions.Abort:
+        if not assume_yes:
+            raise
+        return default
+
+
+def _answer_email(
+    value: Optional[str], default: str, assume_yes: bool, use_defaults: bool
+) -> str:
+    """The author email: like :func:`_answer`, and checked when given or typed.
+
+    A default from git is already checked (or empty: no email).
+    """
+    question = "Enter the author email"
+    if value is None:
+        if use_defaults:
+            return default
+        try:
+            value = str(click.prompt(question))
+        except click.exceptions.Abort:
+            if not assume_yes:
+                raise
+            return default
+    while not validate_email_format(value):
+        print_error(f"Incorrect email address given: {value}")
+        value = str(click.prompt(question))
+    return value
 
 
 def _startdemo_template(ctx: Context, param: Any, value: str) -> str:
@@ -54,19 +108,20 @@ def _startdemo_template(ctx: Context, param: Any, value: str) -> str:
     help="The name of the new FastAPI project.",
 )
 @click.option(
-    "--author", prompt="Enter the author name", help="The name of the project author."
+    "--author",
+    default=None,
+    help="The name of the project author (with -y: git config user.name).",
 )
 @click.option(
     "--author-email",
-    prompt="Enter the author email",
-    help="The email of the project author.",
+    default=None,
+    help="The email of the project author (with -y: git config user.email).",
     type=str,
-    callback=validate_email,
 )
 @click.option(
     "--description",
-    prompt="Enter the project description",
-    help="The description of the new FastAPI project.",
+    default=None,
+    help="The description of the new FastAPI project (with -y: empty).",
 )
 @click.option(
     "--package-manager",
@@ -99,10 +154,12 @@ def _startdemo_template(ctx: Context, param: Any, value: str) -> str:
     is_flag=True,
     default=False,
     help=(
-        "Answer yes to the confirmations: create the project without asking "
-        "and, when deploying in place, overwrite existing files. The "
-        "project-folder question is still asked; without a terminal and with "
-        "no answer piped in, the project goes into a new folder."
+        "Use the defaults instead of asking, as 'init -y' does: author and "
+        "email from git config, an empty description, uv when installed (else "
+        "pip), a new project folder; create the project without asking and, "
+        "when deploying in place, overwrite existing files. Without a "
+        "terminal, answers piped in are still read in the 1.x order; a "
+        "question left without an answer takes its default."
     ),
 )
 @click.pass_context
@@ -110,10 +167,10 @@ def startdemo(
     ctx: Context,
     template: str,
     project_name: str,
-    author: str,
-    author_email: str,
-    description: str,
-    package_manager: str,
+    author: Optional[str],
+    author_email: Optional[str],
+    description: Optional[str],
+    package_manager: Optional[str],
     dry_run: bool,
     no_venv: bool,
     no_install: bool,
@@ -137,6 +194,23 @@ def startdemo(
     """
     # TODO : add --template-name option to specify the template name
     settings = ctx.obj["settings"]
+    # -y in a terminal takes every default, like ``init -y``. Without a
+    # terminal the questions are still read from stdin in the 1.x order
+    # (scripts pipe the answers), and with -y an unanswered one (end of
+    # input) takes its default.
+    use_defaults = assume_yes and stdin_is_interactive()
+    git_name, git_email = (
+        defaults.git_identity()
+        if assume_yes and (author is None or author_email is None)
+        else ("", "")
+    )
+    author = _answer(
+        author, "Enter the author name", git_name, assume_yes, use_defaults
+    )
+    author_email = _answer_email(author_email, git_email, assume_yes, use_defaults)
+    description = _answer(
+        description, "Enter the project description", "", assume_yes, use_defaults
+    )
 
     template_dir = settings.FASTKIT_TEMPLATE_ROOT
     click.echo(f"Deploying FastAPI project using '{template}' template")
@@ -166,13 +240,21 @@ def startdemo(
         print_error(f"Project '{project_name}' already exists.")
         ctx.exit(1)
 
+    clash = spec_name_clash(
+        GenerationSpec(project=ProjectInfo(name=project_name), template=template),
+        template_dir,
+    )
+    if clash:
+        print_error(clash)
+        ctx.exit(1)
+
     table = create_info_table(
         "Project Information",
         {
             "Project Name": project_name,
-            "Author": author,
-            "Author Email": author_email,
-            "Description": description,
+            "Author": author or NOT_SET,
+            "Author Email": author_email or NOT_SET,
+            "Description": description or NOT_SET,
         },
     )
 
@@ -190,7 +272,15 @@ def startdemo(
 
     # Package manager selection
     if not package_manager:
-        package_manager = select_package_manager(settings)
+        if use_defaults:
+            package_manager = defaults.default_package_manager()[0]
+        else:
+            try:
+                package_manager = select_package_manager(settings)
+            except click.exceptions.Abort:
+                if not assume_yes:
+                    raise
+                package_manager = defaults.default_package_manager()[0]
 
     if not assume_yes:
         confirm = click.confirm(
@@ -201,7 +291,7 @@ def startdemo(
             return
 
     # Ask user whether to create a new project folder
-    if dry_run:
+    if dry_run or use_defaults:
         create_project_folder = True
     elif assume_yes and not stdin_is_interactive():
         # Use a piped answer when there is one; with none (stdin closed or

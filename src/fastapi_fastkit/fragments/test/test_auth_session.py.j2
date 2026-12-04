@@ -8,6 +8,7 @@ so nothing touches a configured database and no network is used.
 import secrets
 import time
 from collections.abc import {% if backend == "sql" %}AsyncIterator, {% endif %}Callable, Iterator
+from typing import Any
 
 import pytest
 {% if backend == "mongo" %}
@@ -77,10 +78,13 @@ PASSWORD = "correct-horse-battery"
 {% include "test/_auth_store_fixtures.j2" %}
 
 
-def register(api: TestClient, email: str = EMAIL, password: str = PASSWORD) -> dict:
+def register(
+    api: TestClient, email: str = EMAIL, password: str = PASSWORD
+) -> dict[str, Any]:
     response = api.post(REGISTER_URL, json={"email": email, "password": password})
     assert response.status_code == 201, response.text
-    return response.json()
+    registered: dict[str, Any] = response.json()
+    return registered
 
 
 def log_in(api: TestClient, email: str = EMAIL, password: str = PASSWORD) -> int:
@@ -282,8 +286,7 @@ def test_the_demo_address_cannot_be_registered(
 @pytest.mark.parametrize("environment", ["staging", "production"])
 def test_outside_development_demo_users_are_refused(environment: str) -> None:
     with pytest.raises(ValidationError, match=f"ENABLE_DEMO_USERS.*{environment}"):
-        Settings(
-            _env_file=None,
+        make_settings(
             ENVIRONMENT=environment,
             SECRET_KEY=secrets.token_urlsafe(32),
             ENABLE_DEMO_USERS=True,

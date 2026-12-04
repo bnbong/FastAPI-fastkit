@@ -10,8 +10,8 @@ Create a fastkit project in your browser. This page runs the fastkit generator i
 
 <div id="fastkit-generator" class="fkg" data-fkg-schema="1">
 <noscript>This page needs JavaScript. Without it, install fastkit and run <code>fastkit init</code>:
-see <a href="../../user-guide/installation/">Installation</a>.</noscript>
+see <a href="../installation/">Installation</a>.</noscript>
 <p class="fkg-static">The generator is starting…</p>
-<p class="fkg-static-failed" hidden>The generator could not load. Install fastkit and run <code>fastkit init</code> instead: see <a href="../../user-guide/installation/">Installation</a>.</p>
+<p class="fkg-static-failed" hidden>The generator could not load. Install fastkit and run <code>fastkit init</code> instead: see <a href="../installation/">Installation</a>.</p>
 </div>
 <script type="module" src="../../js/web-generator.mjs"></script>

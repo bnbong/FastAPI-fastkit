@@ -101,8 +101,20 @@ class GitattributesMissingCheck(Check):
             # Inside a work tree a parent .gitattributes (a monorepo root)
             # may already pin the line endings.
             attributes = ctx.git_attributes(["Dockerfile", "scripts/x.sh"], "eol")
+            # git also reads the project's own .gitattributes from the index
+            # when it was deleted from disk; that copy goes with the next
+            # commit, so it does not count.
+            deleted = bool(ctx.git_tracked(".gitattributes"))
         except GitUnavailable:
-            attributes = {}
+            attributes, deleted = {}, False
+        if deleted:
+            return [
+                self.finding(
+                    "The project's .gitattributes was deleted; git only reads "
+                    "the committed copy until the deletion is committed.",
+                    ".gitattributes",
+                )
+            ]
         if attributes and all(
             values.get("eol") == "lf" for values in attributes.values()
         ):
@@ -112,6 +124,24 @@ class GitattributesMissingCheck(Check):
     def plan_fix(
         self, ctx: ProjectContext, findings: List[Finding]
     ) -> List[PlannedEdit]:
+        # A deleted, still tracked .gitattributes gets its committed content
+        # back: exactly the rules git applies now, so nothing a parent
+        # .gitattributes sets is overridden by different rules.
+        try:
+            content = ctx.git_index_text(".gitattributes")
+        except GitUnavailable:
+            content = None
+        if content is not None:
+            return [
+                PlannedEdit(
+                    path=".gitattributes",
+                    content=content.replace(CRLF, "\n"),
+                    newline="\n",
+                    original=None,
+                    summary="restore the committed .gitattributes",
+                    check_id=self.id,
+                )
+            ]
         content = template_gitattributes(ctx)
         if content is None:
             raise FixRefused("fastkit's template .gitattributes could not be read")

@@ -212,7 +212,7 @@ def test_missing_name(tmp_path: Path) -> None:
         ),
         (
             ["--template", "fastapi-default", "--database", "SQLite"],
-            "--template copies the template as it is; --database apply to levels.",
+            "--template copies the template as it is; --database applies to levels.",
         ),
         (
             [

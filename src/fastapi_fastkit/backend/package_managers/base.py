@@ -232,7 +232,8 @@ class BasePackageManager(ABC):
         :param error_prefix: Message used for the raised ``BackendExceptions``
         :param cwd: Working directory (defaults to the project directory)
         :param timeout: Timeout in seconds (defaults to the general timeout)
-        :param summarize_output: Print the tail of the command output on success
+        :param summarize_output: Print the command output on success (with
+            ``--debug`` only)
         :param env: Environment of the command (defaults to fastkit's own)
         :return: CompletedProcess instance
         :raises BackendExceptions: if the command fails, times out or cannot run
@@ -257,8 +258,10 @@ class BasePackageManager(ABC):
                     **extra,
                 )
 
-            if summarize_output:
-                self._print_output_summary(result)
+            if summarize_output and settings.DEBUG_MODE:
+                # Only with --debug, and then all of it: a few trailing lines
+                # (a part of the installed packages) explain nothing.
+                self._print_output_summary(result, max_lines=None)
 
             return result
 
@@ -288,7 +291,7 @@ class BasePackageManager(ABC):
 
     @staticmethod
     def _print_output_summary(
-        result: subprocess.CompletedProcess[str], max_lines: int = 5
+        result: subprocess.CompletedProcess[str], max_lines: Optional[int] = 5
     ) -> None:
         """
         Print the tail of a completed command's output.
@@ -297,7 +300,8 @@ class BasePackageManager(ABC):
         whole log. Silently does nothing when there is no textual output.
 
         :param result: Completed process whose output should be summarized
-        :param max_lines: Maximum number of trailing lines to print
+        :param max_lines: Maximum number of trailing lines to print (None:
+            every line)
         """
         chunks = [
             chunk
@@ -314,7 +318,7 @@ class BasePackageManager(ABC):
 
         from fastapi_fastkit.utils.main import console
 
-        for line in lines[-max_lines:]:
+        for line in lines if max_lines is None else lines[-max_lines:]:
             console.print(f"[dim]  {line}[/dim]")
 
     def _ensure_venv(self, venv_path: str) -> str:

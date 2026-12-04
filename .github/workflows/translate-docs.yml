@@ -16,7 +16,7 @@ on:
           - anthropic
         default: openai
       specific_files:
-        description: 'Specific files to translate (space-separated, relative to docs/en/). Example: index.md user-guide/installation.md'
+        description: 'Specific files to translate (space-separated, relative to docs/en/). Example: index.md start/installation.md'
         required: false
         type: string
       create_pr:

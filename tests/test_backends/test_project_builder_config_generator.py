@@ -11,7 +11,7 @@ import re
 import tempfile
 import tomllib
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import isort
 import pytest
@@ -26,6 +26,7 @@ from fastapi_fastkit.backend.project_builder.preset_layout import (
 from fastapi_fastkit.backend.route_generators import shared_core_source
 from fastapi_fastkit.backend.transducer import copy_and_convert_template
 from fastapi_fastkit.core.settings import FastkitConfig
+from fastapi_fastkit.utils.messages import capture_messages
 
 TEMPLATE_ROOT = Path(FastkitConfig().FASTKIT_TEMPLATE_ROOT)
 
@@ -231,8 +232,10 @@ class TestGenerateTestConfig:
 
         # then
         assert content is not None
-        assert "[pytest]" in content
-        assert "testpaths = tests" in content
+        tables = tomllib.loads(content)["tool"]
+        assert tables["pytest"]["ini_options"]["testpaths"] == ["tests"]
+        assert tables["pytest"]["ini_options"]["asyncio_mode"] == "auto"
+        assert "coverage" not in tables
 
     def test_generate_test_config_coverage(self) -> None:
         """Test generating pytest config with coverage."""
@@ -245,7 +248,198 @@ class TestGenerateTestConfig:
 
         # then
         assert content is not None
-        assert "[coverage:run]" in content
+        coverage = tomllib.loads(content)["tool"]["coverage"]
+        assert coverage["run"]["source"] == ["src"]
+        assert coverage["report"]["show_missing"] is True
+        # No async SQLAlchemy without a SQL database.
+        assert "concurrency" not in coverage["run"]
+
+    def test_coverage_follows_async_sqlalchemy_into_greenlets(self) -> None:
+        """With a SQL database coverage traces the greenlets SQLAlchemy uses."""
+        # given
+        config = {"testing": "Coverage", "database": "SQLite"}
+        generator = DynamicConfigGenerator(config, "/tmp/test")
+
+        # when
+        content = generator.generate_test_config()
+
+        # then
+        assert content is not None
+        run = tomllib.loads(content)["tool"]["coverage"]["run"]
+        assert run["concurrency"] == ["greenlet", "thread"]
+
+    def test_test_config_merges_into_the_template_pyproject(self) -> None:
+        """No pytest.ini: the tables replace the template's, extra keys stay."""
+        # given
+        template = (
+            '[project]\nname = "p"\n\n'
+            "[tool.pytest.ini_options]\n"
+            'testpaths = ["tests"]\n'
+            'addopts = "-v --tb=short"\n\n'
+            "[tool.coverage.run]\n"
+            'source = ["."]\n'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "pyproject.toml").write_bytes(
+                template.replace("\n", "\r\n").encode("utf-8")
+            )
+            generator = DynamicConfigGenerator({"testing": "Advanced"}, tmp)
+
+            # when
+            target = generator.apply_test_configuration()
+
+            # then
+            raw = (Path(tmp) / "pyproject.toml").read_bytes().decode("utf-8")
+            assert target == "pyproject.toml"
+            assert raw.count("\r\n") == raw.count("\n")
+            tables = tomllib.loads(raw)["tool"]
+            options = tables["pytest"]["ini_options"]
+            assert options["addopts"] == "-v --tb=short"
+            assert options["asyncio_mode"] == "auto"
+            assert tables["coverage"]["run"]["source"] == ["src"]
+            assert not (Path(tmp) / "pytest.ini").exists()
+
+    TEMPLATE_PYPROJECT = (
+        '[project]\nname = "p"\n\n'
+        "[tool.pytest.ini_options]\n"
+        'testpaths = ["tests"]\n'
+        'asyncio_mode = "strict"\n'
+        "filterwarnings = [\n"
+        "    # keep: a known dependency warning\n"
+        '    "ignore::DeprecationWarning:pydantic",\n'
+        '    "error::UserWarning",\n'
+        "]\n\n"
+        "# Coverage of the application package.\n"
+        "[tool.coverage.run]\n"
+        'source = ["src"]\n'
+        'omit = ["src/legacy/*"]  # not worth testing\n\n'
+        "[tool.coverage.report]\n"
+        'exclude_lines = ["pragma: no cover"]\n'
+    )
+
+    def _merged(self, testing: str = "Coverage", text: str = "") -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pyproject.toml"
+            path.write_text(text or self.TEMPLATE_PYPROJECT, encoding="utf-8")
+            DynamicConfigGenerator({"testing": testing}, tmp).apply_test_configuration()
+            return path.read_text(encoding="utf-8")
+
+    def test_merge_keeps_template_keys_filters_and_comments(self) -> None:
+        merged = self._merged()
+
+        tables = tomllib.loads(merged)["tool"]
+        options = tables["pytest"]["ini_options"]
+        assert options["asyncio_mode"] == "auto"
+        assert options["filterwarnings"] == [
+            "ignore::DeprecationWarning:pydantic",
+            "error::UserWarning",
+            "ignore:Using `httpx` with `starlette.testclient` is deprecated:"
+            "starlette.exceptions.StarletteDeprecationWarning",
+        ]
+        assert tables["coverage"]["run"] == {
+            "source": ["src"],
+            "omit": ["src/legacy/*"],
+        }
+        assert tables["coverage"]["report"] == {
+            "exclude_lines": ["pragma: no cover"],
+            "show_missing": True,
+        }
+        for comment in (
+            "# keep: a known dependency warning\n",
+            "# Coverage of the application package.\n[tool.coverage.run]\n",
+            "# not worth testing",
+        ):
+            assert comment in merged
+
+    def test_merging_twice_changes_nothing(self) -> None:
+        once = self._merged()
+
+        assert self._merged(text=once) == once
+
+    def test_an_appended_table_keeps_the_snippet_text(self) -> None:
+        merged = self._merged(text='[project]\nname = "p"\n')
+
+        assert merged.startswith('[project]\nname = "p"\n\n[tool.pytest.ini_options]\n')
+        assert "# Starlette's TestClient prefers httpx2" in merged
+        assert tomllib.loads(merged)["tool"]["coverage"]["report"]["show_missing"]
+
+    def test_a_filter_list_with_a_trailing_comment_is_rewritten(self) -> None:
+        text = "[tool.pytest.ini_options]\n" 'filterwarnings = ["error"  # strict\n]\n'
+
+        merged = self._merged("Basic", text)
+
+        assert (
+            tomllib.loads(merged)["tool"]["pytest"]["ini_options"]["filterwarnings"][0]
+            == "error"
+        )
+        assert (
+            len(
+                tomllib.loads(merged)["tool"]["pytest"]["ini_options"]["filterwarnings"]
+            )
+            == 2
+        )
+
+    def test_an_empty_table_gets_the_keys(self) -> None:
+        text = "[tool.coverage.report]\n# reports\n\n[tool.other]\nx = 1\n"
+
+        merged = self._merged("Coverage", text)
+
+        assert "[tool.coverage.report]\nshow_missing = true\n# reports\n" in merged
+        assert tomllib.loads(merged)["tool"]["other"] == {"x": 1}
+
+    def test_a_dotted_key_table_is_left_alone(self) -> None:
+        text = '[tool]\npytest.ini_options.testpaths = ["checks"]\n'
+
+        merged = self._merged("Basic", text)
+
+        assert tomllib.loads(merged)["tool"]["pytest"]["ini_options"] == {
+            "testpaths": ["checks"]
+        }
+
+    @pytest.mark.parametrize(
+        "existing, testing, warned",
+        [
+            ("pytest.ini", "Basic", True),
+            (".pytest.ini", "Basic", True),
+            (".coveragerc", "Coverage", True),
+            (".coveragerc", "Basic", False),
+        ],
+    )
+    def test_files_that_shadow_pyproject_are_kept_with_a_warning(
+        self, existing: str, testing: str, warned: bool
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / existing).write_text("[pytest]\n", encoding="utf-8")
+            generator = DynamicConfigGenerator({"testing": testing}, tmp)
+
+            with capture_messages() as messages:
+                generator.apply_test_configuration()
+
+            assert (Path(tmp) / existing).read_text(encoding="utf-8") == "[pytest]\n"
+            texts = [message.text for message in messages]
+            assert any(existing in text for text in texts) is warned
+
+    def test_test_config_without_pyproject_creates_one(self) -> None:
+        """A project without pyproject.toml gets one holding the tool tables."""
+        # given
+        with tempfile.TemporaryDirectory() as tmp:
+            generator = DynamicConfigGenerator({"testing": "Basic"}, tmp)
+
+            # when
+            target = generator.apply_test_configuration()
+
+            # then
+            content = (Path(tmp) / "pyproject.toml").read_text(encoding="utf-8")
+            assert target == "pyproject.toml"
+            assert set(tomllib.loads(content)["tool"]) == {"pytest"}
+
+    def test_no_testing_leaves_pyproject_alone(self) -> None:
+        """Without testing nothing is merged."""
+        with tempfile.TemporaryDirectory() as tmp:
+            generator = DynamicConfigGenerator({"testing": "None"}, tmp)
+
+            assert generator.apply_test_configuration() is None
+            assert not (Path(tmp) / "pyproject.toml").exists()
 
 
 class TestGenerateDockerFiles:
@@ -520,7 +714,7 @@ class TestRenderedOutputIsValidPython:
                 assert content is None
             else:
                 assert content is not None
-                assert "[pytest]" in content
+                assert "ini_options" in tomllib.loads(content)["tool"]["pytest"]
 
 
 class TestFeatureModuleGeneration:
@@ -854,6 +1048,19 @@ class TestFeatureModuleGeneration:
         assert "configure_logging(settings.LOG_LEVEL.upper())" in module
         assert "app.add_middleware(RequestIDMiddleware)" in module
         assert "\nsetup_logging(app)\n" in main_py
+
+    def test_structured_logging_writes_its_own_access_line(self) -> None:
+        """uvicorn's access log cannot carry the request id: it is replaced."""
+        # given / when
+        module = self._generate(logging="structured")["src/logging_config.py"]
+
+        # then
+        assert 'logging.getLogger("uvicorn.access").disabled = True' in module
+        assert 'access_logger = logging.getLogger("app.access")' in module
+        assert '"color_message"' in module
+        assert '"duration_ms"' in module
+        assert "access_logger.setLevel(logging.INFO)" in module
+        assert 'r"[A-Za-z0-9._-]{1,64}"' in module
 
     def test_health_is_always_generated_and_ready_only_with_a_dependency(
         self,
@@ -1355,10 +1562,11 @@ class TestGenerateAllFiles:
                 "Makefile",
                 "Dockerfile",
                 "docker-compose.yml",
-                "pytest.ini",
+                "pyproject.toml",
                 "tests/factories.py",
             ):
                 assert expected in written, expected
+            assert "pytest.ini" not in written
 
     def test_migrate_script_is_executable(self) -> None:
         """``scripts/migrate.sh`` is useless without the executable bit."""
@@ -1825,3 +2033,45 @@ def test_isort_header_with_a_comment_is_left_alone(tmp_path: Path) -> None:
     assert "known_third_party" not in (tmp_path / "pyproject.toml").read_text(
         encoding="utf-8"
     )
+
+
+class TestComposeEnvironmentNote:
+    """docker-compose.yml says when .env makes the containers run in development."""
+
+    @staticmethod
+    def _compose(tmp: Path, env_example: Optional[str]) -> DynamicConfigGenerator:
+        if env_example is not None:
+            (tmp / ".env.example").write_text(env_example, encoding="utf-8")
+        return DynamicConfigGenerator(
+            {"project_name": "shop", "deployment": ["Docker", "docker-compose"]},
+            str(tmp),
+        )
+
+    @pytest.mark.parametrize(
+        "env_example, development",
+        [
+            ("SECRET_KEY=changethis\nENVIRONMENT=development\n", True),
+            ("SECRET_KEY=changethis\n# ENVIRONMENT=development\n", False),
+            ("ENVIRONMENT=production\n", False),
+            (None, False),
+        ],
+    )
+    def test_note_follows_env_example(
+        self, tmp_path: Path, env_example: Optional[str], development: bool
+    ) -> None:
+        generator = self._compose(tmp_path, env_example)
+
+        generator.generate_docker_files()
+
+        compose = (tmp_path / "docker-compose.yml").read_text(encoding="utf-8")
+        assert ("runs the app in development" in compose) is development
+        assert generator.env_sets_development is development
+        assert generator.guide_layout()["compose_development"] is development
+
+    def test_without_compose_there_is_no_compose_fact(self, tmp_path: Path) -> None:
+        (tmp_path / ".env.example").write_text(
+            "ENVIRONMENT=development\n", encoding="utf-8"
+        )
+        generator = DynamicConfigGenerator({"deployment": ["Docker"]}, str(tmp_path))
+
+        assert generator.guide_layout()["compose_development"] is False

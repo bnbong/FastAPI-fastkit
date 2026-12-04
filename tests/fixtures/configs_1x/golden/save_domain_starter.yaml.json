@@ -46,7 +46,6 @@
     "alembic/versions/878f7d803b7b_initial.py",
     "conftest.py",
     "docker-compose.yml",
-    "pytest.ini",
     "requirements-dev.txt",
     "scripts/migrate.sh",
     "src/app/core/database.py",

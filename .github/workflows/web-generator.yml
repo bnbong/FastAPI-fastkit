@@ -9,9 +9,11 @@ on:
   pull_request:
     paths:
       - "src/**"
-      - "docs/js/**"
-      - "docs/css/web-generator.css"
-      - "docs/*/start/web-generator.md"
+      - "docs/**"
+      - "README.md"
+      - "CHANGELOG.md"
+      - "scripts/mkdocs_hooks/**"
+      - "scripts/docs_blocks.py"
       - "scripts/web_generator/**"
       - "tests/fixtures/web_generator/**"
       - "pyproject.toml"

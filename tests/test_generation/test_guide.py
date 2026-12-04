@@ -375,6 +375,23 @@ class TestDesignCases:
         option = CATALOG.axis("deployment").option("docker-compose").guide
         assert compose.text == " ".join([option] + [GUIDE[key] for key in expected])
 
+    def test_compose_section_says_when_containers_run_in_development(self) -> None:
+        facts = replace(
+            PRODUCTION,
+            selection={
+                "database": "MongoDB",
+                "deployment": ("Docker", "docker-compose"),
+            },
+            uses_alembic=False,
+            services=("MongoDB",),
+            compose_development=True,
+        )
+
+        compose = feature_sections(facts)[-1]
+
+        assert compose.text.endswith(GUIDE["compose_environment"])
+        assert "`ENVIRONMENT=production`" in GUIDE["compose_environment"]
+
     def test_without_compose_the_run_step_does_not_mention_it(self) -> None:
         facts = replace(PRODUCTION, compose=False)
 

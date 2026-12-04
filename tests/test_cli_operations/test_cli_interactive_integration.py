@@ -258,12 +258,12 @@ class TestCLIInteractiveMode:
             assert "WORKDIR /app" in dockerfile_content
             assert "uvicorn" in dockerfile_content
 
-        # Pytest config must land in pytest.ini, not overwrite tests/conftest.py
-        # (INI content in a Python module breaks the entire test suite).
-        pytest_ini = project_path / "pytest.ini"
-        assert pytest_ini.exists(), "Generated project should have a pytest.ini"
-        ini_content = pytest_ini.read_text(encoding="utf-8")
-        assert "[pytest]" in ini_content
+        # Pytest config must land in pyproject.toml (no pytest.ini shadowing
+        # it), not overwrite tests/conftest.py (INI content in a Python
+        # module breaks the entire test suite).
+        assert not (project_path / "pytest.ini").exists()
+        pyproject_text = (project_path / "pyproject.toml").read_text(encoding="utf-8")
+        assert "[tool.pytest.ini_options]" in pyproject_text
 
         conftest_path = project_path / "tests" / "conftest.py"
         if conftest_path.exists():
@@ -535,9 +535,12 @@ class TestCLIInteractiveMode:
         # Pick a feature combination that triggers warnings on richer
         # presets (CORS + Prometheus) so the same flags exercise both code
         # paths.
+        # --debug: the "Wired generated features into" step is printed only
+        # in debug mode.
         result = self.runner.invoke(
             fastkit_cli,
             [
+                "--debug",
                 "init",
                 "--project-name",
                 project_name,

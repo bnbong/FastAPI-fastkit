@@ -3,3 +3,4 @@ set -x
 
 black . --check
 mypy src
+ruff check .

@@ -9,8 +9,8 @@ hide:
 
 <div id="fastkit-generator" class="fkg" data-fkg-schema="1">
 <noscript>本页面需要 JavaScript。如果无法使用，请安装 fastkit 并运行 <code>fastkit init</code>：
-详见<a href="../../user-guide/installation/">安装</a>。</noscript>
+详见<a href="../installation/">安装</a>。</noscript>
 <p class="fkg-static">生成器正在启动…</p>
-<p class="fkg-static-failed" hidden>生成器无法加载。请改为安装 fastkit 并运行 <code>fastkit init</code>：详见<a href="../../user-guide/installation/">安装</a>。</p>
+<p class="fkg-static-failed" hidden>生成器无法加载。请改为安装 fastkit 并运行 <code>fastkit init</code>：详见<a href="../installation/">安装</a>。</p>
 </div>
 <script type="module" src="../../js/web-generator.mjs"></script>

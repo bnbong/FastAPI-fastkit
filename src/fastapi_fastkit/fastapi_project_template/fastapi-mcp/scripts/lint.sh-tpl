@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Lint code using black, isort, and mypy
+# Lint code using black, isort, mypy and ruff
 echo "Linting code..."
 
 # Check formatting with black
@@ -14,5 +14,9 @@ isort --check-only src/ tests/
 # Type checking with mypy
 echo "Running type checking with mypy..."
 mypy src/
+
+# Lint with ruff
+echo "Running ruff..."
+ruff check src/ tests/
 
 echo "Linting completed!"

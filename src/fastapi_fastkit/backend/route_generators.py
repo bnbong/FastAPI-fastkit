@@ -17,8 +17,11 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple, Union
 from fastapi_fastkit.backend import main as backend
 from fastapi_fastkit.backend.project_builder.preset_layout import PresetLayoutStrategist
 from fastapi_fastkit.backend.route_format import (
+    LINE_LENGTH,
+    NaturalKey,
     natural_key,
     sort_imports,
+    wrap_import,
     wrap_imports,
 )
 from fastapi_fastkit.backend.route_plan import RoutePlan
@@ -364,20 +367,39 @@ def _modules_dir() -> Path:
     return Path(settings.FASTKIT_TEMPLATE_ROOT) / "modules"
 
 
-def _render(template: Path, replacements: Dict[str, str]) -> str:
-    """Read a module template (any line endings) and fill its placeholders."""
+def _render(
+    template: Path,
+    replacements: Dict[str, str],
+    edits: Sequence[Tuple[str, str]] = (),
+) -> str:
+    """Read a module template (any line endings) and fill its placeholders.
+
+    ``edits`` are ``(old, new)`` replacements of template text applied
+    first; each ``old`` must occur in the template exactly once.
+    """
     if not template.is_file():
         raise BackendExceptions(
             f"Missing route template: {template.parent.name}/{template.name}"
         )
     content, _ = read_text_preserving_newlines(template)
     content = content.replace("\r\n", "\n")
+    for old, new in edits:
+        if content.count(old) != 1:
+            raise BackendExceptions(
+                f"Route template {template.parent.name}/{template.name} does "
+                f"not contain the expected text {old.splitlines()[0]!r} once."
+            )
+        content = content.replace(old, new)
     for placeholder, value in replacements.items():
         content = content.replace(placeholder, value)
     return content
 
 
-def _render_route_module(template: Path, replacements: Dict[str, str]) -> str:
+def _render_route_module(
+    template: Path,
+    replacements: Dict[str, str],
+    edits: Sequence[Tuple[str, str]] = (),
+) -> str:
     """Render a route template with its imports in isort form.
 
     Module names built from the route name (``src.schemas.<route>``) can
@@ -385,7 +407,175 @@ def _render_route_module(template: Path, replacements: Dict[str, str]) -> str:
     too long for one line, so each import block is re-sorted and long
     imports are wrapped once the names are substituted.
     """
-    return sort_imports(wrap_imports(_render(template, replacements)))
+    return sort_imports(wrap_imports(_render(template, replacements, edits)))
+
+
+#: Template text of the classic route modules that defines the repository
+#: dependency in the route module, and what replaces it when the alias is
+#: added to the project's ``api/deps.py`` instead (next to the example
+#: ``items`` dependency).
+_SHARED_DEPS_EDITS: Tuple[Tuple[str, str], ...] = (
+    ("from typing import Annotated\n\n", ""),
+    (
+        "from fastapi import APIRouter, Depends, HTTPException,",
+        "from fastapi import APIRouter, HTTPException,",
+    ),
+    (
+        "from <package_root>.crud.<new_route> import (\n"
+        "    <entity_class>Repository,\n"
+        "    get_<entity_snake>_repository,\n"
+        ")\n",
+        "from <package_root>.api.deps import <entity_class>RepositoryDep\n",
+    ),
+    (
+        "<entity_class>RepositoryDep = Annotated[\n"
+        "    <entity_class>Repository,\n"
+        "    Depends(get_<entity_snake>_repository),\n"
+        "]\n\n",
+        "",
+    ),
+)
+
+
+#: Statements whose bodies run at module level (their bindings are global).
+_BLOCK_STATEMENTS = (ast.If, ast.Try, ast.TryStar, ast.With, ast.For, ast.While)
+
+
+def _module_level_statements(body: Sequence[ast.stmt]) -> List[ast.stmt]:
+    """Every statement that runs at module level, nested blocks included
+    (``if`` / ``try`` / ``with`` / ``for`` / ``while``, not functions or
+    classes)."""
+    found: List[ast.stmt] = []
+    for node in body:
+        found.append(node)
+        if isinstance(node, _BLOCK_STATEMENTS):
+            for field in ("body", "orelse", "finalbody"):
+                found.extend(_module_level_statements(getattr(node, field, [])))
+            for handler in getattr(node, "handlers", []):
+                found.extend(_module_level_statements(handler.body))
+    return found
+
+
+def _target_names(target: ast.expr) -> Set[str]:
+    """Names an assignment target binds (tuples, lists and ``*rest`` too)."""
+    return {
+        node.id
+        for node in ast.walk(target)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+    }
+
+
+def _module_bindings(tree: ast.Module) -> Tuple[Set[str], Set[str]]:
+    """
+    ``(imported, other)``: names bound at module level by imports, and by
+    anything else (assignments, ``for`` / ``with`` targets, definitions).
+    """
+    imported: Set[str] = set()
+    other: Set[str] = set()
+    for node in _module_level_statements(tree.body):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            imported.update(
+                alias.asname or alias.name.split(".")[0] for alias in node.names
+            )
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            other.add(node.name)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                other |= _target_names(target)
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign, ast.For)):
+            other |= _target_names(node.target)
+        elif isinstance(node, ast.With):
+            for item in node.items:
+                if item.optional_vars is not None:
+                    other |= _target_names(item.optional_vars)
+        if isinstance(node, (ast.Try, ast.TryStar)):
+            other.update(h.name for h in node.handlers if h.name)
+    for walked in ast.walk(tree):
+        if isinstance(walked, ast.NamedExpr):
+            other |= _target_names(walked.target)
+    return imported, other
+
+
+def _import_key(node: ast.stmt) -> Tuple[int, int, NaturalKey]:
+    """isort's order: ``import x`` before ``from x import y``, then by module
+    (as :func:`fastapi_fastkit.backend.route_format.sort_imports` sorts)."""
+    if isinstance(node, ast.Import):
+        return 1, 0, natural_key(node.names[0].name)
+    assert isinstance(node, ast.ImportFrom)
+    future = node.level == 0 and node.module == "__future__"
+    return 0 if future else 1, 1, natural_key("." * node.level + (node.module or ""))
+
+
+def _import_insertion_line(tree: ast.Module, statement: str) -> int:
+    """
+    Where a new top-level import goes: inside the last block of adjacent
+    top-level imports, before the first import that isort would put after
+    it, else after the block. Existing imports never move.
+
+    :return: 0-based index of the line the statement is inserted before
+    """
+    imports = [
+        node for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))
+    ]
+    block = [imports[-1]]
+    for node in reversed(imports[:-1]):
+        if (node.end_lineno or node.lineno) + 1 != block[0].lineno:
+            break
+        block.insert(0, node)
+    key = _import_key(ast.parse(statement).body[0])
+    for node in block:
+        if _import_key(node) > key:
+            return node.lineno - 1
+    return block[-1].end_lineno or block[-1].lineno
+
+
+def _with_repository_dependency(
+    content: str, names: RouteNames, package_module: str
+) -> Optional[str]:
+    """
+    ``api/deps.py`` with the route's repository dependency alias added.
+
+    The layered template keeps its example ``ItemStoreDep`` there, so a
+    generated route declares ``repository: <Entity>RepositoryDep`` the same
+    way. The crud import goes into the module's last import block, before
+    the first import that sorts after it (existing imports are not
+    reordered), and the alias is appended on one line when it fits, else
+    exploded with a magic trailing comma (black keeps both).
+
+    :return: The new module text, or None when the module cannot take the
+        alias: it does not parse, has no top-level import, does not import
+        ``Annotated`` and ``Depends`` (or rebinds them), or already binds
+        one of the names anywhere at module level
+    """
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return None
+    entity, snake = names.entity, names.snake
+    repository, getter = f"{entity}Repository", f"get_{snake}_repository"
+    alias = f"{entity}RepositoryDep"
+    imported, other = _module_bindings(tree)
+    needed = {"Annotated", "Depends"}
+    if not needed <= imported or needed & other:
+        return None
+    if {repository, getter, alias} & (imported | other):
+        return None
+    if not any(isinstance(node, (ast.Import, ast.ImportFrom)) for node in tree.body):
+        return None
+    statement = wrap_import(
+        f"from {package_module}.crud.{names.route} import {repository}, {getter}"
+    )
+    lines = content.split("\n")
+    at = _import_insertion_line(tree, statement)
+    lines[at:at] = statement.split("\n")
+    single = f"{alias} = Annotated[{repository}, Depends({getter})]"
+    definition = (
+        single
+        if len(single) <= LINE_LENGTH
+        else f"{alias} = Annotated[\n    {repository},\n    Depends({getter}),\n]"
+    )
+    body = "\n".join(lines).rstrip("\n")
+    return f"{body}\n\n\n{definition}\n"
 
 
 def _module(package: str, *parts: str) -> str:
@@ -606,10 +796,30 @@ class ClassicLayeredRouteGenerator(_RouteGenerator):
             "crud": "new_route.py-tpl",
             "schemas": "new_route.py-tpl",
         }
+        deps_path = os.path.join(package_dir, "api", "deps.py")
+        deps = plan.read(deps_path)
+        route_path = os.path.join(package_dir, "api", "routes", f"{names.route}.py")
+        # A route that is already there (the shipped ``items``, or one added
+        # before) keeps its module as it is: no alias is added for it.
+        new_deps = (
+            _with_repository_dependency(deps, names, package_module)
+            if deps is not None and not plan.exists(route_path)
+            else None
+        )
         contents = {
-            relative: _render_route_module(modules / relative / template, replacements)
+            relative: _render_route_module(
+                modules / relative / template,
+                replacements,
+                (
+                    _SHARED_DEPS_EDITS
+                    if new_deps is not None and relative == "api/routes"
+                    else ()
+                ),
+            )
             for relative, template in templates.items()
         }
+        if new_deps is not None:
+            plan.write(deps_path, new_deps)
 
         for relative in ("api", "api/routes", "crud", "schemas"):
             _plan_package_init(plan, os.path.join(package_dir, *relative.split("/")))

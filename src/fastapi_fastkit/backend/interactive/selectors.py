@@ -8,16 +8,21 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Mapping, Optional, Union
 
 import click
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
+from rich.text import Text
 
 from fastapi_fastkit.catalog import load_catalog
 from fastapi_fastkit.core.settings import NONE_CHOICE, FeatureAxis
 from fastapi_fastkit.utils.main import console
+
+#: The catalog axis of the deployment files (not in the package catalog).
+DEPLOYMENT_AXIS = "deployment"
 
 #: Invalid answers accepted for one question before the command gives up.
 #: A person never needs this many; a script or a test feeding the same
@@ -94,14 +99,16 @@ BUILT_IN_UTILITIES = frozenset(
 
 
 def render_selection_table(
-    title: str, options: Dict[str, str], show_numbers: bool = True
+    title: str, options: Mapping[str, Union[str, Text]], show_numbers: bool = True
 ) -> None:
     """
     Render a selection table using rich.
 
     Args:
         title: Table title
-        options: Dictionary of option_key: description
+        options: Dictionary of option_key: description. A ``str`` prints as
+            it is (catalog and package text such as ``uvicorn[standard]``);
+            a ``Text`` carries its own styling (a highlighted hint).
         show_numbers: Whether to show numbered options (for single-select)
     """
     table = Table(title=title, show_header=True, header_style="bold magenta")
@@ -112,10 +119,11 @@ def render_selection_table(
     table.add_column("Description", style="yellow")
 
     for i, (key, description) in enumerate(options.items(), 1):
+        cell = description if isinstance(description, Text) else Text(description)
         if show_numbers:
-            table.add_row(str(i), key, description)
+            table.add_row(str(i), Text(key), cell)
         else:
-            table.add_row(key, description)
+            table.add_row(Text(key), cell)
 
     console.print(table)
 
@@ -131,14 +139,14 @@ def render_feature_options(
         options: List of option names
         descriptions: Dictionary of option descriptions
     """
-    console.print(f"\n[bold cyan]{category}[/bold cyan]")
+    console.print(f"\n[bold cyan]{escape(category)}[/bold cyan]")
     console.print(
         "[dim]Select options by entering numbers (comma-separated, e.g., 1,3,4)[/dim]\n"
     )
 
     for i, option in enumerate(options, 1):
         desc = descriptions.get(option, "")
-        console.print(f"  [cyan]{i}[/cyan]. {option} [dim]{desc}[/dim]")
+        console.print(f"  [cyan]{i}[/cyan]. {escape(option)} [dim]{escape(desc)}[/dim]")
 
 
 def multi_select_prompt(
@@ -157,7 +165,7 @@ def multi_select_prompt(
     """
     descriptions = descriptions or {}
 
-    console.print(f"\n[bold]{title}[/bold]")
+    console.print(f"\n[bold]{escape(title)}[/bold]")
     render_feature_options(title, options, descriptions)
 
     for _ in range(MAX_ATTEMPTS):
@@ -203,8 +211,21 @@ def display_feature_catalog(
     )
     console.print(panel)
 
-    for category, options in catalog.items():
-        desc = descriptions.get(category, category.title())
+    groups = dict(catalog)
+    group_descriptions = dict(descriptions)
+    # The deployment files (Docker, docker-compose) add no packages, so the
+    # package catalog has no entry for them; they are features all the same.
+    deployment = load_catalog().axis(DEPLOYMENT_AXIS)
+    if DEPLOYMENT_AXIS not in groups:
+        groups[DEPLOYMENT_AXIS] = {
+            option.id: list(option.runtime) + list(option.dev)
+            for option in deployment.options
+        }
+        group_descriptions.setdefault(DEPLOYMENT_AXIS, deployment.description)
+
+    built_in: List[str] = []
+    for category, options in groups.items():
+        desc = group_descriptions.get(category, category.title())
         table = Table(title=f"{desc}", show_header=True, header_style="bold yellow")
         table.add_column("Option", style="cyan", no_wrap=True)
         table.add_column("Packages", style="green")
@@ -213,16 +234,19 @@ def display_feature_catalog(
             if option_name == NONE_CHOICE:
                 continue
             if category == FeatureAxis.UTILITIES and option_name in BUILT_IN_UTILITIES:
-                continue  # listed below the table as built in, not as a choice
+                built_in.append(option_name)
+                continue  # listed after the tables as built in, not as a choice
+            # Text, not markup: ``pyjwt[crypto]`` keeps its extra.
             pkg_list = (
-                ", ".join(packages)
+                Text(", ".join(packages))
                 if packages
-                else "[dim](No additional packages)[/dim]"
+                else Text("(No additional packages)", style="dim")
             )
-            table.add_row(option_name, pkg_list)
+            table.add_row(Text(option_name), pkg_list)
 
         console.print("\n")
         console.print(table)
-        if category == FeatureAxis.UTILITIES:
-            built_in = ", ".join(name for name in options if name in BUILT_IN_UTILITIES)
-            console.print(f"[dim]Built into every project: {built_in}.[/dim]")
+
+    if built_in:
+        # After every table: these are not choices.
+        console.print(f"\n[dim]Built into every project: {', '.join(built_in)}.[/dim]")

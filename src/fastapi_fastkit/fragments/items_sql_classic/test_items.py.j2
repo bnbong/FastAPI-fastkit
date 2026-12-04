@@ -199,6 +199,7 @@ def _stored(
         async with sessions() as session:
             return await session.get(Item, item_id)
 
+    assert client.portal is not None
     return client.portal.call(read)
 
 
@@ -244,5 +245,6 @@ async def _items_table_exists() -> bool:
 def test_startup_creates_the_items_table() -> None:
     """Without migrations the app creates its table when it starts."""
     with TestClient(app) as started:
+        assert started.portal is not None
         assert started.portal.call(_items_table_exists)
 {% endif %}

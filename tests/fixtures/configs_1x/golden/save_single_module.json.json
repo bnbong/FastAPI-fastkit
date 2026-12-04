@@ -32,7 +32,6 @@
     "pytest-cov"
   ],
   "overlay_files": [
-    "pytest.ini",
     "requirements-dev.txt",
     "src/core/__init__.py",
     "src/core/config.py",

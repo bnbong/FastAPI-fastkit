@@ -15,7 +15,7 @@ A FastAPI application with Model Context Protocol (MCP) integration, providing a
 - **Auto-generated Documentation**: Swagger UI and ReDoc integration
 - **Type Safety**: Full type hints and Pydantic models
 - **Testing**: Comprehensive test suite with pytest
-- **Code Quality**: Black, isort, and mypy integration
+- **Code Quality**: Black, isort, mypy and ruff integration
 
 ## Project Structure
 

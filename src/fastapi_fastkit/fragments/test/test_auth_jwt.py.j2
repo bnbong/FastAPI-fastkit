@@ -7,6 +7,7 @@ so nothing touches a configured database and no network is used.
 
 import secrets
 from collections.abc import {% if backend == "sql" %}AsyncIterator, {% endif %}Callable, Iterator
+from typing import Any
 
 import jwt
 import pytest
@@ -74,16 +75,20 @@ PASSWORD = "correct-horse-battery"
 {% include "test/_auth_store_fixtures.j2" %}
 
 
-def register(api: TestClient, email: str = EMAIL, password: str = PASSWORD) -> dict:
+def register(
+    api: TestClient, email: str = EMAIL, password: str = PASSWORD
+) -> dict[str, Any]:
     response = api.post(REGISTER_URL, json={"email": email, "password": password})
     assert response.status_code == 201, response.text
-    return response.json()
+    registered: dict[str, Any] = response.json()
+    return registered
 
 
 def request_token(api: TestClient, password: str = PASSWORD) -> str:
     response = api.post(TOKEN_URL, data={"username": EMAIL, "password": password})
     assert response.status_code == 200, response.text
-    return response.json()["access_token"]
+    token: str = response.json()["access_token"]
+    return token
 
 
 def bearer(token: str) -> dict[str, str]:
@@ -201,7 +206,7 @@ def test_tokens_without_a_required_claim_are_rejected(
 @pytest.mark.parametrize("algorithm", ["none", "RS256", "hs256"])
 def test_only_hmac_algorithms_are_accepted(algorithm: str) -> None:
     with pytest.raises(ValidationError, match="JWT_ALGORITHM"):
-        Settings(_env_file=None, JWT_ALGORITHM=algorithm)
+        make_settings(JWT_ALGORITHM=algorithm)
 
 
 def test_inactive_account_is_forbidden(

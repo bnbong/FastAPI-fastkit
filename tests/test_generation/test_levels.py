@@ -4,6 +4,7 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import ast
+import tomllib
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict
@@ -33,6 +34,7 @@ from fastapi_fastkit.generation import (
     spec_from_config,
     uses_template_mode,
 )
+from fastapi_fastkit.generation.dependencies import requirement_name
 from fastapi_fastkit.generation.levels import raw_selection
 from fastapi_fastkit.generation.spec import validate_spec
 
@@ -287,6 +289,41 @@ def test_any_change_switches_to_features_mode(
 
     assert not uses_template_mode(choice)
     assert choice_spec(choice).mode == "features"
+
+
+@pytest.mark.parametrize("level", ["single-file", "layered", "domain"])
+def test_template_mode_ships_the_default_testing_selection(level: str) -> None:
+    """Template mode is the level's default selection, so the template itself
+    must ship what the default testing option adds: an explicit (or a
+    customise-and-accept) ``testing=Coverage`` then takes effect too."""
+    template = CATALOG.preset(CATALOG.level(level).preset or "").template
+    pyproject = tomllib.loads(
+        (Path(TEMPLATE_ROOT) / template / "pyproject.toml-tpl").read_text("utf-8")
+    )
+    default = default_selection(level)["testing"]
+    dev_names = {
+        requirement_name(item) for item in pyproject["dependency-groups"]["dev"]
+    }
+
+    assert default == "Coverage"
+    assert {"pytest", "pytest-cov"} <= dev_names
+    assert pyproject["tool"]["coverage"]["run"]["source"] == ["src"]
+    assert "ini_options" in pyproject["tool"]["pytest"]
+    assert not (Path(TEMPLATE_ROOT) / template / "pytest.ini-tpl").exists()
+    assert not (Path(TEMPLATE_ROOT) / template / "setup.cfg-tpl").exists()
+
+
+@pytest.mark.parametrize("level", ["single-file", "layered", "domain"])
+def test_explicit_coverage_generates_coverage(tmp_path: Path, level: str) -> None:
+    choice = _choice(level=level, features={"testing": "Coverage"})
+
+    generate(choice_spec(choice), tmp_path / "p")
+
+    pyproject = tomllib.loads((tmp_path / "p" / "pyproject.toml").read_text("utf-8"))
+    dev = {requirement_name(item) for item in pyproject["dependency-groups"]["dev"]}
+    assert "pytest-cov" in dev
+    assert pyproject["tool"]["coverage"]["report"]["show_missing"] is True
+    assert not (tmp_path / "p" / "pytest.ini").exists()
 
 
 def test_production_always_uses_features_mode() -> None:

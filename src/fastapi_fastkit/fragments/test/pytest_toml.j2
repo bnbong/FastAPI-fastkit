@@ -1,0 +1,28 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+    # Starlette's TestClient prefers httpx2 (installed with the test tools) and
+    # warns when it falls back to httpx; only that advisory notice (a
+    # UserWarning subclass) is silenced.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning",
+]
+{% if with_coverage %}
+
+[tool.coverage.run]
+# `pytest --cov` measures the application code in {{ source }}/ and lists the lines
+# the tests never ran.
+source = [{{ source | tojson }}]
+{% if async_sqlalchemy %}
+# Async SQLAlchemy runs the database calls in greenlets; without this,
+# coverage misses the lines that run after an awaited query.
+concurrency = ["greenlet", "thread"]
+{% endif %}
+
+[tool.coverage.report]
+show_missing = true
+{% endif %}

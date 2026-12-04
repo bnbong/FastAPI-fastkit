@@ -80,10 +80,10 @@ class Settings(BaseSettings):
     DB_POOL_SIZE: int = Field(default=5, ge=1)
     DB_MAX_OVERFLOW: int = Field(default=10, ge=0)
 
-    # Create tables from the SQLModel metadata on startup. Handy for the
-    # SQLite default; turn it off with PostgreSQL or MySQL and in production,
-    # and let Alembic migrations own the schema.
-    CREATE_TABLES_ON_STARTUP: bool = True
+    # Alembic migrations own the schema (`alembic upgrade head`). True creates
+    # the tables from the SQLModel metadata on startup instead: only for a
+    # throwaway SQLite database that is never migrated.
+    CREATE_TABLES_ON_STARTUP: bool = False
 
     # Comma-separated list or JSON list. Each origin is a full URL such as
     # http://localhost:3000, or "*" for any origin; "*" never goes together

@@ -12,6 +12,7 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import os
+import re
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import (
@@ -98,6 +99,37 @@ _ITEMS_API: Dict[str, ItemsApi] = {
     "classic-layered": "file",
     "domain-starter": "memory",
 }
+
+#: Template text that only reads well with a description: the pyproject
+#: marker (``"[FastAPI-fastkit templated] <description>"``), the hello README
+#: (``**name**: <description>``) and the example READMEs (``**name** —
+#: <description>``). An empty description drops the separator with it.
+_EMPTY_DESCRIPTION_EDITS = (
+    (re.compile(r"\] <description>"), "]"),
+    (re.compile(r"\*\*: <description>"), "**"),
+    (re.compile(r"\*\* \u2014 <description>"), "**"),
+)
+
+
+def _drop_empty_description(paths: Iterable[str]) -> None:
+    """
+    Remove the separators around the ``<description>`` placeholder in the
+    deployed files, before the placeholders are replaced, when the project
+    has no description (no ``"[FastAPI-fastkit templated] "`` with a
+    trailing space, no ``**name**:`` with nothing after it).
+    """
+    for path in paths:
+        try:
+            content, newline = read_text_preserving_newlines(path)
+        except (OSError, UnicodeDecodeError):
+            continue
+        if "<description>" not in content:
+            continue
+        updated = content
+        for pattern, replacement in _EMPTY_DESCRIPTION_EDITS:
+            updated = pattern.sub(replacement, updated)
+        if updated != content:
+            write_text_preserving_newlines(path, updated, newline)
 
 
 def _core_module_paths() -> List[str]:
@@ -337,6 +369,7 @@ def project_facts(
         uses_alembic=bool(layout.get("uses_alembic")),
         services=tuple(layout.get("services") or ()),
         compose=bool(layout.get("compose")),
+        compose_development=bool(layout.get("compose_development")),
         worker_command=tuple(layout.get("worker_command") or ()),
         feature_files=_frozen(layout.get("feature_files") or {}),
         feature_settings=_frozen(layout.get("feature_settings") or {}),
@@ -540,6 +573,8 @@ def _generate(
     written: List[str] = _relative(project_dir, copied)
 
     project = spec.project
+    if not project.description.strip():
+        _drop_empty_description(copied)
     inject_project_metadata(
         project_dir,
         project.name,

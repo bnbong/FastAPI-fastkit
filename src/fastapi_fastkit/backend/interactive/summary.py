@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import List, Mapping, Optional, Sequence, Tuple, Union
 
 from rich.table import Table
+from rich.text import Text
 
 from fastapi_fastkit.catalog import Level, load_catalog
 from fastapi_fastkit.core.settings import NONE_CHOICE
@@ -152,9 +153,11 @@ def render_project_summary(summary: ProjectSummary) -> None:
     table.add_column("Setting", style="cyan", no_wrap=True)
     # fold, not ellipsis: the Location path must stay readable in full.
     table.add_column("Value", style="green", overflow="fold")
+    # Text, not markup: names, descriptions, paths and requirements such as
+    # ``uvicorn[standard]`` print as they are.
     for setting, value in summary_rows(summary):
-        table.add_row(setting, value)
+        table.add_row(Text(setting), Text(value))
     console.print()
     console.print(table)
     for note in summary.notes:
-        console.print(f"[dim]Note: {note}[/dim]")
+        console.print(Text(f"Note: {note}", style="dim"))

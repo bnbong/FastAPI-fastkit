@@ -137,9 +137,30 @@ def read_fastkit_metadata(project_dir: str) -> Dict[str, Any]:
     return dict(metadata)
 
 
+def read_project_name(project_dir: str) -> str:
+    """The ``[project].name`` a project's ``pyproject.toml`` records.
+
+    :param project_dir: Path to the project directory
+    :return: The name, or "" when there is no readable ``pyproject.toml``
+        or it records no name
+    """
+    pyproject_path = os.path.join(project_dir, "pyproject.toml")
+    try:
+        with open(pyproject_path, "rb") as f:
+            data = tomllib.load(f)
+    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError):
+        return ""
+    project = data.get("project")
+    if not isinstance(project, dict):
+        return ""
+    name = project.get("name")
+    return name.strip() if isinstance(name, str) else ""
+
+
 __all__ = [
     "FASTKIT_DESCRIPTION_MARKER",
     "FASTKIT_TOOL_SECTION",
     "is_fastkit_project",
     "read_fastkit_metadata",
+    "read_project_name",
 ]

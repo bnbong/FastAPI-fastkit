@@ -37,6 +37,7 @@ from fastapi_fastkit.utils.project_meta import is_fastkit_project as is_fastkit_
 from fastapi_fastkit.utils.project_meta import (
     read_fastkit_metadata as read_fastkit_metadata,
 )
+from fastapi_fastkit.utils.project_meta import read_project_name as read_project_name
 from fastapi_fastkit.utils.validation import EMAIL_REGEX
 
 logger = get_logger(__name__)
@@ -247,7 +248,6 @@ def create_info_table(
         title_style="bold magenta",
         expand=False,  # Never expand to terminal width
         width=None,  # Let table size itself based on content
-        pad_edge=False,  # Reduce padding to save space
     )
 
     # Add columns with settings that prevent any truncation
@@ -270,7 +270,9 @@ def create_info_table(
 
     if data:
         for key, value in data.items():
-            table.add_row(str(key), str(value))
+            # Text, not markup: values such as ``uvicorn[standard]`` or a
+            # path with brackets print verbatim.
+            table.add_row(Text(str(key)), Text(str(value)))
 
     return table
 

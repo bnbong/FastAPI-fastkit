@@ -3,7 +3,8 @@ Usage: fastkit [OPTIONS] COMMAND [ARGS]...
   Create FastAPI projects from templates, then run, extend and check them.
 
 Options:
-  --debug / --no-debug
+  --debug / --no-debug  Show every internal step and diagnostic, and keep a copy of the session in
+                        fastkit's log file. Put it before the command: fastkit --debug init.
   --version             Show the version and exit.
   --help                Show this message and exit.
 

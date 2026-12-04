@@ -65,4 +65,4 @@ jobs:
             path: .cache
             restore-keys: |
               mkdocs-material-
-      - run: mkdocs gh-deploy --force
+      - run: mkdocs gh-deploy --strict --force

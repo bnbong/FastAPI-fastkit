@@ -30,7 +30,8 @@ from typing import Any, Callable, Iterable, Literal, Mapping, Optional, Sequence
 
 from fastapi_fastkit import __version__
 from fastapi_fastkit.catalog import LANGUAGES, Axis, Catalog, evaluate, load_catalog
-from fastapi_fastkit.generation.errors import GenerationError
+from fastapi_fastkit.generation.dependencies import choice_dependency_conflict
+from fastapi_fastkit.generation.errors import ChoiceError, GenerationError
 from fastapi_fastkit.generation.guide import (
     Environment,
     FeatureSection,
@@ -129,7 +130,8 @@ class FormProblem:
     #: ``type``, ``schema``, ``unknown_field``, ``unknown_level``,
     #: ``unknown_database``, ``unknown_axis``, ``unknown_option``,
     #: ``unknown_package_manager``, ``not_offered``, ``email``, ``package``,
-    #: ``too_many``.
+    #: ``too_many``, ``dependency`` (the project name is also the name of
+    #: one of its dependencies; ``params``: ``name``, ``package``).
     code: str
     #: Values for the message placeholders (``max``, ``package``, ...).
     params: Mapping[str, str] = dataclass_field(default_factory=dict)
@@ -525,7 +527,7 @@ def choice_from_form(form: Mapping[str, Any]) -> ProjectChoice:
 
     if problems.items:
         raise FormError(problems.items)
-    return ProjectChoice(
+    choice = ProjectChoice(
         project=ProjectInfo(
             name=name,
             author=author or "",
@@ -538,6 +540,20 @@ def choice_from_form(form: Mapping[str, Any]) -> ProjectChoice:
         package_manager=package_manager,
         custom_packages=extra,
     )
+    try:
+        conflict = choice_dependency_conflict(choice)
+    except ChoiceError:
+        # A selection the rules reject: check_form reports it.
+        conflict = None
+    if conflict is not None:
+        raise FormError(
+            [
+                FormProblem(
+                    "project_name", "dependency", {"name": name, "package": conflict}
+                )
+            ]
+        )
+    return choice
 
 
 # ------------------------------------------------------------------

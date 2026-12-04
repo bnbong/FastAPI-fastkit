@@ -9,8 +9,8 @@ Simple CRUD API application using FastAPI
 - Python 3.12+
 - FastAPI + uvicorn
 - pydantic 2 & pydantic-settings
-- pytest
-- mypy + black + isort
+- pytest + pytest-cov
+- mypy + black + isort + ruff (`scripts/lint.sh` runs all four)
 
 ## Project Structure
 
@@ -112,6 +112,9 @@ pytest tests/
 
 # Run specific test file
 pytest tests/test_items.py -v
+
+# Measure coverage of src/ (settings in pyproject.toml)
+pytest --cov
 ```
 
 For other FastAPI guides, please refer <https://fastapi.tiangolo.com/tutorial/>

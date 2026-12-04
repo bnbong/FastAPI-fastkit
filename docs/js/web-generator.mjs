@@ -16,7 +16,7 @@ const NONE = "None";
 // A valid starting name, so the file list and command show up at once.
 const DEFAULT_NAME = "my-fastapi-app";
 const STAGE_KEYS = { runtime: "loading_runtime", packages: "loading_packages", fastkit: "loading_fastkit" };
-const NAME_PROBLEMS = { empty: "name_empty", characters: "name_characters", digit: "name_digit", keyword: "name_keyword" };
+const NAME_PROBLEMS = { empty: "name_empty", characters: "name_characters", digit: "name_digit", keyword: "name_keyword", dependency: "name_dependency" };
 // Python's keyword.kwlist: only for instant feedback before Python is ready;
 // the Python check replaces these results once it runs.
 const PYTHON_KEYWORDS = new Set(("False None True and as assert async await break class continue def del elif "
@@ -967,7 +967,7 @@ class Generator {
   }
 
   cliPointer() {
-    const link = el("a", { href: new URL("../../user-guide/installation/", document.baseURI).href, text: this.t("installation_link") });
+    const link = el("a", { href: new URL("../installation/", document.baseURI).href, text: this.t("installation_link") });
     return el("p", {}, this.t("cli_pointer"), " ", link);
   }
 
@@ -1178,7 +1178,7 @@ export async function mount(node = document.getElementById("fastkit-generator"))
   }
   const t = (key) => strings[key] || key;
   const installation = () => el("p", {}, t("cli_pointer"), " ",
-    el("a", { href: new URL("../../user-guide/installation/", document.baseURI).href, text: t("installation_link") }));
+    el("a", { href: new URL("../installation/", document.baseURI).href, text: t("installation_link") }));
   if (!supportsGenerator()) {
     showMessage(node, "unsupported", [t("unsupported_browser")], installation());
     return null;

@@ -1,0 +1,575 @@
+#!/usr/bin/env python3
+# --------------------------------------------------------------------------
+# Generated blocks in the documentation pages.
+#
+#   python scripts/docs_blocks.py            rewrite every stale block
+#   python scripts/docs_blocks.py --check    list stale blocks, exit 1 if any
+#   python scripts/docs_blocks.py --lang ko  only docs/ko/
+#
+# A block is the Markdown between two marker lines:
+#
+#   <!-- fastkit:generated NAME [ARGS] -->
+#   ...rendered Markdown...
+#   <!-- /fastkit:generated -->
+#
+# NAME picks a renderer (RENDERERS); the content comes from the catalog in
+# the page's language or from the CLI, so reference tables and help texts
+# never drift from the code. Markers inside fenced code blocks are text, not
+# blocks. Each file keeps its line endings. Stdlib + fastapi_fastkit only;
+# the CLI and doctor modules (rich, click) load only for their blocks.
+#
+# @author bnbong bbbong9@gmail.com
+# --------------------------------------------------------------------------
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import sys
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Callable, Dict, Iterator, List, Optional, Sequence
+
+if TYPE_CHECKING:
+    from fastapi_fastkit.catalog import Catalog, Rule
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DOCS = os.path.join(ROOT, "docs")
+LANGUAGES = ("en", "ko", "ja", "zh", "es", "fr", "de")
+
+OPEN = re.compile(r"^<!-- fastkit:generated ([a-z][a-z0-9-]*)(?: +(\S.*?))? *-->$")
+CLOSE = "<!-- /fastkit:generated -->"
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+
+#: Fixed words of the rendered blocks, by language. Stage 7 adds the six
+#: locales; a missing language or key falls back to English.
+HEADINGS: Dict[str, Dict[str, str]] = {
+    "en": {
+        "level": "Level",
+        "description": "Description",
+        "template": "Template",
+        "database_question": "Database question",
+        "read_first": "Read first",
+        "preset": "preset",
+        "yes_default": "Yes (default: {default})",
+        "no": "No",
+        "option": "Option",
+        "summary": "Summary",
+        "runtime": "Runtime packages",
+        "dev": "Dev packages",
+        "link": "Learn more",
+        "docs": "Documentation",
+        "built_in": "Built in to every project.",
+        "description_end": ". ",
+        "select_database": "Select with `--database OPTION`.",
+        "select_feature": "Select with `--feature {axis}=OPTION`.",
+        "select_feature_multi": (
+            "Select with `--feature {axis}=OPTION`; several options are "
+            "separated by commas."
+        ),
+        "rule_requires": "{when} needs {require}.",
+        "rule_implies": "{when} also selects {add}.",
+        "rule_adds": "{when} adds {packages}.",
+        "rule_note": "{when}: {message}",
+        "any": "any {axis}",
+        "or": "or",
+        "and": "and",
+        "dev_package": "{package} (dev)",
+        "package_manager": "Package manager",
+        "dependency_file": "Dependency file",
+        "check": "Check",
+        "title": "Title",
+        "severity": "Severity",
+    }
+}
+
+
+class BlockError(Exception):
+    """A block that cannot be rendered (unknown name, bad arguments)."""
+
+
+@dataclass(frozen=True)
+class Block:
+    """One generated block of a page; line numbers are 0-based."""
+
+    name: str
+    args: str
+    #: Line of the opening marker.
+    start: int
+    #: Line of the closing marker.
+    end: int
+    #: Text between the two markers, lines joined with "\n".
+    body: str
+
+
+# ---------------------------------------------------------------- parsing
+
+
+def find_blocks(text: str) -> List[Block]:
+    """
+    The generated blocks of a page, in order.
+
+    :raises BlockError: on a closing marker without an opening one, an
+        opening marker inside a block, or a block that is never closed
+    """
+    lines = text.replace("\r\n", "\n").split("\n")
+    blocks: List[Block] = []
+    fence: Optional[str] = None
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        if fence is not None:
+            match = FENCE.match(line)
+            if (
+                match
+                and match.group(1)[0] == fence[0]
+                and len(match.group(1)) >= len(fence)
+            ):
+                if not line.strip().strip(fence[0]):
+                    fence = None
+            index += 1
+            continue
+        match = FENCE.match(line)
+        # A backtick fence's info string cannot contain a backtick
+        # (CommonMark); such a line is text, not a fence.
+        if match and not (match.group(1)[0] == "`" and "`" in line[match.end() :]):
+            fence = match.group(1)
+            index += 1
+            continue
+        if line.rstrip() == CLOSE:
+            raise BlockError(f"line {index + 1}: closing marker without a block")
+        opening = OPEN.match(line.rstrip())
+        if not opening:
+            index += 1
+            continue
+        end = index + 1
+        while end < len(lines) and lines[end].rstrip() != CLOSE:
+            if OPEN.match(lines[end].rstrip()):
+                raise BlockError(f"line {end + 1}: block opened inside a block")
+            end += 1
+        if end == len(lines):
+            raise BlockError(
+                f"line {index + 1}: block '{opening.group(1)}' is not closed"
+            )
+        blocks.append(
+            Block(
+                name=opening.group(1),
+                args=opening.group(2) or "",
+                start=index,
+                end=end,
+                body="\n".join(lines[index + 1 : end]),
+            )
+        )
+        index = end + 1
+    return blocks
+
+
+# -------------------------------------------------------------- rendering
+
+
+def _text(lang: str, key: str) -> str:
+    return HEADINGS.get(lang, {}).get(key) or HEADINGS["en"][key]
+
+
+def _catalog(lang: str) -> "Catalog":
+    from fastapi_fastkit.catalog import load_catalog
+
+    return load_catalog(lang)
+
+
+def _cell(value: str) -> str:
+    return " ".join(value.split()).replace("|", "\\|")
+
+
+def _table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
+    lines = ["| " + " | ".join(_cell(h) for h in header) + " |"]
+    lines.append("|" + "|".join(" --- " for _ in header) + "|")
+    lines.extend("| " + " | ".join(_cell(c) for c in row) + " |" for row in rows)
+    return "\n".join(lines)
+
+
+def _code(value: str) -> str:
+    return f"`{value}`"
+
+
+def _codes(values: Sequence[str]) -> str:
+    return ", ".join(_code(v) for v in values)
+
+
+def _no_args(name: str, args: str) -> None:
+    if args:
+        raise BlockError(f"'{name}' takes no arguments, got '{args}'")
+
+
+def render_levels(args: str, lang: str) -> str:
+    _no_args("levels", args)
+    catalog = _catalog(lang)
+    default = catalog.axis("database").default
+    rows = []
+    for level in catalog.levels:
+        if level.preset:
+            preset = catalog.preset(level.preset)
+            template = (
+                f"{_code(preset.template)} ({_text(lang, 'preset')} {_code(preset.id)})"
+            )
+        else:
+            template = _code(level.template or "")
+        if level.asks_database:
+            database = str(level.bundle.get("database", default))
+            question = _text(lang, "yes_default").format(default=database)
+        else:
+            question = _text(lang, "no")
+        rows.append(
+            [_code(level.id), level.description, template, question, level.read_first]
+        )
+    header = [
+        _text(lang, key)
+        for key in (
+            "level",
+            "description",
+            "template",
+            "database_question",
+            "read_first",
+        )
+    ]
+    return _table(header, rows)
+
+
+def render_features(args: str, lang: str) -> str:
+    _no_args("features", args)
+    catalog = _catalog(lang)
+    parts = []
+    header = [
+        _text(lang, key) for key in ("option", "summary", "runtime", "dev", "link")
+    ]
+    for axis in catalog.axes:
+        if axis.id == "database":
+            select = _text(lang, "select_database")
+        else:
+            key = "select_feature_multi" if axis.multi else "select_feature"
+            select = _text(lang, key).format(axis=axis.id)
+        rows = []
+        for option in axis.options:
+            if option.none:
+                continue
+            if option.concepts:
+                concept = catalog.concept(option.concepts[0])
+                link = f"[{concept.title}]({concept.url})"
+            elif option.docs:
+                link = f"[{_text(lang, 'docs')}]({option.docs})"
+            else:
+                link = ""
+            summary = option.summary or (
+                _text(lang, "built_in") if option.built_in else ""
+            )
+            rows.append(
+                [
+                    _code(option.id),
+                    summary,
+                    _codes(option.runtime),
+                    _codes(option.dev),
+                    link,
+                ]
+            )
+        parts.append(
+            f"### {axis.label}\n\n{axis.description}{_text(lang, 'description_end')}"
+            f"{select}\n\n{_table(header, rows)}"
+        )
+    return "\n\n".join(parts)
+
+
+def _join(values: Sequence[str], lang: str, word: str = "or") -> str:
+    if len(values) < 2:
+        return "".join(values)
+    return ", ".join(values[:-1]) + f" {_text(lang, word)} " + values[-1]
+
+
+def _selection(
+    catalog: "Catalog", values: Dict[str, tuple[str, ...]], lang: str
+) -> str:
+    parts = []
+    for axis_id, choices in values.items():
+        label = catalog.axis(axis_id).label
+        if choices == ("*",):
+            parts.append(_text(lang, "any").format(axis=label))
+        else:
+            parts.append(f"{label} {_join([_code(c) for c in choices], lang)}")
+    return _join(parts, lang, "and")
+
+
+def _rule_text(catalog: "Catalog", rule: "Rule", lang: str) -> str:
+    when = _selection(catalog, dict(rule.when), lang)
+    if rule.kind == "requires":
+        require = _selection(catalog, dict(rule.require), lang)
+        return _text(lang, "rule_requires").format(when=when, require=require)
+    if rule.kind == "implies":
+        add = _selection(catalog, dict(rule.add), lang)
+        return _text(lang, "rule_implies").format(when=when, add=add)
+    if rule.kind == "adds":
+        packages = [_code(p) for p in rule.runtime] + [
+            _text(lang, "dev_package").format(package=_code(p)) for p in rule.dev
+        ]
+        return _text(lang, "rule_adds").format(
+            when=when, packages=_join(packages, lang, "and")
+        )
+    # Note messages start with a label ("Info: ") for the CLI; the list
+    # item says what the note is about instead.
+    message = re.sub(r"^[^\s:]{1,12}:\s+", "", rule.message or "")
+    return _text(lang, "rule_note").format(when=when, message=message)
+
+
+def render_rules(args: str, lang: str) -> str:
+    _no_args("rules", args)
+    catalog = _catalog(lang)
+    return "\n".join(f"- {_rule_text(catalog, rule, lang)}" for rule in catalog.rules)
+
+
+def render_package_managers(args: str, lang: str) -> str:
+    _no_args("package-managers", args)
+    catalog = _catalog(lang)
+    rows = [
+        [_code(pm.id), _code(pm.dependency_file), pm.description]
+        for pm in catalog.package_managers
+    ]
+    header = [
+        _text(lang, key)
+        for key in ("package_manager", "dependency_file", "description")
+    ]
+    return _table(header, rows)
+
+
+def render_examples(args: str, lang: str) -> str:
+    _no_args("examples", args)
+    catalog = _catalog(lang)
+    rows = [
+        [_code(t.id), t.description, t.read_first]
+        for t in catalog.templates
+        if t.kind == "example"
+    ]
+    header = [_text(lang, key) for key in ("template", "description", "read_first")]
+    return _table(header, rows)
+
+
+def render_concepts(args: str, lang: str) -> str:
+    catalog = _catalog(lang)
+    if not args:
+        ids = [concept.id for concept in catalog.concepts]
+    elif args.startswith("level="):
+        level_id = args[len("level=") :]
+        try:
+            ids = list(catalog.level(level_id).concepts)
+        except KeyError:
+            raise BlockError(f"unknown level '{level_id}'") from None
+    else:
+        ids = [part for part in args.split(",") if part]
+    lines = []
+    for concept_id in ids:
+        try:
+            concept = catalog.concept(concept_id)
+        except KeyError:
+            raise BlockError(f"unknown concept '{concept_id}'") from None
+        lines.append(f"- [{concept.title}]({concept.url})")
+    return "\n".join(lines)
+
+
+def render_cli(args: str, lang: str) -> str:
+    import click
+
+    from fastapi_fastkit.cli import fastkit_cli
+
+    group = click.Context(
+        fastkit_cli, info_name="fastkit", terminal_width=80, max_content_width=80
+    )
+    if not args:
+        text = fastkit_cli.get_help(group)
+    else:
+        command = fastkit_cli.get_command(group, args)
+        if command is None:
+            raise BlockError(f"unknown command '{args}'")
+        context = click.Context(
+            command,
+            info_name=args,
+            parent=group,
+            terminal_width=80,
+            max_content_width=80,
+        )
+        text = command.get_help(context)
+    body = "\n".join(line.rstrip() for line in text.strip("\n").split("\n"))
+    return f"```text\n{body}\n```"
+
+
+def render_doctor_checks(args: str, lang: str) -> str:
+    _no_args("doctor-checks", args)
+    from fastapi_fastkit.backend.doctor import default_checks
+
+    rows = [[_code(c.id), c.title, c.severity.value] for c in default_checks()]
+    header = [_text(lang, key) for key in ("check", "title", "severity")]
+    return _table(header, rows)
+
+
+#: Block name -> renderer(args, lang) returning Markdown without the markers.
+RENDERERS: Dict[str, Callable[[str, str], str]] = {
+    "levels": render_levels,
+    "features": render_features,
+    "rules": render_rules,
+    "package-managers": render_package_managers,
+    "examples": render_examples,
+    "concepts": render_concepts,
+    "cli": render_cli,
+    "doctor-checks": render_doctor_checks,
+}
+
+
+def render(name: str, args: str, lang: str) -> str:
+    """
+    The body a block must hold: a blank line, the rendering, a blank line.
+
+    :raises BlockError: for an unknown name or arguments the renderer refuses
+    """
+    renderer = RENDERERS.get(name)
+    if renderer is None:
+        raise BlockError(f"unknown block '{name}'")
+    return "\n" + renderer(args, lang) + "\n"
+
+
+def opening_marker(name: str, args: str = "") -> str:
+    return f"<!-- fastkit:generated {name}{' ' + args if args else ''} -->"
+
+
+# ------------------------------------------------------------------ pages
+
+
+def pages(
+    docs: str = DOCS, langs: Optional[Sequence[str]] = None
+) -> Iterator[tuple[str, str]]:
+    """(language, path) of every Markdown page, symlinked folders skipped."""
+    for lang in langs or LANGUAGES:
+        top = os.path.join(docs, lang)
+        found: List[str] = []
+        for dirpath, dirnames, filenames in os.walk(top):
+            dirnames.sort()
+            found.extend(
+                os.path.join(dirpath, name)
+                for name in filenames
+                if name.endswith(".md")
+            )
+        for path in sorted(found):
+            yield lang, path
+
+
+def _read(path: str) -> str:
+    with open(path, encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+@dataclass(frozen=True)
+class Problem:
+    """A stale block (``reason`` empty; fixed by a rewrite) or an error."""
+
+    path: str
+    name: str
+    reason: str = ""
+
+    @property
+    def stale(self) -> bool:
+        return not self.reason
+
+    def __str__(self) -> str:
+        parts = [self.path, self.name] + ([self.reason] if self.reason else [])
+        return ": ".join(part for part in parts if part)
+
+
+def update_text(text: str, lang: str, path: str = "") -> tuple[str, List[Problem]]:
+    """
+    ``text`` with every block rendered, and the problems found.
+
+    A stale block is fixed in the returned text; a block that cannot be
+    rendered is left as it is. A structural error (a marker without its
+    pair) leaves the whole text unchanged.
+    """
+    try:
+        blocks = find_blocks(text)
+    except BlockError as error:
+        return text, [Problem(path, "", str(error))]
+    newline = "\r\n" if "\r\n" in text else "\n"
+    lines = text.replace("\r\n", "\n").split("\n")
+    problems: List[Problem] = []
+    for block in reversed(blocks):
+        try:
+            body = render(block.name, block.args, lang)
+        except BlockError as error:
+            problems.append(Problem(path, block.name, str(error)))
+            continue
+        if block.body != body:
+            problems.append(Problem(path, block.name))
+            lines[block.start + 1 : block.end] = body.split("\n")
+    problems.reverse()
+    if not any(problem.stale for problem in problems):
+        return text, problems
+    return newline.join(lines), problems
+
+
+def run(
+    docs: str = DOCS, langs: Optional[Sequence[str]] = None, write: bool = False
+) -> List[Problem]:
+    """
+    Check (and with ``write`` rewrite) every page; return the problems, each
+    with its path relative to ``docs`` and "/" separators.
+
+    :raises NotADirectoryError: if ``docs`` is not a directory
+    """
+    if not os.path.isdir(docs):
+        raise NotADirectoryError(f"docs directory not found: {docs}")
+    report: List[Problem] = []
+    for lang, path in pages(docs, langs):
+        text = _read(path)
+        shown = os.path.relpath(path, docs).replace(os.sep, "/")
+        updated, problems = update_text(text, lang, shown)
+        report.extend(problems)
+        if write and updated != text:
+            with open(path, "w", encoding="utf-8", newline="") as handle:
+                handle.write(updated)
+    return report
+
+
+def check(docs: str = DOCS, langs: Optional[Sequence[str]] = None) -> List[str]:
+    """``path: NAME[: reason]`` for every problem (empty when all is current)."""
+    return [str(problem) for problem in run(docs, langs, write=False)]
+
+
+def _use_repo_sources() -> None:
+    """Render from this checkout's ``src`` even if another fastkit is installed."""
+    src = os.path.join(ROOT, "src")
+    if os.path.isdir(os.path.join(src, "fastapi_fastkit")) and src not in sys.path:
+        sys.path.insert(0, src)
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Render the generated blocks of the docs."
+    )
+    parser.add_argument(
+        "--check", action="store_true", help="list stale blocks and exit 1 if any"
+    )
+    parser.add_argument("--lang", choices=LANGUAGES, help="only this locale")
+    parser.add_argument("--docs", default=DOCS, help=argparse.SUPPRESS)
+    options = parser.parse_args(argv)
+    _use_repo_sources()
+    langs = [options.lang] if options.lang else None
+    try:
+        report = run(options.docs, langs, write=not options.check)
+    except NotADirectoryError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    for problem in report:
+        if options.check or not problem.stale:
+            print(problem)
+        else:
+            print(f"{problem} (rewritten)")
+    if options.check:
+        return 1 if report else 0
+    # Rewritten blocks are fixed; blocks that cannot be rendered are not.
+    return 1 if any(not problem.stale for problem in report) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

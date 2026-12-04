@@ -139,13 +139,16 @@ label = "バックグラウンドタスク"
 description = "バックグラウンドタスクの処理方式を選びます。"
 
 [axes."async_tasks".options."Celery"]
+summary = "Redis をブローカーにする Celery ワーカーです。"
 guide = "Celery ワーカーと、Redis にジョブを登録する `/api/v1/tasks` エンドポイントを用意します。ワーカーは API とは別に起動してください。"
 
 [axes."async_tasks".options."Dramatiq"]
+summary = "Redis をブローカーにする Dramatiq ワーカーです。"
 guide = "Dramatiq ワーカーと、Redis にジョブを登録する `/api/v1/tasks` エンドポイントを用意します。ワーカーは API とは別に起動してください。"
 
 [axes."async_tasks".options."None"]
 label = "なし"
+summary = "バックグラウンドタスクキューを使いません。"
 
 [axes."testing"]
 label = "テスト"
@@ -172,10 +175,12 @@ label = "キャッシュ"
 description = "レスポンスとデータのキャッシュを選びます。"
 
 [axes."caching".options."Redis"]
+summary = "Redis でレスポンスをキャッシュします（fastapi-cache2）。"
 guide = "Redis 上の fastapi-cache2 でレスポンスをキャッシュします。`/api/v1/cache` 以下のルーターにデコレーターの使い方の例があります。"
 
 [axes."caching".options."None"]
 label = "なし"
+summary = "キャッシュを使いません。"
 
 [axes."monitoring"]
 label = "モニタリング"
@@ -377,6 +382,7 @@ tables_startup = "テーブルはアプリの起動時に作成されます(マ�
 compose_urls = "コンテナ内では、これらのサービスの URL は `docker-compose.yml` から取得されます。`.env` の URL は、自分のマシンでアプリを実行するときに使います。"
 compose_migrate = "アプリの起動前に、1 回限りの `migrate` サービスが Alembic のマイグレーションを適用します。"
 compose_sqlite = "SQLite のデータベースファイルは `sqlite_data` ボリュームに保存されます。"
+compose_environment = "`.env` の `ENVIRONMENT=development` がイメージの `ENVIRONMENT=production` より優先されるため、`docker compose up` はアプリを開発モードで実行します。本番モードで実行するには、`app` サービスの `environment:` に `ENVIRONMENT=production` を追加してください。ここに書いた項目は `.env` より優先されます。"
 read_single_file_split = "アプリとルートは `src/main.py`、設定は `src/core/config.py` で確認しましょう。"
 read_layered_sql_items = "`src/main.py` を読み、続いて `src/api/routes/items.py`、`src/crud/items.py`、`src/models/items.py`、`src/schemas/items.py` を読みましょう。"
 single_file_split = "選択した機能が設定を読み込むモジュールを追加するため、設定を `src/main.py` から `src/core/config.py` に移しました。`src/main.py` にはアプリとルートが残り、機能もここで組み込みます。"

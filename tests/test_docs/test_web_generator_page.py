@@ -83,7 +83,7 @@ def test_page_has_mount_noscript_and_module_script(page: Path) -> None:
     assert all(line.strip() for line in block)
     inner = "\n".join(block)
     assert inner.count("<noscript>") == 1 and inner.count("</noscript>") == 1
-    assert '<a href="../../user-guide/installation/">' in inner
+    assert '<a href="../installation/">' in inner
     assert re.search(r'<p class="fkg-static">[^<]+</p>', inner)
     # Shown by the script when even its strings cannot be loaded; must stay
     # hidden until then and needs no strings file.
@@ -91,7 +91,7 @@ def test_page_has_mount_noscript_and_module_script(page: Path) -> None:
     if page.parts[-3] == "en" or failed:
         assert len(failed) == 1
         assert "<code>fastkit init</code>" in failed[0]
-        assert '<a href="../../user-guide/installation/">' in failed[0]
+        assert '<a href="../installation/">' in failed[0]
     assert lines.index(SCRIPT_LINE) == end + 1
     # No inline event handlers.
     assert not re.search(r"\son[a-z]+\s*=", text)
@@ -236,10 +236,16 @@ def _mkdocs() -> str:
     return _read(ROOT / "mkdocs.yml")
 
 
-def test_nav_lists_the_page_after_home() -> None:
+def test_nav_lists_the_page_in_the_start_section() -> None:
     lines = [line.rstrip() for line in _mkdocs().splitlines()]
     home = lines.index("  - Home: index.md")
-    assert lines[home + 1] == "  - Web Generator: start/web-generator.md"
+    assert lines[home + 1] == "  - Start:"
+    section = []
+    for line in lines[home + 2 :]:
+        if not line.startswith("    "):
+            break
+        section.append(line)
+    assert "    - Web Generator: start/web-generator.md" in section
 
 
 def test_stylesheet_is_in_extra_css_and_script_is_not_global() -> None:

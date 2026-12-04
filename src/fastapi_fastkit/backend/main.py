@@ -2221,8 +2221,8 @@ def add_new_route(
             print_plan_notes(plan)
         plan.apply()
 
+        # The caller (the CLI) reports the success once.
         debug_log(f"Successfully added new route: {route_name}", "info")
-        print_success(f"Route '{route_name}' has been added successfully!")
         return plan
 
     except OSError as e:
@@ -2341,6 +2341,7 @@ def get_deployment_success_message(
     :return: Success message string
     """
     if create_folder:
-        return f"FastAPI project '{project_name}' from '{template}' has been created and saved to {user_local}!"
+        project_dir = os.path.join(user_local, project_name)
+        return f"FastAPI project '{project_name}' from '{template}' has been created and saved to {project_dir}!"
     else:
         return f"FastAPI project '{project_name}' from '{template}' has been deployed directly to {user_local}!"

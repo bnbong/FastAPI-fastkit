@@ -124,7 +124,9 @@ def test_render_prints_notes_below_the_table() -> None:
         render_project_summary(ProjectSummary(**BASE, notes=("Redis is shared.",)))
 
     printed = [c.args[0] for c in console.print.call_args_list if c.args]
-    assert printed[-1] == "[dim]Note: Redis is shared.[/dim]"
+    # A Text, so a note's brackets (``redis[hiredis]``) print as they are.
+    assert str(printed[-1]) == "Note: Redis is shared."
+    assert printed[-1].style == "dim"
     table = printed[-2]
     assert table.title == "Project summary"
     assert [column.header for column in table.columns] == ["Setting", "Value"]

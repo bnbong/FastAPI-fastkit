@@ -5,7 +5,7 @@
 # --------------------------------------------------------------------------
 import tomllib
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from unittest.mock import patch
 
 import pytest
@@ -21,7 +21,14 @@ from fastapi_fastkit.backend.project_builder.dependency_collector import (
     merge_requirements,
 )
 from fastapi_fastkit.core.settings import FastkitConfig
-from fastapi_fastkit.generation import GenerationSpec, ProjectInfo
+from fastapi_fastkit.generation import (
+    ChoiceError,
+    GenerationSpec,
+    ProjectChoice,
+    ProjectInfo,
+    choice_dependency_conflict,
+    dependency_name_conflict,
+)
 from fastapi_fastkit.generation.dependencies import (
     has_specifier,
     merge_dev_group,
@@ -438,7 +445,8 @@ def _load(path: Path) -> Dict[str, Any]:
     return tomllib.loads(path.read_text(encoding="utf-8"))
 
 
-DEPS = DependencySet(runtime=("fastapi", "uvicorn"), dev=("pytest", "ruff"))
+#: pre-commit is a tool no template declares, so the merge has to add it.
+DEPS = DependencySet(runtime=("fastapi", "uvicorn"), dev=("pytest", "pre-commit"))
 
 
 def test_pip_renders_both_requirements_files(tmp_path: Path, no_probing: None) -> None:
@@ -463,7 +471,7 @@ def test_pip_renders_both_requirements_files(tmp_path: Path, no_probing: None) -
     dev_lines = (project / "requirements-dev.txt").read_text().splitlines()
     assert dev_lines[0] == "-r requirements.txt"
     assert dev_lines[1 : 1 + len(template_dev)] == template_dev
-    assert dev_lines[-1] == "ruff"
+    assert dev_lines[-1] == "pre-commit"
     assert {"requirements.txt", "requirements-dev.txt", "pyproject.toml"} <= set(
         written
     )
@@ -489,7 +497,7 @@ def test_uv_and_pdm_render_the_dependency_group(
     # then
     data = _load(project / "pyproject.toml")
     assert data["project"]["dependencies"] == ["fastapi", "uvicorn"]
-    assert data["dependency-groups"]["dev"] == [*template_dev, "ruff"]
+    assert data["dependency-groups"]["dev"] == [*template_dev, "pre-commit"]
     assert (project / "requirements.txt").read_text().splitlines() == [
         "fastapi",
         "uvicorn",
@@ -497,7 +505,7 @@ def test_uv_and_pdm_render_the_dependency_group(
     assert (project / "requirements-dev.txt").read_text().splitlines() == [
         "-r requirements.txt",
         *template_dev,
-        "ruff",
+        "pre-commit",
     ]
 
 
@@ -517,7 +525,7 @@ def test_poetry_renders_its_dev_group(tmp_path: Path, no_probing: None) -> None:
     # then
     data = _load(project / "pyproject.toml")
     poetry_dev = data["tool"]["poetry"]["group"]["dev"]["dependencies"]
-    assert "ruff" in poetry_dev and "pytest" in poetry_dev
+    assert "pre-commit" in poetry_dev and "pytest" in poetry_dev
     assert set(data["tool"]["poetry"]["dependencies"]) == {
         "python",
         "fastapi",
@@ -595,8 +603,8 @@ def test_unparsable_project_pyproject_counts_as_an_empty_dev_group(
     # then
     assert (project / "requirements-dev.txt").read_text().splitlines() == [
         "-r requirements.txt",
+        "pre-commit",
         "pytest",
-        "ruff",
     ]
 
 
@@ -637,7 +645,7 @@ def test_every_dev_declaration_lists_the_final_dev_packages(
     render_dependency_files(str(project), spec, DEPS)
 
     # then: the group, the extra and requirements-dev.txt agree
-    expected = [*template_dev, "ruff"]
+    expected = [*template_dev, "pre-commit"]
     data = _load(project / "pyproject.toml")
     assert data["dependency-groups"]["dev"] == expected
     assert data["project"]["optional-dependencies"]["dev"] == expected
@@ -722,3 +730,78 @@ def test_sync_reports_a_failed_write(tmp_path: Path) -> None:
         side_effect=OSError("disk full"),
     ):
         assert not sync_pyproject_dev_declarations(str(tmp_path), ["ruff"])
+
+
+# ------------------------------------------- project named like a dependency
+
+
+@pytest.mark.parametrize(
+    "name, choice_kwargs, expected",
+    [
+        ("sqlmodel", {"template": "fastapi-sqlmodel"}, "sqlmodel>=0.0.42"),
+        ("SQLModel", {"template": "fastapi-sqlmodel"}, "sqlmodel>=0.0.42"),
+        ("shop", {"template": "fastapi-sqlmodel"}, None),
+        ("FastAPI", {"level": "hello"}, "fastapi>=0.141.1"),
+        # Development dependencies count too.
+        ("pytest_cov", {"level": "layered"}, "pytest-cov>=7.1.0"),
+        # Features mode: a package the selection adds.
+        (
+            "redis",
+            {"level": "single-file", "features": {"caching": "Redis"}},
+            "redis[hiredis]",
+        ),
+        ("redis", {"level": "single-file"}, None),
+    ],
+)
+def test_choice_dependency_conflict(
+    name: str, choice_kwargs: Dict[str, Any], expected: Optional[str]
+) -> None:
+    choice = ProjectChoice(project=ProjectInfo(name), **choice_kwargs)
+
+    assert choice_dependency_conflict(choice) == expected
+
+
+def test_dependency_name_conflict_reads_the_spec() -> None:
+    spec = GenerationSpec(ProjectInfo("uvicorn"), "fastapi-default")
+
+    assert dependency_name_conflict(spec) == "uvicorn[standard]>=0.52.4"
+
+
+def test_choice_dependency_conflict_raises_for_an_invalid_choice() -> None:
+    choice = ProjectChoice(project=ProjectInfo("p"), level="hello", database="SQLite")
+
+    with pytest.raises(ChoiceError):
+        choice_dependency_conflict(choice)
+
+
+@pytest.mark.parametrize(
+    "requirement, name",
+    [
+        ("fastapi", "fastapi"),
+        ("Py_JWT[crypto]>=2.8", "py-jwt"),
+        ("uvicorn[standard] >= 0.30", "uvicorn"),
+        ('uvloop==0.22.1; sys_platform != "win32"', "uvloop"),
+        ("pkg @ https://example.com/pkg-1.0.whl", "pkg"),
+        ("pkg@git+https://example.com/pkg.git", "pkg"),
+        ("pkg (>=1.0)", "pkg"),
+        ("zope.interface~=6.0", "zope-interface"),
+        ("  black  ", "black"),
+    ],
+)
+def test_requirement_name_handles_every_pep_508_form(
+    requirement: str, name: str
+) -> None:
+    assert requirement_name(requirement) == name
+
+
+@pytest.mark.parametrize("name", ["black", "pytest", "mypy", "ruff", "pytest-cov"])
+@pytest.mark.parametrize("level", ["single-file", "layered", "domain", "production"])
+def test_customised_projects_check_the_template_dev_tools_too(
+    level: str, name: str
+) -> None:
+    """Features mode keeps the template's dev group, so its tools count."""
+    choice = ProjectChoice(
+        project=ProjectInfo(name), level=level, features={"testing": "Basic"}
+    )
+
+    assert choice_dependency_conflict(choice) is not None

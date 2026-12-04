@@ -163,6 +163,8 @@ tables_startup = "The tables are created when the app starts (no migrations sele
 compose_urls = "In the containers the URLs of these services come from `docker-compose.yml`; the URLs in `.env` are for running the app on your machine."
 compose_migrate = "A one-shot `migrate` service applies the Alembic migrations before the app starts."
 compose_sqlite = "The SQLite database file is kept in the `sqlite_data` volume."
+# Appended to the docker-compose section when .env sets ENVIRONMENT=development.
+compose_environment = "`.env` sets `ENVIRONMENT=development`, which wins over the image's `ENVIRONMENT=production`, so `docker compose up` runs the app in development mode. For production mode, add `ENVIRONMENT=production` under `environment:` of the `app` service: entries there win over `.env`."
 read_single_file_split = "Read `src/main.py` for the app and its routes, then `src/core/config.py` for the settings."
 # Read step of layered projects whose /items API stores its items in the SQL database.
 read_layered_sql_items = "Read `src/main.py`, then `src/api/routes/items.py`, `src/crud/items.py`, `src/models/items.py` and `src/schemas/items.py`."
@@ -560,12 +562,14 @@ default = "None"
 
   [[axes.options]]
   id = "Celery"
+  summary = "Celery worker with Redis as the broker"
   runtime = ["celery[redis]", "redis[hiredis]"]
   concepts = ["background-tasks"]
   guide = "A Celery worker and `/api/v1/tasks` endpoints that queue jobs on Redis; run the worker next to the API."
 
   [[axes.options]]
   id = "Dramatiq"
+  summary = "Dramatiq worker with Redis as the broker"
   runtime = ["dramatiq[redis]", "redis[hiredis]"]
   concepts = ["background-tasks"]
   guide = "A Dramatiq worker and `/api/v1/tasks` endpoints that queue jobs on Redis; run the worker next to the API."
@@ -573,6 +577,7 @@ default = "None"
   [[axes.options]]
   id = "None"
   none = true
+  summary = "No background task queue"
 
 [[axes]]
 id = "testing"
@@ -622,6 +627,7 @@ default = "None"
 
   [[axes.options]]
   id = "Redis"
+  summary = "Response caching on Redis (fastapi-cache2)"
   # fastapi-cache2 imports starlette.templating at module scope, which
   # hard-requires jinja2; without it the app fails to import.
   runtime = ["redis[hiredis]", "fastapi-cache2", "jinja2"]
@@ -631,6 +637,7 @@ default = "None"
   [[axes.options]]
   id = "None"
   none = true
+  summary = "No caching"
 
 [[axes]]
 id = "monitoring"
