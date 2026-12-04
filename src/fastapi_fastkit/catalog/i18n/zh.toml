@@ -1,46 +1,46 @@
 [levels."hello"]
 label = "Hello"
-description = "只有一个 main.py：3 个端点、内存数据和测试。"
+description = "一个 main.py，包含 3 个端点和内存中的数据，另附测试。"
 read_first = "从上到下阅读 `main.py`。每条注释都附有讲解对应代码的 FastAPI 教程页面链接。"
-extend = "照着现有代码添加资源：复制 `Item` 模型、`create_item`、`read_item` 及其测试，再改名为适用于 `/users` 的版本。"
+extend = "照着现有代码添加资源：复制 `Item` 模型、`create_item`、`read_item` 及其测试，再把它们改名，用于 `/users`。"
 
 [levels."single-file"]
 label = "单文件"
-description = "整个应用放在一个模块中，包含配置和测试。"
-read_first = "阅读 `src/main.py`：配置、应用和路由都在这一个模块里。"
+description = "整个应用及其设置放在一个模块中，另附测试。"
+read_first = "阅读 `src/main.py`：设置、应用和路由都在这一个模块里。"
 
 [levels."layered"]
 label = "分层"
-description = "按层拆分：路由、CRUD、模式、核心配置。"
+description = "按层拆分：路由、CRUD、schema 和核心配置。"
 read_first = "先阅读 `src/main.py`，再阅读 `src/api/routes/items.py`、`src/crud/items.py` 和 `src/schemas/items.py`。"
 
 [levels."domain"]
 label = "领域"
-description = "每个领域一个包，包含路由器、服务和仓库。"
+description = "每个领域一个包，包含路由器、服务和仓储。"
 read_first = "先阅读 `src/app/main.py`，再阅读 `src/app/domains/items/` 中的 `router.py`、`service.py` 和 `repository.py`。"
 
 [levels."production"]
-label = "生产"
-description = "在领域级别的基础上增加 PostgreSQL、Alembic、JWT、CI 和 Docker。"
+label = "生产级"
+description = "在 domain 级别的基础上增加 PostgreSQL、Alembic、JWT、CI 和 Docker。"
 read_first = "先阅读 `src/app/main.py`，再阅读 `src/app/domains/items/`。README.md 会逐项介绍所选的功能。"
 
 [presets."single-module"]
 summary = "所有代码放在一个模块中，适合小脚本和原型。"
 
 [presets."classic-layered"]
-summary = "分层结构：api/routes、crud、schemas、core（与 fastapi-default 相同）。"
+summary = "分层结构：api/routes、crud、schemas、core（与 fastapi-default 的方式相同）。"
 
 [presets."domain-starter"]
-summary = "面向领域的结构：在 src/app/domains/<concept>/ 下放置 router/service/repository（推荐）。"
+summary = "面向领域的结构：在 src/app/domains/<concept>/ 下放置 router、service、repository（推荐）。"
 
 [templates."fastapi-hello"]
-description = "最小的 FastAPI 应用：3 个端点、1 个模型及其测试"
+description = "最小的 FastAPI 应用：3 个端点、1 个模型以及它们的测试"
 read_first = "从上到下阅读 `main.py`。每条注释都附有讲解对应代码的 FastAPI 教程页面链接。"
-extend = "照着现有代码添加资源：复制 `Item` 模型、`create_item`、`read_item` 及其测试，再改名为适用于 `/users` 的版本。"
+extend = "照着现有代码添加资源：复制 `Item` 模型、`create_item`、`read_item` 及其测试，再把它们改名，用于 `/users`。"
 
 [templates."fastapi-single-module"]
 description = "FastAPI 单模块模板"
-read_first = "阅读 `src/main.py`：配置、应用和路由都在这一个模块里。"
+read_first = "阅读 `src/main.py`：设置、应用和路由都在这一个模块里。"
 
 [templates."fastapi-default"]
 description = "简单的 FastAPI 项目"
@@ -52,7 +52,7 @@ read_first = "先阅读 `src/app/main.py`，再阅读 `src/app/domains/items/` �
 
 [templates."fastapi-custom-response"]
 description = "带有自定义响应系统的异步条目管理 API"
-read_first = "先阅读 `src/main.py`，再阅读 `src/helper/responses.py` 和 `src/api/routes/items.py`，了解响应 envelope 的结构。"
+read_first = "先阅读 `src/main.py`，再阅读 `src/helper/responses.py` 和 `src/api/routes/items.py`，了解统一的响应封装格式。"
 
 [templates."fastapi-auth-jwt"]
 description = "带 JWT 认证的 FastAPI 项目"
@@ -60,7 +60,7 @@ read_first = "先阅读 `src/app/main.py`，再阅读 `src/app/domains/auth/` �
 
 [templates."fastapi-sqlmodel"]
 description = "使用 SQLModel 的 FastAPI 项目"
-read_first = "先阅读 `src/app/main.py`，再阅读 `src/app/domains/items/` 和 `src/app/db/session.py`。如何切换到 PostgreSQL 或 MySQL，README 中有说明。"
+read_first = "先阅读 `src/app/main.py`，再阅读 `src/app/domains/items/` 和 `src/app/db/session.py`。README 说明了如何切换到 PostgreSQL 或 MySQL。"
 
 [templates."fastapi-mcp"]
 description = "使用 MCP 的 FastAPI 项目"
@@ -88,15 +88,15 @@ description = "选择数据库和 ORM。"
 
 [axes."database".options."PostgreSQL"]
 summary = "通过异步 SQLAlchemy（asyncpg）使用 PostgreSQL。"
-guide = "提供通过 asyncpg 连接 PostgreSQL 的异步 SQLAlchemy 引擎，以及每个请求独立的会话（`SessionDep`）。在 `.env` 中设置 `DATABASE_URL`;`GET /ready` 会检查连接。"
+guide = "提供通过 asyncpg 连接 PostgreSQL 的异步 SQLAlchemy 引擎，以及每个请求独立的会话（`SessionDep`）。在 `.env` 中设置 `DATABASE_URL`；`GET /ready` 会检查连接。"
 
 [axes."database".options."MySQL"]
 summary = "通过异步 SQLAlchemy（aiomysql）使用 MySQL。"
-guide = "提供通过 aiomysql 连接 MySQL 的异步 SQLAlchemy 引擎，以及每个请求独立的会话（`SessionDep`）。在 `.env` 中设置 `DATABASE_URL`;`GET /ready` 会检查连接。"
+guide = "提供通过 aiomysql 连接 MySQL 的异步 SQLAlchemy 引擎，以及每个请求独立的会话（`SessionDep`）。在 `.env` 中设置 `DATABASE_URL`；`GET /ready` 会检查连接。"
 
 [axes."database".options."MongoDB"]
 summary = "通过 PyMongo 的异步客户端使用 MongoDB。"
-guide = "提供随应用启动而打开、随应用关闭而关闭的 PyMongo 异步客户端。在 `.env` 中设置 `MONGODB_URL`;`GET /ready` 会向服务器发送 ping。"
+guide = "提供随应用启动而打开、随应用关闭而关闭的 PyMongo 异步客户端。在 `.env` 中设置 `MONGODB_URL`；`GET /ready` 会向服务器发送 ping。"
 
 [axes."database".options."Redis"]
 summary = "将 Redis 用作键值存储（redis-py 的 asyncio 客户端）。"
@@ -140,11 +140,11 @@ description = "选择后台任务的处理方式。"
 
 [axes."async_tasks".options."Celery"]
 summary = "以 Redis 为消息代理的 Celery worker。"
-guide = "提供 Celery 工作进程，以及把任务放入 Redis 队列的 `/api/v1/tasks` 端点；工作进程需要与 API 分开运行。"
+guide = "提供 Celery worker，以及把任务放入 Redis 队列的 `/api/v1/tasks` 端点；worker 需要在 API 之外单独运行。"
 
 [axes."async_tasks".options."Dramatiq"]
 summary = "以 Redis 为消息代理的 Dramatiq worker。"
-guide = "提供 Dramatiq 工作进程，以及把任务放入 Redis 队列的 `/api/v1/tasks` 端点；工作进程需要与 API 分开运行。"
+guide = "提供 Dramatiq worker，以及把任务放入 Redis 队列的 `/api/v1/tasks` 端点；worker 需要在 API 之外单独运行。"
 
 [axes."async_tasks".options."None"]
 label = "无"
@@ -156,15 +156,15 @@ description = "选择测试框架和工具。"
 
 [axes."testing".options."Basic"]
 summary = "用于 API 测试的 pytest 和 httpx。"
-guide = "pytest 配置，每个功能一个测试模块（SQL 数据库使用内存中的 SQLite）。"
+guide = "使用 pytest，每个功能一个测试模块（SQL 数据库使用内存中的 SQLite）。"
 
 [axes."testing".options."Coverage"]
-summary = "在基础配置上增加代码覆盖率。"
-guide = "pytest 配置，每个功能一个测试模块（SQL 数据库使用内存中的 SQLite）;`pytest --cov` 会报告覆盖率。"
+summary = "在 Basic 的基础上增加代码覆盖率。"
+guide = "使用 pytest，每个功能一个测试模块（SQL 数据库使用内存中的 SQLite）；`pytest --cov` 会报告覆盖率。"
 
 [axes."testing".options."Advanced"]
-summary = "在覆盖率的基础上增加用于夹具的 faker 和 factory-boy。"
-guide = "pytest 配置，每个功能一个测试模块（SQL 数据库使用内存中的 SQLite）;`pytest --cov` 会报告覆盖率，`tests/factories.py` 中有 faker 和 factory-boy 工厂。"
+summary = "在 Coverage 的基础上增加用于 fixture 的 faker 和 factory-boy。"
+guide = "使用 pytest，每个功能一个测试模块（SQL 数据库使用内存中的 SQLite）；`pytest --cov` 会报告覆盖率，`tests/factories.py` 中包含 faker 和 factory-boy 的工厂。"
 
 [axes."testing".options."None"]
 label = "无"
@@ -219,7 +219,7 @@ label = "无"
 
 [axes."migrations"]
 label = "迁移"
-description = "选择数据库表结构迁移。"
+description = "选择数据库 schema 迁移。"
 
 [axes."migrations".options."Alembic"]
 summary = "生成 alembic.ini、异步的 alembic/env.py 和 scripts/migrate.sh。"
@@ -243,7 +243,7 @@ guide = "运行 `pre-commit install` 之后，每次提交前都会先运行检�
 
 [axes."tooling".options."github-actions"]
 summary = "生成 .github/workflows/test.yml（Python 3.12）。"
-guide = "推送到 `main` 以及每个拉取请求都会运行测试。"
+guide = "向 `main` 推送代码时以及每个拉取请求上都会运行测试。"
 
 [axes."tooling".options."devcontainer"]
 summary = "生成 .devcontainer/devcontainer.json。"
@@ -285,7 +285,7 @@ label = "无"
 summary = "不生成部署配置。"
 
 [rules."fastapi-users-needs-sql"]
-message = "认证 'FastAPI-Users' 需要 SQL 数据库（{allowed}），但当前选择的是 {selected}。请选择其中一种数据库，或选择适用于所有数据库的 'JWT' 选项。"
+message = "认证选项 'FastAPI-Users' 需要 SQL 数据库（{allowed}），而当前的选择是 {selected}。请改选其中一种数据库，或改用适用于所有数据库的 'JWT' 选项。"
 
 [rules."shared-redis"]
 message = "提示：缓存和任务队列都将使用 Redis（共享依赖）。"
@@ -309,7 +309,7 @@ title = "响应模型"
 title = "响应状态码"
 
 [concepts."handling-errors"]
-title = "错误处理"
+title = "处理错误"
 
 [concepts."dependencies"]
 title = "依赖项"
@@ -324,7 +324,7 @@ title = "多文件的大型应用"
 title = "设置和环境变量"
 
 [concepts."lifespan"]
-title = "Lifespan 事件"
+title = "生命周期事件"
 
 [concepts."sql-databases"]
 title = "SQL 数据库"
@@ -360,36 +360,36 @@ install = "创建虚拟环境并安装依赖。"
 install_pip = "创建虚拟环境，激活它，然后安装依赖。"
 install_into_venv = "把依赖安装到 fastkit 创建的虚拟环境中。"
 activate = "激活虚拟环境。"
-env = "用示例文件创建本地设置文件，并让它不受版本控制。"
+env = "根据示例文件创建本地设置文件，不要把它纳入版本控制。"
 env_written = "请检查 .env：fastkit 根据 .env.example 生成了它，并写入了唯一的 SECRET_KEY。"
 env_kept = "已保留你原有的 .env；请对照 .env.example 查看有没有新增的设置。"
-services = "启动 {services}，然后相应地修改 .env 中的 URL 设置。"
+services = "启动 {services}，然后修改 .env 中的 URL 设置，使其与这些服务一致。"
 list_separator = "、"
-list_and = "{items}和{last}"
+list_and = "{items} 和 {last}"
 migrate = "创建数据库表。"
-worker = "在第二个终端中启动后台工作进程。"
+worker = "在另一个终端中启动后台 worker。"
 run = "启动开发服务器，并打开 http://127.0.0.1:8000/docs。"
 run_readme_alternative = "如果已安装 fastkit，运行 `fastkit runserver` 也能达到同样的效果。"
 run_compose = "也可以用 Docker Compose 在容器中运行：`docker compose up --build`。"
 test = "运行测试。"
-extend_classic = "添加一个资源，包括它的路由、模式、数据层和测试。"
-extend_domain = "添加一个领域，包括它的路由器、模式、服务、仓库和测试。"
+extend_classic = "添加一个资源，包括它的路由、schema、数据层和测试。"
+extend_domain = "添加一个领域，包括它的路由器、schema、服务、仓储和测试。"
 needs_fastkit = "该命令需要先安装 fastkit。"
 next_level = "如果想要更完整的结构，请创建下一个级别的项目。"
 items_sql = "示例 `/items` API 把条目存储在这个数据库中。"
-items_memory = "示例 `/items` API 把条目保存在内存中：只有选择 PostgreSQL、MySQL 和 SQLite 时，fastkit 才会把条目存入数据库。"
+items_memory = "示例 `/items` API 把条目保存在内存中：只有选择 PostgreSQL、MySQL 或 SQLite 时，fastkit 才会把条目存入数据库。"
 items_file = "示例 `/items` API 把条目保存在 JSON 文件 `src/mocks/mock_items.json` 中，而不是这个数据库中。"
 tables_alembic = "`alembic upgrade head` 会创建数据表。"
 tables_startup = "数据表会在应用启动时创建（因为没有选择迁移）。"
-compose_urls = "在容器中，这些服务的 URL 来自 `docker-compose.yml`;`.env` 中的 URL 用于在你自己的机器上运行应用。"
+compose_urls = "在容器中，这些服务的 URL 来自 `docker-compose.yml`；`.env` 中的 URL 用于在你自己的机器上运行应用。"
 compose_migrate = "应用启动之前，一次性的 `migrate` 服务会应用 Alembic 迁移。"
 compose_sqlite = "SQLite 数据库文件保存在 `sqlite_data` 卷中。"
-compose_environment = "`.env` 中的 `ENVIRONMENT=development` 优先于镜像的 `ENVIRONMENT=production`，因此 `docker compose up` 以开发模式运行应用。要以生产模式运行，请在 `app` 服务的 `environment:` 下添加 `ENVIRONMENT=production`：这里的条目优先于 `.env`。"
+compose_environment = "`.env` 设置了 `ENVIRONMENT=development`，它优先于镜像中的 `ENVIRONMENT=production`，因此 `docker compose up` 会以开发模式运行应用。如需以生产模式运行，请在 `app` 服务的 `environment:` 下添加 `ENVIRONMENT=production`：那里的条目优先于 `.env`。"
 read_single_file_split = "阅读 `src/main.py` 了解应用和路由，再阅读 `src/core/config.py` 了解设置。"
 read_layered_sql_items = "先阅读 `src/main.py`，再阅读 `src/api/routes/items.py`、`src/crud/items.py`、`src/models/items.py` 和 `src/schemas/items.py`。"
-single_file_split = "你选择的功能新增了读取设置的模块，因此设置已从 `src/main.py` 移到 `src/core/config.py`;`src/main.py` 保留应用和路由，并引入这些功能。"
+single_file_split = "你选择的功能会新增读取设置的模块，因此设置已从 `src/main.py` 移到 `src/core/config.py`；`src/main.py` 保留应用和路由，并引入这些功能。"
 files = "文件"
 settings = "设置"
 learn_more = "了解更多"
 selected_features = "已选功能"
-same_in_readme = "README.md 列出了全新检出该项目后需要执行的步骤。"
+same_in_readme = "README.md 列出了全新检出项目后需要执行的步骤。"
