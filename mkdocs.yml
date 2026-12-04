@@ -125,12 +125,32 @@ plugins:
           nav_translations:
             Home: 首页
             Web Generator: 网页生成器
-            Start: 开始
+            Start: 开始使用
             Learn: 学习
             How-to: 操作指南
-            Contributing: 贡献
+            Contributing: 参与贡献
             Reference: 参考
             Changelog: 更新日志
+            Installation: 安装
+            Generate: 生成应用
+            Understand: 理解代码
+            Extend: 扩展应用
+            Test: 测试应用
+            Migrate: 迁移到领域结构
+            Deploy: 部署到生产环境
+            Choose a Level: 选择级别
+            Customise Features: 自定义功能
+            Scripts and Config Files: 脚本和配置文件
+            Example Projects: 示例项目
+            Check a Project: 检查项目
+            Upgrade from 1.x: 从 1.x 升级
+            Troubleshooting: 故障排除
+            CLI: CLI
+            Levels and Features: 级别和功能
+            Generated Projects: 生成的项目
+            Development Setup: 开发环境搭建
+            Template Guide: 模板指南
+            Translation Guide: 翻译指南
         - locale: es
           name: Español
           build: true

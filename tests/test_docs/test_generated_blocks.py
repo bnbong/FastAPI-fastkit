@@ -6,7 +6,7 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 from pathlib import Path
-from typing import List
+from typing import Any, List
 
 import click
 import pytest
@@ -234,6 +234,62 @@ def test_locale_headings_set_words_punctuation_and_joins(
     assert "`fastapi-default`(プリセット `classic-layered`)" in levels
     features = blocks.render("features", "", "ja")
     assert "`, `" not in features
+
+
+def _note_rule(message: str) -> Any:
+    import dataclasses
+
+    from fastapi_fastkit.catalog import load_catalog
+
+    rule = next(r for r in load_catalog("en").rules if r.kind == "note")
+    return dataclasses.replace(rule, message=message)
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        # The CLI label is dropped, with a half-width or a full-width colon.
+        ("Info: Redis is shared.", "Redis is shared."),
+        ("提示：缓存和任务队列共用 Redis。", "缓存和任务队列共用 Redis。"),
+        ("情報: Redis を共有します。", "Redis を共有します。"),
+        # A message without a label is kept whole.
+        ("Redis is shared: one server.", "Redis is shared: one server."),
+        (
+            "缓存和任务队列共用 Redis：一个服务器。",
+            "缓存和任务队列共用 Redis：一个服务器。",
+        ),
+    ],
+)
+def test_rule_note_drops_the_cli_label(message: str, expected: str) -> None:
+    from fastapi_fastkit.catalog import load_catalog
+
+    catalog = load_catalog("en")
+    text = blocks._rule_text(catalog, _note_rule(message), "en")
+    assert text.endswith(f": {expected}")
+    assert text.count(":") == expected.count(":") + 1
+
+
+def test_rule_note_of_the_catalog_reads_without_its_label() -> None:
+    english = blocks.render("rules", "", "en").splitlines()[-1]
+    assert english == (
+        "- Caching `Redis` and Background tasks `Celery` or `Dramatiq`: "
+        "Redis will be used for both caching and task queue (shared dependency)."
+    )
+    chinese = blocks.render("rules", "", "zh").splitlines()[-1]
+    assert "提示" not in chinese
+    assert chinese.endswith("时，缓存和任务队列都将使用 Redis（共享依赖）。")
+
+
+def test_selections_have_their_own_join(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Chinese quotes each selection in “”, which take no space around them,
+    # while package lists still need the spaces of join_and.
+    chinese = blocks.render("rules", "", "zh")
+    assert "“缓存 `Redis`”和“后台任务 `Celery` 或 `Dramatiq`”" in chinese
+    assert "” 和 “" not in chinese
+    # An entry without join_selections joins selections with its join_and.
+    monkeypatch.setitem(blocks.HEADINGS, "de", {"join_and": "{items} und {last}"})
+    german = blocks.render("rules", "", "de").splitlines()[-1]
+    assert german.startswith("- Caching `Redis` und ")
 
 
 # ------------------------------------------------- check and rewrite modes

@@ -78,6 +78,8 @@ HEADINGS: Dict[str, Dict[str, str]] = {
         "separator": ", ",
         "join_or": "{items} or {last}",
         "join_and": "{items} and {last}",
+        # Joins the selections of a rule ("{when}" with two axes).
+        "join_selections": "{items} and {last}",
         "dev_package": "{package} (dev)",
         "package_manager": "Package manager",
         "dependency_file": "Dependency file",
@@ -118,6 +120,7 @@ HEADINGS: Dict[str, Dict[str, str]] = {
         "separator": ", ",
         "join_or": "{items} 또는 {last}",
         "join_and": "{items} 및 {last}",
+        "join_selections": "{items} 및 {last}",
         "dev_package": "{package}(개발용)",
         "package_manager": "패키지 관리자",
         "dependency_file": "의존성 파일",
@@ -161,12 +164,57 @@ HEADINGS: Dict[str, Dict[str, str]] = {
         "separator": "、",
         "join_or": "{items} または {last}",
         "join_and": "{items}、{last}",
+        "join_selections": "{items}、{last}",
         "dev_package": "開発用の {package}",
         "package_manager": "パッケージマネージャー",
         "dependency_file": "依存関係ファイル",
         "check": "チェック",
         "title": "タイトル",
         "severity": "重大度",
+    },
+    "zh": {
+        "level": "级别",
+        "description": "说明",
+        "template": "模板",
+        "database_question": "询问数据库",
+        "read_first": "首先阅读",
+        "preset_template": "{template}（预设 {preset}）",
+        "yes_default": "是（默认：{default}）",
+        "no": "否",
+        "option": "选项",
+        "summary": "简介",
+        "runtime": "运行时依赖包",
+        "dev": "开发依赖包",
+        "link": "了解更多",
+        "docs": "文档",
+        "built_in": "所有项目都已内置。",
+        # The Chinese axis descriptions end with their own 。, and Chinese
+        # puts no space between sentences.
+        "description_end": "",
+        "select_database": "选项通过 `--database OPTION` 指定。",
+        "select_feature": "选项通过 `--feature {axis}=OPTION` 指定。",
+        "select_feature_multi": (
+            "选项通过 `--feature {axis}=OPTION` 指定；多个选项之间用逗号分隔。"
+        ),
+        # Each selection is quoted in “”, so the words around it need no
+        # space, whether it ends with a code span or with a word.
+        "rule_requires": "选择{when}时，必须同时选择{require}。",
+        "rule_implies": "选择{when}时，也会自动选择{add}。",
+        "rule_adds": "选择{when}时，会添加 {packages}。",
+        "rule_note": "选择{when}时，{message}",
+        "any": "“任意{axis}”",
+        "selection": "“{axis} {values}”",
+        "separator": "、",
+        "join_or": "{items} 或 {last}",
+        "join_and": "{items} 和 {last}",
+        # The selections are quoted in “”, which take no space around them.
+        "join_selections": "{items}和{last}",
+        "dev_package": "{package}（开发依赖）",
+        "package_manager": "包管理器",
+        "dependency_file": "依赖文件",
+        "check": "检查项",
+        "title": "标题",
+        "severity": "严重级别",
     },
 }
 
@@ -378,7 +426,12 @@ def _join(values: Sequence[str], lang: str, word: str = "or") -> str:
     if len(values) < 2:
         return "".join(values)
     items = _text(lang, "separator").join(values[:-1])
-    return _text(lang, f"join_{word}").format(items=items, last=values[-1])
+    key = f"join_{word}"
+    # An entry without its own "join_selections" joins selections like
+    # other lists, with its "join_and".
+    if word == "selections" and key not in HEADINGS.get(lang, {}):
+        key = "join_and"
+    return _text(lang, key).format(items=items, last=values[-1])
 
 
 def _selection(
@@ -392,7 +445,7 @@ def _selection(
         else:
             values = _join([_code(c) for c in choices], lang)
             parts.append(_text(lang, "selection").format(axis=label, values=values))
-    return _join(parts, lang, "and")
+    return _join(parts, lang, "selections")
 
 
 def _rule_text(catalog: "Catalog", rule: "Rule", lang: str) -> str:
@@ -410,9 +463,9 @@ def _rule_text(catalog: "Catalog", rule: "Rule", lang: str) -> str:
         return _text(lang, "rule_adds").format(
             when=when, packages=_join(packages, lang, "and")
         )
-    # Note messages start with a label ("Info: ") for the CLI; the list
-    # item says what the note is about instead.
-    message = re.sub(r"^[^\s:]{1,12}:\s+", "", rule.message or "")
+    # Note messages start with a label ("Info: ", Chinese "提示：") for the
+    # CLI; the list item says what the note is about instead.
+    message = re.sub(r"^[^\s:：]{1,12}(?::\s+|：\s*)", "", rule.message or "")
     return _text(lang, "rule_note").format(when=when, message=message)
 
 

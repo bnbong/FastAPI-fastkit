@@ -19,7 +19,7 @@ EN = DOCS / "en"
 #: Languages whose docs/<lang>/ still holds the 1.x pages. The parity checks
 #: (test_locale_parity.py) run for every other language; a language's
 #: translation pull request removes it from this tuple.
-PENDING_LOCALES: Tuple[str, ...] = ("zh", "es", "fr", "de")
+PENDING_LOCALES: Tuple[str, ...] = ("es", "fr", "de")
 
 #: Pages that are the same file in every language (changelog.md only
 #: includes the English CHANGELOG.md).
