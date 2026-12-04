@@ -2,7 +2,7 @@
 
 This page describes what every project that `fastkit init` creates has in common: the HTTP API it serves, its settings, its dependency files, the metadata block that the other `fastkit` commands read, and the comments fastkit leaves in the code. The [Levels and features](levels-and-features.md) page lists where each level puts its files.
 
-## HTTP API
+## HTTP API {#http-api}
 
 The `layered`, `domain` and `production` levels serve the same example API, and every resource that `fastkit addroute` adds follows the same rules. These are the routes of a `domain` project:
 

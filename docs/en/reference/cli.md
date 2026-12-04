@@ -308,7 +308,7 @@ Options:
 
 <!-- /fastkit:generated -->
 
-## fastkit doctor
+## fastkit doctor {#fastkit-doctor}
 
 Checks a generated project for known problems and fixes the safe ones. [Check and fix a project](../how-to/doctor.md) shows a full run.
 

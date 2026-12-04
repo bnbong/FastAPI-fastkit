@@ -5,32 +5,19 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
-import re
-import unicodedata
 from pathlib import Path
 from typing import Any, Dict, Set
 
 import pytest
 
 from .docs_support import EN, ROOT, read, redirects
+from .parity import parse_page
 
 REDIRECTS: Dict[str, str] = redirects().REDIRECTS
 
 
-def _slug(heading: str) -> str:
-    """The anchor Python-Markdown's toc extension gives a heading."""
-    text = unicodedata.normalize("NFKD", heading).encode("ascii", "ignore").decode()
-    text = re.sub(r"[^\w\s-]", "", text).strip().lower()
-    return re.sub(r"[-\s]+", "-", text)
-
-
 def _anchors(page: Path) -> Set[str]:
-    anchors = set()
-    for line in read(page).splitlines():
-        match = re.match(r"^#{1,6}\s+(.+?)\s*$", line)
-        if match:
-            anchors.add(_slug(match.group(1)))
-    return anchors
+    return parse_page(read(page)).anchors
 
 
 def test_hook_is_registered_in_mkdocs_yml() -> None:

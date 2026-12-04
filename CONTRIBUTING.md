@@ -111,7 +111,7 @@ Key commands for contributors:
 - `make serve-docs` - Serve documentation locally
 
 #### Translation
-- `make translate` - Translate documentation (supports LANG, PROVIDER, MODEL parameters)
+- `make translate` - Translate documentation (supports LANG and MODEL parameters)
 
 ### Development Workflow
 
@@ -434,12 +434,12 @@ FastAPI-fastkit documentation supports multiple languages. Contributing translat
 
 ```bash
 pdm install -G docs -G translation
-# Or: pip install mkdocs mkdocs-material mkdocs-static-i18n openai anthropic
+# Or: pip install mkdocs mkdocs-material mkdocs-static-i18n openai
 ```
 
 #### 2. Set Up API Key
 
-Get an API key from OpenAI or Anthropic and set it as an environment variable:
+Get an OpenAI API key (or a key for another OpenAI-compatible API, used with `--api-base-url`) and set it as an environment variable:
 
 ```bash
 export TRANSLATION_API_KEY="your-api-key-here"
@@ -466,9 +466,8 @@ make translate
 # Translate to specific language
 make translate LANG=ko
 
-# Specify API provider and model
-make translate LANG=ko PROVIDER=github MODEL=gpt-4o-mini
-make translate LANG=ko PROVIDER=openai MODEL=gpt-4
+# Specify the model
+make translate LANG=ko MODEL=gpt-4
 ```
 
 #### Using Script Directly
@@ -523,24 +522,14 @@ You can also translate manually:
 
 To add support for a new language:
 
-1. **Update `scripts/translation_config.json`**:
-```json
-{
-  "code": "pt",
-  "name": "Portuguese",
-  "native_name": "Português",
-  "enabled": true
-}
-```
-
-2. **Update `mkdocs.yml`**:
+1. **Update `mkdocs.yml`**:
 ```yaml
 - locale: pt
   name: Português
   build: true
 ```
 
-3. **Run translation**:
+2. **Run translation**:
 ```bash
 python scripts/translate.py --target-lang pt
 ```
@@ -550,18 +539,13 @@ python scripts/translate.py --target-lang pt
 **Core Components:**
 
 - **`scripts/translate.py`**: AI-powered translation script
-  - Supports OpenAI GPT-4 and Anthropic Claude
-  - Preserves markdown formatting and code blocks
+  - Calls the OpenAI API, or another OpenAI-compatible API with `--api-base-url`
+  - Sends only the prose: code blocks and generated blocks stay unchanged
   - Creates GitHub PRs automatically
 
 - **`scripts/setup-i18n-structure.sh`**: Migration tool
   - Moves docs to language-specific directories
   - Creates symbolic links for shared assets
-
-- **`scripts/translation_config.json`**: Configuration
-  - Language settings
-  - Translation options
-  - Quality check parameters
 
 - **`.github/workflows/translate-docs.yml`**: GitHub Actions workflow
   - Automated translation on trigger
@@ -587,7 +571,7 @@ docs/
 
 **Import Error:**
 ```bash
-pip install openai anthropic
+pip install openai
 ```
 
 **API Key Error:**

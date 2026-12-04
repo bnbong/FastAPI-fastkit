@@ -84,7 +84,7 @@ description = "[FastAPI-fastkit templated]"
 
 An invalid value is reported (`Config key 'version' must be a PEP 440 version such as 1.0.0, got 'one'`) and nothing is written.
 
-## Configurations saved by fastkit 1.x
+## Configurations saved by fastkit 1.x {#configurations-saved-by-fastkit-1x}
 
 Files written by fastkit 1.x keep working. A `minimal` preset (or no preset) creates a `fastapi-single-module` project, and the CORS and Pagination utilities, which every project now includes, are accepted. For a 1.x file `old.json` with `"architecture_preset": "minimal"` and `"utilities": ["CORS", "Pagination"]`:
 

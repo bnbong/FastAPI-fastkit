@@ -1,6 +1,6 @@
 # Translation guide
 
-The documentation is published in seven languages: English (`en`), Korean (`ko`), Japanese (`ja`), Chinese (`zh`), Spanish (`es`), French (`fr`) and German (`de`). This page explains what to translate, what stays in English, and how the generated tables, the catalog texts and the web generator page are translated.
+The documentation is published in seven languages: English (`en`), Korean (`ko`), Japanese (`ja`), Chinese (`zh`), Spanish (`es`), French (`fr`) and German (`de`). This page explains what to translate, what stays in English, how the generated tables, the catalog texts and the web generator page are translated, and how the tests check a translation.
 
 ## English is the source
 
@@ -8,17 +8,18 @@ Every page is written in English first, in `docs/en/`. Each language has the sam
 
 When a language has no file for a page, the site shows the English page in that language's menu. Treat that as a gap to fill, not as the normal state.
 
-`CHANGELOG.md` stays in English. Each `docs/<lang>/changelog.md` contains only `{!CHANGELOG.md!}`, which includes the English file.
+`CHANGELOG.md` stays in English. Each `docs/<lang>/changelog.md` contains only `\{!CHANGELOG.md!}`, which includes the English file.
 
 ## What stays in English
 
-- Everything the command line prints or asks: prompts, messages, tables and help texts. Readers compare the page with their terminal.
+- Everything the command line prints or asks: prompts, messages, tables, help texts and other output. Readers compare the page with their terminal.
 - Commands, options, file names, paths, code, configuration keys and package names, inside and outside code blocks.
+- Code blocks. Every fenced block stays exactly as in English, comments and sample output included.
 - The `cli` generated blocks (the `--help` texts on the CLI reference page) and the check titles of the `doctor-checks` table. The script renders them in English in every language.
 - Text inside images. Images are shared files in `docs/img/`; every language uses the same image, so link to it and never make a translated copy.
-- The template-id headings on the example projects page (`## fastapi-auth-jwt` and the others). Their anchors are redirect targets.
+- Link targets and heading ids. Some headings end with an id such as `{#features}`, because other pages and redirects link to it. Translate the heading text and keep the id. The template-id headings on the example projects page (`## fastapi-auth-jwt {#fastapi-auth-jwt}` and the others) stay as they are.
 
-Translate the prose around them, headings, admonition text and link texts. Keep relative links as they are: the paths are the same in every language.
+Translate the prose around them, headings, admonition text, link texts and the alt text of every image. Keep relative links as they are: the paths are the same in every language.
 
 ## Generated blocks
 
@@ -37,9 +38,9 @@ $ python scripts/docs_blocks.py --lang ko
 $ python scripts/docs_blocks.py --check
 ```
 
-Catalog blocks (`levels`, `features`, `rules`, `package-managers`, `examples`, `concepts`) take their texts from the catalog overlay of the page's language, described below. The fixed words of the tables, such as the column headings, come from the `HEADINGS` table at the top of `scripts/docs_blocks.py`; a language without an entry there gets the English words, so add one for yours. The `cli` blocks and the check titles in the `doctor-checks` table stay in English, because they are the command line's own text.
+Catalog blocks (`levels`, `features`, `rules`, `package-managers`, `examples`, `concepts`) take their texts from the catalog overlay of the page's language, described below. The fixed words of the tables come from the `HEADINGS` table at the top of `scripts/docs_blocks.py`: column headings, short sentences such as `{when} needs {require}.`, and the punctuation and joins of lists (`separator`, `join_or`, `join_and`), so that a language such as Japanese can drop the spaces around them. A translated language needs an entry with every key of `en` and the same `{placeholders}`; a language without an entry gets the English words. The `cli` blocks and the check titles in the `doctor-checks` table stay in English, because they are the command line's own text.
 
-## Catalog overlays
+## Catalog overlays {#catalog-overlays}
 
 Level descriptions, feature labels and summaries, rule messages, concept titles and the Next steps texts come from the catalog. The English text is in `src/fastapi_fastkit/catalog/catalog.toml`; each language has an overlay at `src/fastapi_fastkit/catalog/i18n/<lang>.toml` with the same keys:
 
@@ -97,27 +98,39 @@ A label that is not listed stays in English. When the English `nav` gets a new s
 
 ## Machine translation
 
-`scripts/translate.py` sends English pages to an OpenAI-compatible API and writes the result to `docs/<lang>/` at the same path. It needs the `translation` dependency group (`pdm install -G translation`) and an API key in `--api-key`, `TRANSLATION_API_KEY` or, with `--api-provider github`, `GITHUB_TOKEN`.
+`scripts/translate.py` sends English pages to the OpenAI API and writes the result to `docs/<lang>/` at the same path. Another OpenAI-compatible API works too: pass its address with `--api-base-url`. It needs the `translation` dependency group (`pdm install -G translation`) and an API key in `--api-key` or `TRANSLATION_API_KEY`.
 
 ```console
 $ python scripts/translate.py --help
-usage: translate.py [-h] [--target-lang TARGET_LANG]
-                    [--api-provider {openai,github}] [--api-key API_KEY]
-                    [--api-base-url API_BASE_URL] [--model MODEL] [--no-pr]
-                    [--files FILES [FILES ...]] [--docs-dir DOCS_DIR]
-                    [--max-retries MAX_RETRIES] [--retry-delay RETRY_DELAY]
+usage: translate.py [-h] [--target-lang TARGET_LANG] [--api-provider {openai}]
+                    [--api-key API_KEY] [--api-base-url API_BASE_URL]
+                    [--model MODEL] [--no-pr] [--files FILES [FILES ...]]
+                    [--docs-dir DOCS_DIR] [--max-retries MAX_RETRIES]
+                    [--retry-delay RETRY_DELAY]
                     [--request-delay REQUEST_DELAY]
 ...
 ```
 
 Use it with care:
 
-- Without `--files` it translates every `.md` file under `docs/en/` and overwrites the existing translations. Pass the pages you mean with `--files` (paths relative to `docs/en/`), and leave out `start/web-generator.md`, whose rules are above.
-- It translates the whole file, generated blocks included. Run `python scripts/docs_blocks.py --lang <lang>` afterwards to restore them.
+- Without `--files` it translates every `.md` file under `docs/en/` and overwrites the existing translations. Pass the pages you mean with `--files` (paths relative to `docs/en/`).
+- It never translates `start/web-generator.md`, whose rules are above, or `changelog.md`.
+- Code blocks, generated blocks and front matter are not sent to the API and come back unchanged, with the file's line endings. Run `python scripts/docs_blocks.py --lang <lang>` afterwards to render the generated blocks in your language.
+- When a page cannot be translated, for example because the answer lost one of the placeholder lines that stand for the code, the script writes the other pages and then exits with status 1.
 - Without `--no-pr` it creates a branch, commits, pushes and opens a pull request with `gh`, then switches to `main`. Pass `--no-pr` to review the files locally first.
 - A fluent speaker reviews every machine translation before it is merged.
 
-`make translate LANG=ko PROVIDER=github MODEL=openai/gpt-4o-mini` runs the same script.
+`make translate LANG=ko MODEL=gpt-4o-mini` runs the same script. The "Translate Documentation" workflow on GitHub runs it, renders the generated blocks and opens the pull request.
+
+## Translate a language
+
+A language is either pending, with its old 1.x pages still in place, or translated. The pending languages are listed in `PENDING_LOCALES` in `tests/test_docs/docs_support.py`. The pull request that translates a language:
+
+1. Translates every page of `docs/en/` into `docs/<lang>/` at the same path, including the alt text of every image.
+2. Deletes the pages of `docs/<lang>/` that have no English page. Their old addresses redirect to the new pages.
+3. Adds the language's entry to `HEADINGS` in `scripts/docs_blocks.py`, with every key of `en`.
+4. Renders the generated blocks with `python scripts/docs_blocks.py --lang <lang>`.
+5. Removes the language from `PENDING_LOCALES`, so that the checks below run for it.
 
 ## Check your translation
 
@@ -126,5 +139,15 @@ $ python scripts/docs_blocks.py --check
 $ python -m pytest tests/test_docs tests/test_catalog -q
 $ mkdocs build --strict -d site
 ```
+
+For every language that is not pending, `tests/test_docs/test_locale_parity.py` compares each page with the English page and names the page and the problem:
+
+- the same pages as `docs/en/`, no more and no fewer, and `changelog.md` identical to the English file;
+- the same generated blocks in the same order, rendered for the language, and the same front matter;
+- the same code blocks, with identical content;
+- the same heading levels in the same order, the same heading ids, and the same admonitions and tabs (`!!!`, `???`, `===`) with their types;
+- the same images in the same order, each with an alt text, and the same link targets;
+- every link to a `#fragment` reaches a heading of that language's page;
+- translated prose: a page that is the English text fails, and so does a sentence of four words or more left in English (outside tables).
 
 The strict build fails on a link to a page that exists neither in your language nor in English. Open the built pages of your language and check the menu labels, the generated tables and the web generator page.

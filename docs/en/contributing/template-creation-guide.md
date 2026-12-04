@@ -109,7 +109,7 @@ app = FastAPI(
 
 `tests/test_templates/test_concept_comments.py` checks every rule in this section.
 
-## Checks
+## Checks {#checks}
 
 ### Inspect a template locally
 
