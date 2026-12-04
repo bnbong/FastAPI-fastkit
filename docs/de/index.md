@@ -16,19 +16,43 @@
 </a>
 </p>
 
-FastAPI-fastkit erstellt [FastAPI](https://github.com/fastapi/fastapi)-Projekte, von einer einzelnen `main.py` bis zu einem Produktionsaufbau mit Datenbank, Authentifizierung, Tests und Docker. Mit demselben Befehl `fastkit` startest du das Projekt anschließend, fügst ihm Routen hinzu und prüfst es auf bekannte Probleme.
+FastAPI-fastkit erstellt [FastAPI](https://github.com/fastapi/fastapi)-Projekte mit lauffähigem Code und Tests. Fünf Stufen führen von einer einzelnen `main.py` mit drei Endpunkten bis zu einem Produktionsaufbau mit Datenbank, Authentifizierung, CI und Docker, und jede Stufe baut auf der vorherigen auf. Der Code jeder Stufe erklärt sich selbst: Kommentare verlinken zu jedem Konzept die Seite der FastAPI-Dokumentation, die es erklärt, und am Ende jedes Projekts steht eine Liste der nächsten Schritte.
 
-## Hier anfangen
+## Wo anfangen {#where-to-start}
 
-- **fastkit installieren**: Folge den Schritten unter [Installation](start/installation.md) und führe danach `fastkit init` aus.
-- **Ohne Installation ausprobieren**: Der [Web-Generator](start/web-generator.md) erstellt ein Projekt in deinem Browser und gibt es dir als Zip-Datei.
-- **Neu bei FastAPI**: Der Lernpfad beginnt mit [Deine erste FastAPI-Anwendung erzeugen](learn/generate.md) und begleitet ein einziges Projekt von einer einzelnen Datei bis in die Produktion.
+- **Im Browser ausprobieren**: Der [Web-Generator](start/web-generator.md) erstellt ein Projekt, ohne dass du etwas installieren musst, und gibt es dir als Zip-Datei.
+- **fastkit installieren und ein Projekt erstellen**: Folge den Schritten unter [Installation](start/installation.md) und führe danach `fastkit init` aus.
+- **FastAPI Schritt für Schritt lernen**: Der Lernpfad beginnt mit [Deine erste FastAPI-Anwendung erzeugen](learn/generate.md) und begleitet ein einziges Projekt bis in die Produktion.
+- **Etwas nachschlagen**: Jede Seite der [Anleitungen](how-to/choose-a-level.md) löst eine einzelne Aufgabe, und die [Referenz](reference/cli.md) beschreibt jeden Befehl, jede Option, jede Stufe und jedes Feature.
+- **Von fastkit 1.x aktualisieren**: Die Seite [Von fastkit 1.x aktualisieren](how-to/upgrade-from-1x.md) listet auf, was du in deinen Befehlen und Skripten ändern musst. Projekte, die du bereits hast, funktionieren weiterhin.
+
+## Im Browser {#in-your-browser}
+
+Der [Web-Generator](start/web-generator.md) funktioniert wie Spring Initializr: Du wählst eine Stufe, eine Datenbank und Features, siehst zu, wie sich die Dateiliste ändert, und lädst das Projekt als Zip-Datei herunter. Der Web-Generator führt den fastkit-Generator selbst über [Pyodide](https://pyodide.org/) in deinem Browser aus, daher wird nichts, was du eingibst, irgendwohin gesendet. Das Zip enthält dieselben Dateien wie der Befehl `fastkit init ... --no-venv`, den die Seite neben dem Formular anzeigt.
 
 ![Die Seite des Web-Generators mit ausgewählter Stufe layered und SQLite: das Formular, die Dateiliste, der passende Befehl fastkit init und die Schaltfläche „Generate and download“](img/2.0/index-web-generator.png)
 
-## Stufen
+Nach dem Download listet die Seite die nächsten Schritte für dieses Projekt auf und zeigt, was jedes ausgewählte Feature hinzugefügt hat: seine Dateien, seine Einstellungen und einen Link zur Dokumentation.
 
-`fastkit init` fragt nach einer Stufe. Jede Stufe baut auf der darüberstehenden auf und bringt mehr Struktur mit; `hello` ist die Vorgabe.
+![Der Web-Generator nach dem Download: shop.zip mit 52 Dateien heruntergeladen, die nummerierten „Next steps“ von cd shop bis fastkit init --level production und der Abschnitt „Selected features“ für die SQLite-Datenbank](img/2.0/web-generator-result.png)
+
+## Im Terminal {#in-your-terminal}
+
+`fastkit init` fragt nach einem Projektnamen und einer Stufe, zeigt eine Zusammenfassung, erstellt das Projekt und installiert seine Abhängigkeiten. Wenn du einen Projektnamen eingibst und bei jeder weiteren Frage die Eingabetaste drückst, erhältst du die Stufe `hello`. Am Ende zeigt der Befehl das Panel „Next steps“, und die `README.md` des Projekts listet die Schritte für ein frisch geklontes Projekt auf.
+
+![Terminal mit fastkit init: der Projektname shop, die Tabelle „Levels“, die Zusammenfassung „Project summary“ und das Panel „Next steps“](img/2.0/generate-init-dialogue.svg)
+
+In Skripten und in der CI übergibst du jede Auswahl als Option, dann wird nichts abgefragt:
+
+```console
+$ fastkit init --project-name shop --level domain --database SQLite --feature authentication=JWT -y
+```
+
+Im Projekt startet `fastkit runserver` die Anwendung, `fastkit addroute` fügt eine Ressource mit ihren Routen, Schemas, ihrer Datenschicht und ihren Tests hinzu (auf jeder Stufe außer `hello`), und `fastkit doctor` prüft das Projekt auf bekannte Probleme. fastkit benötigt Python 3.12 oder neuer und funktioniert mit uv, pip, pdm und Poetry.
+
+## Stufen {#levels}
+
+Jede Stufe baut auf der darüberstehenden auf und bringt mehr Struktur mit. fastkit wandelt ein Projekt nicht in eine andere Stufe um; der Lernpfad zeigt, wie du deinen Code in die nächste Stufe überführst. Auf jeder Stufe außer `hello` kannst du eine Datenbank und Features wie Authentifizierung, Hintergrundtasks, Caching, Migrationen, Entwicklerwerkzeuge und Docker wählen: siehe [Features anpassen](how-to/customise-features.md).
 
 <!-- fastkit:generated levels -->
 
@@ -42,7 +66,18 @@ FastAPI-fastkit erstellt [FastAPI](https://github.com/fastapi/fastapi)-Projekte,
 
 <!-- /fastkit:generated -->
 
-## Beispielprojekte
+## FastAPI mit einem einzigen Projekt lernen {#learn-fastapi}
+
+Auf jeder Stufe wird jedes FastAPI-Konzept dort erklärt, wo es im erzeugten Code zum ersten Mal vorkommt, und zwar in einem kurzen Kommentar, der mit dem Link zur passenden Seite des offiziellen FastAPI-Tutorials endet. Der Lernpfad begleitet ein einziges Projekt namens `shop` von der Stufe `hello` bis zur Stufe `production`:
+
+1. [Deine erste FastAPI-Anwendung erzeugen](learn/generate.md)
+2. [Den Code verstehen](learn/understand.md)
+3. [Die Anwendung erweitern](learn/extend.md)
+4. [Die Anwendung testen](learn/test.md)
+5. [Zu einer Domänenstruktur und einer Datenbank wechseln](learn/migrate.md)
+6. [In Produktion deployen](learn/deploy.md)
+
+## Beispielprojekte {#example-projects}
 
 `fastkit init --template <name>` kopiert statt einer Stufe ein vollständiges Beispielprojekt. Die Seite [Mit einem Beispielprojekt starten](how-to/example-projects.md) beschreibt jedes einzelne.
 
@@ -58,11 +93,12 @@ FastAPI-fastkit erstellt [FastAPI](https://github.com/fastapi/fastapi)-Projekte,
 
 <!-- /fastkit:generated -->
 
-## Aufbau der Dokumentation
+## Aufbau der Dokumentation {#documentation-map}
 
 - [Anleitungen](how-to/choose-a-level.md): Seiten zu einzelnen Aufgaben, etwa eine Stufe wählen, Features anpassen, `fastkit init` per Skript aufrufen, ein Projekt prüfen und von fastkit 1.x aktualisieren.
 - [Referenz](reference/cli.md): alle Befehle und Optionen, die Stufen und Features und der Inhalt eines erzeugten Projekts.
 - [Mitwirken](contributing/development-setup.md): das Repository einrichten, ein Template schreiben und die Dokumentation übersetzen.
+- Die Dokumentation gibt es auf English, 한국어, 日本語, 中文, Español, Français und Deutsch: Über das Sprachmenü oben auf der Seite wechselst du die Sprache.
 
 ## Bedeutung von FastAPI-fastkit
 

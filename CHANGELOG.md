@@ -2,9 +2,24 @@
 
 ## v2.0.0
 
+### Highlights
+
+- **Web generator:** a page on the documentation site creates a project in your browser and downloads it as a zip with the same files as `fastkit init ... --no-venv`. It shows the matching command line and the next steps, works in all seven documentation languages, and uploads nothing you enter.
+- **Levels and one `fastkit init`:** `init` is the single way to create a project. It asks for a name and a level, from a single `main.py` to a production layout: `hello`, `single-file`, `layered`, `domain` and `production` (PostgreSQL, Alembic, JWT, coverage, structured logging, ruff, GitHub Actions, Docker). `init --template <name>` copies a bundled template and replaces `startdemo`.
+- **Features you can read:** each selected feature gets a section in the project's `README.md`, generated code explains a FastAPI concept at its first use with a link to the FastAPI documentation, and at the `layered` level and above with a SQL database the example `/items` API stores its items in that database.
+- **Next steps:** after creating a project, fastkit prints the commands that apply to it (environment, `.env`, database, server, tests, `addroute`, the next level) and writes the steps for a fresh checkout into the project's `README.md`.
+- **`fastkit doctor`** checks an existing project for problems that newer templates fixed; with `--fix` it applies the safe fixes after showing them.
+- **Documentation** is rebuilt around a Learn track that follows one project from `hello` to `production`, and is available in English, Korean, Japanese, Chinese, Spanish, French and German.
+- **New `fastapi-hello` template:** one `main.py` and its tests, for people who have never written a FastAPI app.
+
 ### Breaking changes
 
-Every template except `fastapi-hello`, the code `fastkit init` generates for its options, and `fastkit addroute` output now share one HTTP contract:
+[Upgrade from fastkit 1.x](https://bnbong.github.io/FastAPI-fastkit/how-to/upgrade-from-1x/) explains what to change in commands, scripts and saved configurations. Projects generated with 1.x keep working.
+
+- **Commands:** `init` asks no stack question (`minimal` / `standard` / `full`); levels and features generate the code for what they add. Without a terminal `init` asks nothing and needs `--project-name` (or `--config`); answers piped to stdin are no longer read, and `--interactive` is accepted and has no effect. `startdemo` keeps working as an alias of `init --template` and prints a one-line note.
+- **Removed templates:** instead of `fastapi-async-crud` and `fastapi-psql-orm` use `fastapi-sqlmodel` (async; SQLite, PostgreSQL or MySQL) or a level with `--database`; instead of `fastapi-dockerized` use `fastapi-default` or `--feature deployment=Docker`; instead of `fastapi-empty` use `--level single-file`.
+- **Saved configurations** still load, but a `minimal` preset, or no preset, now creates a `single-file` project (`fastapi-single-module`). The CORS and Pagination options are no longer offered, because every project includes them, and `fastapi-pagination` is no longer installed.
+- **One HTTP contract** for every template except `fastapi-hello`, the code `init` generates for its options and the routes `addroute` writes:
 
 | | v1.5.2 | v2.0.0 |
 |---|---|---|
@@ -19,119 +34,74 @@ Every template except `fastapi-hello`, the code `fastkit init` generates for its
 | Collection path | `/items/` in `fastapi-mcp` and `fastapi-custom-response` | `/items` (no trailing slash) |
 | Schemas | `ItemResponse`, `ItemPublic` | `ItemCreate`, `ItemUpdate`, `ItemRead` |
 
-Every 401 carries `WWW-Authenticate`, and each project reads its configuration from one settings module that loads `.env`.
-
-- **`fastkit init` is guided by default:** it asks for a project name and a level (`hello`, `single-file`, `layered`, `domain`, `production`), the database where the level has one, and whether to customise features. The stack question (`minimal` / `standard` / `full`) is gone; `--interactive` is accepted and has no effect, and `-y` uses the defaults without asking.
-- **Without a terminal `init` asks nothing:** pass `--project-name` and options such as `--level`, `--database` and `--feature`, or `--config`. Answers piped to stdin are no longer read.
-- **`fastkit init --template <name>` replaces `startdemo`**, which keeps working as an alias and prints a one-line note.
-- **Removed templates:** `fastapi-async-crud`, `fastapi-dockerized`, `fastapi-psql-orm` and `fastapi-empty` are gone, together with the tutorials of the first three; use `fastapi-sqlmodel` (async; SQLite, PostgreSQL or MySQL) or `fastapi-default` for new projects, or `--level single-file` instead of `fastapi-empty`. Projects generated from them keep working, and `fastkit doctor` still recognises their example secrets.
-- **`minimal` preset:** it now means `single-module`, so saved configs that name `minimal` or no preset create a `fastapi-single-module` project.
-- **Secrets outside development:** every template and generated settings module now refuses to start with any `ENVIRONMENT` other than `development` (`staging` or `production`) and a missing, example, or shorter than 32-byte `SECRET_KEY`. In `development` an example key only warns.
-- **`fastapi-mcp`:** `API_V1_STR` is renamed `API_V1_PREFIX`, and the OpenAPI schema moves to `/openapi.json`. `POST /api/v1/auth/login` is removed (use `POST /api/v1/auth/token`), `/auth/me` becomes `GET /api/v1/users/me`, and `/auth/users` becomes `GET /api/v1/users` (superusers only). `/mcp-routes/*` is replaced by `GET /api/v1/mcp-server`. Only the six item operations are MCP tools. Send the MCP key as `X-MCP-API-Key` (`Authorization: Bearer <MCP_API_KEY>` still works) so `Authorization` can carry a user token and write tools work in API-key mode.
-- **`fastapi-auth-jwt`:** a rejected refresh token returns 400 `{"error": "invalid_grant"}` instead of 401; token responses add `expires_in`; `GET /api/v1/users` returns the page envelope.
-- **`fastapi-sqlmodel`:** `ItemPublic` is renamed `ItemRead`.
-- **`fastapi-llm-agent`:** the server generates conversation ids. Send `conversation_id` only to continue a conversation; an unknown id returns 404.
-- **`fastapi-custom-response`:** errors, including validation errors and unhandled exceptions, use the response envelope; 500 responses no longer contain exception text.
-- **`init` Session-based / OAuth2:** `GET /auth/me` moves to `GET /api/v1/users/me`, and logout returns 204.
-- **`init` FastAPI-Users** needs PostgreSQL, MySQL or SQLite; other database choices are rejected.
-- **`init` WebSocket:** the connection list moves from `/api/v1/ws/connections` to `/api/v1/connections`; `/ws` is unchanged.
-- **CLI:** `init` and `startdemo` exit with status 1 when they refuse to run or fail, including an in-place overwrite without a terminal or `--yes`; invalid options exit with status 2. `addroute` exits with status 1 on errors and refuses route names that are not lower-case ASCII. `deleteproject` exits with status 1 when the project does not exist, is not a fastkit project or cannot be deleted (declining the confirmation still exits 0). `runserver` in a project without `.venv` exits with status 1 unless you choose to continue with the current Python.
-- **`init` utilities:** CORS and Pagination are no longer offered, because every project includes them, and `fastapi-pagination` is no longer installed. Rate-Limiting and WebSocket remain; saved configs that list the removed ones still load.
-
-### CLI
-
-- New `fastkit doctor [PATH]` checks a generated project for problems that newer templates fixed: a committed or unignored `.env`, a missing `.env.example`, example secrets, an MCP server without authentication, CORS `*` with credentials, Prometheus set up inside the lifespan, `sqlalchemy` without `greenlet`, CRLF scripts, a missing `.gitattributes`, an old `requires-python`, a pinned pre-commit Python, a commit after `yield`, `SlowAPIMiddleware`, Motor, the old pagination demo router and configuration read outside the settings module. It never prints secret values.
-- `doctor --fix` shows the diff of the safe fixes and asks once (`--yes` skips the question and is required without a terminal); `--dry-run` / `--diff` only previews. `--format json` is for CI, and `--force` checks projects generated before 1.4.0. Exit status: 0 no problem left, 1 problems remain, 2 doctor could not run.
-- `fastkit addroute` generates a typed CRUD resource with tests in both layouts (schemas, 201 with `Location`, 204, 404, paginated list) and adds `core/pagination.py` to older projects. The domain layout is chosen when the project has a `domains/` package. New options: `--entity` (class name), `--dry-run` (list files) and `--diff` (show changes). It refuses a route whose files already exist.
-- New `init` options: `--level`, `--database`, `--feature AXIS=VALUE`, `--extra-package`, `--template`, `--in-place`, and `--name` for `--project-name`. `--database` matches its choices in any case.
-- Author and email default to `git config user.name` / `user.email`, and the package manager to uv when it is installed, otherwise pip. An empty author is left out of `pyproject.toml` for every package manager (Poetry also leaves out an email without a name).
-- `--save-config` works for every `init` run except `--dry-run` and records the level or template; `project_name` is the only required config key, a config can name a `level` or a `template`, and `--project-name`, `--author`, `--author-email` and `--description` override the file's values.
-- A config file may set `version` (a PEP 440 version such as `1.2.0`, quoted in YAML) to give the generated project that version instead of `0.1.0`; an invalid value is reported and nothing is written.
-- A prompt that gets 10 invalid answers, or whose input ends, exits with status 1. `startdemo -y` asks only for the project name, and `runserver` rejects an invalid `app_module` in `[tool.fastapi-fastkit]`.
-- `init --template` and `startdemo` check the template name before they ask anything, suggest close matches and point to `fastkit list-templates`; the internal template path is shown only with `--debug`.
-- After `init` or `startdemo` creates a project, fastkit prints a "Next steps" panel with the commands that apply to that run (project folder, environment, reviewing `.env`, database, server, tests, `addroute`, the next level), and puts the same list in the project's `README.md`. The old "To start your project" line is gone.
-- The services step of the next steps reads correctly for one service or several.
-- `runserver` in a project without `.venv` prints the commands that create it for the project's package manager (for PDM, ones that keep the `.venv` inside the project) before offering to continue. If you continue, it runs the uvicorn of the Python that runs fastkit and exits with a clear message if that Python has none.
-- `addroute` on a real single-file project such as `fastapi-hello` explains how to extend it by hand instead of adding packages. Projects that keep `main.py` at the root with their code in packages are handled as before.
-- `doctor` passed checks say only what was verified, with no severity, and checks that do not apply to a project (secrets, settings, `.gitattributes`) are skipped. JSON output is unchanged.
-- `list-features` shows the utility, tooling and deployment options that `init` offers, with package extras such as `pyjwt[crypto]`, and lists CORS and pagination as built into every project.
-- Projects created with Poetry now get a working virtual environment and install with `poetry install`; fastkit sets `package-mode = false` so Poetry installs the dependencies without packaging the application. Poetry 2 or later is required: with an older Poetry, fastkit stops before creating anything, reports the version it found and explains how to upgrade or choose another package manager.
-- Projects created with PDM now get their `.venv` inside the project even when PDM is configured with `venv.in_project = false`, and `fastapi-hello` installs with PDM without being built as a package.
-- `list-templates` lists templates from the simplest to the most involved, in the same order on every operating system. `fastkit --help` has a one-sentence description and a "Start here" section.
-- `init --template` and `startdemo` show the template's runtime dependencies in the summary and the `--dry-run` list, without comment lines or test tools, and the `--dry-run` file list matches the files that are written. Shell scripts in generated projects (`scripts/*.sh`) are executable.
-- With `--no-venv`, `init` output no longer depends on which package managers are installed. If the requested package manager is not installed and an environment is being created, fastkit prints a warning and sets the project up for an available one; the project's metadata records the one actually used.
-- `addroute` sorts generated and inserted imports the way isort (black profile) does, for any route name, including names that differ only by a number, and wraps an over-long inserted import.
-- `startdemo` and `init` refuse to write through a symbolic link in the target directory and list the links before writing anything.
-- When `startdemo` or `init` fails or is interrupted after overwriting files in an existing directory, those files get their original content back and the files the run created are removed; a file that cannot be restored keeps its original copy in a backup directory whose path is printed. An existing `.env` is kept even when a custom template ships one.
-- `addroute` no longer treats a router registration or import under `if TYPE_CHECKING:` or `if False:` as present, and inserts imports below `from __future__` imports when the import anchor sits above them.
-- `init` prints the summary, the files it created and the next steps; its internal steps are shown only with `fastkit --debug init`.
-- `init` refuses a project name that is also the name of one of the project's dependencies (such as `sqlmodel` for `fastapi-sqlmodel`), because the package manager would then not install that dependency; the web generator refuses it too.
-- `runserver` exits with the server's own exit status and a one-line message when the server stops with an error. Error tracebacks no longer show local variables, which could print environment variables and the secrets in them.
-- In layered projects `addroute` adds the new resource's dependency to `src/api/deps.py`, and the routes it writes follow the example `items` routes: the return annotation is the response model and the 404 answer is documented.
-
-### Web generator
-
-- A web generator page on the documentation site, in all seven languages, creates a project in your browser and downloads it as a zip with the same files as `fastkit init ... --no-venv`; it shows the matching command line and the next steps, and nothing you enter is uploaded.
-- Level, feature and next-step texts are translated for the documentation languages; the CLI and the generated files stay English.
-
-### `fastkit init` options
-
-- **JWT** generates an OAuth2 password flow: `POST /api/v1/auth/register`, `POST /api/v1/auth/token` and `GET /api/v1/users/me`, with users stored in the selected SQL database or MongoDB (in memory otherwise).
-- **FastAPI-Users** generates working routes (`/api/v1/auth/jwt/*`, `/api/v1/auth/register`, `/api/v1/users/*`) with tests.
-- **Session-based:** logout invalidates the session, sessions have an absolute lifetime (`SESSION_ABSOLUTE_MAX_AGE`), and the demo account needs `ENABLE_DEMO_USERS=true` (refused outside development). **OAuth2** requires `OAUTH_REDIRECT_BASE_URL` outside development.
-- **Rate-Limiting** applies `RATE_LIMIT_DEFAULT` to every route and the stricter `RATE_LIMIT_AUTH` to the auth endpoints, using `limits` instead of slowapi.
-- **MongoDB** uses PyMongo's async client instead of Motor. The SQL session dependency no longer commits; services commit.
-- The `single-file`, `layered`, `domain` and `production` levels (presets `single-module`, `classic-layered` and `domain-starter`) wire every selected feature into the template's `main.py`.
-- **`single-file`** keeps its `src/main.py` when you add features. When a generated module reads the settings (database, authentication, tasks, cache, rate limiting, logging, telemetry), the settings move from `src/main.py` to `src/core/config.py` and the summary says so; with tooling-only selections `src/main.py` is unchanged.
-- **Docker Compose with Alembic:** the generated compose file migrates the database in a one-shot step before the app (and worker) start, so `docker compose up --build` gives a working API with its tables. With SQLite and Docker Compose the database file is kept in a volume.
-- **Selected features** each get a section in the project's `README.md` with the files and settings they add and a link to the FastAPI documentation.
-- **Example `/items` with a database:** at the `layered`, `domain` and `production` levels with PostgreSQL, MySQL or SQLite, the example `/items` API stores its items in that database, and its tests run on in-memory SQLite; with MongoDB or Redis the items stay in their existing store and the README says so. `addroute` in such a project still adds an in-memory resource and prints a note that points to the database-backed items example.
-- **Dependency versions:** a project generated from a feature selection keeps the minimum versions its template sets (for example `fastapi>=0.141.1`); a version you pin for the same package wins. Projects with PostgreSQL or MySQL list `aiosqlite` among the dev dependencies, because their tests run on in-memory SQLite, and MySQL projects install `aiomysql[rsa]`, which MySQL 8's default authentication needs.
-- Generated tests run against in-memory SQLite and do not export telemetry.
-- **Docker:** the image runs as a non-root user and has a healthcheck, `.dockerignore` is generated, compose points the app at its services, and `.env` is supplied at run time instead of copied into the image. **Loguru** is now configured at startup.
-- **Docker Compose:** the containers always reach the compose database at its service name (a `DATABASE_URL` or `MONGODB_URL` in `.env` or the shell no longer redirects them), and the app, `migrate` and worker services share one image built once.
-- **Dev tools:** test and lint tools (pytest and its plugins, ruff, pre-commit) stay out of runtime dependencies. They go to the dev dependency group and to a new `requirements-dev.txt` that includes `requirements.txt`. Generated Dockerfiles install runtime dependencies only; the Makefile, GitHub Actions workflow and devcontainer install `requirements-dev.txt`.
-- **ruff:** projects created with the ruff option pass their own `ruff check`; generic classes use the Python 3.12 type parameter syntax.
-- **Testing:** pytest and coverage settings go to `pyproject.toml`; no `pytest.ini` is generated.
-- **Structured logging** writes one JSON access line per request (logger `app.access`) with the request id, method, path, status code and duration, and turns off uvicorn's own access log.
-- **Docker Compose:** a comment in `docker-compose.yml` and a sentence in the README explain that `.env` runs the containers in development mode and how to switch.
-
-### Templates
-
-- New `fastapi-hello`, the `hello` level: a single `main.py` and its tests, for people who have never written a FastAPI app. `POST /items` stores an item in memory and returns it with an id, and `GET /items/{item_id}` returns it or 404. It has no settings module and no secrets.
-- `fastapi-sqlmodel` runs on SQLite, PostgreSQL or MySQL, selected by `DATABASE_URL`. Install the `postgresql` or `mysql` driver extra, start a local server with the new docker compose file, and use the migrations, which work on all three. A malformed `DATABASE_URL` is reported without echoing credentials.
-- `fastapi-mcp`: item reads are public; PUT and PATCH work as specified.
-- `fastapi-auth-jwt`: login, register and refresh are rate limited (`AUTH_RATE_LIMIT_*`); timestamps are timezone-aware (new migration); `GET /api/v1/users/{user_id}` (superusers only) is added.
-- `fastapi-sqlmodel`: timestamps are timezone-aware (new migration) and PUT is added.
-- `fastapi-llm-agent`: the SSE stream is declared in OpenAPI, the calculator tool and the conversation store are bounded (`MAX_CONVERSATIONS`, `MAX_MESSAGES_PER_CONVERSATION`), and there are hook points for authentication and rate limiting.
-- Templates that store items in a JSON file no longer reuse ids, write atomically, and their tests no longer overwrite the shipped data.
-- Unused dependencies and `setup.cfg` files are removed. Template Dockerfiles run as a non-root user and ship a `.dockerignore`.
-- Generated code carries short comments that explain a FastAPI concept at its first use, each ending with a link to the matching FastAPI documentation page; a concept is explained once per project.
-- Every template ships a `requirements-dev.txt` for test and lint tools and keeps them out of `requirements.txt`, so the Docker images of `fastapi-sqlmodel`, `fastapi-auth-jwt` and `fastapi-llm-agent` no longer contain them.
-- `fastapi-single-module`, `fastapi-default` and `fastapi-domain-starter` ship pytest-cov with coverage settings and ruff in their dev dependencies, and keep their pytest settings in `pyproject.toml`. The `scripts/lint.sh` of `fastapi-default` and `fastapi-domain-starter` runs black, isort, mypy and ruff.
-- `fastapi-sqlmodel` leaves the schema to Alembic by default (`CREATE_TABLES_ON_STARTUP=false`), so run `alembic upgrade head` before the first start.
-- Every template except `fastapi-hello` ships the ruff configuration that `init`'s ruff option writes; the example templates also install ruff and run it from their lint scripts. `fastapi-single-module` projects pass isort and `mypy src`, and `fastapi-custom-response` uses Python 3.12 generic syntax for its response envelope.
-
-### Documentation
-
-- The documentation is reorganised into Start, Learn, How-to, Reference and Contributing; the Learn track follows one project from `hello` to `production`, and old page addresses redirect to their new pages.
-- The documentation is available in seven languages (English, Korean, Japanese, Chinese, Spanish, French and German), with the same pages, menus and generated tables in each.
-- CLI reference tables and help texts are generated from the catalog and the CLI, and the configuration-file and environment-variable sections that described settings fastkit never read are removed.
-- The documentation translation script leaves code and generated blocks untouched, skips hand-translated pages and fails when a page could not be translated; its workflow offers only the provider the script supports.
+- **Settings and secrets:** every project except `hello` reads its configuration from one settings module that loads `.env`, and outside `development` it refuses to start with a missing, example or shorter than 32-byte `SECRET_KEY` (in `development` an example key only warns). Every 401 carries `WWW-Authenticate`.
+- **`fastapi-mcp`:** `API_V1_STR` is renamed `API_V1_PREFIX` and the OpenAPI schema moves to `/openapi.json`. `POST /api/v1/auth/login` is removed (use `POST /api/v1/auth/token`), `/auth/me` becomes `GET /api/v1/users/me`, `/auth/users` becomes `GET /api/v1/users` (superusers only), and `/mcp-routes/*` is replaced by `GET /api/v1/mcp-server`. Only the six item operations are MCP tools. Send the MCP key as `X-MCP-API-Key` (`Authorization: Bearer <MCP_API_KEY>` still works), so that `Authorization` can carry a user token.
+- **`fastapi-auth-jwt`:** a rejected refresh token answers 400 `{"error": "invalid_grant"}` instead of 401, token responses add `expires_in`, and `GET /api/v1/users` returns the page envelope.
+- **`fastapi-sqlmodel`:** `ItemPublic` is renamed `ItemRead`, and the schema is left to Alembic by default (`CREATE_TABLES_ON_STARTUP=false`): run `alembic upgrade head` before the first start.
+- **`fastapi-llm-agent`:** the server generates conversation ids; send `conversation_id` only to continue a conversation, and an unknown id answers 404.
+- **`fastapi-custom-response`:** errors, including validation errors and unhandled exceptions, use the response envelope, and 500 responses no longer contain exception text.
+- **`init` options:** with Session-based or OAuth2 authentication `GET /auth/me` moves to `GET /api/v1/users/me` and logout answers 204; FastAPI-Users needs PostgreSQL, MySQL or SQLite; the WebSocket connection list moves from `/api/v1/ws/connections` to `/api/v1/connections` (`/ws` is unchanged).
+- **Exit statuses:** `init` and `startdemo` exit with 1 when they refuse to run or fail (including an in-place overwrite without a terminal or `--yes`) and with 2 on invalid options. `addroute` exits with 1 on errors and refuses route names that are not lower-case ASCII. `deleteproject` exits with 1 when the project does not exist, is not a fastkit project or cannot be deleted. `runserver` in a project without `.venv` exits with 1 unless you choose to continue with the current Python.
 
 ### Upgrade notes for existing projects
 
 Upgrading fastkit does not change an existing project. Run `fastkit doctor` in it to see what can be checked and fixed automatically, then:
 
 1. **Clients of a regenerated project:** apply the contract changes above (paths under `/api/v1`, `/health`, the list envelope, 204 on delete).
-2. **Docker:** new images set `ENVIRONMENT=production` and do not contain `.env`; pass `SECRET_KEY` (at least 32 bytes) and the other settings at run time, e.g. `docker run --env-file .env ...`.
-3. **`fastapi-auth-jwt` and `fastapi-sqlmodel` projects that adopt the new template code:** run `alembic upgrade head` for the new migration.
-4. **Projects from the removed templates**, including `fastapi-empty` projects, need no change and keep working with `addroute`, `doctor` and `runserver`. To move to PostgreSQL or MySQL with `fastapi-sqlmodel`, set `DATABASE_URL` and install the matching driver extra.
-5. **Saved `--config` files** keep working: the CORS and Pagination options are accepted, and a `minimal` preset (or none) creates a `fastapi-single-module` project.
-6. **Scripts that pipe answers into `fastkit init`** (or use `--interactive`) need options instead: `fastkit init --project-name api --level layered --database SQLite -y`, or `--config`.
-7. **`startdemo` scripts** keep working. To switch, use `fastkit init --template <name> --project-name <name>`; `init` does not ask for author, email or description, so pass `--author`, `--author-email` and `--description`, or let git config fill author and email.
-8. **`single-file` projects generated with features** now keep the template's `/health`, so in the OpenAPI schema its operation id is `health_health_get` and its summary is "Health" instead of `health_check_health_get` and "Health Check"; regenerate API clients that use operation ids. `tests/test_main.py` is the template's own.
-9. **The old stacks** added packages without code. The closest replacements are `--level single-file` for `minimal`, and a level with `--database` and `--feature migrations=Alembic` or `--feature async_tasks=Celery` for `standard` and `full`, which generate the code for those packages.
+2. **Docker:** images built from the new Dockerfiles set `ENVIRONMENT=production` and do not contain `.env`; pass the settings at run time, including a `SECRET_KEY` of at least 32 bytes, as the comment at the end of the project's `Dockerfile` shows. For a project created from a level that is `docker run -p 8000:8000 --env-file .env -e ENVIRONMENT=production <image>` (the generated `.env` sets `ENVIRONMENT=development`); `fastapi-sqlmodel` and `fastapi-auth-jwt` pass `SECRET_KEY` with `-e` instead, because the `DATABASE_URL` in their `.env` would replace the image's SQLite path.
+3. **`fastapi-auth-jwt` and `fastapi-sqlmodel` projects that adopt the new template code:** run `alembic upgrade head` for the new migration (timezone-aware timestamps).
+4. **Projects from the removed templates** need no change and keep working with `addroute`, `doctor` and `runserver`; `doctor` still recognises their example secrets. To move to PostgreSQL or MySQL with `fastapi-sqlmodel`, set `DATABASE_URL` and install the matching driver extra.
+5. **Scripts:** replace piped answers with options, e.g. `fastkit init --project-name api --level layered --database SQLite -y`, or with `--config`. To move from `startdemo`, use `fastkit init --template <name> --project-name <name>` and pass `--author`, `--author-email` and `--description`, or let `git config` fill author and email.
+6. **The old stacks:** the closest replacements are `--level single-file` for `minimal`, and a level with `--database` and `--feature migrations=Alembic` or `--feature async_tasks=Celery` for `standard` and `full`.
+7. **`single-file` projects generated with features** now keep the template's `/health`, so its OpenAPI operation id is `health_health_get` instead of `health_check_health_get`; regenerate API clients that use operation ids.
+
+### CLI
+
+- New `init` options: `--level`, `--database`, `--feature AXIS=VALUE`, `--extra-package`, `--template`, `--in-place`, and `--name` for `--project-name`. Author and email default to `git config` (an empty author is left out of `pyproject.toml`), and the package manager to uv when it is installed, otherwise pip (choose another in the customise step or with `--package-manager`). `-y` uses the defaults without asking.
+- `init` prints a summary, the files it created and the next steps; its internal steps appear only with `fastkit --debug init`. It refuses a project name that is also the name of one of the project's dependencies (such as `sqlmodel`), because the package manager would not install that dependency.
+- `--save-config` works for every `init` run except `--dry-run` and records the level or template. In a config file `project_name` is the only required key, `version` (a PEP 440 version, quoted in YAML) sets the project's version, and `--project-name`, `--author`, `--author-email` and `--description` override the file's values.
+- `init --template` and `startdemo` check the template name before asking anything, suggest close matches and point to `fastkit list-templates`. Their summary and `--dry-run` list show only runtime dependencies, and the `--dry-run` file list matches the files that are written.
+- `doctor [PATH]` checks for a committed or unignored `.env`, a missing `.env.example`, example secrets, an MCP server without authentication, CORS `*` with credentials, plain `sqlalchemy` without `greenlet`, CRLF scripts and more, and never prints secret values. `--fix` shows the diff of the safe fixes and asks once (`--yes` without a terminal), `--dry-run` / `--diff` only previews, `--format json` is for CI and `--force` checks projects generated before 1.4.0; it exits with 0 when no problem is left, 1 when problems remain and 2 when it could not run.
+- `addroute` generates a typed CRUD resource with tests in both layouts (schemas, 201 with `Location`, 204, 404, paginated list) that follows the example `items` routes; in layered projects it adds the dependency to `src/api/deps.py`. New options: `--entity`, `--dry-run` and `--diff`; in a project from an older fastkit it also adds the `core/pagination.py` and `core/responses.py` the routes import. It refuses a route whose files exist, explains how to extend a single-file project such as `fastapi-hello` by hand, and sorts the imports it writes the way isort (black profile) does.
+- `addroute` no longer counts a router registration under `if TYPE_CHECKING:` or `if False:` as present, and inserts imports below `from __future__` imports.
+- `runserver` without `.venv` prints the commands that create it for the project's package manager before offering to continue. It exits with the server's exit status, and error tracebacks no longer show local variables, which could print secrets from the environment.
+- `startdemo` and `init` refuse to write through a symbolic link in the target directory. When they fail or are interrupted after overwriting files in an existing directory, those files get their original content back; a file that cannot be restored keeps a backup whose path is printed. An existing `.env` is kept even when a custom template ships one.
+- Poetry projects install with `poetry install` (`package-mode = false`); Poetry 2 or later is required, and fastkit stops before creating anything with an older one. PDM projects get their `.venv` inside the project even with `venv.in_project = false`.
+- With `--no-venv` the output no longer depends on which package managers are installed. When an environment is being created and the requested package manager is missing, fastkit warns and sets the project up for an available one.
+- `list-templates` lists templates from the simplest to the most involved, `list-features` shows every option `init` offers with package extras, and `fastkit --help` has a "Start here" section. A prompt that gets 10 invalid answers, or whose input ends, exits with status 1. `startdemo -y` asks only for the project name, and `runserver` rejects an invalid `app_module` in `[tool.fastapi-fastkit]`.
+- fastkit requires click 8.2.0 or later. The minimum it declared before was too low: with click 8.1 the CLI did not start.
+
+### Generated projects
+
+- The levels after `hello` wire every selected feature into the template's own `main.py`. In `single-file`, the settings move to `src/core/config.py` only when a generated module reads them, and the summary says so.
+- At the `layered`, `domain` and `production` levels with PostgreSQL, MySQL or SQLite, the example `/items` API uses that database and its tests run on in-memory SQLite. With MongoDB or Redis the items keep their own store and the README says so; `addroute` still adds an in-memory resource.
+- JWT generates an OAuth2 password flow (`POST /api/v1/auth/register`, `POST /api/v1/auth/token`, `GET /api/v1/users/me`) with users in the selected SQL database or MongoDB (in memory otherwise). FastAPI-Users generates working routes with tests.
+- Session-based logout invalidates the session, sessions have an absolute lifetime (`SESSION_ABSOLUTE_MAX_AGE`), and the demo account needs `ENABLE_DEMO_USERS=true`. OAuth2 requires `OAUTH_REDIRECT_BASE_URL` outside development.
+- Rate-Limiting applies `RATE_LIMIT_DEFAULT` to every route and `RATE_LIMIT_AUTH` to the auth endpoints, using `limits` instead of slowapi. MongoDB uses PyMongo's async client instead of Motor, and the SQL session dependency no longer commits.
+- Docker images run as a non-root user with a healthcheck and a `.dockerignore`, and get `.env` at run time. Docker Compose runs Alembic migrations in a one-shot `migrate` step before the app starts, keeps a SQLite file in a volume, always points the containers at the compose services (a `DATABASE_URL` in `.env` or the shell no longer redirects them), builds one image for the app, `migrate` and worker, and explains in its comments that `.env` runs the app in development mode.
+- Test and lint tools stay out of runtime dependencies: they go to the dev group and to `requirements-dev.txt`, and Dockerfiles install runtime dependencies only. pytest and coverage settings live in `pyproject.toml`; projects with the ruff option pass their own `ruff check`.
+- Structured logging writes one JSON access line per request with the request id, and Loguru is configured at startup. MySQL projects install `aiomysql[rsa]`, which MySQL 8's default authentication needs.
+- A project generated from a feature selection keeps the minimum versions its template sets; a version you pin for the same package wins.
+
+### Templates
+
+- `fastapi-sqlmodel` runs on SQLite, PostgreSQL or MySQL, selected by `DATABASE_URL`, with driver extras, a docker compose file for a local server and migrations that work on all three. Its timestamps are timezone-aware and PUT is added.
+- `fastapi-auth-jwt`: login, register and refresh are rate limited (`AUTH_RATE_LIMIT_*`), timestamps are timezone-aware, and `GET /api/v1/users/{user_id}` (superusers only) is added.
+- `fastapi-mcp`: item reads are public, and PUT and PATCH work as specified. `fastapi-llm-agent`: the SSE stream is declared in OpenAPI, the conversation store is bounded (`MAX_CONVERSATIONS`, `MAX_MESSAGES_PER_CONVERSATION`), and there are hook points for authentication and rate limiting.
+- Templates that store items in a JSON file no longer reuse ids and write atomically. Unused dependencies and `setup.cfg` files are removed, and Dockerfiles run as a non-root user.
+- Every template ships a `requirements-dev.txt`, and every template except `fastapi-hello` ships a ruff configuration. `fastapi-single-module`, `fastapi-default` and `fastapi-domain-starter` include pytest-cov with coverage settings.
+
+### Documentation
+
+- Start, Learn, How-to, Reference and Contributing sections, with the same pages, menus and generated tables in all seven languages. Old page addresses redirect to their new pages.
+- The CLI reference is generated from the CLI itself, and sections that described configuration files and environment variables fastkit never read are removed.
+
+### For contributors
+
+- `init` options, levels, templates and their translated texts are registered in `src/fastapi_fastkit/catalog/catalog.toml` and its `i18n/<lang>.toml` overlays; a new template needs an entry there (see the template creation guide).
+- CI builds the web generator from the wheel and compares its output with the CLI for every case; the docs deploy does the same before publishing. Reference tables in the docs are generated with `scripts/docs_blocks.py`.
+- Install the `test-runtime` dependency group (`pdm install -G dev -G test-runtime`) so the tests that start generated applications run. ruff joins the dev dependencies.
+- The translation script leaves code and generated blocks untouched and supports OpenAI only; `scripts/update_nav_translations.py`, `scripts/setup-i18n-structure.sh` and the termynal assets are removed.
 
 ## v1.5.2 (2026-12-01)
 

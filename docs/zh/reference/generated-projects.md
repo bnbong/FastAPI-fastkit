@@ -103,7 +103,7 @@ features = ["database:PostgreSQL", "authentication:JWT", "testing:Coverage", "mi
 
 ## README.md 中的后续步骤
 
-每个生成的 `README.md` 都在两个注释行之间包含一份“Next steps”（后续步骤）列表，内容与 `fastkit init` 最后打印的列表相同：
+每个生成的 `README.md` 都在两个注释行之间包含 `fastkit init` 最后打印的“Next steps”（后续步骤），这些步骤是为全新检出的项目编写的（没有 `cd`，包含一个创建环境的步骤，并用 uvicorn 启动服务器）：
 
 ```markdown
 <!-- fastkit:next-steps:start -->
@@ -116,7 +116,7 @@ features = ["database:PostgreSQL", "authentication:JWT", "testing:Coverage", "mi
 
 ## 概念注释
 
-生成的代码会在每个 FastAPI 概念首次出现的位置用两行注释加以解释：第一行是一句说明，第二行是讲解它的 FastAPI 文档页面地址。
+在由级别创建的项目中，模板的代码和功能添加的代码会在每个 FastAPI 概念首次出现的位置用两行注释加以解释：第一行是一句说明，第二行是讲解它的 FastAPI 文档页面地址。示例模板中没有这类注释；介绍示例项目的操作指南页面列出了每个示例模板展示的概念。
 
 ```python title="src/main.py"
 # `app` is the FastAPI application that uvicorn serves: `uvicorn src.main:app`.

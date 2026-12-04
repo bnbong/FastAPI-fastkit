@@ -2,7 +2,7 @@
 
 Auf dieser Seite erstellst du mit `fastkit init` eine kleine FastAPI-Anwendung, startest sie mit `fastkit runserver` und sendest ihr Requests. Dabei lernst du das Anwendungsobjekt von FastAPI kennen, außerdem Pfadoperationen, den Server uvicorn und die interaktive API-Dokumentation, die FastAPI für dich erzeugt.
 
-Die Stufe `hello` erstellt ein Projekt namens `shop` mit einer einzigen `main.py` (drei Endpunkte, Items im Arbeitsspeicher) und einem Test für jeden Endpunkt. Der restliche Lernpfad baut dieses Projekt weiter aus, behalte also den Namen `shop` bei. Du brauchst fastkit ([Installation](../start/installation.md)) und für die Befehle auf dieser Seite [uv](https://docs.astral.sh/uv/).
+Die Stufe `hello` erstellt ein Projekt namens `shop` mit einer einzigen `main.py` (drei Endpunkte, Items im Arbeitsspeicher) und einem Test für jeden Endpunkt. Der restliche Lernpfad begleitet dieses Projekt, behalte also den Namen `shop` bei. Du brauchst fastkit ([Installation](../start/installation.md)) und für die Befehle auf dieser Seite [uv](https://docs.astral.sh/uv/).
 
 ## Das Projekt erstellen
 ![Terminal mit fastkit init: der Projektname shop, die Tabelle „Levels“, die Zusammenfassung „Project summary“ und das Panel „Next steps“](../img/2.0/generate-init-dialogue.svg)
@@ -56,7 +56,7 @@ Create the project? [Y/n]:
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-Die Zeile „Author“ stammt aus `git config` (hier war in Git kein Autorenname eingetragen). fastkit hat in `shop/.venv` eine virtuelle Umgebung angelegt und die Pakete darin installiert. Das Panel „Next steps“ ist deine To-do-Liste; die `README.md` des Projekts wiederholt sie. Mit `fastkit init --no-venv` schreibt fastkit nur die Dateien, und `uv sync` im Projektordner legt `.venv` nachträglich an, so wie nach dem Klonen des Projekts aus Git.
+Die Zeile „Author“ stammt aus `git config` (hier war in Git kein Autorenname eingetragen). fastkit hat in `shop/.venv` eine virtuelle Umgebung angelegt und die Pakete darin installiert. Das Panel „Next steps“ ist deine To-do-Liste; die `README.md` des Projekts listet die Schritte für ein frisch geklontes Projekt auf. Mit `fastkit init --no-venv` schreibt fastkit nur die Dateien, und `uv sync` im Projektordner legt `.venv` nachträglich an, so wie nach dem Klonen des Projekts aus Git.
 
 ## Was fastkit erstellt hat
 

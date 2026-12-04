@@ -41,7 +41,7 @@ DEFAULT_CACHE = os.path.join(".cache", "web-generator")
 MANIFEST_SCHEMA = 1
 PYODIDE_DIR = "pyodide"
 TARBALL_PREFIX = "package/"
-FASTKIT_SOURCE = "https://github.com/bnbong/FastAPI-kit"
+FASTKIT_SOURCE = "https://github.com/bnbong/FastAPI-fastkit"
 CPYTHON_SOURCE = "https://github.com/python/cpython"
 WHEEL_NAME = re.compile(
     r"^fastapi_fastkit-(?P<version>[^-]+)(-\d[^-]*)?-py3-none-any\.whl$", re.I

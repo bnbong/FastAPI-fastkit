@@ -16,19 +16,43 @@
 </a>
 </p>
 
-FastAPI-fastkit は、`main.py` 1 ファイルだけのプロジェクトから、データベース、認証、テスト、Docker を備えた本番向けの構成まで、[FastAPI](https://github.com/fastapi/fastapi) のプロジェクトを作成します。作成したプロジェクトは、同じ `fastkit` コマンドで実行し、ルートを追加し、既知の問題がないか検査できます。
+FastAPI-fastkit は、動作するコードとテストを備えた [FastAPI](https://github.com/fastapi/fastapi) のプロジェクトを作成します。レベルは 5 つあり、エンドポイント 3 つだけの `main.py` 1 ファイルから、データベース、認証、CI、Docker を備えた本番向けの構成までをつないでいます。各レベルは 1 つ前のレベルを土台にしています。どのレベルのコードも、読めば内容が分かるように作られています。コメントには各概念を説明する FastAPI のドキュメントのページへのリンクがあり、どのプロジェクトにも最後に次のステップの一覧が付いています。
 
-## ここから始める
+## どこから始めるか {#where-to-start}
 
-- **fastkit をインストールする**: [インストール](start/installation.md)の手順に従ってインストールし、`fastkit init` を実行してください。
-- **インストールせずに試す**: [Web ジェネレーター](start/web-generator.md)を使うと、ブラウザー上でプロジェクトを作成し、zip ファイルとして受け取れます。
-- **FastAPI を初めて使う方**: 「学ぶ」コースは[最初の FastAPI アプリを生成する](learn/generate.md)から始まり、1 つのプロジェクトが単一ファイルから本番環境に至るまでを順に追っていきます。
+- **ブラウザーで試す**: [Web ジェネレーター](start/web-generator.md)を使うと、何もインストールせずにプロジェクトを作成し、zip ファイルとして受け取れます。
+- **fastkit をインストールしてプロジェクトを作成する**: [インストール](start/installation.md)の手順に従ってインストールし、`fastkit init` を実行してください。
+- **FastAPI を段階的に学ぶ**: 「学ぶ」コースは[最初の FastAPI アプリを生成する](learn/generate.md)から始まり、1 つのプロジェクトが本番環境に至るまでを順に追っていきます。
+- **調べものをする**: [ハウツーガイド](how-to/choose-a-level.md)の各ページはそれぞれ 1 つの作業を扱い、[リファレンス](reference/cli.md)はすべてのコマンド、オプション、レベル、機能を説明しています。
+- **fastkit 1.x からアップグレードする**: [fastkit 1.x からアップグレードする](how-to/upgrade-from-1x.md)のページに、コマンドとスクリプトで変更が必要な点をまとめています。既存のプロジェクトは引き続きそのまま動作します。
+
+## ブラウザーで使う {#in-your-browser}
+
+[Web ジェネレーター](start/web-generator.md)は Spring Initializr と同じように使えます。レベル、データベース、機能を選び、選択に応じてファイル一覧が変わるのを確かめてから、プロジェクトを zip ファイルとしてダウンロードします。このページは fastkit のジェネレーターそのものを [Pyodide](https://pyodide.org/) でブラウザー上で実行するため、入力した内容がどこかに送信されることはありません。zip には、ページのフォームの横に表示される `fastkit init ... --no-venv` コマンドを実行した場合と同じファイルが入っています。
 
 ![layered レベルと SQLite を選んだ Web ジェネレーターのページ。フォーム、ファイル一覧、選択内容に対応する fastkit init コマンド、"Generate and download" ボタンが表示されています](img/2.0/index-web-generator.png)
 
-## レベル
+ダウンロードが終わると、ページにはこのプロジェクトの次のステップが表示されます。あわせて、選択した機能ごとに、その機能が追加したファイルと設定、ドキュメントへのリンクも表示されます。
 
-`fastkit init` は最初にレベルを尋ねます。各レベルは 1 つ前のレベルに構造を加えたもので、既定のレベルは `hello` です。
+![ダウンロード後の Web ジェネレーター。52 ファイルを含む shop.zip をダウンロードしたことを示す表示、cd shop から fastkit init --level production までの番号付きの Next steps、SQLite データベースについての Selected features セクションが表示されています](img/2.0/web-generator-result.png)
+
+## ターミナルで使う {#in-your-terminal}
+
+`fastkit init` はプロジェクト名とレベルを尋ね、概要を表示してからプロジェクトを作成し、依存関係をインストールします。プロジェクト名を入力し、それ以外のすべての質問で Enter キーを押すと、`hello` レベルのプロジェクトができます。実行の最後には Next steps パネルが表示され、プロジェクトの `README.md` には、クローンしたばかりのプロジェクトで実行する手順が書かれています。
+
+![fastkit init を実行したターミナル。プロジェクト名 shop、Levels の表、Project summary、Next steps パネルが表示されています](img/2.0/generate-init-dialogue.svg)
+
+スクリプトや CI では、すべての選択をオプションとして渡してください。そうすると質問は一切表示されません。
+
+```console
+$ fastkit init --project-name shop --level domain --database SQLite --feature authentication=JWT -y
+```
+
+作成したプロジェクトの中では、`fastkit runserver` でアプリを起動し、`fastkit addroute` でリソースをそのルート、スキーマ、データ層、テストとともに追加し(`hello` 以外のどのレベルでも使えます)、`fastkit doctor` でプロジェクトに既知の問題がないかを検査できます。fastkit には Python 3.12 以降が必要で、uv、pip、pdm、Poetry のどれでも使えます。
+
+## レベル {#levels}
+
+各レベルは 1 つ前のレベルに構造を加えたものです。fastkit はプロジェクトを別のレベルに変換しません。コードを次のレベルの構成に移す方法は、「学ぶ」コースで説明しています。`hello` 以外のすべてのレベルでは、データベースと、認証、バックグラウンドタスク、キャッシュ、マイグレーション、開発ツール、Docker などの機能を選べます。詳しくは[機能をカスタマイズする](how-to/customise-features.md)を参照してください。
 
 <!-- fastkit:generated levels -->
 
@@ -42,7 +66,18 @@ FastAPI-fastkit は、`main.py` 1 ファイルだけのプロジェクトから�
 
 <!-- /fastkit:generated -->
 
-## サンプルプロジェクト
+## 1 つのプロジェクトで FastAPI を学ぶ {#learn-fastapi}
+
+どのレベルでも、FastAPI の各概念は、生成されたコードの中でその概念が最初に登場する箇所で、短いコメントによって説明されます。コメントの最後には、公式チュートリアルの該当ページへのリンクがあります。「学ぶ」コースでは、`shop` という 1 つのプロジェクトを `hello` レベルから `production` まで追っていきます。
+
+1. [最初の FastAPI アプリを生成する](learn/generate.md)
+2. [コードを理解する](learn/understand.md)
+3. [アプリを拡張する](learn/extend.md)
+4. [アプリをテストする](learn/test.md)
+5. [ドメイン構成とデータベースへ移行する](learn/migrate.md)
+6. [本番環境にデプロイする](learn/deploy.md)
+
+## サンプルプロジェクト {#example-projects}
 
 `fastkit init --template <name>` は、レベルの代わりに完成したサンプルプロジェクトをコピーします。各サンプルの説明は[サンプルプロジェクトから始める](how-to/example-projects.md)にあります。
 
@@ -58,11 +93,12 @@ FastAPI-fastkit は、`main.py` 1 ファイルだけのプロジェクトから�
 
 <!-- /fastkit:generated -->
 
-## ドキュメントの構成
+## ドキュメントの構成 {#documentation-map}
 
 - [ハウツーガイド](how-to/choose-a-level.md): レベルの選び方、機能のカスタマイズ、スクリプトからの `fastkit init` の実行、プロジェクトの検査、fastkit 1.x からのアップグレードなど、作業ごとのページがあります。
 - [リファレンス](reference/cli.md): すべてのコマンドとオプション、レベルと機能、生成されたプロジェクトの中身を説明しています。
 - [コントリビューション](contributing/development-setup.md): リポジトリのセットアップ、テンプレートの作成、ドキュメントの翻訳の方法を案内しています。
+- このドキュメントは English、한국어、日本語、中文、Español、Français、Deutsch で読めます。言語はページ上部の言語メニューで切り替えてください。
 
 ## FastAPI-fastkit が目指すもの
 
