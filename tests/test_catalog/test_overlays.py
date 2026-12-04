@@ -50,7 +50,12 @@ ALLOWED_EVERYWHERE = frozenset(
 #: word (a loanword that FastAPI's own documentation does not translate).
 _LOANWORDS: Dict[str, frozenset[Path]] = {
     "es": frozenset(
-        {("concepts", "middleware", "title"), ("concepts", "websockets", "title")}
+        {
+            ("concepts", "middleware", "title"),
+            ("concepts", "websockets", "title"),
+            # The title of FastAPI's own Spanish page ("Request Body").
+            ("concepts", "request-body", "title"),
+        }
     ),
     "fr": frozenset(
         {
