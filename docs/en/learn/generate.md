@@ -2,7 +2,7 @@
 
 On this page you create a small FastAPI application with `fastkit init`, start it with `fastkit runserver` and send it requests. Along the way you meet the FastAPI application object, path operations, the uvicorn server and the interactive API documentation that FastAPI builds for you.
 
-The `hello` level creates a project called `shop` with one `main.py`: three endpoints, items kept in memory, and a test for each endpoint. The rest of the Learn track grows this project, so keep the name `shop`. You need fastkit ([Installation](../start/installation.md)) and, for the commands on this page, [uv](https://docs.astral.sh/uv/).
+The `hello` level creates a project called `shop` with one `main.py`: three endpoints, items kept in memory, and a test for each endpoint. The rest of the Learn track follows this project, so keep the name `shop`. You need fastkit ([Installation](../start/installation.md)) and, for the commands on this page, [uv](https://docs.astral.sh/uv/).
 
 ## Create the project
 ![Terminal running fastkit init: the project name shop, the Levels table, the Project summary and the Next steps panel](../img/2.0/generate-init-dialogue.svg)
@@ -56,7 +56,7 @@ Create the project? [Y/n]:
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-The Author row comes from `git config` (here git had no name set). fastkit created a virtual environment in `shop/.venv` and installed the packages into it. The Next steps panel is your to-do list; the project's `README.md` repeats it. With `fastkit init --no-venv`, fastkit writes the files only, and `uv sync` in the project folder creates `.venv` afterwards, as after cloning the project from git.
+The Author row comes from `git config` (here git had no name set). fastkit created a virtual environment in `shop/.venv` and installed the packages into it. The Next steps panel is your to-do list; the project's `README.md` lists the steps for a fresh checkout of the project. With `fastkit init --no-venv`, fastkit writes the files only, and `uv sync` in the project folder creates `.venv` afterwards, as after cloning the project from git.
 
 ## What fastkit created
 

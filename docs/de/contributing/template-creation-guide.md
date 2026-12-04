@@ -10,7 +10,7 @@ Dateien, die auf `-tpl` enden, verlieren dieses Suffix, wenn fastkit das Templat
 
 Ein Template braucht mindestens:
 
-- `README.md-tpl`.
+- `README.md-tpl` und eine `main.py-tpl`, die die `FastAPI`-Anwendung erstellt, auf der obersten Ebene des Templates, in `src/` oder in `src/app/`.
 - `pyproject.toml-tpl` mit `fastapi` in `[project].dependencies`.
 - Einen Ordner `tests/` mit mindestens einem Modul `test_*.py-tpl`.
 
@@ -123,7 +123,7 @@ app = FastAPI(
 | Junk files | Kein `.DS_Store`, `__pycache__`, `.venv`, `.pyc` und Ähnliches. |
 | Dependencies | `fastapi` ist deklariert. |
 | Configuration consistency | Die Festlegungen auf Python 3.12, kein Paket aus `[project].dependencies`, das in `requirements.txt-tpl` fehlt, keine Abhängigkeit von `FastAPI-fastkit`. |
-| FastAPI implementation | Das erzeugte Projekt erstellt eine Anwendung `FastAPI(...)`. |
+| FastAPI implementation | Das erzeugte Projekt hat eine `main.py` auf der obersten Ebene, in `src/` oder in `src/app/`, und diese erstellt eine Anwendung `FastAPI(...)`. |
 | Placeholder substitution | Im erzeugten Projekt ist kein `<placeholder>` übrig. |
 | Compile check | Jede Python-Datei lässt sich kompilieren. |
 | Template tests | Erstellt eine virtuelle Umgebung, installiert die Abhängigkeiten und führt `scripts/test.sh` aus, oder `pytest tests/ -v`, wenn es dieses Skript nicht gibt. |

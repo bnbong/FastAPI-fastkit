@@ -10,7 +10,7 @@ Les fichiers qui se terminent par `-tpl` perdent ce suffixe quand fastkit copie 
 
 Un template doit contenir au minimum :
 
-- `README.md-tpl`.
+- `README.md-tpl` et un `main.py-tpl` qui crée l'application `FastAPI`, à la racine du template, dans `src/` ou dans `src/app/`.
 - `pyproject.toml-tpl` avec `fastapi` dans `[project].dependencies`.
 - Un dossier `tests/` avec au moins un module `test_*.py-tpl`.
 
@@ -123,7 +123,7 @@ app = FastAPI(
 | Junk files | Aucun `.DS_Store`, `__pycache__`, `.venv`, `.pyc` ni fichier semblable. |
 | Dependencies | `fastapi` est déclaré. |
 | Configuration consistency | Les versions fixées à Python 3.12, aucun paquet de `[project].dependencies` absent de `requirements.txt-tpl`, aucune dépendance à `FastAPI-fastkit`. |
-| FastAPI implementation | Le projet généré crée une application `FastAPI(...)`. |
+| FastAPI implementation | Le projet généré a un `main.py` à la racine, dans `src/` ou dans `src/app/`, et ce fichier crée une application `FastAPI(...)`. |
 | Placeholder substitution | Il ne reste aucun `<placeholder>` dans le projet généré. |
 | Compile check | Chaque fichier Python se compile. |
 | Template tests | Crée un environnement virtuel, installe les dépendances et lance `scripts/test.sh`, ou `pytest tests/ -v` si ce script n'existe pas. |

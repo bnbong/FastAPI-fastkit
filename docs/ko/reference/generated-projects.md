@@ -103,7 +103,7 @@ features = ["database:PostgreSQL", "authentication:JWT", "testing:Coverage", "mi
 
 ## README.md의 다음 단계
 
-생성된 `README.md`에는 `fastkit init`이 마지막에 출력하는 것과 같은 다음 단계(Next steps) 목록이 두 주석 줄 사이에 들어 있습니다.
+생성된 `README.md`에는 두 주석 줄 사이에 `fastkit init`이 마지막에 출력하는 다음 단계(Next steps)가 들어 있습니다. 이 단계는 프로젝트를 새로 클론한 상황을 기준으로 작성되어 있어서 `cd` 단계가 없고, 가상 환경을 만드는 단계가 있으며, 서버를 시작할 때 uvicorn을 사용합니다.
 
 ```markdown
 <!-- fastkit:next-steps:start -->
@@ -116,7 +116,7 @@ features = ["database:PostgreSQL", "authentication:JWT", "testing:Coverage", "mi
 
 ## 개념 주석
 
-생성된 코드는 각 FastAPI 구성 요소가 처음 나오는 위치에서 두 줄짜리 주석으로 그 요소를 설명합니다. 첫 줄은 설명 문장 하나이고, 둘째 줄은 그 요소를 다루는 FastAPI 문서 페이지의 주소입니다.
+레벨로 만든 프로젝트에서는 템플릿의 코드와 기능이 추가한 코드에 두 줄짜리 주석이 들어 있으며, 이 주석은 각 FastAPI 구성 요소가 처음 나오는 위치에서 그 요소를 설명합니다. 첫 줄은 설명 문장 하나이고, 둘째 줄은 그 요소를 다루는 FastAPI 문서 페이지의 주소입니다. 예제 템플릿에는 이런 주석이 없으며, 각 예제가 보여 주는 개념은 실전 가이드의 예제 프로젝트로 시작하기 페이지에 정리되어 있습니다.
 
 ```python title="src/main.py"
 # `app` is the FastAPI application that uvicorn serves: `uvicorn src.main:app`.

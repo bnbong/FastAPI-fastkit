@@ -10,7 +10,7 @@
 
 템플릿에는 최소한 다음 파일이 있어야 합니다.
 
-- `README.md-tpl`이 있어야 합니다.
+- `README.md-tpl`과, 템플릿 루트나 `src/` 또는 `src/app/`에 있으면서 `FastAPI` 애플리케이션을 만드는 `main.py-tpl`이 있어야 합니다.
 - `[project].dependencies`에 `fastapi`가 들어 있는 `pyproject.toml-tpl`이 있어야 합니다.
 - `test_*.py-tpl` 모듈이 하나 이상 들어 있는 `tests/` 폴더가 있어야 합니다.
 
@@ -123,7 +123,7 @@ app = FastAPI(
 | Junk files | `.DS_Store`, `__pycache__`, `.venv`, `.pyc` 같은 불필요한 파일이 없는지 확인합니다. |
 | Dependencies | `fastapi`가 의존성으로 선언되어 있는지 확인합니다. |
 | Configuration consistency | Python 3.12 고정 설정이 있는지, `[project].dependencies`의 패키지가 `requirements.txt-tpl`에 빠짐없이 있는지, `FastAPI-fastkit` 의존성이 없는지 확인합니다. |
-| FastAPI implementation | 생성된 프로젝트가 `FastAPI(...)` 애플리케이션을 만드는지 확인합니다. |
+| FastAPI implementation | 생성된 프로젝트의 루트나 `src/` 또는 `src/app/`에 `main.py`가 있는지, 그리고 프로젝트가 `FastAPI(...)` 애플리케이션을 만드는지 확인합니다. |
 | Placeholder substitution | 생성된 프로젝트에 `<placeholder>`가 남아 있지 않은지 확인합니다. |
 | Compile check | 모든 Python 파일이 컴파일되는지 확인합니다. |
 | Template tests | 가상 환경을 만들고 의존성을 설치한 다음 `scripts/test.sh`를 실행합니다. 이 스크립트가 없으면 `pytest tests/ -v`를 실행합니다. |

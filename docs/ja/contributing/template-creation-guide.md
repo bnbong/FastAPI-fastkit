@@ -10,7 +10,7 @@
 
 テンプレートには、少なくとも次のものが必要です。
 
-- `README.md-tpl`。
+- `README.md-tpl` と、`FastAPI` アプリケーションを作成する `main.py-tpl`(テンプレートのルート、`src/`、`src/app/` のいずれかに置きます)。
 - `[project].dependencies` に `fastapi` を含む `pyproject.toml-tpl`。
 - `test_*.py-tpl` のモジュールを 1 つ以上含む `tests/` フォルダー。
 
@@ -123,7 +123,7 @@ app = FastAPI(
 | Junk files | `.DS_Store`、`__pycache__`、`.venv`、`.pyc` などの不要なファイルがないこと。 |
 | Dependencies | `fastapi` が宣言されていること。 |
 | Configuration consistency | Python 3.12 への固定があること、`[project].dependencies` のパッケージが `requirements.txt-tpl` に欠けていないこと、`FastAPI-fastkit` への依存がないこと。 |
-| FastAPI implementation | 生成されたプロジェクトが `FastAPI(...)` アプリケーションを作成すること。 |
+| FastAPI implementation | 生成されたプロジェクトのルート、`src/`、`src/app/` のいずれかに `main.py` があり、それが `FastAPI(...)` アプリケーションを作成すること。 |
 | Placeholder substitution | 生成されたプロジェクトに `<placeholder>` が残っていないこと。 |
 | Compile check | すべての Python ファイルがコンパイルできること。 |
 | Template tests | 仮想環境を作成し、依存関係をインストールして `scripts/test.sh` を実行します。このスクリプトがない場合は `pytest tests/ -v` を実行します。 |

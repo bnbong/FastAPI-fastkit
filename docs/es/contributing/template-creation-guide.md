@@ -10,7 +10,7 @@ Los archivos que terminan en `-tpl` pierden el sufijo cuando fastkit copia la pl
 
 Una plantilla necesita como mínimo:
 
-- `README.md-tpl`.
+- `README.md-tpl` y un `main.py-tpl` que crea la aplicación `FastAPI`, en la raíz de la plantilla, en `src/` o en `src/app/`.
 - `pyproject.toml-tpl` con `fastapi` en `[project].dependencies`.
 - Una carpeta `tests/` con al menos un módulo `test_*.py-tpl`.
 
@@ -123,7 +123,7 @@ app = FastAPI(
 | Archivos basura | Nada de `.DS_Store`, `__pycache__`, `.venv`, `.pyc` ni archivos parecidos. |
 | Dependencias | `fastapi` está declarado. |
 | Coherencia de la configuración | Las versiones fijadas de Python 3.12, ningún paquete de `[project].dependencies` que falte en `requirements.txt-tpl` y ninguna dependencia de `FastAPI-fastkit`. |
-| Implementación de FastAPI | El proyecto generado crea una aplicación `FastAPI(...)`. |
+| Implementación de FastAPI | El proyecto generado tiene un `main.py` en la raíz, en `src/` o en `src/app/`, y crea una aplicación `FastAPI(...)`. |
 | Sustitución de marcadores | No queda ningún `<placeholder>` en el proyecto generado. |
 | Compilación | Todos los archivos de Python compilan. |
 | Pruebas de la plantilla | Crea un entorno virtual, instala las dependencias y ejecuta `scripts/test.sh`, o `pytest tests/ -v` cuando no existe ese script. |

@@ -2,7 +2,7 @@
 
 在本页中，你将用 `fastkit init` 创建一个小型 FastAPI 应用，用 `fastkit runserver` 启动它，然后向它发送请求。在这个过程中，你会认识 FastAPI 的应用对象、路径操作、uvicorn 服务器，以及 FastAPI 自动为你生成的交互式 API 文档。
 
-`hello` 级别会创建一个名为 `shop` 的项目，其中只有一个 `main.py`：包含三个端点和保存在内存中的条目。项目还为每个端点各附带一个测试。“学习”部分后面的页面都会在这个项目的基础上继续扩展，所以请保留 `shop` 这个名称。你需要先安装 fastkit（[安装](../start/installation.md)），运行本页的命令还需要 [uv](https://docs.astral.sh/uv/)。
+`hello` 级别会创建一个名为 `shop` 的项目，其中只有一个 `main.py`：包含三个端点和保存在内存中的条目。项目还为每个端点各附带一个测试。“学习”部分后面的页面都会沿用这个项目，所以请保留 `shop` 这个名称。你需要先安装 fastkit（[安装](../start/installation.md)），运行本页的命令还需要 [uv](https://docs.astral.sh/uv/)。
 
 ## 创建项目
 ![运行 fastkit init 的终端：项目名称 shop、“Levels”表格、“Project summary”和“Next steps”面板](../img/2.0/generate-init-dialogue.svg)
@@ -56,7 +56,7 @@ Create the project? [Y/n]:
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-“Author”一行的值取自 `git config`（这里的 git 没有设置作者姓名）。fastkit 在 `shop/.venv` 中创建了虚拟环境，并把所需的包安装到其中。“Next steps”面板就是你接下来要做的事，项目的 `README.md` 中也有同样的内容。如果使用 `fastkit init --no-venv`，fastkit 只写入文件，之后在项目文件夹中运行 `uv sync` 即可创建 `.venv`，这和从 git 克隆项目之后的做法相同。
+“Author”一行的值取自 `git config`（这里的 git 没有设置作者姓名）。fastkit 在 `shop/.venv` 中创建了虚拟环境，并把所需的包安装到其中。“Next steps”面板就是你接下来要做的事，项目的 `README.md` 则列出了在全新检出的项目中要执行的步骤。如果使用 `fastkit init --no-venv`，fastkit 只写入文件，之后在项目文件夹中运行 `uv sync` 即可创建 `.venv`，这和从 git 克隆项目之后的做法相同。
 
 ## fastkit 创建了什么
 

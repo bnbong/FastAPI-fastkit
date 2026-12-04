@@ -103,7 +103,7 @@ features = ["database:PostgreSQL", "authentication:JWT", "testing:Coverage", "mi
 
 ## README.md の次のステップ
 
-生成される各 `README.md` には、`fastkit init` が最後に表示するものと同じ Next steps(次のステップ)の一覧が、2 つのコメント行に挟まれて入っています。
+生成される各 `README.md` には、`fastkit init` が最後に表示する Next steps(次のステップ)が、クローンしたばかりのプロジェクト向けに書き直された形(`cd` がなく、環境を作成する手順があり、サーバーの起動には uvicorn を使います)で、2 つのコメント行に挟まれて入っています。
 
 ```markdown
 <!-- fastkit:next-steps:start -->
@@ -116,7 +116,7 @@ features = ["database:PostgreSQL", "authentication:JWT", "testing:Coverage", "mi
 
 ## 概念コメント
 
-生成されるコードでは、FastAPI の各構成要素を、それが最初に登場する場所で 2 行のコメントで説明しています。1 行目は 1 文の説明で、2 行目はその要素を解説している FastAPI ドキュメントのページのアドレスです。
+レベルから作成したプロジェクトでは、テンプレートのコードと、機能が追加するコードが、FastAPI の各構成要素をそれが最初に登場する場所で 2 行のコメントで説明しています。1 行目は 1 文の説明で、2 行目はその要素を解説している FastAPI ドキュメントのページのアドレスです。サンプルのテンプレートにはこのようなコメントはありません。各サンプルが扱っている概念は、サンプルプロジェクトについてのハウツーガイドのページに一覧があります。
 
 ```python title="src/main.py"
 # `app` is the FastAPI application that uvicorn serves: `uvicorn src.main:app`.

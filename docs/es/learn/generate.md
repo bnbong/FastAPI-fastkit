@@ -2,7 +2,7 @@
 
 En esta página creas una pequeña aplicación FastAPI con `fastkit init`, la inicias con `fastkit runserver` y le envías requests. Por el camino conoces el objeto de la aplicación de FastAPI, las *path operations*, el servidor uvicorn y la documentación interactiva de la API que FastAPI genera por ti.
 
-El nivel `hello` crea un proyecto llamado `shop` con un solo `main.py`, que contiene tres endpoints y guarda los ítems en memoria; el proyecto incluye además una prueba para cada endpoint. El resto de la sección «Aprender» amplía este proyecto, así que conserva el nombre `shop`. Necesitas fastkit ([Instalación](../start/installation.md)) y, para los comandos de esta página, [uv](https://docs.astral.sh/uv/).
+El nivel `hello` crea un proyecto llamado `shop` con un solo `main.py`, que contiene tres endpoints y guarda los ítems en memoria; el proyecto incluye además una prueba para cada endpoint. El resto de la sección «Aprender» sigue este proyecto, así que conserva el nombre `shop`. Necesitas fastkit ([Instalación](../start/installation.md)) y, para los comandos de esta página, [uv](https://docs.astral.sh/uv/).
 
 ## Crea el proyecto
 ![Terminal que ejecuta fastkit init: el nombre de proyecto shop, la tabla «Levels», el resumen «Project summary» y el panel «Next steps»](../img/2.0/generate-init-dialogue.svg)
@@ -56,7 +56,7 @@ Create the project? [Y/n]:
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-La fila «Author» se toma de `git config` (en este ejemplo, git no tenía configurado ningún nombre de autor). fastkit creó un entorno virtual en `shop/.venv` e instaló en él los paquetes. El panel «Next steps» es tu lista de tareas, y el `README.md` del proyecto la repite. Con `fastkit init --no-venv`, fastkit solo escribe los archivos; después, `uv sync` en la carpeta del proyecto crea `.venv`, igual que cuando clonas el proyecto desde git.
+La fila «Author» se toma de `git config` (en este ejemplo, git no tenía configurado ningún nombre de autor). fastkit creó un entorno virtual en `shop/.venv` e instaló en él los paquetes. El panel «Next steps» es tu lista de tareas, y el `README.md` indica los pasos para una copia recién clonada del proyecto. Con `fastkit init --no-venv`, fastkit solo escribe los archivos; después, `uv sync` en la carpeta del proyecto crea `.venv`, igual que cuando clonas el proyecto desde git.
 
 ## Qué ha creado fastkit
 

@@ -2,7 +2,7 @@
 
 이 페이지에서는 `fastkit init`으로 작은 FastAPI 애플리케이션을 만들고, `fastkit runserver`로 실행한 다음 요청을 보내 봅니다. 그 과정에서 FastAPI 애플리케이션 객체, 경로 작동(path operation), uvicorn 서버, 그리고 FastAPI가 자동으로 만들어 주는 대화형 API 문서를 차례로 접하게 됩니다.
 
-`hello` 레벨은 `main.py` 하나로 이루어진 `shop`이라는 프로젝트를 만듭니다. 이 프로젝트에는 엔드포인트 3개, 메모리에 저장되는 아이템, 그리고 엔드포인트마다 하나씩 작성된 테스트가 있습니다. 배우기 과정의 나머지 페이지에서도 이 프로젝트를 계속 키워 나가므로 이름은 `shop`으로 유지하세요. fastkit([설치](../start/installation.md))이 필요하며, 이 페이지의 명령을 실행하려면 [uv](https://docs.astral.sh/uv/)도 필요합니다.
+`hello` 레벨은 `main.py` 하나로 이루어진 `shop`이라는 프로젝트를 만듭니다. 이 프로젝트에는 엔드포인트 3개, 메모리에 저장되는 아이템, 그리고 엔드포인트마다 하나씩 작성된 테스트가 있습니다. 배우기 과정의 나머지 페이지에서도 이 프로젝트를 계속 따라가므로 이름은 `shop`으로 유지하세요. fastkit([설치](../start/installation.md))이 필요하며, 이 페이지의 명령을 실행하려면 [uv](https://docs.astral.sh/uv/)도 필요합니다.
 
 ## 프로젝트 만들기
 ![fastkit init을 실행한 터미널: 프로젝트 이름 shop, Levels 표, Project summary, Next steps 패널](../img/2.0/generate-init-dialogue.svg)
@@ -56,7 +56,7 @@ Create the project? [Y/n]:
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-Author 행의 값은 `git config`에서 가져옵니다(이 예시에서는 git에 작성자 이름이 설정되어 있지 않았습니다). fastkit은 `shop/.venv`에 가상 환경을 만들고 그 안에 패키지를 설치했습니다. Next steps 패널은 앞으로 할 일을 정리한 목록이며, 프로젝트의 `README.md`에도 같은 내용이 들어 있습니다. `fastkit init --no-venv`로 실행하면 fastkit은 파일만 만듭니다. 이 경우에는 git에서 프로젝트를 클론했을 때와 마찬가지로 프로젝트 폴더에서 `uv sync`를 실행해 `.venv`를 나중에 만듭니다.
+Author 행의 값은 `git config`에서 가져옵니다(이 예시에서는 git에 작성자 이름이 설정되어 있지 않았습니다). fastkit은 `shop/.venv`에 가상 환경을 만들고 그 안에 패키지를 설치했습니다. Next steps 패널은 앞으로 할 일을 정리한 목록이며, 프로젝트의 `README.md`에는 프로젝트를 새로 클론했을 때 따라야 할 단계가 정리되어 있습니다. `fastkit init --no-venv`로 실행하면 fastkit은 파일만 만듭니다. 이 경우에는 git에서 프로젝트를 클론했을 때와 마찬가지로 프로젝트 폴더에서 `uv sync`를 실행해 `.venv`를 나중에 만듭니다.
 
 ## fastkit이 만든 파일
 

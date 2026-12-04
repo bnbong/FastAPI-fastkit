@@ -103,7 +103,7 @@ The `description` in `[project]` also starts with `[FastAPI-fastkit templated]`.
 
 ## Next steps in README.md
 
-Each generated `README.md` holds the same Next steps list that `fastkit init` prints at the end, between two comment lines:
+Each generated `README.md` holds the Next steps that `fastkit init` prints at the end, written for a fresh checkout of the project (no `cd`, a step that creates the environment, uvicorn to start the server), between two comment lines:
 
 ```markdown
 <!-- fastkit:next-steps:start -->
@@ -116,7 +116,7 @@ When you select features, the block also has a "Selected features" section with 
 
 ## Concept comments
 
-Generated code explains each FastAPI construct where it first appears, with a two-line comment: one sentence, then the address of the FastAPI documentation page about it.
+In a project created from a level, the template's code and the code that features add explain each FastAPI construct where it first appears, with a two-line comment: one sentence, then the address of the FastAPI documentation page about it. The example templates have no such comments; the How-to page on example projects lists the concepts each one shows.
 
 ```python title="src/main.py"
 # `app` is the FastAPI application that uvicorn serves: `uvicorn src.main:app`.

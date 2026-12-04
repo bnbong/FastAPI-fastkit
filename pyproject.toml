@@ -6,17 +6,36 @@ authors = [
     {name = "bnbong", email = "bbbong9@gmail.com"},
 ]
 dependencies = [
-    "click>=8.1.7",
+    # click 8.2.0 is the first with a generic click.Choice (commands/init.py
+    # subclasses click.Choice[str]); with 8.1 the CLI fails at import. The
+    # test suite needs 8.2.1, whose CliRunner ends prompts at end of input.
+    "click>=8.2.0",
     "rich>=13.9.2",
     "jinja2>=3.1",
 ]
 requires-python = ">=3.12"
 readme = "README.md"
 license = {text = "MIT"}
+keywords = ["fastapi", "starter", "template", "scaffolding", "code-generator", "cli"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Code Generators",
+    "Typing :: Typed",
+]
 
 [project.urls]
-Homepage = "https://github.com/bnbong/FastAPI-kit"
-Repository = "https://github.com/bnbong/FastAPI-kit"
+Homepage = "https://github.com/bnbong/FastAPI-fastkit"
+Repository = "https://github.com/bnbong/FastAPI-fastkit"
 Documentation = "https://bnbong.github.io/FastAPI-fastkit/"
 Changelog = "https://bnbong.github.io/FastAPI-fastkit/changelog/"
 

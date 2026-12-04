@@ -10,7 +10,7 @@ fastkit 复制模板时，以 `-tpl` 结尾的文件会去掉这个后缀：`src
 
 一个模板至少需要：
 
-- `README.md-tpl`。
+- `README.md-tpl`，以及一个创建 `FastAPI` 应用的 `main.py-tpl`，它位于模板根目录、`src/` 或 `src/app/` 中。
 - `pyproject.toml-tpl`，并且其 `[project].dependencies` 中包含 `fastapi`。
 - `tests/` 文件夹，其中至少有一个 `test_*.py-tpl` 模块。
 
@@ -123,7 +123,7 @@ app = FastAPI(
 | Junk files | 没有 `.DS_Store`、`__pycache__`、`.venv`、`.pyc` 之类的文件。 |
 | Dependencies | 声明了 `fastapi`。 |
 | Configuration consistency | 固定了 Python 3.12，`[project].dependencies` 中的包在 `requirements.txt-tpl` 中都有列出，并且没有对 `FastAPI-fastkit` 的依赖。 |
-| FastAPI implementation | 生成的项目创建了一个 `FastAPI(...)` 应用。 |
+| FastAPI implementation | 生成的项目在根目录、`src/` 或 `src/app/` 中有一个 `main.py`，并且它创建了一个 `FastAPI(...)` 应用。 |
 | Placeholder substitution | 生成的项目中没有残留任何 `<placeholder>`。 |
 | Compile check | 每个 Python 文件都能编译。 |
 | Template tests | 创建虚拟环境，安装依赖，然后运行 `scripts/test.sh`；没有该脚本时运行 `pytest tests/ -v`。 |
