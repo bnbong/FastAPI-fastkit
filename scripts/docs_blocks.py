@@ -216,6 +216,49 @@ HEADINGS: Dict[str, Dict[str, str]] = {
         "title": "标题",
         "severity": "严重级别",
     },
+    "es": {
+        "level": "Nivel",
+        "description": "Descripción",
+        "template": "Plantilla",
+        "database_question": "Pregunta por la base de datos",
+        "read_first": "Qué leer primero",
+        "preset_template": "{template} (preset {preset})",
+        "yes_default": "Sí (por defecto: {default})",
+        "no": "No",
+        "option": "Opción",
+        "summary": "Resumen",
+        "runtime": "Paquetes de ejecución",
+        "dev": "Paquetes de desarrollo",
+        "link": "Más información",
+        "docs": "Documentación",
+        "built_in": "Forma parte de todos los proyectos.",
+        "description_end": ". ",
+        "select_database": "Para elegir una opción, usa `--database OPTION`.",
+        "select_feature": "Para elegir una opción, usa `--feature {axis}=OPTION`.",
+        "select_feature_multi": (
+            "Para elegir una opción, usa `--feature {axis}=OPTION`; separa "
+            "varias opciones con comas."
+        ),
+        # The axis label is a capitalised menu label, so it is quoted in «»
+        # after the values; the infinitive subject keeps the verb singular
+        # whatever the values are.
+        "rule_requires": "Elegir {when} requiere {require}.",
+        "rule_implies": "Elegir {when} también selecciona {add}.",
+        "rule_adds": "Elegir {when} añade {packages}.",
+        "rule_note": "Con {when}: {message}",
+        "any": "cualquier opción en «{axis}»",
+        "selection": "{values} en «{axis}»",
+        "separator": ", ",
+        "join_or": "{items} o {last}",
+        "join_and": "{items} y {last}",
+        "join_selections": "{items} y {last}",
+        "dev_package": "{package} (para desarrollo)",
+        "package_manager": "Gestor de paquetes",
+        "dependency_file": "Archivo de dependencias",
+        "check": "Revisión",
+        "title": "Título",
+        "severity": "Gravedad",
+    },
 }
 
 #: HEADINGS keys a language may set to an empty or whitespace-only text:

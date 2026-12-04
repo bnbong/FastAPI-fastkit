@@ -162,7 +162,27 @@ plugins:
             How-to: Guías prácticas
             Contributing: Contribuir
             Reference: Referencia
-            Changelog: Registro de Cambios
+            Changelog: Registro de cambios
+            Installation: Instalación
+            Generate: Genera la aplicación
+            Understand: Entiende el código
+            Extend: Amplía la aplicación
+            Test: Prueba la aplicación
+            Migrate: Pasa a una estructura por dominios
+            Deploy: Despliega en producción
+            Choose a Level: Elige un nivel
+            Customise Features: Personaliza las funcionalidades
+            Scripts and Config Files: Scripts y archivos de configuración
+            Example Projects: Proyectos de ejemplo
+            Check a Project: Revisa un proyecto
+            Upgrade from 1.x: Actualiza desde 1.x
+            Troubleshooting: Solución de problemas
+            CLI: CLI
+            Levels and Features: Niveles y funcionalidades
+            Generated Projects: Proyectos generados
+            Development Setup: Entorno de desarrollo
+            Template Guide: Guía de plantillas
+            Translation Guide: Guía de traducción
         - locale: fr
           name: Français
           build: true
