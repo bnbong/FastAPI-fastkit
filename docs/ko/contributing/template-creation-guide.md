@@ -6,7 +6,7 @@
 
 각 템플릿은 `src/fastapi_fastkit/fastapi_project_template/` 아래의 폴더 하나이며, 폴더 이름은 템플릿 id(`fastapi-<purpose>` 형식, 예: `fastapi-auth-jwt`)와 같습니다. 같은 폴더에 있는 `modules/`는 템플릿이 아닙니다. 이 폴더에는 `fastkit addroute`가 쓰는 파일이 들어 있습니다.
 
-이름이 `-tpl`로 끝나는 파일은 fastkit이 템플릿을 복사할 때 이 접미사가 빠집니다. 예를 들어 `src/main.py-tpl`은 `src/main.py`가 되고, `.env.example-tpl`은 `.env.example`이 됩니다. 모든 Python 파일은 이름이 `.py-tpl`로 끝나야 하며, 일반 `.py` 파일이 있으면 템플릿 검사가 실패합니다. 프로젝트를 생성할 때는 복사된 파일에서 `<project_name>`, `<author>`, `<author_email>`, `<description>` 플레이스홀더 네 개를 실제 값으로 바꿉니다.
+이름이 `-tpl`로 끝나는 파일은 fastkit이 템플릿을 복사할 때 이 접미사가 빠집니다. 예를 들어 `src/main.py-tpl`은 `src/main.py`가 되고, `.env.example-tpl`은 `.env.example`이 됩니다. 모든 Python 파일은 이름이 `.py-tpl`로 끝나야 하며, `-tpl` 접미사가 없는 `.py` 파일이 있으면 템플릿 검사가 실패합니다. 프로젝트를 생성할 때는 복사된 파일에서 `<project_name>`, `<author>`, `<author_email>`, `<description>` 플레이스홀더 네 개를 실제 값으로 바꿉니다.
 
 템플릿에는 최소한 다음 파일이 있어야 합니다.
 
@@ -67,7 +67,7 @@ addroute = false
 
 ### HTTP API
 
-비즈니스 라우트가 있는 템플릿은 [생성된 프로젝트](../reference/generated-projects.md#http-api)에서 설명하는 API를 따릅니다. 라우트는 `settings.API_V1_PREFIX` 아래에 두고, 루트의 `GET /health`는 `{"status": "ok"}`를 반환합니다. 목록 조회는 `limit`과 `offset`을 받아 `Page[XRead]`를 반환하고, 생성은 201과 `Location`을, 삭제는 204를 반환합니다. `PUT`은 리소스를 교체하고 `PATCH`는 일부를 수정하며, 리소스가 없으면 404와 `{"detail": "<Resource> not found"}`를 반환합니다. 스키마 이름은 `XCreate`, `XUpdate`, `XRead`를 사용합니다. 라우터에는 자신의 리소스 접두사만 지정합니다(`APIRouter(prefix="/items", tags=["items"])`).
+비즈니스 라우트가 있는 템플릿은 [생성된 프로젝트](../reference/generated-projects.md#http-api)에서 설명하는 API를 따릅니다. 라우트는 `settings.API_V1_PREFIX` 아래에 두고, 루트의 `GET /health`는 `{"status": "ok"}`를 반환합니다. 목록 조회는 `limit`과 `offset`을 받아 `Page[XRead]`를 반환하고, 생성은 201과 `Location`을, 삭제는 204를 반환합니다. `PUT`은 리소스를 교체하고 `PATCH`는 리소스를 수정하며, 리소스가 없으면 404와 `{"detail": "<Resource> not found"}`를 반환합니다. 스키마 이름은 `XCreate`, `XUpdate`, `XRead`를 사용합니다. 라우터에는 자신의 리소스 접두사만 지정합니다(`APIRouter(prefix="/items", tags=["items"])`).
 
 템플릿에 `core/pagination.py-tpl`과 `core/responses.py-tpl`이 있다면, 이 파일들은 `fastapi_project_template/modules/core/`에 있는 파일과 완전히 같아야 합니다. 저장소의 테스트가 모든 사본을 비교합니다.
 

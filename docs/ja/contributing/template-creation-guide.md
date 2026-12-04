@@ -6,7 +6,7 @@
 
 各テンプレートは `src/fastapi_fastkit/fastapi_project_template/` の下にあるフォルダーで、テンプレート id(`fastapi-<purpose>`、たとえば `fastapi-auth-jwt`)がフォルダー名になります。同じ場所にある `modules/` はテンプレートではありません。このフォルダーには `fastkit addroute` が書き出すファイルが入っています。
 
-名前が `-tpl` で終わるファイルは、fastkit がテンプレートをコピーするときにこの接尾辞が取り除かれます。`src/main.py-tpl` は `src/main.py` に、`.env.example-tpl` は `.env.example` になります。Python のファイルはすべて `.py-tpl` で終わる必要があり、ただの `.py` ファイルがあると検査は失敗します。生成時には、コピーしたファイルの中の 4 つのプレースホルダー、`<project_name>`、`<author>`、`<author_email>`、`<description>` が置き換えられます。
+名前が `-tpl` で終わるファイルは、fastkit がテンプレートをコピーするときにこの接尾辞が取り除かれます。`src/main.py-tpl` は `src/main.py` に、`.env.example-tpl` は `.env.example` になります。Python のファイルはすべて `.py-tpl` で終わる必要があり、`-tpl` の付かない `.py` ファイルがあると検査は失敗します。生成時には、コピーしたファイルの中の 4 つのプレースホルダー、`<project_name>`、`<author>`、`<author_email>`、`<description>` が置き換えられます。
 
 テンプレートには、少なくとも次のものが必要です。
 

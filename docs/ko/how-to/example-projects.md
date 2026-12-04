@@ -18,7 +18,7 @@ fastkit은 다섯 가지 레벨 외에 다섯 가지 예제 프로젝트도 제�
 
 ## fastapi-custom-response {#fastapi-custom-response}
 
-이 예제는 오류를 포함한 모든 JSON 응답을 하나의 응답 envelope로 감쌉니다. envelope에는 `timestamp`, `status`, `code`, `path`, `message`가 들어 있습니다. 예외 핸들러가 `HTTPException`, 유효성 검사 오류, 처리되지 않은 예외를 모두 같은 envelope로 감쌉니다. 아이템 데이터는 JSON 파일(`src/mocks/mock_items.json`)에 저장되며, 비동기로 읽고 씁니다. `uv sync` 외에는 따로 준비할 것이 없습니다. 표 아래의 요청은 envelope에 담긴 404 응답을 보여 줍니다.
+이 예제는 오류를 포함한 모든 JSON 응답을 하나의 응답 envelope로 감쌉니다. envelope에는 `timestamp`, `status`, `code`, `path`, `message`가 들어 있습니다. 예외 핸들러가 `HTTPException`, 검증 오류, 처리되지 않은 예외를 모두 같은 envelope로 감쌉니다. 아이템 데이터는 JSON 파일(`src/mocks/mock_items.json`)에 저장되며, 비동기로 읽고 씁니다. `uv sync` 외에는 따로 준비할 것이 없습니다. 표 아래의 요청은 envelope에 담긴 404 응답을 보여 줍니다.
 
 ```console
 $ fastkit init --template fastapi-custom-response --project-name items_api
@@ -146,7 +146,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/mcp
 401
 ```
 
-준비 사항: 직접 사용자 저장소를 연결하기 전까지(`src/auth/users.py`의 `get_users_db()`) 사용자 저장소는 비어 있습니다. 로컬에서 실험할 때는 `.env`에 `ENABLE_DEMO_USERS=true`를 설정하면, 비밀번호가 공개된 데모 계정 세 개가 활성화됩니다(`development` 이외의 환경에서는 거부됩니다). MCP 엔드포인트는 사용자의 JWT를 받거나, `.env`의 `MCP_API_KEY`에 설정한 키를 받습니다. 두 방법 모두 README의 "MCP Authentication" 섹션에서 설명합니다.
+준비 사항: 직접 사용자 저장소를 연결하기 전까지(`src/auth/users.py`의 `get_users_db()`) 사용자 저장소는 비어 있습니다. 로컬에서 실험할 때는 `.env`에 `ENABLE_DEMO_USERS=true`를 설정하면, 비밀번호가 공개된 데모 계정 세 개가 활성화됩니다(`development` 이외의 환경에서는 데모 계정 활성화가 거부됩니다). MCP 엔드포인트는 사용자의 JWT를 받거나, `.env`의 `MCP_API_KEY`에 설정한 키를 받습니다. 두 방법 모두 README의 "MCP Authentication" 섹션에서 설명합니다.
 
 <!-- fastkit:generated concepts security-jwt,dependencies -->
 

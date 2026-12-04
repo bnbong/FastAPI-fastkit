@@ -216,13 +216,14 @@ Provide only the translated text without any additional commentary or explanatio
 class OpenAITranslator(TranslationAPI):
     """OpenAI API translator (any OpenAI-compatible endpoint via base_url)."""
 
-    # Approximate token limits for different models (conservative estimates)
+    # Tokens of source text sent per request, which sets the chunk size. These
+    # are this script's own conservative choices, not the models' limits. A
+    # model not listed uses the default; max_chunk_chars overrides both.
     MODEL_TOKEN_LIMITS = {
-        "gpt-5": 3000,
         "gpt-4o": 12000,
         "gpt-4o-mini": 12000,
     }
-    DEFAULT_TOKEN_LIMIT = 3000  # Conservative default
+    DEFAULT_TOKEN_LIMIT = 3000
 
     def __init__(
         self,
@@ -241,7 +242,7 @@ class OpenAITranslator(TranslationAPI):
         self.retry_delay = retry_delay
         self.request_delay = request_delay
         self._client = None
-        # Estimate max chars based on token limit (roughly 4 chars per token for English)
+        # English averages about 4 characters per token; count 3 to stay below.
         token_limit = self.MODEL_TOKEN_LIMITS.get(model_name, self.DEFAULT_TOKEN_LIMIT)
         self.max_chunk_chars = max_chunk_chars or (
             token_limit * 3

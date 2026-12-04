@@ -43,7 +43,7 @@ def client(store: ItemStore) -> Generator[TestClient, None, None]:
     app.dependency_overrides.clear()
 ```
 
-エンドポイントは、依存関係 `get_item_store` からアイテムストアを受け取ります([アプリを拡張する](extend.md)を参照)。`app.dependency_overrides` はアプリケーションが持つ辞書で、キーは依存関係の関数、値は FastAPI がその代わりに呼び出す関数です。ここでは、テスト中のすべてのリクエストが、初期データとして 2 つのアイテムを入れた一時ファイル上のストアを受け取ります。そのため、テストが `src/mocks/mock_items.json` を変更することはありません。`tmp_path` は pytest に組み込まれたフィクスチャで、テストごとに新しい一時ディレクトリを用意します。テストの後、`clear()` がオーバーライドを解除します。この手法は、FastAPI のガイド [Testing dependencies with overrides](https://fastapi.tiangolo.com/advanced/testing-dependencies/) で説明されています。
+エンドポイントは、依存関係 `get_item_store` からアイテムストアを受け取ります([アプリを拡張する](extend.md)を参照)。`app.dependency_overrides` はアプリケーションが持つ辞書で、キーは依存関係の関数、値は FastAPI がその代わりに呼び出す関数です。ここでは、テスト中のすべてのリクエストが、初期データとして 2 つのアイテムを入れ、一時ファイルにデータを保存するストアを受け取ります。そのため、テストが `src/mocks/mock_items.json` を変更することはありません。`tmp_path` は pytest に組み込まれたフィクスチャで、テストごとに新しい一時ディレクトリを用意します。テストの後、`clear()` がオーバーライドを解除します。この手法は、FastAPI のガイド [Testing dependencies with overrides](https://fastapi.tiangolo.com/advanced/testing-dependencies/) で説明されています。
 
 ## テストを 1 つ読む
 

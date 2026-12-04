@@ -36,7 +36,7 @@ src/app/main.py
 
 ## items というドメイン
 
-ドメインパッケージは、1 つのリソースに関するものをすべて 1 つのフォルダーにまとめます。`src/app/domains/items/` では、`router.py` が HTTP を扱い、`service.py` がルールを持ち、`repository.py` が SQL を実行し、`models.py` がテーブルを、`schemas.py` が JSON を定義します。ルーターは依存関係 `get_item_service(session: SessionDep)` からサービスを受け取ります。この依存関係は、リクエストのデータベースセッションを `ItemRepository` で包み、さらにそれを `ItemService` で包みます。アイテムが見つからないとき、サービスは独自のエラーを発生させ、ルーターがそれを 404 に変換します。ハンドラーは `async def` で、データベースの処理を `await` します。あるリクエストがデータベースを待っている間、サーバーはほかのリクエストを処理します。SQL を書く場所はリポジトリだけです。
+ドメインパッケージは、1 つのリソースに関するものをすべて 1 つのフォルダーにまとめます。`src/app/domains/items/` では、`router.py` が HTTP を扱い、`service.py` がルールを持ち、`repository.py` が SQL を実行し、`models.py` がテーブルを、`schemas.py` が JSON を定義します。ルーターは依存関係 `get_item_service(session: SessionDep)` からサービスを受け取ります。この依存関係は、リクエストのデータベースセッションを `ItemRepository` で包み、さらにそのリポジトリを `ItemService` で包みます。アイテムが見つからないとき、サービスは独自のエラーを発生させ、ルーターがそれを 404 に変換します。ハンドラーは `async def` で、データベースの処理を `await` します。あるリクエストがデータベースを待っている間、サーバーはほかのリクエストを処理します。SQL を書く場所はリポジトリだけです。
 
 ```python title="src/app/domains/items/repository.py"
     async def add(self, name: str, price: float, in_stock: bool = True) -> Item:

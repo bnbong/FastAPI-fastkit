@@ -1,6 +1,6 @@
 # Prueba la aplicación
 
-En esta página ejecutas las pruebas del proyecto `shop` por capas de [Amplía la aplicación](extend.md), lees cómo están construidas y escribes una propia. Aprendes cómo el `TestClient` de FastAPI llama a tu aplicación sin un servidor, cómo los fixtures de pytest preparan cada prueba, cómo `app.dependency_overrides` sustituye una dependencia por una versión de prueba y cómo comprobar la validación y los responses de error. También ves qué pruebas incluye fastkit y cómo las mide la opción de pruebas Coverage.
+En esta página ejecutas las pruebas del proyecto `shop` por capas de [Amplía la aplicación](extend.md), lees cómo están construidas y escribes una propia. Aprendes cómo el `TestClient` de FastAPI llama a tu aplicación sin un servidor, cómo los fixtures de pytest preparan cada prueba, cómo `app.dependency_overrides` sustituye una dependencia por una versión de prueba y cómo comprobar la validación y los responses de error. También ves qué pruebas incluye fastkit y cómo la opción de pruebas Coverage mide cuánto código cubren.
 
 ## Ejecuta las pruebas
 

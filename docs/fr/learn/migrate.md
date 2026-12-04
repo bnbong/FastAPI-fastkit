@@ -50,7 +50,7 @@ Un paquet de domaine regroupe dans un même dossier tout ce qui concerne une res
 
 ## La session de base de données
 
-Le moteur de SQLAlchemy maintient un pool de connexions à la base de données. Une session emprunte une connexion le temps d'une unité de travail. `src/app/core/database.py` crée l'un et l'autre et remet une session à chaque requête :
+Le moteur de SQLAlchemy maintient un pool de connexions à la base de données. Une session emprunte une connexion le temps d'une unité de travail. `src/app/core/database.py` crée le moteur et les sessions, et remet une session à chaque requête :
 
 ```python title="src/app/core/database.py"
 # A dependency with `yield` gives the endpoint a session and closes it afterwards.

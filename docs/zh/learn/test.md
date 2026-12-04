@@ -1,6 +1,6 @@
 # 测试应用
 
-在本页中，你将运行[扩展应用](extend.md)中 `layered` 级别 `shop` 项目的测试，阅读这些测试的构建方式，并编写一个自己的测试。你将了解 FastAPI 的 `TestClient` 如何在不启动服务器的情况下调用应用，pytest fixture 如何为每个测试做准备，`app.dependency_overrides` 如何把依赖项替换成测试用的版本，以及如何检查校验和错误响应。你还会看到 fastkit 自带哪些测试，以及 Coverage 测试选项如何衡量它们。
+在本页中，你将运行[扩展应用](extend.md)中 `layered` 级别 `shop` 项目的测试，阅读这些测试的构建方式，并编写一个自己的测试。你将了解 FastAPI 的 `TestClient` 如何在不启动服务器的情况下调用应用，pytest fixture 如何为每个测试做准备，`app.dependency_overrides` 如何把依赖项替换成测试用的版本，以及如何检查校验和错误响应。你还会看到 fastkit 自带哪些测试，以及 Coverage 测试选项如何衡量这些测试覆盖了多少代码。
 
 ## 运行测试
 

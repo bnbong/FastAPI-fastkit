@@ -59,7 +59,7 @@ $ uv run pytest -q
 
 ## 파일 하나로 부족해질 때
 
-`fastkit addroute`는 리소스를 대신 추가해 주지만, 새 모듈을 넣을 패키지가 있어야 동작합니다. `hello` 프로젝트에서는 이 명령이 실행을 거부하고 그 이유를 알려 줍니다.
+`fastkit addroute`는 리소스를 대신 추가해 주지만, 새 모듈을 넣을 패키지가 있어야 동작합니다. `hello` 프로젝트에서는 이 명령이 리소스 추가를 거부하고 그 이유를 알려 줍니다.
 
 ```console
 $ fastkit addroute users .
@@ -151,7 +151,7 @@ Files to modify (2):
 ...
 ```
 
-`--dry-run` 없이 다시 실행하고 확인합니다. 새 리소스에는 `/api/v1/users` 아래에 페이지네이션이 적용된 목록 조회, 생성(201), 단건 조회, 교체(PUT), 수정(PATCH), 삭제(204) 엔드포인트가 있으며, 각 엔드포인트의 테스트도 함께 생성됩니다. 스키마에는 처음에 `name`과 `description` 필드만 있으므로, 원하는 필드를 넣으려면 `src/schemas/users.py`를 수정하세요. `src/api/api.py`에는 두 표시 주석 아래에 라우터의 import 문과 `include_router` 줄이 추가되고, `src/api/deps.py`에는 새 의존성 별칭이 추가됩니다. 이 별칭은 `src/api/routes/users.py`가 import해서 사용합니다.
+`--dry-run` 없이 다시 실행하고 확인합니다. 새 리소스에는 `/api/v1/users` 아래에 페이지네이션이 적용된 목록 조회, 생성(201), 단건 조회, 교체(PUT), 수정(PATCH), 삭제(204) 엔드포인트가 있으며, 각 엔드포인트의 테스트도 함께 생성됩니다. 스키마에는 처음부터 `name`과 `description` 필드가 들어 있습니다. 원하는 필드를 넣으려면 `src/schemas/users.py`를 수정하세요. `src/api/api.py`에는 두 표시 주석 아래에 라우터의 import 문과 `include_router` 줄이 추가되고, `src/api/deps.py`에는 새 의존성 별칭이 추가됩니다. 이 별칭은 `src/api/routes/users.py`가 import해서 사용합니다.
 
 ```python title="src/api/deps.py"
 from src.crud.users import UserRepository, get_user_repository

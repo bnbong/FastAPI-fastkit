@@ -146,7 +146,7 @@ $ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/mcp
 401
 ```
 
-准备工作：在你接入自己的用户存储（`src/auth/users.py` 中的 `get_users_db()`）之前，用户存储是空的。在本地试验时，可以在 `.env` 中设置 `ENABLE_DEMO_USERS=true`，启用三个密码公开的演示账号（在 `development` 以外的环境中会被拒绝）。MCP 端点接受用户的 JWT，或者你在 `.env` 中设置为 `MCP_API_KEY` 的密钥；README 中的“MCP Authentication”一节演示了这两种方式。
+准备工作：在你接入自己的用户存储（`src/auth/users.py` 中的 `get_users_db()`）之前，用户存储是空的。在本地试验时，可以在 `.env` 中设置 `ENABLE_DEMO_USERS=true`，启用三个密码公开的演示账号（在 `development` 以外的环境中会拒绝启用演示账号）。MCP 端点接受用户的 JWT，或者你在 `.env` 中设置为 `MCP_API_KEY` 的密钥；README 中的“MCP Authentication”一节演示了这两种方式。
 
 <!-- fastkit:generated concepts security-jwt,dependencies -->
 

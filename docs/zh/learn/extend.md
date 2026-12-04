@@ -59,7 +59,7 @@ $ uv run pytest -q
 
 ## 一个文件不够用的时候
 
-`fastkit addroute` 可以替你添加资源，但它需要有包来存放新的模块。在 `hello` 项目中，它会拒绝执行并说明原因：
+`fastkit addroute` 可以替你添加资源，但它需要有包来存放新的模块。在 `hello` 项目中，它会拒绝添加资源并说明原因：
 
 ```console
 $ fastkit addroute users .

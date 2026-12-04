@@ -59,7 +59,7 @@ $ uv run pytest -q
 
 ## Cuando un solo archivo no basta
 
-`fastkit addroute` añade un recurso por ti, pero necesita paquetes donde colocar los nuevos módulos. En el proyecto `hello` se niega a hacerlo y te explica por qué:
+`fastkit addroute` añade un recurso por ti, pero necesita paquetes donde colocar los nuevos módulos. En el proyecto `hello` se niega a añadir el recurso y te explica por qué:
 
 ```console
 $ fastkit addroute users .
