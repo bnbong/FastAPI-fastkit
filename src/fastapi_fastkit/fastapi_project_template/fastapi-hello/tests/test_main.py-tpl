@@ -1,0 +1,80 @@
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+
+from main import app, items
+
+# TestClient calls the app directly, without starting a server.
+# https://fastapi.tiangolo.com/tutorial/testing/
+client = TestClient(app)
+
+HAMMER = {"name": "Hammer", "price": 9.5, "description": "Steel head"}
+
+
+@pytest.fixture(autouse=True)
+def empty_store() -> Iterator[None]:
+    """Every test starts with no items, whatever the tests before it created."""
+    items.clear()
+    yield
+    items.clear()
+
+
+def test_read_root() -> None:
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.json() == {
+        "message": f"Hello, World! Welcome to {app.title}",
+        "docs": "/docs",
+    }
+
+
+def test_read_root_greets_the_name_in_the_query() -> None:
+    response = client.get("/", params={"name": "Ada"})
+    assert response.status_code == 200
+    assert response.json()["message"] == f"Hello, Ada! Welcome to {app.title}"
+
+
+@pytest.mark.parametrize("name", ["", "x" * 51])
+def test_read_root_rejects_an_empty_or_long_name(name: str) -> None:
+    response = client.get("/", params={"name": name})
+    assert response.status_code == 422
+
+
+def test_create_item_returns_it_with_a_new_id() -> None:
+    response = client.post("/items", json=HAMMER)
+    assert response.status_code == 201
+    assert response.json() == {**HAMMER, "id": 1}
+
+
+def test_each_created_item_gets_its_own_id() -> None:
+    first = client.post("/items", json=HAMMER).json()
+    second = client.post("/items", json={"name": "Saw", "price": 12}).json()
+    assert (first["id"], second["id"]) == (1, 2)
+    assert second["description"] is None
+
+
+def test_read_item_returns_the_created_item() -> None:
+    created = client.post("/items", json=HAMMER).json()
+    response = client.get(f"/items/{created['id']}")
+    assert response.status_code == 200
+    assert response.json() == created
+
+
+def test_read_item_that_does_not_exist() -> None:
+    response = client.get("/items/42")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Item not found"}
+
+
+def test_read_item_rejects_a_non_integer_id() -> None:
+    response = client.get("/items/forty-two")
+    assert response.status_code == 422
+
+
+def test_create_item_rejects_an_invalid_body() -> None:
+    response = client.post("/items", json={"name": "", "price": -1})
+    assert response.status_code == 422
+    fields = {error["loc"][-1] for error in response.json()["detail"]}
+    assert fields == {"name", "price"}
+    assert items == {}

@@ -106,12 +106,16 @@ class TemplateTestConfig:
 
         # Template-specific customizations
         template_configs = {
-            "fastapi-dockerized": {
-                "expected_files": list(metadata["expected_files"]) + ["Dockerfile"],
-            },
-            "fastapi-psql-orm": {
-                "expected_files": list(metadata["expected_files"]) + ["alembic.ini"],
-                "required_dirs": list(metadata["required_dirs"]) + ["src/alembic"],
+            # First rung of the ladder: one root-level main.py and its tests,
+            # with no src/ package, settings module or .gitattributes.
+            "fastapi-hello": {
+                "expected_files": [
+                    "pyproject.toml",
+                    "README.md",
+                    "main.py",
+                    "tests/test_main.py",
+                ],
+                "required_dirs": ["tests"],
             },
             "fastapi-mcp": {
                 "expected_files": list(metadata["expected_files"]),
@@ -197,11 +201,17 @@ class TestAllTemplates:
 
     @pytest.mark.parametrize("template_name", TemplateTestConfig.discover_templates())
     def test_template_creation(self, template_name: str, temp_dir: str) -> None:
-        """Test template creation for all discovered templates"""
+        """Test template creation and metadata injection for all templates
+
+        Run with ``--no-venv``: what is under test is the generated files and
+        the injected metadata, not whether a virtual environment can be built
+        and filled (``test_domain_starter_e2e``, ``test_package_managers`` and
+        the template inspection workflow install for real).
+        """
         # Given
         project_name = f"test-{template_name}"
-        author = "test-author"
-        author_email = "test@example.com"
+        author = "Metadata Author"
+        author_email = "metadata@example.com"
         description = f"A test FastAPI project with {template_name} template"
 
         metadata = TemplateTestConfig.get_template_metadata(template_name)
@@ -209,7 +219,7 @@ class TestAllTemplates:
         # When
         result = self.runner.invoke(
             fastkit_cli,
-            ["startdemo", template_name],
+            ["startdemo", template_name, "--no-venv"],
             input="\n".join(
                 [
                     project_name,
@@ -255,40 +265,6 @@ class TestAllTemplates:
             assert (
                 dir_path.exists()
             ), f"Required directory missing in {template_name}: {required_dir}"
-
-    @pytest.mark.parametrize("template_name", TemplateTestConfig.discover_templates())
-    def test_template_metadata_injection(
-        self, template_name: str, temp_dir: str
-    ) -> None:
-        """Test that project metadata is properly injected for all templates"""
-        # Given
-        project_name = f"metadata-test-{template_name}"
-        author = "Metadata Author"
-        author_email = "metadata@example.com"
-        description = f"Metadata test for {template_name}"
-
-        metadata = TemplateTestConfig.get_template_metadata(template_name)
-
-        # When
-        result = self.runner.invoke(
-            fastkit_cli,
-            ["startdemo", template_name],
-            input="\n".join(
-                [
-                    project_name,
-                    author,
-                    author_email,
-                    description,
-                    metadata["package_manager"],
-                    "Y",  # Proceed with project creation
-                    "Y",  # Create new project folder
-                ]
-            ),
-        )
-
-        # Then
-        project_path = Path(temp_dir) / project_name
-        assert result.exit_code == 0
 
         # pyproject.toml is the metadata file every template ships.
         pyproject = project_path / "pyproject.toml"

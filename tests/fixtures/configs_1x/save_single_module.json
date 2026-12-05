@@ -1,0 +1,44 @@
+{
+  "all_dependencies": [
+    "celery[redis]",
+    "fastapi",
+    "fastapi-cache2",
+    "httpx",
+    "jinja2",
+    "motor",
+    "prometheus-client",
+    "prometheus-fastapi-instrumentator",
+    "pydantic",
+    "pydantic-settings",
+    "pytest",
+    "pytest-asyncio",
+    "pytest-cov",
+    "redis[hiredis]",
+    "uvicorn"
+  ],
+  "architecture_preset": "single-module",
+  "architecture_preset_description": "Everything in one module; ideal for tiny scripts and prototypes.",
+  "async_tasks": "Celery",
+  "authentication": "None",
+  "author": "Jane Doe",
+  "author_email": "jane@example.com",
+  "base_template": null,
+  "caching": "Redis",
+  "custom_packages": [],
+  "database": {
+    "packages": [
+      "motor"
+    ],
+    "type": "MongoDB"
+  },
+  "deployment": [],
+  "description": "Task worker API",
+  "logging": "None",
+  "migrations": "None",
+  "monitoring": "Prometheus",
+  "package_manager": "pdm",
+  "project_name": "worker_api",
+  "testing": "Coverage",
+  "tooling": [],
+  "utilities": []
+}

@@ -3,8 +3,9 @@
 # direct coverage rather than only being exercised through HTTP.
 # --------------------------------------------------------------------------
 from sqlmodel.ext.asyncio.session import AsyncSession
+
 from src.app.domains.items.crud import item_crud
-from src.app.domains.items.models import ItemCreate, ItemUpdate
+from src.app.domains.items.schemas import ItemCreate, ItemUpdate
 
 
 async def test_create_and_count(session: AsyncSession) -> None:
@@ -41,3 +42,40 @@ async def test_delete_removes_the_row(session: AsyncSession) -> None:
     await item_crud.delete(session, item)
 
     assert await item_crud.get(session, item.id) is None
+
+
+async def test_list_page_is_ordered_by_primary_key(session: AsyncSession) -> None:
+    created = [
+        await item_crud.create(session, ItemCreate(name=name, price=1.0))
+        for name in ("Zebra", "Apple", "Mango")
+    ]
+
+    page = await item_crud.list_page(session, offset=1, limit=2)
+
+    assert [item.id for item in page] == [item.id for item in created][1:3]
+
+
+async def test_replace_resets_omitted_optional_fields(session: AsyncSession) -> None:
+    item = await item_crud.create(
+        session,
+        ItemCreate(name="Mug", description="ceramic", price=9.0, in_stock=False),
+    )
+
+    replaced = await item_crud.replace(session, item, ItemCreate(name="Cup", price=3.0))
+
+    assert replaced.name == "Cup"
+    assert replaced.description is None
+    assert replaced.in_stock is True
+
+
+async def test_search_by_name_ignores_case_and_wildcards(session: AsyncSession) -> None:
+    await item_crud.create(session, ItemCreate(name="Blue MUG", price=9.0))
+    await item_crud.create(session, ItemCreate(name="50% off", price=1.0))
+    await item_crud.create(session, ItemCreate(name="500 pens", price=1.0))
+
+    assert [item.name for item in await item_crud.search_by_name(session, "mug")] == [
+        "Blue MUG"
+    ]
+    assert [item.name for item in await item_crud.search_by_name(session, "0%")] == [
+        "50% off"
+    ]

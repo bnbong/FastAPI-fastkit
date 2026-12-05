@@ -11,5 +11,7 @@ from src.main import app
 
 @pytest.fixture(scope="module")
 def client() -> Generator[TestClient, None, None]:
+    # TestClient sends requests straight to the app, without starting a server.
+    # https://fastapi.tiangolo.com/tutorial/testing/
     with TestClient(app) as c:
         yield c

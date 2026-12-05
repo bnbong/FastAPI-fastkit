@@ -451,8 +451,8 @@ setup(
 
             shutil.rmtree(str(template_path))
 
-    def test_read_template_stack_precedence_requirements_over_pyproject(self) -> None:
-        """requirements.txt-tpl wins over pyproject.toml-tpl to preserve legacy behaviour."""
+    def test_read_template_stack_precedence_pyproject_over_requirements(self) -> None:
+        """pyproject.toml-tpl wins over requirements.txt-tpl (runtime dependencies only)."""
         # given
         template_path = Path(tempfile.mkdtemp())
         try:
@@ -464,22 +464,41 @@ setup(
                 'name = "test"\n'
                 'version = "0.1.0"\n'
                 "dependencies = [\n"
-                '    "fastapi>=0.999.0",\n'  # distinct marker — must NOT be chosen
+                '    "fastapi>=0.999.0",\n'
                 "]\n"
+                "[dependency-groups]\n"
+                'dev = ["pytest>=8"]\n'
             )
 
             # when
             result = read_template_stack(str(template_path))
 
             # then
-            assert "fastapi>=0.100.0" in result
-            assert "uvicorn>=0.23.0" in result
-            assert "fastapi>=0.999.0" not in result
+            assert result == ["fastapi>=0.999.0"]
 
         finally:
             import shutil
 
             shutil.rmtree(str(template_path))
+
+    def test_read_template_stack_skips_comments_and_dev_tools(
+        self, tmp_path: Path
+    ) -> None:
+        """Without pyproject.toml-tpl, comments, options and test tools are left out."""
+        # given
+        (tmp_path / "requirements.txt-tpl").write_text(
+            "# runtime\n"
+            "-r base.txt\n"
+            "fastapi>=0.100.0  # web framework\n"
+            "\n"
+            "pytest>=8\n"
+        )
+
+        # when
+        result = read_template_stack(str(tmp_path))
+
+        # then
+        assert result == ["fastapi>=0.100.0"]
 
     def test_parse_pyproject_dependencies_malformed(self) -> None:
         """_parse_pyproject_dependencies returns [] on TOML parse errors."""
@@ -789,245 +808,90 @@ setup(
             ):
                 _process_config_file(str(config_py), "test-project")
 
-    @patch("fastapi_fastkit.backend.main._ensure_project_structure")
-    @patch("fastapi_fastkit.backend.main._create_route_files")
-    @patch("fastapi_fastkit.backend.main._handle_api_router_file")
-    @patch("fastapi_fastkit.backend.main._update_main_app")
-    def test_add_new_route(
-        self,
-        mock_update_main: MagicMock,
-        mock_handle_api: MagicMock,
-        mock_create_route: MagicMock,
-        mock_ensure_structure: MagicMock,
-    ) -> None:
-        """Test add_new_route function."""
+    @patch("fastapi_fastkit.backend.route_generators.plan_new_route")
+    def test_add_new_route(self, mock_plan: MagicMock) -> None:
+        """add_new_route computes the plan, then applies it."""
         # given
-        mock_ensure_structure.return_value = {
-            "api_routes": "/fake/api/routes",
-            "crud": "/fake/crud",
-            "schemas": "/fake/schemas",
-        }
+        plan = MagicMock()
+        plan.notes = []
+        mock_plan.return_value = plan
 
         # when
-        add_new_route(str(self.project_path), "test_route")
+        result = add_new_route(str(self.project_path), "test_route", entity="Thing")
 
         # then
-        mock_ensure_structure.assert_called_once()
-        mock_create_route.assert_called_once()
-        mock_handle_api.assert_called_once()
-        mock_update_main.assert_called_once()
-
-    def test_ensure_project_structure_success(self) -> None:
-        """Test _ensure_project_structure function with successful structure creation."""
-        # given
-        src_dir = self.project_path / "src"
-        src_dir.mkdir()
-
-        # when
-        from fastapi_fastkit.backend.main import _ensure_project_structure
-
-        result = _ensure_project_structure(str(src_dir))
-
-        # then
-        assert "api" in result
-        assert "api_routes" in result
-        assert "crud" in result
-        assert "schemas" in result
-
-        # Check directories were created
-        assert (src_dir / "api").exists()
-        assert (src_dir / "api" / "routes").exists()
-        assert (src_dir / "crud").exists()
-        assert (src_dir / "schemas").exists()
-
-        # Check __init__.py files were created
-        assert (src_dir / "api" / "__init__.py").exists()
-        assert (src_dir / "api" / "routes" / "__init__.py").exists()
-        assert (src_dir / "crud" / "__init__.py").exists()
-        assert (src_dir / "schemas" / "__init__.py").exists()
-
-    def test_ensure_project_structure_missing_src_dir(self) -> None:
-        """Test _ensure_project_structure function when src directory doesn't exist."""
-        # given
-        nonexistent_dir = str(self.project_path / "nonexistent")
-
-        # when & then
-        from fastapi_fastkit.backend.main import _ensure_project_structure
-
-        with pytest.raises(BackendExceptions, match="Source directory not found"):
-            _ensure_project_structure(nonexistent_dir)
-
-    def test_ensure_project_structure_existing_directories(self) -> None:
-        """Test _ensure_project_structure function when directories already exist."""
-        # given
-        src_dir = self.project_path / "src"
-        src_dir.mkdir()
-        api_dir = src_dir / "api"
-        api_dir.mkdir()
-        (api_dir / "__init__.py").write_text("# existing")
-
-        # when
-        from fastapi_fastkit.backend.main import _ensure_project_structure
-
-        result = _ensure_project_structure(str(src_dir))
-
-        # then
-        assert result["api"] == str(api_dir)
-        # Should preserve existing __init__.py content
-        assert (api_dir / "__init__.py").read_text() == "# existing"
-
-    @patch("fastapi_fastkit.backend.main.copy_and_convert_template_file")
-    def test_create_route_files_success(self, mock_copy: MagicMock) -> None:
-        """Test _create_route_files function with successful file creation."""
-        # given
-        modules_dir = str(self.project_path / "modules")
-        target_dirs = {
-            "api_routes": str(self.project_path / "api" / "routes"),
-            "crud": str(self.project_path / "crud"),
-            "schemas": str(self.project_path / "schemas"),
-        }
-        route_name = "test_route"
-        mock_copy.return_value = True
-
-        # Create target directories
-        for dir_path in target_dirs.values():
-            os.makedirs(dir_path, exist_ok=True)
-
-        # when
-        from fastapi_fastkit.backend.main import _create_route_files
-
-        _create_route_files(modules_dir, target_dirs, route_name)
-
-        # then
-        assert mock_copy.call_count == 3  # api/routes, crud, schemas
-
-    @patch("fastapi_fastkit.backend.main.copy_and_convert_template_file")
-    def test_create_route_files_existing_file(self, mock_copy: MagicMock) -> None:
-        """Test _create_route_files function when target file already exists."""
-        # given
-        modules_dir = str(self.project_path / "modules")
-        target_dirs = {
-            "api_routes": str(self.project_path / "api" / "routes"),
-            "crud": str(self.project_path / "crud"),
-            "schemas": str(self.project_path / "schemas"),
-        }
-        route_name = "test_route"
-
-        # Create target directories and existing file
-        os.makedirs(target_dirs["api_routes"], exist_ok=True)
-        os.makedirs(target_dirs["crud"], exist_ok=True)
-        os.makedirs(target_dirs["schemas"], exist_ok=True)
-
-        existing_file = Path(target_dirs["api_routes"]) / f"{route_name}.py"
-        existing_file.write_text("# existing")
-
-        # when
-        from fastapi_fastkit.backend.main import _create_route_files
-
-        _create_route_files(modules_dir, target_dirs, route_name)
-
-        # then
-        # Only crud and schemas should be called (api_routes file exists)
-        assert mock_copy.call_count == 2  # Only crud and schemas, not api_routes
-
-    @patch("fastapi_fastkit.backend.main.copy_and_convert_template_file")
-    def test_handle_api_router_file_no_existing_file(
-        self, mock_copy: MagicMock
-    ) -> None:
-        """Test _handle_api_router_file function when no api.py exists."""
-        # given
-        target_dirs = {"api": str(self.project_path / "api")}
-        modules_dir = str(self.project_path / "modules")
-        route_name = "test_route"
-        mock_copy.return_value = True
-
-        os.makedirs(target_dirs["api"], exist_ok=True)
-
-        # Create the source template file
-        os.makedirs(os.path.join(modules_dir, "api"), exist_ok=True)
-        source_file = Path(modules_dir) / "api" / "__init__.py-tpl"
-        source_file.write_text(
-            "from fastapi import APIRouter\napi_router = APIRouter()"
+        mock_plan.assert_called_once_with(
+            str(self.project_path), "test_route", layout=None, entity="Thing"
         )
+        plan.apply.assert_called_once_with()
+        assert result is plan
 
-        # when
-        from fastapi_fastkit.backend.main import _handle_api_router_file
+    def test_add_new_route_applies_a_given_plan(self) -> None:
+        """A plan the caller already computed is applied as is."""
+        plan = MagicMock()
+        with patch("fastapi_fastkit.backend.route_generators.plan_new_route") as mock:
+            add_new_route(str(self.project_path), "test_route", plan=plan)
+        mock.assert_not_called()
+        plan.apply.assert_called_once_with()
 
-        _handle_api_router_file(target_dirs, modules_dir, route_name)
-
-        # then
-        # Should be called to create api.py file
-        mock_copy.assert_called()
-
-    def test_handle_api_router_file_existing_file(self) -> None:
-        """Test _handle_api_router_file function when api.py already exists."""
+    def test_update_api_router_registers_route_module(self) -> None:
+        """A route module is imported on its own line and registered."""
         # given
         api_dir = self.project_path / "api"
         api_dir.mkdir()
         api_file = api_dir / "api.py"
-        existing_content = """
-from fastapi import APIRouter
-
-api_router = APIRouter()
-
-@api_router.get("/items")
-def get_items():
-    return {"items": []}
-"""
-        api_file.write_text(existing_content)
-
-        target_dirs = {"api": str(api_dir)}
-        modules_dir = str(self.project_path / "modules")
-        route_name = "users"
-
-        # when
-        from fastapi_fastkit.backend.main import _handle_api_router_file
-
-        _handle_api_router_file(target_dirs, modules_dir, route_name)
-
-        # then
-        updated_content = api_file.read_text()
-        # Check for the actual import pattern used in _update_api_router
-        assert "from .routes import users" in updated_content
-        assert (
-            'api_router.include_router(users.router, prefix="/users", tags=["users"])'
-            in updated_content
+        api_file.write_text(
+            "from fastapi import APIRouter\n\napi_router = APIRouter()\n",
+            encoding="utf-8",
         )
 
-    @patch("fastapi_fastkit.backend.main.copy_and_convert_template_file")
-    def test_process_init_files_success(self, mock_copy: MagicMock) -> None:
-        """Test _process_init_files function."""
-        # given
-        modules_dir = str(self.project_path / "modules")
-        # _process_init_files looks for module_base in target_dirs, not exact module_type
-        target_dirs = {
-            "api": str(self.project_path / "api"),  # api/routes -> api
-            "crud": str(self.project_path / "crud"),
-            "schemas": str(self.project_path / "schemas"),
-        }
-        module_types = ["api/routes", "crud", "schemas"]
-        mock_copy.return_value = True
-
-        # Create target directories
-        for dir_path in target_dirs.values():
-            os.makedirs(dir_path, exist_ok=True)
-
-        # Create source template files for each module_base (not module_type)
-        for module_type in module_types:
-            module_base = module_type.split("/")[0]  # api/routes -> api
-            source_dir = Path(modules_dir) / module_base
-            source_dir.mkdir(parents=True, exist_ok=True)
-            source_file = source_dir / "__init__.py-tpl"
-            source_file.write_text("# init file")
-
         # when
-        from fastapi_fastkit.backend.main import _process_init_files
+        from fastapi_fastkit.backend.main import _update_api_router
 
-        _process_init_files(modules_dir, target_dirs, module_types)
+        _update_api_router(str(api_file), "users", package_module="src")
 
         # then
-        # Only unique module_bases will be processed: api, crud, schemas = 3 calls
-        assert mock_copy.call_count == 3
+        updated_content = api_file.read_text(encoding="utf-8")
+        assert (
+            "from src.api.routes.users import router as users_router" in updated_content
+        )
+        assert "api_router.include_router(users_router)" in updated_content
+        assert (api_dir / "__init__.py").exists()
+
+    def test_update_api_router_without_package_uses_relative_import(self) -> None:
+        """Without a package the import is relative to the router module."""
+        api_dir = self.project_path / "api"
+        api_dir.mkdir()
+        api_file = api_dir / "api.py"
+
+        from fastapi_fastkit.backend.main import _update_api_router
+
+        _update_api_router(str(api_file), "users")
+
+        content = api_file.read_text(encoding="utf-8")
+        assert "from .routes.users import router as users_router" in content
+        assert "api_router = APIRouter()" in content
+        assert content.count("include_router(users_router)") == 1
+
+    def test_update_api_router_keeps_a_module_import(self) -> None:
+        """``from .routes import users`` written by older fastkit is reused."""
+        api_dir = self.project_path / "api"
+        api_dir.mkdir()
+        api_file = api_dir / "api.py"
+        original = (
+            "from fastapi import APIRouter\n\nfrom .routes import users\n\n"
+            "api_router = APIRouter()\n"
+            'api_router.include_router(users.router, prefix="/users", tags=["users"])\n'
+        )
+        api_file.write_text(original, encoding="utf-8")
+
+        from fastapi_fastkit.backend.main import _update_api_router
+
+        with patch("fastapi_fastkit.backend.route_wiring.print_info") as info:
+            _update_api_router(str(api_file), "users", package_module="src")
+
+        assert api_file.read_text(encoding="utf-8") == original
+        info.assert_called_once()
 
     def test_update_main_app_success(self) -> None:
         """Test _update_main_app function with successful update."""
@@ -1133,44 +997,22 @@ def read_root():
             # Should complete without raising exception
             _update_main_app(str(src_dir), "test_route")
 
-    def test_add_new_route_with_exception(self) -> None:
-        """Test add_new_route function with OSError."""
-        # given
-        project_dir = str(self.project_path)
-
-        # when & then
+    @pytest.mark.parametrize(
+        "error, message",
+        [
+            (OSError("Permission denied"), "Failed to add new route"),
+            (BackendExceptions("Backend error"), "Backend error"),
+            (ValueError("Unexpected error"), "Failed to add new route"),
+        ],
+    )
+    def test_add_new_route_errors(self, error: Exception, message: str) -> None:
+        """Planning errors surface as BackendExceptions."""
         with patch(
-            "fastapi_fastkit.backend.main._ensure_project_structure",
-            side_effect=OSError("Permission denied"),
+            "fastapi_fastkit.backend.route_generators.plan_new_route",
+            side_effect=error,
         ):
-            with pytest.raises(BackendExceptions, match="Failed to add new route"):
-                add_new_route(project_dir, "test_route")
-
-    def test_add_new_route_with_backend_exception(self) -> None:
-        """Test add_new_route function with BackendExceptions."""
-        # given
-        project_dir = str(self.project_path)
-
-        # when & then
-        with patch(
-            "fastapi_fastkit.backend.main._ensure_project_structure",
-            side_effect=BackendExceptions("Backend error"),
-        ):
-            with pytest.raises(BackendExceptions, match="Backend error"):
-                add_new_route(project_dir, "test_route")
-
-    def test_add_new_route_with_unexpected_exception(self) -> None:
-        """Test add_new_route function with unexpected exception."""
-        # given
-        project_dir = str(self.project_path)
-
-        # when & then
-        with patch(
-            "fastapi_fastkit.backend.main._ensure_project_structure",
-            side_effect=ValueError("Unexpected error"),
-        ):
-            with pytest.raises(BackendExceptions, match="Failed to add new route"):
-                add_new_route(project_dir, "test_route")
+            with pytest.raises(BackendExceptions, match=message):
+                add_new_route(str(self.project_path), "test_route")
 
 
 class TestProjectFolderFunctions:
@@ -1264,3 +1106,107 @@ class TestProjectFolderFunctions:
         # Verify copy_and_convert_template was called with empty project name
         mock_copy_template.assert_called_once_with(target_template, user_local, "")
         mock_echo.assert_called_once()
+
+
+# ----------------------------------------------------------------------
+# Empty author / email: never an author entry with an empty string
+# ----------------------------------------------------------------------
+
+_TEMPLATE_ROOT = Path(__file__).resolve().parents[2] / (
+    "src/fastapi_fastkit/fastapi_project_template"
+)
+
+_IDENTITIES = [
+    pytest.param("", "", None, id="both-empty"),
+    pytest.param("", "me@example.com", [{"email": "me@example.com"}], id="no-name"),
+    pytest.param("Me", "", [{"name": "Me"}], id="no-email"),
+    pytest.param(
+        "Me",
+        "me@example.com",
+        [{"name": "Me", "email": "me@example.com"}],
+        id="both-set",
+    ),
+]
+
+
+def _template_pyprojects() -> list:
+    return sorted(
+        path.parent.name
+        for path in _TEMPLATE_ROOT.glob("*/pyproject.toml-tpl")
+        if path.parent.name != "modules"
+    )
+
+
+def _inject(tmp_path: Path, template: str, author: str, email: str) -> str:
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_bytes(
+        (_TEMPLATE_ROOT / template / "pyproject.toml-tpl").read_bytes()
+    )
+    _process_pyproject_file(str(pyproject), "demo", author, email, "an app")
+    return pyproject.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("author, email, expected", _IDENTITIES)
+@pytest.mark.parametrize("template", _template_pyprojects())
+def test_template_pyproject_leaves_empty_author_fields_out(
+    tmp_path: Path, template: str, author: str, email: str, expected: object
+) -> None:
+    import tomllib
+
+    text = _inject(tmp_path, template, author, email)
+
+    data = tomllib.loads(text)
+    assert data["project"].get("authors") == expected
+    assert '""' not in text.split("[tool.", 1)[0]
+    assert "<author" not in text
+
+
+def test_hand_edited_authors_array_is_left_alone(tmp_path: Path) -> None:
+    pyproject = tmp_path / "pyproject.toml"
+    original = (
+        '[project]\nname = "<project_name>"\n'
+        'authors = [\n    {name = "<author>", email = "<author_email>"},\n'
+        '    {name = "Team", email = "team@example.com"},\n]\n'
+    )
+    pyproject.write_text(original, encoding="utf-8")
+
+    _process_pyproject_file(str(pyproject), "demo", "", "", "")
+
+    text = pyproject.read_text(encoding="utf-8")
+    assert '{name = "Team", email = "team@example.com"}' in text
+    assert 'name = "demo"' in text
+
+
+def test_crlf_template_drops_the_empty_authors_array(tmp_path: Path) -> None:
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_bytes(
+        b'[project]\r\nname = "<project_name>"\r\nauthors = [\r\n'
+        b'    {name = "<author>", email = "<author_email>"},\r\n]\r\n'
+        b'readme = "README.md"\r\n'
+    )
+
+    _process_pyproject_file(str(pyproject), "demo", "", "", "")
+
+    data = pyproject.read_bytes()
+    assert b"authors" not in data
+    assert b'name = "demo"\r\nreadme = "README.md"\r\n' in data
+
+
+@pytest.mark.parametrize("author, email, expected", _IDENTITIES)
+def test_hatchling_accepts_the_generated_authors(
+    tmp_path: Path, author: str, email: str, expected: object
+) -> None:
+    """hatchling refuses ``{name = "", email = ""}`` (the 1.x output)."""
+    pytest.importorskip("hatchling")
+    import tomllib
+
+    from hatchling.metadata.core import ProjectMetadata
+
+    text = _inject(tmp_path, "fastapi-default", author, email)
+    metadata = ProjectMetadata(str(tmp_path), None, tomllib.loads(text))
+
+    authors = metadata.core.authors_data  # raises on an invalid entry
+    recorded = " ".join(authors["name"] + authors["email"])
+    for value in filter(None, (author, email)):
+        assert value in recorded
+    assert bool(recorded) is bool(author or email)

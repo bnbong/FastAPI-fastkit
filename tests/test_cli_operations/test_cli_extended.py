@@ -44,13 +44,14 @@ class TestCLIExtended:
 
     @patch("subprocess.run")
     @patch("fastapi_fastkit.backend.package_managers.uv_manager.UvManager.is_available")
-    def test_init_standard_stack(
+    def test_init_layered_with_database(
         self,
         mock_uv_available: MagicMock,
         mock_subprocess: MagicMock,
         temp_dir: str,
+        terminal: None,
     ) -> None:
-        """Test init command with standard stack."""
+        """Test init with a level and a database (the old stack question is gone)."""
         # given
         os.chdir(temp_dir)
         mock_uv_available.return_value = True
@@ -80,21 +81,23 @@ class TestCLIExtended:
             input="\n".join(
                 [
                     "test-standard",
-                    "Test Author",
-                    "test@example.com",
-                    "Standard FastAPI project",
-                    "standard",
-                    "uv",
-                    "Y",  # Proceed with project creation
-                    "Y",  # Create new project folder
+                    "3",  # level: layered
+                    "5",  # database: SQLite
+                    "n",  # no customising
+                    "Y",  # create the project
                 ]
-            ),
+            )
+            + "\n",
         )
 
         # then
+        assert result.exit_code == 0, result.output
         project_path = Path(temp_dir) / "test-standard"
         assert project_path.exists()
         assert "Success" in result.output
+        assert "Select stack" not in result.output
+        pyproject = (project_path / "pyproject.toml").read_text(encoding="utf-8")
+        assert "aiosqlite" in pyproject
 
         # Verify that subprocess.run was called for venv and dependency operations
         assert mock_subprocess.call_count >= 2
@@ -135,15 +138,14 @@ setup(
         )
 
         # then
-        # The command should execute without crashing (exit code 0 or 1 acceptable)
-        assert result.exit_code in [0, 1]
-
-        # Check that the CLI showed the project information
-        assert project_name in result.output
-        assert route_name in result.output
-
-        # The command might fail due to missing src directory or template files,
-        # but should handle it gracefully and show meaningful error messages
+        # The project has no src/ package: the command refuses with one plain
+        # error line (no traceback) and writes nothing.
+        assert result.exit_code == 1
+        output = " ".join(result.output.split())
+        assert "Error during route addition" in output
+        assert "Source" in output
+        assert "Traceback" not in result.output
+        assert sorted(p.name for p in project_path.iterdir()) == ["setup.py"]
 
     def test_addroute_command_cancel(self, temp_dir: str) -> None:
         """Test addroute command with cancellation."""
@@ -152,17 +154,26 @@ setup(
         project_name = "test-project"
         route_name = "users"
 
-        # Create a dummy project directory
-        project_path = Path(temp_dir) / project_name
-        project_path.mkdir(exist_ok=True)
+        # Create a minimal fastkit project with an entrypoint
+        project_path = Path(temp_dir) / "test-project-cancel"
+        (project_path / "src").mkdir(parents=True, exist_ok=True)
+        (project_path / "src" / "main.py").write_text(
+            "from fastapi import FastAPI\n\napp = FastAPI()\n", encoding="utf-8"
+        )
+        (project_path / "setup.py").write_text(
+            "from setuptools import setup\n"
+            "setup(description='Created with FastAPI-fastkit')\n",
+            encoding="utf-8",
+        )
 
         # when
         result = self.runner.invoke(
-            fastkit_cli, ["addroute", route_name, project_name], input="N"
+            fastkit_cli, ["addroute", route_name, project_path.name], input="N"
         )
 
         # then
         assert "Operation cancelled" in result.output or "Aborted" in result.output
+        assert not (project_path / "src" / "api").exists()
 
     def test_startdemo_with_different_templates(self, temp_dir: str) -> None:
         """Test startdemo with different template types."""
@@ -170,9 +181,9 @@ setup(
         os.chdir(temp_dir)
 
         templates_to_test = [
-            "fastapi-async-crud",
+            "fastapi-default",
             "fastapi-custom-response",
-            "fastapi-dockerized",
+            "fastapi-sqlmodel",
         ]
 
         for template in templates_to_test:
@@ -266,10 +277,9 @@ def read_root():
         expected_templates = [
             "fastapi-default",
             "fastapi-empty",
-            "fastapi-dockerized",
-            "fastapi-async-crud",
             "fastapi-custom-response",
-            "fastapi-psql-orm",
+            "fastapi-sqlmodel",
+            "fastapi-domain-starter",
         ]
 
         # At least some templates should be listed
@@ -300,8 +310,9 @@ def read_root():
         )
 
         # then
-        # Should handle invalid template gracefully
-        assert result.exit_code in [0, 1]
+        # Refused: an unknown template is a failure, reported without a traceback
+        assert result.exit_code == 1
+        assert result.exception is None or isinstance(result.exception, SystemExit)
 
     def test_init_with_existing_directory(self, temp_dir: str) -> None:
         """Test init command when directory already exists."""

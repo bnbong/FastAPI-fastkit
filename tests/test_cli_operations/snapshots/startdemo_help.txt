@@ -1,0 +1,34 @@
+Usage: fastkit startdemo [OPTIONS] [TEMPLATE]
+
+  Alias of 'fastkit init --template', kept for scripts written for fastkit 1.x.
+
+  Create a new FastAPI project from templates and inject metadata.
+
+  Exits with status 1 when it refuses to run (unknown template, invalid project name, existing
+  project directory, in-place overwrite without a terminal or --yes) or generation fails. Declining
+  a confirmation prompt exits with status 0.
+
+  Non-interactive use:
+      fastkit startdemo fastapi-default --project-name demo --author me \
+          --author-email me@example.com --description demo \
+          --package-manager uv -y </dev/null
+
+Options:
+  --project-name TEXT             The name of the new FastAPI project.
+  --author TEXT                   The name of the project author (with -y: git config user.name).
+  --author-email TEXT             The email of the project author (with -y: git config user.email).
+  --description TEXT              The description of the new FastAPI project (with -y: empty).
+  --package-manager [pip|uv|pdm|poetry]
+                                  Package manager to use for the project.
+  --dry-run                       Show the files and packages that would be created, without writing
+                                  anything.
+  --no-venv                       Skip virtual environment creation (implies no dependency
+                                  installation).
+  --no-install                    Skip dependency installation.
+  -y, --yes                       Use the defaults instead of asking, as 'init -y' does: author and
+                                  email from git config, an empty description, uv when installed
+                                  (else pip), a new project folder; create the project without
+                                  asking and, when deploying in place, overwrite existing files.
+                                  Without a terminal, answers piped in are still read in the 1.x
+                                  order; a question left without an answer takes its default.
+  --help                          Show this message and exit.

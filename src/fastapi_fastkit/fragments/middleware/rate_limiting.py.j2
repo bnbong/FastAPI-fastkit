@@ -1,0 +1,142 @@
+{% include "header.j2" %}
+"""Rate limiting: one default limit for every request, stricter limits per route.
+
+``RATE_LIMIT_DEFAULT`` (for example ``"100/minute"``) applies to every HTTP
+request, counted per client address. An endpoint that needs a tighter budget
+adds a dependency::
+
+    @router.post("/login", dependencies=[Depends(RateLimit("5/minute"))])
+
+Over the limit the client gets ``429 Too Many Requests`` with a
+``Retry-After`` header. A per-route limit counts per route template
+(``/items/{item_id}``), so every item shares one budget.
+
+Clients are counted by address. An IPv6 client usually controls a whole
+``/64`` network (its addresses are free to rotate), so IPv6 addresses are
+counted per ``/64``; IPv4 addresses are counted one by one.
+
+Counters live in ``RATE_LIMIT_STORAGE_URI``. ``async+memory://`` counts per
+process (the ``limits`` library drops each counter when its window ends, so
+memory follows the number of clients seen in one window); with several
+workers or replicas use a shared store such as
+``async+redis://localhost:6379/0`` (install ``limits[async-redis]``).
+
+Proxies: the client address is ``request.client.host``. Behind a reverse
+proxy or load balancer that is the proxy's address, so every client would
+share one budget. Start uvicorn with ``--proxy-headers
+--forwarded-allow-ips=<proxy address>`` so the address is taken from
+``X-Forwarded-For``, and only trust that header from your own proxy: any
+client can send it.
+
+Built on the ``limits`` library directly: slowapi's ``SlowAPIMiddleware``
+cannot find the endpoints of routers added with ``include_router`` on current
+FastAPI versions and silently leaves them unlimited.
+"""
+
+import ipaddress
+import math
+import time
+
+from fastapi import FastAPI, HTTPException, Request, status
+from limits import RateLimitItem, parse
+from limits.aio.strategies import FixedWindowRateLimiter
+from limits.storage import storage_from_string
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from {{ settings_module }} import settings
+
+TOO_MANY_REQUESTS = "Too many requests"
+
+
+class RateLimiter:
+    """Counts requests per key in fixed windows."""
+
+    def __init__(self, storage_uri: str) -> None:
+        self._storage_uri = storage_uri
+        self.reset()
+
+    def reset(self) -> None:
+        """Start over with a fresh storage (clears ``async+memory://`` counters)."""
+        self._strategy = FixedWindowRateLimiter(storage_from_string(self._storage_uri))
+
+    async def hit(self, limit: RateLimitItem, *identifiers: str) -> float | None:
+        """Count one request; return the seconds to wait when over the limit."""
+        if await self._strategy.hit(limit, *identifiers):
+            return None
+        stats = await self._strategy.get_window_stats(limit, *identifiers)
+        return max(stats.reset_time - time.time(), 0.0)
+
+
+limiter = RateLimiter(settings.RATE_LIMIT_STORAGE_URI)
+
+
+def _retry_after(seconds: float) -> dict[str, str]:
+    return {"Retry-After": str(max(math.ceil(seconds), 1))}
+
+
+def client_key(host: str | None) -> str:
+    """The counter key of a client address: IPv6 per ``/64``, IPv4 as is."""
+    if not host:
+        return "unknown"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host  # not an IP address (a test client, a Unix socket)
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped is not None:
+            return str(address.ipv4_mapped)
+        return str(ipaddress.IPv6Network(f"{address}/64", strict=False))
+    return str(address)
+
+
+# A middleware sees every request before the endpoints and can answer it itself.
+# https://fastapi.tiangolo.com/tutorial/middleware/
+class RateLimitMiddleware:
+    """Apply one limit to every HTTP request (WebSocket traffic is not counted)."""
+
+    def __init__(self, app: ASGIApp, limit: RateLimitItem) -> None:
+        self.app = app
+        self.limit = limit
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        client = scope.get("client")
+        retry_after = await limiter.hit(
+            self.limit, "default", client_key(client[0] if client else None)
+        )
+        if retry_after is None:
+            await self.app(scope, receive, send)
+            return
+        response = JSONResponse(
+            {"detail": TOO_MANY_REQUESTS},
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            headers=_retry_after(retry_after),
+        )
+        await response(scope, receive, send)
+
+
+class RateLimit:
+    """Dependency enforcing a stricter limit on one endpoint, per client."""
+
+    def __init__(self, limit: str) -> None:
+        self.limit = parse(limit)
+
+    async def __call__(self, request: Request) -> None:
+        route = request.scope.get("route")
+        path = getattr(route, "path", request.url.path)
+        address = client_key(request.client.host if request.client else None)
+        retry_after = await limiter.hit(self.limit, path, address)
+        if retry_after is not None:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=TOO_MANY_REQUESTS,
+                headers=_retry_after(retry_after),
+            )
+
+
+def setup_rate_limiting(app: FastAPI) -> None:
+    """Limit every request to ``settings.RATE_LIMIT_DEFAULT`` per client."""
+    app.add_middleware(RateLimitMiddleware, limit=parse(settings.RATE_LIMIT_DEFAULT))

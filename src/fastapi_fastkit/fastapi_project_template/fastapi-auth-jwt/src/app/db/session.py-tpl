@@ -1,19 +1,30 @@
 # --------------------------------------------------------------------------
-# Engine / session factory.
+# Engine / session factory and the transaction helper.
 #
 # SQLite needs ``check_same_thread=False`` because FastAPI runs sync
-# dependencies in a threadpool; PostgreSQL takes no extra arguments.
+# dependencies in a threadpool; PostgreSQL gets a connect timeout so an
+# unreachable server fails fast instead of after the OS TCP timeout.
+#
+# Transactions belong to the services: repositories only stage changes, and
+# each service method wraps its writes in ``atomic(session)``. The request
+# session dependency never commits; it rolls back when a request fails.
 # --------------------------------------------------------------------------
-from collections.abc import Generator
-from typing import Any, Dict
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
+from typing import Any
 
 from sqlmodel import Session, SQLModel, create_engine
 
 from src.app.core.config import settings
 
-_connect_args: Dict[str, Any] = {}
+#: Seconds psycopg may spend opening a connection (libpq's minimum is 2).
+CONNECT_TIMEOUT_SECONDS = 5
+
+_connect_args: dict[str, Any] = {}
 if settings.DATABASE_URL.startswith("sqlite"):
     _connect_args = {"check_same_thread": False}
+elif settings.DATABASE_URL.startswith("postgresql"):
+    _connect_args = {"connect_timeout": CONNECT_TIMEOUT_SECONDS}
 
 engine = create_engine(settings.DATABASE_URL, connect_args=_connect_args)
 
@@ -31,6 +42,22 @@ def create_db_and_tables() -> None:
     SQLModel.metadata.create_all(engine)
 
 
+@contextmanager
+def atomic(session: Session) -> Iterator[None]:
+    """Commit everything staged inside the block once, or roll it all back."""
+    try:
+        yield
+        session.commit()
+    except BaseException:
+        session.rollback()
+        raise
+
+
 def get_session() -> Generator[Session, None, None]:
+    """Yield a request-scoped session; roll back what a failed request left."""
     with Session(engine) as session:
-        yield session
+        try:
+            yield session
+        except Exception:
+            session.rollback()
+            raise

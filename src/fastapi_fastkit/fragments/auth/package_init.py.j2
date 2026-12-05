@@ -1,0 +1,45 @@
+{% include "header.j2" %}
+{% if auth_kind == "jwt" %}
+"""Authentication: OAuth2 password flow with JWT access tokens.
+
+``POST {API_V1_PREFIX}/auth/register`` creates an account,
+``POST {API_V1_PREFIX}/auth/token`` exchanges email and password for a
+bearer token, and ``GET {API_V1_PREFIX}/users/me`` returns the account the
+token belongs to. Protect your own routes with the :data:`CurrentUser`
+dependency from ``dependencies.py``. Tokens are signed with ``SECRET_KEY``
+from the project settings.
+{% elif auth_kind == "session" %}
+"""Authentication: signed cookie sessions.
+
+``POST {API_V1_PREFIX}/auth/register`` creates an account,
+``POST {API_V1_PREFIX}/auth/login`` stores the account id in the session
+cookie, ``POST {API_V1_PREFIX}/auth/logout`` ends every session of the
+account, and ``GET {API_V1_PREFIX}/users/me`` returns the signed-in account.
+Protect your own routes with the :data:`CurrentUser` dependency from
+``dependencies.py``. The cookie is signed with ``SECRET_KEY`` from the
+project settings.
+{% elif auth_kind == "oauth2" %}
+"""Authentication: OAuth2 social login (Google, GitHub) built on Authlib.
+
+``GET {API_V1_PREFIX}/auth/login/{provider}`` redirects to the provider,
+``GET {API_V1_PREFIX}/auth/callback/{provider}`` stores the profile in the
+signed session cookie, ``GET {API_V1_PREFIX}/users/me`` returns it and
+``POST {API_V1_PREFIX}/auth/logout`` clears it. A provider is available once
+its ``<PROVIDER>_CLIENT_ID`` and ``<PROVIDER>_CLIENT_SECRET`` are set (and,
+unless ``ENVIRONMENT=development``, ``OAUTH_REDIRECT_BASE_URL``).
+{% else %}
+"""Authentication with FastAPI-Users (SQLAlchemy backend, JWT bearer tokens).
+
+The library's standard routers are mounted under ``API_V1_PREFIX``:
+``/auth/jwt/login``, ``/auth/jwt/logout``, ``/auth/register`` and
+``/users/me`` (plus the superuser-only ``/users/{id}`` routes). Protect your
+own routes with :data:`CurrentUser` from ``users.py``. Status codes and
+headers are the library's (see ``router.py`` for where they differ from the
+rest of the project).
+{% endif %}
+{% if backend == "memory" %}
+
+Accounts live in memory (``repository.py``): they are lost on every restart
+and each worker process has its own copy. Select a database to keep them.
+{% endif %}
+"""

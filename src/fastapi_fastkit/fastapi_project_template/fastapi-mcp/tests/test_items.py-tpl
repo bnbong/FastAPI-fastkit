@@ -1,95 +1,259 @@
 """
 Tests for items API endpoints.
 """
+
+import pytest
 from fastapi.testclient import TestClient
 
+from src.core.config import settings
 
-def test_get_items(client: TestClient):
-    """Test getting items without authentication."""
-    response = client.get("/api/v1/items/")
+ITEMS_URL = f"{settings.API_V1_PREFIX}/items"
+
+
+def _create(client: TestClient, headers, **overrides):
+    body = {"name": "Thing", "price": 10.0, **overrides}
+    response = client.post(ITEMS_URL, json=body, headers=headers)
+    assert response.status_code == 201
+    return response.json()
+
+
+# --- read policy: public, credentials never change the result --------------
+
+
+def test_list_items_envelope(client: TestClient):
+    response = client.get(ITEMS_URL)
     assert response.status_code == 200
-    data = response.json()
-    assert "items" in data
-    assert "total" in data
-    assert "page" in data
-    assert "page_size" in data
+    body = response.json()
+    assert set(body) == {"items", "total", "limit", "offset"}
+    assert (body["total"], body["limit"], body["offset"]) == (3, 20, 0)
+    assert [item["id"] for item in body["items"]] == [1, 2, 3]
 
 
-def test_get_items_with_pagination(client: TestClient):
-    """Test getting items with pagination."""
-    response = client.get("/api/v1/items/?page=1&page_size=2")
+def test_collection_path_has_no_trailing_slash_redirect(client: TestClient):
+    assert client.get(ITEMS_URL, follow_redirects=False).status_code == 200
+
+
+def test_list_items_pagination_window(client: TestClient):
+    body = client.get(ITEMS_URL, params={"limit": 1, "offset": 1}).json()
+    assert body["total"] == 3
+    assert [item["id"] for item in body["items"]] == [2]
+
+
+@pytest.mark.parametrize("params", [{"limit": 0}, {"limit": 101}, {"offset": -1}])
+def test_list_items_rejects_out_of_range_pagination(client: TestClient, params):
+    assert client.get(ITEMS_URL, params=params).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Authorization": "Bearer garbage"},
+        {"Authorization": "Bearer test-mcp-api-key"},
+    ],
+    ids=["anonymous", "invalid-token", "non-jwt-credential"],
+)
+def test_reads_ignore_credentials(client: TestClient, headers):
+    anonymous_list = client.get(ITEMS_URL).json()
+    assert client.get(ITEMS_URL, headers=headers).json() == anonymous_list
+    assert client.get(f"{ITEMS_URL}/3", headers=headers).status_code == 200
+
+
+def test_authenticated_reads_see_the_same_collection(client: TestClient, auth_headers):
+    """Signing in never narrows the collection or hides another user's item."""
+    assert (
+        client.get(ITEMS_URL, headers=auth_headers).json()
+        == client.get(ITEMS_URL).json()
+    )
+    response = client.get(f"{ITEMS_URL}/3", headers=auth_headers)
     assert response.status_code == 200
-    data = response.json()
-    assert len(data["items"]) <= 2
-    assert data["page"] == 1
-    assert data["page_size"] == 2
-
-
-def test_get_item_by_id(client: TestClient):
-    """Test getting a specific item by ID."""
-    response = client.get("/api/v1/items/1")
-    assert response.status_code == 200
-    data = response.json()
-    assert data["id"] == 1
-    assert "name" in data
-    assert "price" in data
+    assert response.json()["owner_id"] == "user2"
 
 
 def test_get_item_not_found(client: TestClient):
-    """Test getting a non-existent item."""
-    response = client.get("/api/v1/items/999")
+    response = client.get(f"{ITEMS_URL}/999")
     assert response.status_code == 404
+    assert response.json() == {"detail": "Item not found"}
+
+
+# --- create ------------------------------------------------------------------
 
 
 def test_create_item_without_auth(client: TestClient, test_item):
-    """Test creating item without authentication."""
-    response = client.post("/api/v1/items/", json=test_item)
+    response = client.post(ITEMS_URL, json=test_item)
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_create_item_with_invalid_token(client: TestClient, test_item):
+    response = client.post(
+        ITEMS_URL, json=test_item, headers={"Authorization": "Bearer garbage"}
+    )
     assert response.status_code == 401
 
 
-def test_create_item_with_auth(client: TestClient, test_item, auth_headers):
-    """Test creating item with authentication."""
-    response = client.post("/api/v1/items/", json=test_item, headers=auth_headers)
+def test_create_item_inactive_user_forbidden(
+    client: TestClient, test_item, headers_for
+):
+    response = client.post(
+        ITEMS_URL, json=test_item, headers=headers_for("inactive_user")
+    )
+    assert response.status_code == 403
+
+
+def test_create_item_returns_201_and_location(
+    client: TestClient, test_item, auth_headers
+):
+    response = client.post(ITEMS_URL, json=test_item, headers=auth_headers)
     assert response.status_code == 201
-    data = response.json()
-    assert data["name"] == test_item["name"]
-    assert data["price"] == test_item["price"]
-    assert "id" in data
-    assert "owner_id" in data
+    created = response.json()
+    assert created == {**test_item, "id": 4, "owner_id": "test_user"}
+    location = response.headers["location"]
+    assert location.endswith(f"{ITEMS_URL}/4")
+    assert client.get(location).json() == created
 
 
 def test_create_item_invalid_data(client: TestClient, auth_headers):
-    """Test creating item with invalid data."""
-    invalid_item = {
-        "name": "",  # Empty name should fail
-        "price": -10,  # Negative price should fail
-    }
-    response = client.post("/api/v1/items/", json=invalid_item, headers=auth_headers)
+    response = client.post(
+        ITEMS_URL, json={"name": "", "price": -10}, headers=auth_headers
+    )
     assert response.status_code == 422
 
 
-def test_update_item_without_auth(client: TestClient):
-    """Test updating item without authentication."""
-    update_data = {"name": "Updated Item"}
-    response = client.put("/api/v1/items/1", json=update_data)
-    assert response.status_code == 401
+# --- replace (PUT) and update (PATCH) ---------------------------------------
 
 
-def test_update_item_with_auth(client: TestClient, auth_headers):
-    """Test updating item with authentication."""
-    update_data = {"name": "Updated Item", "price": 199.99}
-    response = client.put("/api/v1/items/1", json=update_data, headers=auth_headers)
-    # Note: This might fail if the item doesn't belong to the test user
-    # In a real scenario, you would need proper test data setup
+def test_put_replaces_every_field(client: TestClient, auth_headers):
+    created = _create(client, auth_headers, description="old", tax=1.0)
+    response = client.put(
+        f"{ITEMS_URL}/{created['id']}",
+        json={"name": "New", "price": 20.0},
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": created["id"],
+        "owner_id": "test_user",
+        "name": "New",
+        "price": 20.0,
+        "description": None,
+        "tax": None,
+    }
 
 
-def test_delete_item_without_auth(client: TestClient):
-    """Test deleting item without authentication."""
-    response = client.delete("/api/v1/items/1")
-    assert response.status_code == 401
+def test_put_requires_the_full_body(client: TestClient, auth_headers):
+    created = _create(client, auth_headers)
+    response = client.put(
+        f"{ITEMS_URL}/{created['id']}", json={"name": "Only"}, headers=auth_headers
+    )
+    assert response.status_code == 422
+    assert client.get(f"{ITEMS_URL}/{created['id']}").json() == created
 
 
-def test_delete_item_not_found(client: TestClient, auth_headers):
-    """Test deleting non-existent item."""
-    response = client.delete("/api/v1/items/999", headers=auth_headers)
-    assert response.status_code == 404
+def test_put_rejects_null_name_without_mutating(client: TestClient, auth_headers):
+    created = _create(client, auth_headers)
+    response = client.put(
+        f"{ITEMS_URL}/{created['id']}",
+        json={"name": None, "price": 1.0},
+        headers=auth_headers,
+    )
+    assert response.status_code == 422
+    assert client.get(f"{ITEMS_URL}/{created['id']}").json() == created
+
+
+def test_patch_changes_only_sent_fields(client: TestClient, auth_headers):
+    created = _create(client, auth_headers, description="keep", tax=1.0)
+    response = client.patch(
+        f"{ITEMS_URL}/{created['id']}", json={"price": 15.0}, headers=auth_headers
+    )
+    assert response.status_code == 200
+    assert response.json() == {**created, "price": 15.0}
+
+
+def test_patch_null_clears_a_nullable_field(client: TestClient, auth_headers):
+    created = _create(client, auth_headers, description="drop me")
+    response = client.patch(
+        f"{ITEMS_URL}/{created['id']}", json={"description": None}, headers=auth_headers
+    )
+    assert response.status_code == 200
+    assert response.json()["description"] is None
+
+
+@pytest.mark.parametrize("field", ["name", "price"])
+def test_patch_rejects_null_for_required_fields(
+    client: TestClient, auth_headers, field
+):
+    created = _create(client, auth_headers)
+    response = client.patch(
+        f"{ITEMS_URL}/{created['id']}", json={field: None}, headers=auth_headers
+    )
+    assert response.status_code == 422
+    assert client.get(f"{ITEMS_URL}/{created['id']}").json() == created
+
+
+def test_write_without_auth(client: TestClient):
+    assert (
+        client.put(f"{ITEMS_URL}/1", json={"name": "x", "price": 1}).status_code == 401
+    )
+    assert client.patch(f"{ITEMS_URL}/1", json={"name": "x"}).status_code == 401
+    assert client.delete(f"{ITEMS_URL}/1").status_code == 401
+
+
+def test_write_someone_elses_item_is_forbidden(client: TestClient, auth_headers):
+    """Seed item 1 belongs to user1, not to the test user."""
+    url = f"{ITEMS_URL}/1"
+    before = client.get(url).json()
+    assert (
+        client.put(
+            url, json={"name": "x", "price": 1}, headers=auth_headers
+        ).status_code
+        == 403
+    )
+    assert (
+        client.patch(url, json={"name": "x"}, headers=auth_headers).status_code == 403
+    )
+    assert client.delete(url, headers=auth_headers).status_code == 403
+    assert client.get(url).json() == before
+
+
+def test_write_unknown_item_returns_404(client: TestClient, auth_headers):
+    url = f"{ITEMS_URL}/999"
+    for response in (
+        client.put(url, json={"name": "x", "price": 1}, headers=auth_headers),
+        client.patch(url, json={"name": "x"}, headers=auth_headers),
+        client.delete(url, headers=auth_headers),
+    ):
+        assert response.status_code == 404
+        assert response.json() == {"detail": "Item not found"}
+
+
+# --- delete ------------------------------------------------------------------
+
+
+def test_delete_own_item_returns_204(client: TestClient, auth_headers):
+    created = _create(client, auth_headers)
+    response = client.delete(f"{ITEMS_URL}/{created['id']}", headers=auth_headers)
+    assert response.status_code == 204
+    assert response.content == b""
+    assert client.get(f"{ITEMS_URL}/{created['id']}").status_code == 404
+
+
+def test_store_is_reset_between_tests(client: TestClient):
+    """The previous tests created items; this one still sees the seed data."""
+    assert client.get(ITEMS_URL).json()["total"] == 3
+
+
+def test_openapi_declares_error_responses(client: TestClient):
+    paths = client.get("/openapi.json").json()["paths"]
+    item = paths[f"{ITEMS_URL}/{{item_id}}"]
+    assert set(item["get"]["responses"]) >= {"200", "404"}
+    for method in ("put", "patch", "delete"):
+        assert set(item[method]["responses"]) >= {"401", "403", "404"}
+    assert set(paths[ITEMS_URL]["post"]["responses"]) >= {"201", "401"}
+
+
+def test_openapi_documents_www_authenticate_on_401(client: TestClient):
+    """Every documented 401 tells the client which authentication scheme to use."""
+    paths = client.get("/openapi.json").json()["paths"]
+    unauthorized = paths[ITEMS_URL]["post"]["responses"]["401"]
+    assert "WWW-Authenticate" in unauthorized["headers"]

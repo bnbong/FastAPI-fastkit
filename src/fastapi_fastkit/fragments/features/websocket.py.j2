@@ -1,13 +1,29 @@
 {% include "header.j2" %}
-"""WebSocket endpoint with a broadcast-capable connection manager."""
+"""WebSocket endpoint with a broadcast-capable connection manager.
+
+:data:`router` serves the WebSocket itself at the application root
+(``/ws``); :data:`api_router` holds its HTTP companion and is mounted under
+the versioned API prefix (``GET /api/v1/connections``).
+
+Each text message gets a personal echo (``you wrote: ...``) and is relayed
+to every *other* client (``someone wrote: ...``). Binary frames and text
+longer than :data:`MAX_MESSAGE_CHARS` are refused with close code 1003 /
+1009; however a connection ends, it is removed from the manager. (The
+server reads a frame completely before this check: uvicorn caps frames with
+``--ws-max-size``, 16 MiB by default; lower it to match.)
+"""
 
 import logging
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["WebSocket"])
+router = APIRouter(tags=["websocket"])
+api_router = APIRouter(prefix="/connections", tags=["websocket"])
+
+#: Longest text message accepted, in characters.
+MAX_MESSAGE_CHARS = 4096
 
 
 class ConnectionManager:
@@ -30,38 +46,58 @@ class ConnectionManager:
         """Send a message to a single client."""
         await websocket.send_text(message)
 
-    async def broadcast(self, message: str) -> None:
-        """Send a message to every connected client.
+    async def broadcast(self, message: str, exclude: WebSocket | None = None) -> None:
+        """Send a message to every connected client except ``exclude``.
 
         Clients that fail mid-broadcast are dropped rather than aborting the
         whole fan-out.
         """
         for connection in list(self.active_connections):
+            if connection is exclude:
+                continue
             try:
                 await connection.send_text(message)
-            except Exception:  # pragma: no cover - transport level failure
-                logger.warning("dropping dead websocket connection")
+            except Exception:
+                logger.warning("dropping dead websocket connection", exc_info=True)
                 self.disconnect(connection)
 
 
 manager = ConnectionManager()
 
 
+# A WebSocket endpoint keeps the connection open and exchanges messages both ways.
+# https://fastapi.tiangolo.com/advanced/websockets/
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
-    """Echo the sender and broadcast every message to the other clients."""
+    """Echo each text message to its sender and relay it to the other clients."""
     await manager.connect(websocket)
     try:
         while True:
-            data = await websocket.receive_text()
-            await manager.send_personal_message(f"you wrote: {data}", websocket)
-            await manager.broadcast(f"someone wrote: {data}")
+            message = await websocket.receive()
+            if message["type"] == "websocket.disconnect":
+                break
+            text = message.get("text")
+            if text is None:
+                await websocket.close(
+                    code=status.WS_1003_UNSUPPORTED_DATA,
+                    reason="only text messages are accepted",
+                )
+                break
+            if len(text) > MAX_MESSAGE_CHARS:
+                await websocket.close(
+                    code=status.WS_1009_MESSAGE_TOO_BIG, reason="message too long"
+                )
+                break
+            await manager.send_personal_message(f"you wrote: {text}", websocket)
+            await manager.broadcast(f"someone wrote: {text}", exclude=websocket)
     except WebSocketDisconnect:
+        pass
+    finally:
         manager.disconnect(websocket)
-        await manager.broadcast("a client left the chat")
+    await manager.broadcast("a client left the chat")
 
 
-@router.get("/api/v1/ws/connections")
+@api_router.get("")
 async def connection_count() -> dict[str, int]:
     """How many clients are currently connected."""
     return {"active_connections": len(manager.active_connections)}

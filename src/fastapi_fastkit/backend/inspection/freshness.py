@@ -27,6 +27,8 @@ PYPI_TIMEOUT = 5
 _VERSION_RE = re.compile(r"(\d+)\.(\d+)")
 #: Only exact/lower-bound pins carry a meaningful "current version".
 _PIN_OPERATORS = ("==", ">=", "~=")
+#: Template requirements files whose pins are checked, in order.
+REQUIREMENTS_FILES = ("requirements.txt-tpl", "requirements-dev.txt-tpl")
 
 
 def _pinned_version(requirement: str) -> Tuple[str, str]:
@@ -69,8 +71,12 @@ def _collect_pins(ctx: InspectionContext) -> Dict[str, str]:
     """Map package name -> pinned version from the template's metadata files."""
     pins: Dict[str, str] = {}
 
-    requirements_path = ctx.template_path / "requirements.txt-tpl"
-    if requirements_path.exists():
+    # Runtime pins, then the dev pins that templates with a split
+    # requirements file keep next to them.
+    for file_name in REQUIREMENTS_FILES:
+        requirements_path = ctx.template_path / file_name
+        if not requirements_path.exists():
+            continue
         try:
             with open(requirements_path, encoding="utf-8") as f:
                 lines = f.read().splitlines()
@@ -78,7 +84,8 @@ def _collect_pins(ctx: InspectionContext) -> Dict[str, str]:
             lines = []
         for line in lines:
             line = line.strip()
-            if not line or line.startswith("#"):
+            # Comments and option lines ("-r requirements.txt").
+            if not line or line.startswith(("#", "-")):
                 continue
             name, version = _pinned_version(line)
             if name and version:

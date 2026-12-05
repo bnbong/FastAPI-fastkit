@@ -8,6 +8,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Dict
 from unittest.mock import MagicMock, patch
@@ -16,6 +17,8 @@ from click.testing import CliRunner
 
 from fastapi_fastkit.cli import fastkit_cli
 from fastapi_fastkit.utils.platform import venv_python
+
+from .init_helpers import flat
 
 MINIMAL_CONFIG: Dict[str, Any] = {
     "project_name": "config-driven",
@@ -73,42 +76,58 @@ class TestConfigLoadErrorPaths(TestCLIBase):
 
         # then
         assert result.exit_code == 1
-        assert "takes a single choice, not a list" in result.output
+        assert "takes a single choice, not a list" in flat(result.output)
         assert not (tmp_path / "config-driven").exists()
 
 
 class TestSaveConfigOption(TestCLIBase):
-    """``--save-config`` and the interactive save-prompt path."""
+    """``--save-config`` on the level path; the save question is gone."""
 
-    def test_save_config_writes_selections_after_interactive_flow(
-        self, tmp_path: Path
-    ) -> None:
+    def test_save_config_writes_the_level_config(self, tmp_path: Path) -> None:
         # given
         os.chdir(tmp_path)
         save_path = tmp_path / "saved.config.json"
 
-        # when: the interactive builder is stubbed so this test only exercises
-        # the CLI's own save/scaffold wiring
-        with patch("fastapi_fastkit.cli.InteractiveConfigBuilder") as mock_builder_cls:
-            mock_builder_cls.return_value.run_interactive_flow.return_value = dict(
-                MINIMAL_CONFIG
-            )
-            result = self.runner.invoke(
-                fastkit_cli,
-                [
-                    "init",
-                    "--interactive",
-                    "--save-config",
-                    str(save_path),
-                    "--no-venv",
-                ],
-                input="Y\n",
-            )
+        # when
+        result = self.runner.invoke(
+            fastkit_cli,
+            [
+                "init",
+                "--project-name",
+                "saved-app",
+                "--level",
+                "layered",
+                "--save-config",
+                str(save_path),
+                "--no-venv",
+            ],
+        )
 
         # then
-        assert save_path.exists(), result.output
+        assert result.exit_code == 0, result.output
         saved = json.loads(save_path.read_text(encoding="utf-8"))
-        assert saved["project_name"] == "config-driven"
+        assert saved["project_name"] == "saved-app"
+        assert saved["level"] == "layered"
+        assert (tmp_path / "saved-app").is_dir()
+
+    def test_save_config_after_the_dialogue(
+        self, tmp_path: Path, terminal: None
+    ) -> None:
+        # given
+        os.chdir(tmp_path)
+        save_path = tmp_path / "saved.config.toml"
+
+        # when: name, level hello, no customising, create
+        result = self.runner.invoke(
+            fastkit_cli,
+            ["init", "--save-config", str(save_path), "--no-venv"],
+            input="dialogue-app\n\nn\n\n",
+        )
+
+        # then
+        assert result.exit_code == 0, result.output
+        assert "Save these selections" not in result.output
+        assert 'level = "hello"' in save_path.read_text(encoding="utf-8")
 
     def test_save_config_reports_unsupported_extension(self, tmp_path: Path) -> None:
         # given
@@ -116,77 +135,35 @@ class TestSaveConfigOption(TestCLIBase):
         save_path = tmp_path / "saved.config.ini"
 
         # when
-        with patch("fastapi_fastkit.cli.InteractiveConfigBuilder") as mock_builder_cls:
-            mock_builder_cls.return_value.run_interactive_flow.return_value = dict(
-                MINIMAL_CONFIG
-            )
-            result = self.runner.invoke(
-                fastkit_cli,
-                [
-                    "init",
-                    "--interactive",
-                    "--save-config",
-                    str(save_path),
-                    "--no-venv",
-                ],
-                input="Y\n",
-            )
+        result = self.runner.invoke(
+            fastkit_cli,
+            [
+                "init",
+                "--project-name",
+                "unsaved-app",
+                "--save-config",
+                str(save_path),
+                "--no-venv",
+            ],
+        )
 
-        # then
+        # then: a warning, and the project is still created
+        assert result.exit_code == 0, result.output
         assert "Could not save config file" in result.output
+        assert not save_path.exists()
+        assert (tmp_path / "unsaved-app").is_dir()
 
-    def test_interactive_cancel_returns_without_scaffolding(
-        self, tmp_path: Path
-    ) -> None:
+    def test_interactive_flag_has_no_effect(self, tmp_path: Path) -> None:
         # given
         os.chdir(tmp_path)
 
-        # when
-        with patch("fastapi_fastkit.cli.InteractiveConfigBuilder") as mock_builder_cls:
-            mock_builder_cls.return_value.run_interactive_flow.return_value = None
-            result = self.runner.invoke(fastkit_cli, ["init", "--interactive"])
+        # when: without a terminal --interactive still asks nothing
+        result = self.runner.invoke(fastkit_cli, ["init", "--interactive"])
 
         # then
-        assert result.exit_code == 0
+        assert result.exit_code == 1
+        assert "Missing --project-name" in result.output
         assert os.listdir(tmp_path) == []
-
-    def test_offer_config_save_prompts_when_stdin_is_a_tty_and_declined(
-        self, tmp_path: Path
-    ) -> None:
-        """``_offer_config_save`` asks (and saves nothing) for an interactive tty."""
-        # given
-        from fastapi_fastkit.cli import _offer_config_save
-
-        # when: a tty session that declines the save prompt
-        with (
-            patch("fastapi_fastkit.cli.stdin_is_interactive", return_value=True),
-            patch("fastapi_fastkit.cli.click.confirm", return_value=False) as confirm,
-        ):
-            _offer_config_save(dict(MINIMAL_CONFIG), None)
-
-        # then
-        confirm.assert_called_once()
-        assert not any(tmp_path.glob("*.json"))
-
-    def test_offer_config_save_prompts_for_a_path_when_confirmed(
-        self, tmp_path: Path
-    ) -> None:
-        """Confirming the prompt asks for a path and saves the config there."""
-        # given
-        from fastapi_fastkit.cli import _offer_config_save
-
-        save_path = tmp_path / "prompted.config.json"
-
-        # when
-        with (
-            patch("fastapi_fastkit.cli.stdin_is_interactive", return_value=True),
-            patch("fastapi_fastkit.cli.click.confirm", return_value=True),
-            patch("fastapi_fastkit.cli.click.prompt", return_value=str(save_path)),
-        ):
-            _offer_config_save(dict(MINIMAL_CONFIG), None)
-
-        # then
-        assert save_path.exists()
 
 
 class TestListTemplatesEdgeCases(TestCLIBase):
@@ -243,7 +220,9 @@ class TestStartdemoRejectionPaths(TestCLIBase):
         )
 
         # then
+        assert result.exit_code == 1
         assert "Invalid project name" in result.output
+        assert not (tmp_path / "1bad-name").exists()
 
     def test_existing_project_directory_is_rejected(self, tmp_path: Path) -> None:
         # given
@@ -268,6 +247,7 @@ class TestStartdemoRejectionPaths(TestCLIBase):
         )
 
         # then
+        assert result.exit_code == 1
         assert "already exists" in result.output
 
 
@@ -280,6 +260,7 @@ class TestAddrouteRejectionPaths(TestCLIBase):
         result = self.runner.invoke(fastkit_cli, ["addroute", "user", "does-not-exist"])
 
         # then
+        assert result.exit_code == 1
         assert "does not exist" in result.output
 
     def test_named_project_not_a_fastkit_project_is_reported(
@@ -293,6 +274,7 @@ class TestAddrouteRejectionPaths(TestCLIBase):
         result = self.runner.invoke(fastkit_cli, ["addroute", "user", "plain-dir"])
 
         # then
+        assert result.exit_code == 1
         assert "is not a FastAPI-fastkit project" in result.output
 
     def test_non_identifier_route_name_is_rejected(self, tmp_path: Path) -> None:
@@ -307,6 +289,7 @@ class TestAddrouteRejectionPaths(TestCLIBase):
         result = self.runner.invoke(fastkit_cli, ["addroute", "1-bad", "proj"])
 
         # then
+        assert result.exit_code == 1
         assert "not a valid Python identifier" in result.output
 
     def test_keyword_route_name_is_rejected(self, tmp_path: Path) -> None:
@@ -321,6 +304,7 @@ class TestAddrouteRejectionPaths(TestCLIBase):
         result = self.runner.invoke(fastkit_cli, ["addroute", "class", "proj"])
 
         # then
+        assert result.exit_code == 1
         assert "Python keyword" in result.output
 
     def test_add_new_route_exception_is_reported(self, tmp_path: Path) -> None:
@@ -340,6 +324,7 @@ class TestAddrouteRejectionPaths(TestCLIBase):
             )
 
         # then
+        assert result.exit_code == 1
         assert "Error during route addition" in result.output
 
 
@@ -423,13 +408,14 @@ class TestRunserverBranches(TestCLIBase):
                 str(tmp_path),
             ),
             patch("fastapi_fastkit.cli.subprocess.run") as mock_run,
+            patch("fastapi_fastkit.cli._current_python_has_uvicorn", return_value=True),
         ):
             result = self.runner.invoke(fastkit_cli, ["runserver"], input="Y\n")
 
-        # then
+        # then: uvicorn of the Python running fastkit, not the first on PATH
         assert "Starting FastAPI server" in result.output
         mock_run.assert_called_once()
-        assert mock_run.call_args[0][0][0] == "uvicorn"
+        assert mock_run.call_args[0][0][:3] == [sys.executable, "-m", "uvicorn"]
 
     def test_missing_interpreter_in_venv_declined_returns(self, tmp_path: Path) -> None:
         # given: a .venv directory exists, but has no python interpreter
@@ -463,15 +449,16 @@ class TestRunserverBranches(TestCLIBase):
                 str(tmp_path),
             ),
             patch("fastapi_fastkit.cli.subprocess.run") as mock_run,
+            patch("fastapi_fastkit.cli._current_python_has_uvicorn", return_value=True),
         ):
             result = self.runner.invoke(fastkit_cli, ["runserver"], input="Y\n")
 
-        # then: the server starts with the system ``uvicorn``, and the venv's
-        # missing interpreter is not put on the command line
+        # then: the server starts with the current Python's uvicorn, and the
+        # venv's missing interpreter is not put on the command line
         assert "Python interpreter not found" in result.output
         assert "Starting FastAPI server" in result.output
         command = mock_run.call_args[0][0]
-        assert command[:2] == ["uvicorn", "src.main:app"]
+        assert command[:4] == [sys.executable, "-m", "uvicorn", "src.main:app"]
         env = mock_run.call_args.kwargs["env"]
         assert env.get("PYTHONPATH") == os.environ.get("PYTHONPATH")
 
@@ -588,11 +575,16 @@ class TestRunserverBranches(TestCLIBase):
                 "fastapi_fastkit.cli.subprocess.run",
                 side_effect=subprocess.CalledProcessError(1, ["uvicorn"]),
             ),
+            patch("fastapi_fastkit.cli._current_python_has_uvicorn", return_value=True),
         ):
             result = self.runner.invoke(fastkit_cli, ["runserver"], input="Y\n")
 
-        # then
-        assert "Failed to start FastAPI server" in result.output
+        # then: a short error and the server's exit status, no traceback
+        assert "The FastAPI server stopped with exit status 1" in " ".join(
+            result.output.split()
+        )
+        assert "Traceback" not in result.output
+        assert result.exit_code == 1
 
     def test_file_not_found_with_venv_reports_uvicorn_missing_in_venv(
         self, tmp_path: Path
@@ -641,8 +633,9 @@ class TestRunserverBranches(TestCLIBase):
                 "fastapi_fastkit.cli.subprocess.run",
                 side_effect=FileNotFoundError("no such file"),
             ),
+            patch("fastapi_fastkit.cli._current_python_has_uvicorn", return_value=True),
         ):
             result = self.runner.invoke(fastkit_cli, ["runserver"], input="Y\n")
 
         # then
-        assert "uvicorn not found" in result.output
+        assert "Failed to run the current Python to start uvicorn" in result.output

@@ -1,0 +1,38 @@
+{
+  "template": "fastapi-default",
+  "preset": "classic-layered",
+  "features": [
+    "database:PostgreSQL",
+    "testing:Coverage"
+  ],
+  "package_manager": "uv",
+  "app_module": "src.main:app",
+  "runtime": [
+    "asyncpg",
+    "fastapi>=0.141.1",
+    "opentelemetry-api>=1.44.0,<1.46",
+    "pydantic-settings>=2.15.0",
+    "pydantic>=2.13.5",
+    "python-dotenv>=1.2.3",
+    "sqlalchemy[asyncio]",
+    "uvicorn[standard]>=0.52.4"
+  ],
+  "dev": [
+    "aiosqlite",
+    "httpx",
+    "httpx2",
+    "pytest",
+    "pytest-asyncio",
+    "pytest-cov"
+  ],
+  "overlay_files": [
+    "conftest.py",
+    "requirements-dev.txt",
+    "src/core/database.py",
+    "src/features/__init__.py",
+    "src/features/readiness.py",
+    "src/models/__init__.py",
+    "src/models/items.py",
+    "tests/test_readiness.py"
+  ]
+}

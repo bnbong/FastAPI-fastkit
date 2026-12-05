@@ -9,13 +9,14 @@ import threading
 from collections.abc import Callable, Generator
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, List, Optional, Tuple
+from typing import Any
 
 import pytest
 from sqlalchemy import func
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, SQLModel, create_engine, select
+
 from src.app.core.security import (
     REFRESH_TOKEN_TYPE,
     TokenError,
@@ -48,9 +49,14 @@ def engine_fixture(tmp_path: Path) -> Generator[Engine, None, None]:
 @pytest.fixture(name="user_id")
 def user_id_fixture(engine: Engine) -> int:
     with Session(engine) as session:
-        user = UserRepository(session).add(
-            User(email="carol@example.com", hashed_password=hash_password("pw-123456"))
-        )
+        repository = UserRepository(session)
+        with repository.atomic():
+            user = repository.add(
+                User(
+                    email="carol@example.com",
+                    hashed_password=hash_password("pw-123456"),
+                )
+            )
         assert user.id is not None
         return user.id
 
@@ -66,7 +72,7 @@ def _login(engine: Engine, user_id: int) -> str:
         return _service(session).issue_token_pair(user).refresh_token
 
 
-def _record(engine: Engine, refresh_token: str) -> Optional[RefreshToken]:
+def _record(engine: Engine, refresh_token: str) -> RefreshToken | None:
     jti = str(decode_token(refresh_token, REFRESH_TOKEN_TYPE)["jti"])
     with Session(engine) as session:
         return session.exec(select(RefreshToken).where(RefreshToken.jti == jti)).first()
@@ -105,11 +111,11 @@ def test_second_rotation_loses_when_its_check_ran_before_first_commit(
     with Session(engine) as session_a, Session(engine) as session_b:
         service_a = _service(session_a)
         service_b = _service(session_b)
-        results: List[Any] = []
+        results: list[Any] = []
 
         original_get = service_b.refresh_tokens.get_by_jti
 
-        def get_then_let_a_win(jti: str) -> Optional[RefreshToken]:
+        def get_then_let_a_win(jti: str) -> RefreshToken | None:
             record = original_get(jti)
             assert record is not None and record.revoked is False
             results.append(service_a.rotate(refresh_token))
@@ -135,7 +141,7 @@ def test_concurrent_rotations_of_same_token_only_one_succeeds(
     refresh_token = _login(engine, user_id)
     workers = 8
     barrier = threading.Barrier(workers)
-    outcomes: List[Tuple[str, Any]] = []
+    outcomes: list[tuple[str, Any]] = []
     lock = threading.Lock()
 
     def worker() -> None:
@@ -144,7 +150,7 @@ def test_concurrent_rotations_of_same_token_only_one_succeeds(
             barrier.wait()
             try:
                 pair = service.rotate(refresh_token)
-                outcome: Tuple[str, Any] = ("ok", pair)
+                outcome: tuple[str, Any] = ("ok", pair)
             except TokenError as exc:
                 outcome = ("rejected", exc)
             except Exception as exc:  # pragma: no cover - surfaced below
@@ -172,9 +178,9 @@ def test_failed_successor_insert_keeps_presented_token_valid(
     refresh_token = _login(engine, user_id)
     presented_jti = str(decode_token(refresh_token, REFRESH_TOKEN_TYPE)["jti"])
 
-    real_create: Callable[..., Tuple[str, str, Any]] = create_refresh_token
+    real_create: Callable[..., tuple[str, str, Any]] = create_refresh_token
 
-    def colliding_create(*args: Any, **kwargs: Any) -> Tuple[str, str, Any]:
+    def colliding_create(*args: Any, **kwargs: Any) -> tuple[str, str, Any]:
         # Reuse the presented jti so the successor INSERT violates the
         # unique constraint, after the revoke UPDATE already ran.
         token, _, expires_at = real_create(*args, **kwargs)

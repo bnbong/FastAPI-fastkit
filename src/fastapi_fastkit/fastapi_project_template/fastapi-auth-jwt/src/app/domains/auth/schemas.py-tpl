@@ -1,14 +1,27 @@
 # --------------------------------------------------------------------------
 # Auth API I/O schemas.
 # --------------------------------------------------------------------------
+from typing import Literal
+
 from pydantic import BaseModel
 
 
 class TokenPair(BaseModel):
+    """Token response (RFC 6749 section 5.1) plus the rotating refresh token."""
+
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
+    #: Lifetime of the access token in seconds.
+    expires_in: int
 
 
 class RefreshRequest(BaseModel):
     refresh_token: str
+
+
+class OAuth2Error(BaseModel):
+    """Error response of the token endpoints (RFC 6749 section 5.2)."""
+
+    error: Literal["invalid_grant"]
+    error_description: str

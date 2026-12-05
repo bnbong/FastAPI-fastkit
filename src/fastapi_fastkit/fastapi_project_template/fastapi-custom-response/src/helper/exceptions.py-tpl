@@ -1,12 +1,30 @@
 # --------------------------------------------------------------------------
 # The module defines custom Backend Application Exception class, overrides basic Exception.
+#
+# ``register_exception_handlers`` makes every error path answer with the
+# response envelope: ``InternalException``, any ``HTTPException`` (including
+# the unknown-route 404 and the 405 Starlette raises), request validation
+# errors (422) and unhandled exceptions (500, details logged, never sent).
 # --------------------------------------------------------------------------
-from datetime import datetime, timezone
+import logging
+from collections.abc import Mapping
 from enum import Enum
+from http import HTTPStatus
+from typing import Any
 
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from src.schemas.base import ResponseSchema
+from src.schemas.base import (
+    ErrorResponse,
+    FieldError,
+    ValidationErrorResponse,
+    utc_timestamp,
+)
+
+logger = logging.getLogger(__name__)
 
 
 class ErrorCode(Enum):
@@ -51,53 +69,104 @@ class ErrorCode(Enum):
         self.status_code = status_code
 
 
-class ExceptionSchema(BaseModel):
-    timestamp: str = Field(
-        ...,
-        description="Timestamp of the error occurred.",
-    )
-    status: int = Field(..., description="HTTP status code of the error")
-    code: str = Field(
-        ...,
-        description="Server identification code of the error.",
-    )
-    message: str = Field(
-        ...,
-        description="Message content of the error.",
-    )
-    path: str = Field(
-        ...,
-        description="Path where the error occurred.",
-    )
-
-    class ConfigDict:
-        json_schema_extra = {
-            "example": {
-                "default": {
-                    "timestamp": "2023-02-10T01:00:00.000Z",
-                    "status": 500,
-                    "code": "SEVR-000",
-                    "path": "/v1/<some/endpoint>",
-                    "message": "ERROR : Unknown error occurred in server logic.",
-                }
-            }
-        }
+def code_for_status(status_code: int) -> str:
+    """Generic error code for an HTTP status (the first matching ErrorCode)."""
+    for error_code in ErrorCode:
+        if error_code.status_code == status_code:
+            return error_code.code
+    return f"HTTP-{status_code}"
 
 
 class InternalException(Exception):
+    """Raise this from application code to answer with a specific ErrorCode."""
+
     def __init__(self, message: str, error_code: ErrorCode):
-        self.timestamp = (
-            datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        )
+        super().__init__(message)
         self.status = error_code.status_code
         self.error_code = error_code.code
-        self.message = f"ERROR : {message}"
+        self.message = message
 
-    def to_response(self, path: str) -> ResponseSchema[str]:
-        return ResponseSchema(
-            timestamp=self.timestamp,
-            status=self.status,
-            code=self.error_code,
-            path=path,
-            message=self.message,
-        )
+
+def error_responses(*status_codes: int) -> dict[int | str, dict[str, Any]]:
+    """Build ``responses=`` entries documenting enveloped error bodies."""
+    return {
+        code: {
+            "model": ValidationErrorResponse if code == 422 else ErrorResponse,
+            "description": HTTPStatus(code).phrase,
+        }
+        for code in status_codes
+    }
+
+
+def _error(
+    request: Request,
+    status_code: int,
+    code: str,
+    message: str,
+    headers: Mapping[str, str] | None = None,
+) -> JSONResponse:
+    body = ErrorResponse(
+        timestamp=utc_timestamp(),
+        status=status_code,
+        code=code,
+        path=request.url.path,
+        message=message,
+    )
+    return JSONResponse(
+        status_code=status_code, content=body.model_dump(), headers=headers
+    )
+
+
+async def internal_exception_handler(
+    request: Request, exc: InternalException
+) -> JSONResponse:
+    return _error(request, exc.status, exc.error_code, exc.message)
+
+
+async def http_exception_handler(
+    request: Request, exc: StarletteHTTPException
+) -> JSONResponse:
+    return _error(
+        request,
+        exc.status_code,
+        code_for_status(exc.status_code),
+        str(exc.detail),
+        headers=exc.headers,
+    )
+
+
+async def validation_exception_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    body = ValidationErrorResponse(
+        timestamp=utc_timestamp(),
+        status=422,
+        code=ErrorCode.UNPROCESSABLE.code,
+        path=request.url.path,
+        message=[
+            FieldError(loc=list(error["loc"]), msg=error["msg"], type=error["type"])
+            for error in exc.errors()
+        ],
+    )
+    return JSONResponse(status_code=422, content=body.model_dump())
+
+
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    # The exception text can leak internals, so it goes to the log only.
+    logger.exception(
+        "Unhandled error on %s %s", request.method, request.url.path, exc_info=exc
+    )
+    return _error(
+        request,
+        500,
+        ErrorCode.UNKNOWN_ERROR.code,
+        "Internal server error",
+    )
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    """Answer every error path with the response envelope."""
+    app.exception_handler(InternalException)(internal_exception_handler)
+    app.exception_handler(StarletteHTTPException)(http_exception_handler)
+    app.exception_handler(RequestValidationError)(validation_exception_handler)
+    app.exception_handler(Exception)(unhandled_exception_handler)

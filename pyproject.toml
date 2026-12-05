@@ -6,17 +6,36 @@ authors = [
     {name = "bnbong", email = "bbbong9@gmail.com"},
 ]
 dependencies = [
-    "click>=8.1.7",
+    # click 8.2.0 is the first with a generic click.Choice (commands/init.py
+    # subclasses click.Choice[str]); with 8.1 the CLI fails at import. The
+    # test suite needs 8.2.1, whose CliRunner ends prompts at end of input.
+    "click>=8.2.0",
     "rich>=13.9.2",
     "jinja2>=3.1",
 ]
 requires-python = ">=3.12"
 readme = "README.md"
 license = {text = "MIT"}
+keywords = ["fastapi", "starter", "template", "scaffolding", "code-generator", "cli"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Code Generators",
+    "Typing :: Typed",
+]
 
 [project.urls]
-Homepage = "https://github.com/bnbong/FastAPI-kit"
-Repository = "https://github.com/bnbong/FastAPI-kit"
+Homepage = "https://github.com/bnbong/FastAPI-fastkit"
+Repository = "https://github.com/bnbong/FastAPI-fastkit"
 Documentation = "https://bnbong.github.io/FastAPI-fastkit/"
 Changelog = "https://bnbong.github.io/FastAPI-fastkit/changelog/"
 
@@ -37,8 +56,9 @@ dev = [
     "pytest-cov>=6.2.1",
     "black>=26.10.1",
     "pre-commit>=4.0.1",
-    "mypy>=1.12.0",
-    "isort>=5.13.2",
+    "mypy>=2.3.1",
+    "isort>=9.0.1",
+    "ruff>=0.17.6",
     "pygments>=2.20.0",
     "virtualenv>=21.14.9",
     "filelock>=4.2.1",
@@ -117,9 +137,16 @@ docs = [
     # 2.20+ (NoneType filename passed to html.escape), see pymdown-extensions#2580.
     "pymdown-extensions>=11.0.1",
 ]
+# Lets the tests that start generated applications run (CI included).
+test-runtime = [
+    "fastapi>=0.141.1",
+    "httpx>=0.28.1",
+    "pydantic-settings>=2.15.0",
+    "aiofiles>=25.1.0",
+    "pyyaml>=6.0.3",
+]
 translation = [
     "openai>=2.8.1",
-    "anthropic>=0.74.0",
     # anyio < 4.14.2 — TLSStream IDNA host-name encoding allows certificate spoofing (GHSA-82r6-8w77-94w6); transitive via httpx
     "anyio>=4.14.2",
 ]

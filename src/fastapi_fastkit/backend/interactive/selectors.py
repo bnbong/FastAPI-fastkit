@@ -8,24 +8,107 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Mapping, Optional, Union
 
+import click
+from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
+from rich.text import Text
 
-from fastapi_fastkit.core.settings import MULTI_SELECT_AXES
+from fastapi_fastkit.catalog import load_catalog
+from fastapi_fastkit.core.settings import NONE_CHOICE, FeatureAxis
 from fastapi_fastkit.utils.main import console
+
+#: The catalog axis of the deployment files (not in the package catalog).
+DEPLOYMENT_AXIS = "deployment"
+
+#: Invalid answers accepted for one question before the command gives up.
+#: A person never needs this many; a script or a test feeding the same
+#: wrong answer forever is stopped instead of looping.
+MAX_ATTEMPTS = 10
+
+
+class PromptAborted(click.ClickException):
+    """A question could not be answered: input ended or stayed invalid.
+
+    Click prints ``Error: <message>`` and exits with status 1.
+    """
+
+    exit_code = 1
+
+
+def too_many_attempts() -> PromptAborted:
+    """The error after :data:`MAX_ATTEMPTS` invalid answers to one question."""
+    return PromptAborted(
+        f"No valid answer after {MAX_ATTEMPTS} attempts; project creation stopped."
+    )
+
+
+def bounded(convert: Callable[[str], Any]) -> Callable[[str], Any]:
+    """
+    A ``click.prompt`` ``value_proc`` that stops after too many bad answers.
+
+    ``click.prompt`` asks again for as long as ``convert`` raises a usage
+    error; this wrapper lets :data:`MAX_ATTEMPTS` invalid answers through and
+    then raises :class:`PromptAborted`, which ``click.prompt`` does not
+    catch.
+
+    :param convert: The converter (a click type or a function) to wrap
+    """
+    attempts = 0
+
+    def proc(value: str) -> Any:
+        nonlocal attempts
+        attempts += 1
+        try:
+            return convert(value)
+        except click.UsageError:
+            if attempts >= MAX_ATTEMPTS:
+                raise too_many_attempts() from None
+            raise
+
+    return proc
+
+
+def read_line(text: str, source: Optional[Console] = None) -> str:
+    """
+    ``console.input(text)``, stripped; end of input ends the command.
+
+    :param text: The prompt
+    :param source: Console to read with (default: fastkit's console)
+    :raises PromptAborted: When stdin is closed or exhausted
+    """
+    try:
+        return str((source or console).input(text)).strip()
+    except EOFError:
+        raise PromptAborted(
+            "Input ended before the question was answered; project creation " "stopped."
+        ) from None
+
+
+#: Utilities every generated project has anyway (``built_in`` in the
+#: catalog). They stay in the catalog (configs saved with them keep loading)
+#: but are not offered as choices.
+BUILT_IN_UTILITIES = frozenset(
+    option.id
+    for option in load_catalog().axis(FeatureAxis.UTILITIES).options
+    if option.built_in
+)
 
 
 def render_selection_table(
-    title: str, options: Dict[str, str], show_numbers: bool = True
+    title: str, options: Mapping[str, Union[str, Text]], show_numbers: bool = True
 ) -> None:
     """
     Render a selection table using rich.
 
     Args:
         title: Table title
-        options: Dictionary of option_key: description
+        options: Dictionary of option_key: description. A ``str`` prints as
+            it is (catalog and package text such as ``uvicorn[standard]``);
+            a ``Text`` carries its own styling (a highlighted hint).
         show_numbers: Whether to show numbered options (for single-select)
     """
     table = Table(title=title, show_header=True, header_style="bold magenta")
@@ -36,10 +119,11 @@ def render_selection_table(
     table.add_column("Description", style="yellow")
 
     for i, (key, description) in enumerate(options.items(), 1):
+        cell = description if isinstance(description, Text) else Text(description)
         if show_numbers:
-            table.add_row(str(i), key, description)
+            table.add_row(str(i), Text(key), cell)
         else:
-            table.add_row(key, description)
+            table.add_row(Text(key), cell)
 
     console.print(table)
 
@@ -55,14 +139,14 @@ def render_feature_options(
         options: List of option names
         descriptions: Dictionary of option descriptions
     """
-    console.print(f"\n[bold cyan]{category}[/bold cyan]")
+    console.print(f"\n[bold cyan]{escape(category)}[/bold cyan]")
     console.print(
         "[dim]Select options by entering numbers (comma-separated, e.g., 1,3,4)[/dim]\n"
     )
 
     for i, option in enumerate(options, 1):
         desc = descriptions.get(option, "")
-        console.print(f"  [cyan]{i}[/cyan]. {option} [dim]{desc}[/dim]")
+        console.print(f"  [cyan]{i}[/cyan]. {escape(option)} [dim]{escape(desc)}[/dim]")
 
 
 def multi_select_prompt(
@@ -81,13 +165,11 @@ def multi_select_prompt(
     """
     descriptions = descriptions or {}
 
-    console.print(f"\n[bold]{title}[/bold]")
+    console.print(f"\n[bold]{escape(title)}[/bold]")
     render_feature_options(title, options, descriptions)
 
-    while True:
-        selected = console.input(
-            "\n[cyan]Your choice (or press Enter to skip):[/cyan] "
-        ).strip()
+    for _ in range(MAX_ATTEMPTS):
+        selected = read_line("\n[cyan]Your choice (or press Enter to skip):[/cyan] ")
 
         if not selected:
             return []
@@ -108,122 +190,7 @@ def multi_select_prompt(
             console.print(
                 "[red]Invalid input. Please enter comma-separated numbers (e.g., 1,3,4)[/red]"
             )
-
-
-def confirm_selections(config: Dict[str, Any]) -> bool:
-    """
-    Display summary and confirm all selections.
-
-    Args:
-        config: Complete project configuration
-
-    Returns:
-        True if user confirms, False otherwise
-    """
-    table = Table(
-        title="📋 Project Configuration Summary",
-        show_header=True,
-        header_style="bold magenta",
-    )
-    table.add_column("Setting", style="cyan", no_wrap=True)
-    table.add_column("Value", style="green")
-
-    # Basic information
-    table.add_row("Project Name", config.get("project_name", "N/A"))
-    table.add_row("Author", config.get("author", "N/A"))
-    table.add_row("Email", config.get("author_email", "N/A"))
-    table.add_row("Description", config.get("description", "N/A"))
-
-    # Architecture preset (interactive ``init`` always sets this; older
-    # callers may not — guard with a falsy check to stay backward compatible).
-    preset = config.get("architecture_preset")
-    if preset:
-        preset_description = config.get("architecture_preset_description", "")
-        table.add_row(
-            "Architecture Preset",
-            f"{preset} — {preset_description}" if preset_description else preset,
-        )
-
-    # Template
-    if config.get("base_template"):
-        table.add_row("Base Template", config["base_template"])
-
-    # Database
-    db_info = config.get("database", {})
-    if db_info.get("type") != "None":
-        table.add_row("Database", db_info.get("type", "None"))
-
-    # Authentication
-    auth_type = config.get("authentication", "None")
-    if auth_type != "None":
-        table.add_row("Authentication", auth_type)
-
-    # Async tasks
-    task_type = config.get("async_tasks", "None")
-    if task_type != "None":
-        table.add_row("Async Tasks", task_type)
-
-    # Caching
-    cache_type = config.get("caching", "None")
-    if cache_type != "None":
-        table.add_row("Caching", cache_type)
-
-    # Monitoring
-    monitoring_type = config.get("monitoring", "None")
-    if monitoring_type != "None":
-        table.add_row("Monitoring", monitoring_type)
-
-    # Testing
-    testing_type = config.get("testing", "None")
-    if testing_type != "None":
-        table.add_row("Testing", testing_type)
-
-    # Logging format
-    logging_type = config.get("logging", "None")
-    if logging_type != "None":
-        table.add_row("Logging", logging_type)
-
-    # Migrations
-    migrations_type = config.get("migrations", "None")
-    if migrations_type != "None":
-        table.add_row("Migrations", migrations_type)
-
-    # Utilities
-    utilities = config.get("utilities", [])
-    if utilities:
-        table.add_row("Utilities", ", ".join(utilities))
-
-    # Developer tooling
-    tooling = config.get("tooling", [])
-    if tooling:
-        table.add_row("Tooling", ", ".join(tooling))
-
-    # Custom packages
-    custom = config.get("custom_packages", [])
-    if custom:
-        table.add_row("Custom Packages", ", ".join(custom))
-
-    # Package manager
-    table.add_row("Package Manager", config.get("package_manager", "uv"))
-
-    console.print("\n")
-    console.print(table)
-    console.print("\n")
-
-    # Show total dependencies count
-    total_deps = len(config.get("all_dependencies", []))
-    console.print(f"[bold cyan]Total dependencies to install:[/bold cyan] {total_deps}")
-
-    # Ask for confirmation
-    response = (
-        console.input(
-            "\n[bold yellow]Proceed with project creation? [Y/n]:[/bold yellow] "
-        )
-        .strip()
-        .lower()
-    )
-
-    return response in ["y", "yes", ""]
+    raise too_many_attempts()
 
 
 def display_feature_catalog(
@@ -244,24 +211,42 @@ def display_feature_catalog(
     )
     console.print(panel)
 
-    for category, options in catalog.items():
-        if category in MULTI_SELECT_AXES:
-            continue  # Skip multi-selects: several options ship no packages
+    groups = dict(catalog)
+    group_descriptions = dict(descriptions)
+    # The deployment files (Docker, docker-compose) add no packages, so the
+    # package catalog has no entry for them; they are features all the same.
+    deployment = load_catalog().axis(DEPLOYMENT_AXIS)
+    if DEPLOYMENT_AXIS not in groups:
+        groups[DEPLOYMENT_AXIS] = {
+            option.id: list(option.runtime) + list(option.dev)
+            for option in deployment.options
+        }
+        group_descriptions.setdefault(DEPLOYMENT_AXIS, deployment.description)
 
-        desc = descriptions.get(category, category.title())
+    built_in: List[str] = []
+    for category, options in groups.items():
+        desc = group_descriptions.get(category, category.title())
         table = Table(title=f"{desc}", show_header=True, header_style="bold yellow")
         table.add_column("Option", style="cyan", no_wrap=True)
         table.add_column("Packages", style="green")
 
         for option_name, packages in options.items():
-            if option_name == "None":
+            if option_name == NONE_CHOICE:
                 continue
+            if category == FeatureAxis.UTILITIES and option_name in BUILT_IN_UTILITIES:
+                built_in.append(option_name)
+                continue  # listed after the tables as built in, not as a choice
+            # Text, not markup: ``pyjwt[crypto]`` keeps its extra.
             pkg_list = (
-                ", ".join(packages)
+                Text(", ".join(packages))
                 if packages
-                else "[dim](No additional packages)[/dim]"
+                else Text("(No additional packages)", style="dim")
             )
-            table.add_row(option_name, pkg_list)
+            table.add_row(Text(option_name), pkg_list)
 
         console.print("\n")
         console.print(table)
+
+    if built_in:
+        # After every table: these are not choices.
+        console.print(f"\n[dim]Built into every project: {', '.join(built_in)}.[/dim]")

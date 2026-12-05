@@ -1,6 +1,0 @@
-app.add_middleware(
-    SessionMiddleware,
-    secret_key=auth_settings.SECRET_KEY,
-    max_age=auth_settings.SESSION_MAX_AGE,
-)
-app.include_router(auth_router)

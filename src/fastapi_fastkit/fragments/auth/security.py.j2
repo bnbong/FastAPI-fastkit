@@ -1,0 +1,113 @@
+{% include "header.j2" %}
+{% if auth_kind == "jwt" %}
+"""Password hashing (argon2id through pwdlib) and JWT access tokens (PyJWT).
+
+No FastAPI imports: the helpers can be reused from scripts, workers or tests.
+Tokens are signed with ``SECRET_KEY`` and expire after
+``ACCESS_TOKEN_EXPIRE_MINUTES`` (project settings).
+
+argon2id allocates 64 MiB per hash, and hashing runs in the thread pool (40
+threads by default), so at most :data:`MAX_CONCURRENT_HASHES` hashes run at
+once; further requests wait for a slot instead of allocating more memory.
+"""
+
+import threading
+from datetime import UTC, datetime, timedelta
+from functools import lru_cache
+from typing import Any
+
+import jwt
+from pwdlib import PasswordHash
+
+from {{ settings_module }} import settings
+{% else %}
+"""Password hashing (argon2id through pwdlib).
+
+argon2id allocates 64 MiB per hash, and hashing runs in the thread pool (40
+threads by default), so at most :data:`MAX_CONCURRENT_HASHES` hashes run at
+once; further requests wait for a slot instead of allocating more memory.
+"""
+
+import threading
+from functools import lru_cache
+
+from pwdlib import PasswordHash
+{% endif %}
+
+password_hash = PasswordHash.recommended()
+
+#: argon2 computations allowed at the same time in this process.
+MAX_CONCURRENT_HASHES = 4
+_hash_slots = threading.BoundedSemaphore(MAX_CONCURRENT_HASHES)
+
+
+def hash_password(password: str) -> str:
+    """Hash a password for storage (blocking: call it from a worker thread)."""
+    with _hash_slots:
+        return password_hash.hash(password)
+
+
+@lru_cache(maxsize=1)
+def _dummy_hash() -> str:
+    with _hash_slots:
+        return password_hash.hash("fastkit-timing-equaliser")
+
+
+def verify_password(password: str, hashed_password: str | None) -> bool:
+    """Check a password against its stored hash (blocking, like hashing).
+
+    Without a stored hash (unknown account) the password is still checked
+    against a dummy hash, so an unknown email takes as long to reject as a
+    wrong password and response times do not reveal which accounts exist.
+    """
+    if hashed_password is None:
+        dummy = _dummy_hash()
+        with _hash_slots:
+            password_hash.verify(password, dummy)
+        return False
+    with _hash_slots:
+        return password_hash.verify(password, hashed_password)
+{% if auth_kind == "jwt" %}
+
+
+ACCESS_TOKEN_TYPE = "access"
+
+
+class TokenError(Exception):
+    """The token is malformed, expired, wrongly signed or of the wrong type."""
+
+
+# The access token is a JWT signed with SECRET_KEY that expires after a set time.
+# https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/
+def create_access_token(subject: str) -> str:
+    """Sign an access token for the account id ``subject``."""
+    now = datetime.now(UTC)
+    payload: dict[str, Any] = {
+        "sub": subject,
+        "type": ACCESS_TOKEN_TYPE,
+        "iat": now,
+        "exp": now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
+    }
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+
+
+def decode_access_token(token: str) -> str:
+    """Validate an access token and return its subject (the account id).
+
+    Raises:
+        TokenError: the signature, expiry or ``type`` claim did not check out.
+    """
+    try:
+        payload = jwt.decode(
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITHM],
+            options={"require": ["exp", "sub", "type"]},
+        )
+    except jwt.PyJWTError as exc:
+        raise TokenError("invalid access token") from exc
+    subject = payload.get("sub")
+    if payload.get("type") != ACCESS_TOKEN_TYPE or not isinstance(subject, str):
+        raise TokenError("not an access token")
+    return subject
+{% endif %}

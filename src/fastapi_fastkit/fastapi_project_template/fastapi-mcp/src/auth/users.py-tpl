@@ -1,0 +1,77 @@
+"""
+User store. Replace ``get_users_db`` with a real database lookup.
+"""
+
+from dataclasses import dataclass
+from functools import cache
+
+from src.auth.security import get_password_hash, verify_password
+from src.core.config import settings
+
+
+@dataclass(frozen=True)
+class User:
+    """A user account as stored (never returned as-is by the API)."""
+
+    user_id: str
+    username: str
+    hashed_password: str
+    active: bool = True
+    is_superuser: bool = False
+
+
+# Demo accounts with well-known passwords. They only exist when
+# ENABLE_DEMO_USERS=true (allowed only in development), and their hashes are
+# computed lazily on first use, not at import time.
+DEMO_USER_CREDENTIALS = {
+    "user1": "password123",
+    "user2": "password456",
+    "admin": "admin123",
+}
+DEMO_SUPERUSERS = frozenset({"admin"})
+
+
+@cache
+def _demo_users() -> dict[str, User]:
+    """Build the demo user records (hashed once, on first use)."""
+    return {
+        username: User(
+            user_id=username,
+            username=username,
+            hashed_password=get_password_hash(password),
+            is_superuser=username in DEMO_SUPERUSERS,
+        )
+        for username, password in DEMO_USER_CREDENTIALS.items()
+    }
+
+
+def get_users_db() -> dict[str, User]:
+    """Return the user store, keyed by ``user_id``."""
+    if settings.ENABLE_DEMO_USERS:
+        return _demo_users()
+    return {}
+
+
+def get_user(user_id: str) -> User | None:
+    return get_users_db().get(user_id)
+
+
+def authenticate_user(username: str, password: str) -> User | None:
+    """Return the user when the password matches, else ``None``."""
+    user = next(
+        (user for user in get_users_db().values() if user.username == username),
+        None,
+    )
+    if user is None or not verify_password(password, user.hashed_password):
+        return None
+    return user
+
+
+def list_page(offset: int, limit: int) -> list[User]:
+    """Users ordered by ``user_id``."""
+    users = get_users_db()
+    return [users[user_id] for user_id in sorted(users)[offset : offset + limit]]
+
+
+def count() -> int:
+    return len(get_users_db())

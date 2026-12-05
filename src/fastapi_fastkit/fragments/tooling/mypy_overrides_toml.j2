@@ -1,0 +1,14 @@
+
+# Generated modules use packages that ship no type information.
+{% if untyped_packages %}
+[[tool.mypy.overrides]]
+module = {{ untyped_packages | tojson }}
+ignore_missing_imports = true
+{% endif %}
+{% if worker_module %}
+
+[[tool.mypy.overrides]]
+module = [{{ worker_module | tojson }}]
+disallow_untyped_calls = false
+disallow_untyped_decorators = false
+{% endif %}

@@ -1,0 +1,19 @@
+# Virtual environments
+.venv
+venv
+
+# Python and tool caches
+__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+
+# Editors and OS files
+.idea
+.vscode
+.DS_Store
+
+# Local environment files hold secrets; commit .env.example instead.
+.env
+.env.*
+!.env.example

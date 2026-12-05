@@ -1,188 +1,143 @@
 """
 Item-related API endpoints.
+
+Read policy: items are public. ``GET /items`` and ``GET /items/{item_id}``
+take no credentials, so every caller (anonymous, signed in, or an MCP client
+whatever header it sends) sees the same collection. Writes require an
+authenticated, active user, and only the owner may replace, update or
+delete an item.
+
+Every route has an explicit ``operation_id``: fastapi-mcp uses it as the MCP
+tool name (see ``src/mcp_server/router.py``).
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from typing import Annotated
 
-from src.auth.dependencies import get_current_active_user, optional_auth
-from src.schemas.items import (
-    ItemCreate,
-    ItemListResponse,
-    ItemResponse,
-    ItemUpdate,
-)
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
-router = APIRouter()
+from src.auth.dependencies import CurrentUser
+from src.auth.users import User
+from src.core.pagination import DEFAULT_LIMIT, LimitParam, OffsetParam, Page
+from src.core.responses import error_responses
+from src.crud.items import Item, ItemStore, get_item_store
+from src.schemas.items import ItemCreate, ItemRead, ItemUpdate
 
-# Mock database
-mock_items = [
-    {
-        "id": 1,
-        "name": "Laptop",
-        "description": "High-performance laptop",
-        "price": 999.99,
-        "tax": 99.99,
-        "owner_id": "user1",
-    },
-    {
-        "id": 2,
-        "name": "Mouse",
-        "description": "Wireless mouse",
-        "price": 29.99,
-        "tax": 2.99,
-        "owner_id": "user1",
-    },
-    {
-        "id": 3,
-        "name": "Keyboard",
-        "description": "Mechanical keyboard",
-        "price": 79.99,
-        "tax": 7.99,
-        "owner_id": "user2",
-    },
-]
+router = APIRouter(prefix="/items", tags=["items"])
+
+ItemStoreDep = Annotated[ItemStore, Depends(get_item_store)]
 
 
-@router.get("/", response_model=ItemListResponse, summary="Get all items")
-def get_items(
-    page: int = Query(1, ge=1, description="Page number"),
-    page_size: int = Query(10, ge=1, le=100, description="Items per page"),
-    current_user: dict | None = Depends(optional_auth),
-):
-    """
-    Get a list of items with pagination.
+def _not_found() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
 
-    This endpoint can be used without authentication to get public items,
-    or with authentication to get user-specific items.
-    """
-    # Calculate pagination
-    start_idx = (page - 1) * page_size
-    end_idx = start_idx + page_size
 
-    # Filter items if user is authenticated
-    if current_user:
-        user_items = [item for item in mock_items if item["owner_id"] == current_user["user_id"]]
-        items = user_items[start_idx:end_idx]
-        total = len(user_items)
-    else:
-        items = mock_items[start_idx:end_idx]
-        total = len(mock_items)
+def _get_or_404(store: ItemStore, item_id: int) -> Item:
+    item = store.get(item_id)
+    if item is None:
+        raise _not_found()
+    return item
 
-    return ItemListResponse(
-        items=items,
-        total=total,
-        page=page,
-        page_size=page_size,
+
+def _get_owned_or_raise(store: ItemStore, item_id: int, user: User) -> Item:
+    item = _get_or_404(store, item_id)
+    if item.owner_id != user.user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to modify this item",
+        )
+    return item
+
+
+@router.get("", operation_id="list_items", summary="List items")
+def list_items(
+    store: ItemStoreDep,
+    limit: LimitParam = DEFAULT_LIMIT,
+    offset: OffsetParam = 0,
+) -> Page[ItemRead]:
+    """List every item, ordered by id, one page at a time."""
+    items = store.list_page(offset=offset, limit=limit)
+    return Page[ItemRead](
+        items=[ItemRead.model_validate(item) for item in items],
+        total=store.count(),
+        limit=limit,
+        offset=offset,
     )
 
 
-@router.get("/{item_id}", response_model=ItemResponse, summary="Get item by ID")
-def get_item(item_id: int, current_user: dict | None = Depends(optional_auth)):
-    """
-    Get a specific item by ID.
-
-    Returns the item if it exists and the user has access to it.
-    """
-    item = next((item for item in mock_items if item["id"] == item_id), None)
-    if not item:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Item not found"
-        )
-
-    # Check if user has access to this item
-    if current_user and item["owner_id"] != current_user["user_id"]:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorized to access this item"
-        )
-
-    return ItemResponse(**item)
+@router.get(
+    "/{item_id}",
+    operation_id="get_item",
+    summary="Get item by ID",
+    responses=error_responses(404),
+)
+def get_item(item_id: int, store: ItemStoreDep) -> ItemRead:
+    """Get one item by its id."""
+    return ItemRead.model_validate(_get_or_404(store, item_id))
 
 
-@router.post("/", response_model=ItemResponse, status_code=status.HTTP_201_CREATED, summary="Create new item")
+@router.post(
+    "",
+    operation_id="create_item",
+    summary="Create an item",
+    status_code=status.HTTP_201_CREATED,
+    responses=error_responses(401, 403),
+)
 def create_item(
-    item: ItemCreate,
-    current_user: dict = Depends(get_current_active_user),
-):
-    """
-    Create a new item.
-
-    Requires authentication. The item will be owned by the authenticated user.
-    """
-    # Generate new ID
-    new_id = max([item["id"] for item in mock_items]) + 1 if mock_items else 1
-
-    # Create new item
-    new_item = {
-        "id": new_id,
-        "owner_id": current_user["user_id"],
-        **item.model_dump(),
-    }
-
-    mock_items.append(new_item)
-
-    return ItemResponse(**new_item)
+    payload: ItemCreate,
+    store: ItemStoreDep,
+    current_user: CurrentUser,
+    request: Request,
+    response: Response,
+) -> ItemRead:
+    """Create an item owned by the authenticated user."""
+    item = store.add(owner_id=current_user.user_id, fields=payload.model_dump())
+    response.headers["Location"] = str(request.url_for("get_item", item_id=item.id))
+    return ItemRead.model_validate(item)
 
 
-@router.put("/{item_id}", response_model=ItemResponse, summary="Update item")
+@router.put(
+    "/{item_id}",
+    operation_id="replace_item",
+    summary="Replace an item",
+    responses=error_responses(401, 403, 404),
+)
+def replace_item(
+    item_id: int, payload: ItemCreate, store: ItemStoreDep, current_user: CurrentUser
+) -> ItemRead:
+    """Replace every field of an item you own (omitted optional fields reset)."""
+    _get_owned_or_raise(store, item_id, current_user)
+    updated = store.update(item_id, payload.model_dump())
+    if updated is None:  # deleted after the ownership check
+        raise _not_found()
+    return ItemRead.model_validate(updated)
+
+
+@router.patch(
+    "/{item_id}",
+    operation_id="update_item",
+    summary="Update some fields of an item",
+    responses=error_responses(401, 403, 404),
+)
 def update_item(
-    item_id: int,
-    item_update: ItemUpdate,
-    current_user: dict = Depends(get_current_active_user),
-):
-    """
-    Update an existing item.
-
-    Requires authentication. Users can only update their own items.
-    """
-    item = next((item for item in mock_items if item["id"] == item_id), None)
-    if not item:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Item not found"
-        )
-
-    # Check ownership
-    if item["owner_id"] != current_user["user_id"]:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorized to update this item"
-        )
-
-    # Update item
-    update_data = item_update.model_dump(exclude_unset=True)
-    for field, value in update_data.items():
-        item[field] = value
-
-    return ItemResponse(**item)
+    item_id: int, payload: ItemUpdate, store: ItemStoreDep, current_user: CurrentUser
+) -> ItemRead:
+    """Change only the fields sent; the others keep their values."""
+    _get_owned_or_raise(store, item_id, current_user)
+    updated = store.update(item_id, payload.model_dump(exclude_unset=True))
+    if updated is None:  # deleted after the ownership check
+        raise _not_found()
+    return ItemRead.model_validate(updated)
 
 
-@router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete item")
-def delete_item(
-    item_id: int,
-    current_user: dict = Depends(get_current_active_user),
-):
-    """
-    Delete an item.
-
-    Requires authentication. Users can only delete their own items.
-    """
-    item_idx = next((i for i, item in enumerate(mock_items) if item["id"] == item_id), None)
-    if item_idx is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Item not found"
-        )
-
-    item = mock_items[item_idx]
-
-    # Check ownership
-    if item["owner_id"] != current_user["user_id"]:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorized to delete this item"
-        )
-
-    mock_items.pop(item_idx)
-    return None
+@router.delete(
+    "/{item_id}",
+    operation_id="delete_item",
+    summary="Delete an item",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(401, 403, 404),
+)
+def delete_item(item_id: int, store: ItemStoreDep, current_user: CurrentUser) -> None:
+    """Delete an item you own."""
+    _get_owned_or_raise(store, item_id, current_user)
+    if not store.delete(item_id):  # deleted after the ownership check
+        raise _not_found()

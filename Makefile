@@ -45,7 +45,7 @@ inspect-templates-verbose: ## Run template inspection with verbose output
 inspect-template: ## Inspect specific template(s) - Usage: make inspect-template TEMPLATES="template-name"
 	@if [ -z "$(TEMPLATES)" ]; then \
 		echo "Usage: make inspect-template TEMPLATES=\"template-name1,template-name2\""; \
-		echo "Example: make inspect-template TEMPLATES=\"fastapi-default,fastapi-async-crud\""; \
+		echo "Example: make inspect-template TEMPLATES=\"fastapi-default,fastapi-hello\""; \
 		exit 1; \
 	fi
 	python scripts/inspect-templates.py --templates "$(TEMPLATES)"
@@ -102,11 +102,13 @@ serve-docs: ## Serve documentation locally
 	mkdocs serve
 
 # Development workflow commands
+# docs is a dependency group, not an extra: install its export,
+# requirements-docs.txt, as the docs workflow does.
 dev-setup: ## Set up development environment from scratch
 	@echo "Setting up development environment..."
 	pip install --upgrade pip
 	pip install -e ".[dev]"
-	pip install -e ".[docs]" || pip install -r requirements-docs.txt
+	pip install -r requirements-docs.txt
 	pre-commit install
 	@echo "Development environment setup complete!"
 
@@ -139,11 +141,10 @@ all: ## Run complete development workflow
 	$(MAKE) build
 
 # Translation commands
-translate: ## Translate documentation - Usage: make translate LANG=ko PROVIDER=github MODEL=gpt-4o-mini
+translate: ## Translate documentation - Usage: make translate LANG=ko MODEL=gpt-4o-mini
 	@echo "Starting translation..."
 	@CMD="python scripts/translate.py"; \
 	if [ -n "$(LANG)" ]; then CMD="$$CMD --target-lang $(LANG)"; fi; \
-	if [ -n "$(PROVIDER)" ]; then CMD="$$CMD --api-provider $(PROVIDER)"; fi; \
 	if [ -n "$(MODEL)" ]; then CMD="$$CMD --model $(MODEL)"; fi; \
 	echo "Running: $$CMD"; \
 	$$CMD

@@ -1,0 +1,35 @@
+[project]
+name = "<project_name>"
+version = "0.1.0"
+description = "[FastAPI-fastkit templated] <description>"
+authors = [
+    {name = "<author>", email = "<author_email>"},
+]
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+# opentelemetry-api<1.46: FastAPI 0.142-0.165.1 fails every request with
+# opentelemetry-api 1.46; remove the bound once a FastAPI release supports it.
+dependencies = [
+    "fastapi>=0.141.1",
+    "opentelemetry-api>=1.44.0,<1.46",
+    "uvicorn[standard]>=0.52.4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "httpx>=0.28.1",
+]
+
+[tool.fastapi-fastkit]
+managed = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+filterwarnings = [
+    # starlette's TestClient now prefers `httpx2`; this project pins httpx, so only
+    # that advisory notice (a UserWarning subclass) is silenced.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning",
+]

@@ -1,0 +1,15 @@
+{% include "header.j2" %}
+"""The FastAPI-Users ``User`` table (``users``), keyed by UUID."""
+
+from fastapi_users_db_sqlalchemy import SQLAlchemyBaseUserTableUUID
+
+from {{ db_module }} import Base
+
+
+class User(SQLAlchemyBaseUserTableUUID, Base):
+    """email, hashed_password, is_active, is_superuser, is_verified and id.
+
+    Add your own columns here (and to the schemas in ``schemas.py``).
+    """
+
+    __tablename__ = "users"

@@ -37,6 +37,7 @@ theme:
     - search.suggest
     - announce.dismiss
     - toc.follow
+    - content.code.copy
   logo: img/FastAPI-fastkit_logo.png
   favicon: img/FastAPI-fastkit_logo.png
   language: en
@@ -59,96 +60,227 @@ plugins:
           build: true
           nav_translations:
             Home: 홈
-            User Guide: 사용자 가이드
-            Tutorial: 튜토리얼
+            Web Generator: 웹 생성기
+            Start: 시작하기
+            Learn: 배우기
+            How-to: 실전 가이드
             Contributing: 기여하기
             Reference: 레퍼런스
             Changelog: 변경 로그
+            Installation: 설치
+            Generate: 생성하기
+            Understand: 이해하기
+            Extend: 확장하기
+            Test: 테스트하기
+            Migrate: 도메인 구조로 옮기기
+            Deploy: 배포하기
+            Choose a Level: 레벨 고르기
+            Customise Features: 기능 커스터마이즈하기
+            Scripts and Config Files: 스크립트와 설정 파일
+            Example Projects: 예제 프로젝트
+            Check a Project: 프로젝트 검사하기
+            Upgrade from 1.x: 1.x에서 업그레이드하기
+            Troubleshooting: 문제 해결
+            CLI: CLI
+            Levels and Features: 레벨과 기능
+            Generated Projects: 생성된 프로젝트
+            Development Setup: 개발 환경 설정
+            Template Guide: 템플릿 가이드
+            Translation Guide: 번역 가이드
         - locale: ja
           name: 日本語
           build: true
           nav_translations:
             Home: ホーム
-            User Guide: ユーザーガイド
-            Tutorial: チュートリアル
-            Contributing: 貢献
+            Web Generator: Web ジェネレーター
+            Start: はじめに
+            Learn: 学ぶ
+            How-to: ハウツーガイド
+            Contributing: コントリビューション
             Reference: リファレンス
             Changelog: 変更履歴
+            Installation: インストール
+            Generate: アプリを生成する
+            Understand: コードを理解する
+            Extend: アプリを拡張する
+            Test: アプリをテストする
+            Migrate: ドメイン構成へ移行する
+            Deploy: 本番環境にデプロイする
+            Choose a Level: レベルを選ぶ
+            Customise Features: 機能をカスタマイズする
+            Scripts and Config Files: スクリプトと設定ファイル
+            Example Projects: サンプルプロジェクト
+            Check a Project: プロジェクトを検査する
+            Upgrade from 1.x: 1.x からアップグレードする
+            Troubleshooting: トラブルシューティング
+            CLI: CLI
+            Levels and Features: レベルと機能
+            Generated Projects: 生成されるプロジェクト
+            Development Setup: 開発環境のセットアップ
+            Template Guide: テンプレートガイド
+            Translation Guide: 翻訳ガイド
         - locale: zh
           name: 中文
           build: true
           nav_translations:
             Home: 首页
-            User Guide: 用户指南
-            Tutorial: 教程
-            Contributing: 贡献
+            Web Generator: 网页生成器
+            Start: 开始使用
+            Learn: 学习
+            How-to: 操作指南
+            Contributing: 参与贡献
             Reference: 参考
             Changelog: 更新日志
+            Installation: 安装
+            Generate: 生成应用
+            Understand: 理解代码
+            Extend: 扩展应用
+            Test: 测试应用
+            Migrate: 迁移到领域结构
+            Deploy: 部署到生产环境
+            Choose a Level: 选择级别
+            Customise Features: 自定义功能
+            Scripts and Config Files: 脚本和配置文件
+            Example Projects: 示例项目
+            Check a Project: 检查项目
+            Upgrade from 1.x: 从 1.x 升级
+            Troubleshooting: 故障排除
+            CLI: CLI
+            Levels and Features: 级别和功能
+            Generated Projects: 生成的项目
+            Development Setup: 开发环境搭建
+            Template Guide: 模板指南
+            Translation Guide: 翻译指南
         - locale: es
           name: Español
           build: true
           nav_translations:
             Home: Inicio
-            User Guide: Guía del Usuario
-            Tutorial: Tutorial
+            Web Generator: Generador web
+            Start: Empezar
+            Learn: Aprender
+            How-to: Guías prácticas
             Contributing: Contribuir
             Reference: Referencia
-            Changelog: Registro de Cambios
+            Changelog: Registro de cambios
+            Installation: Instalación
+            Generate: Genera la aplicación
+            Understand: Entiende el código
+            Extend: Amplía la aplicación
+            Test: Prueba la aplicación
+            Migrate: Pasa a una estructura por dominios
+            Deploy: Despliega en producción
+            Choose a Level: Elige un nivel
+            Customise Features: Personaliza las funcionalidades
+            Scripts and Config Files: Scripts y archivos de configuración
+            Example Projects: Proyectos de ejemplo
+            Check a Project: Revisa un proyecto
+            Upgrade from 1.x: Actualiza desde 1.x
+            Troubleshooting: Solución de problemas
+            CLI: CLI
+            Levels and Features: Niveles y funcionalidades
+            Generated Projects: Proyectos generados
+            Development Setup: Entorno de desarrollo
+            Template Guide: Guía de plantillas
+            Translation Guide: Guía de traducción
         - locale: fr
           name: Français
           build: true
           nav_translations:
             Home: Accueil
-            User Guide: Guide de l'Utilisateur
-            Tutorial: Tutoriel
+            Web Generator: Générateur web
+            Start: Démarrer
+            Learn: Apprendre
+            How-to: Guides pratiques
             Contributing: Contribuer
             Reference: Référence
-            Changelog: Journal des Modifications
+            Changelog: Journal des modifications
+            Installation: Installation
+            Generate: Générer l'application
+            Understand: Comprendre le code
+            Extend: Étendre l'application
+            Test: Tester l'application
+            Migrate: Passer à une structure par domaines
+            Deploy: Déployer en production
+            Choose a Level: Choisir un niveau
+            Customise Features: Personnaliser les fonctionnalités
+            Scripts and Config Files: Scripts et fichiers de configuration
+            Example Projects: Projets d'exemple
+            Check a Project: Vérifier un projet
+            Upgrade from 1.x: Mettre à niveau depuis 1.x
+            Troubleshooting: Dépannage
+            CLI: CLI
+            Levels and Features: Niveaux et fonctionnalités
+            Generated Projects: Projets générés
+            Development Setup: Environnement de développement
+            Template Guide: Guide des templates
+            Translation Guide: Guide de traduction
         - locale: de
           name: Deutsch
           build: true
           nav_translations:
             Home: Startseite
-            User Guide: Benutzerhandbuch
-            Tutorial: Tutorial
-            Contributing: Beitragen
+            Web Generator: Web-Generator
+            Start: Start
+            Learn: Lernen
+            How-to: Anleitungen
+            Contributing: Mitwirken
             Reference: Referenz
             Changelog: Änderungsprotokoll
+            Installation: Installation
+            Generate: Anwendung erzeugen
+            Understand: Code verstehen
+            Extend: Anwendung erweitern
+            Test: Anwendung testen
+            Migrate: Zur Domänenstruktur wechseln
+            Deploy: In Produktion deployen
+            Choose a Level: Stufe wählen
+            Customise Features: Features anpassen
+            Scripts and Config Files: Skripte und Konfigurationsdateien
+            Example Projects: Beispielprojekte
+            Check a Project: Projekt prüfen
+            Upgrade from 1.x: Von 1.x aktualisieren
+            Troubleshooting: Fehlerbehebung
+            CLI: CLI
+            Levels and Features: Stufen und Features
+            Generated Projects: Erzeugte Projekte
+            Development Setup: Entwicklungsumgebung
+            Template Guide: Template-Leitfaden
+            Translation Guide: Übersetzungsleitfaden
 
 nav:
   - Home: index.md
-  - User Guide:
-    - Installation: user-guide/installation.md
-    - Quick Start: user-guide/quick-start.md
-    - Choosing a Starter: user-guide/choosing-a-starter.md
-    - Creating Projects: user-guide/creating-projects.md
-    - Adding Routes: user-guide/adding-routes.md
-    - Using Templates: user-guide/using-templates.md
-    - CLI Reference: user-guide/cli-reference.md
-  - Tutorial:
-    - Getting Started: tutorial/getting-started.md
-    - Your First Project: tutorial/first-project.md
-    - Implementing Basic API Server: tutorial/basic-api-server.md
-    - Implementing Asynchronous CRUD API: tutorial/async-crud-api.md
-    - Domain-oriented Project (Domain Starter): tutorial/domain-starter.md
-    - JWT Authentication: tutorial/auth-jwt.md
-    - Async Persistence with SQLModel: tutorial/sqlmodel.md
-    - Streaming LLM Agent: tutorial/llm-agent.md
-    - Database Integration: tutorial/database-integration.md
-    - Docker Deployment: tutorial/docker-deployment.md
-    - Implementing Custom Response Handling: tutorial/custom-response-handling.md
-    - Implementing MCP Server: tutorial/mcp-integration.md
+  - Start:
+    - Installation: start/installation.md
+    - Web Generator: start/web-generator.md
+  - Learn:
+    - Generate: learn/generate.md
+    - Understand: learn/understand.md
+    - Extend: learn/extend.md
+    - Test: learn/test.md
+    - Migrate: learn/migrate.md
+    - Deploy: learn/deploy.md
+  - How-to:
+    - Choose a Level: how-to/choose-a-level.md
+    - Customise Features: how-to/customise-features.md
+    - Scripts and Config Files: how-to/scripts-and-config.md
+    - Example Projects: how-to/example-projects.md
+    - Check a Project: how-to/doctor.md
+    - Upgrade from 1.x: how-to/upgrade-from-1x.md
+    - Troubleshooting: how-to/troubleshooting.md
+  - Reference:
+    - CLI: reference/cli.md
+    - Levels and Features: reference/levels-and-features.md
+    - Generated Projects: reference/generated-projects.md
   - Contributing:
     - Development Setup: contributing/development-setup.md
-    - Code Guidelines: contributing/code-guidelines.md
-    - Template Creation Guide: contributing/template-creation-guide.md
+    - Template Guide: contributing/template-creation-guide.md
     - Translation Guide: contributing/translation-guide.md
-  - Reference:
-    - FAQ: reference/faq.md
-    - Architecture Preset Matrix: reference/preset-feature-matrix.md
-    - Template Quality Assurance: reference/template-quality-assurance.md
-    - Translation Status: reference/translation-status.md
   - Changelog: changelog.md
+
+# Writes redirect pages for moved documentation addresses (see the file).
+hooks:
+  - scripts/mkdocs_hooks/redirects.py
 
 markdown_extensions:
   # Python Markdown
@@ -160,18 +292,14 @@ markdown_extensions:
   - admonition
   - pymdownx.details
   # PyMdown Extensions
-  - pymdownx.highlight:  # necessary for code blocks & termynal
+  - pymdownx.highlight:  # necessary for code blocks
       anchor_linenums: true
       line_spans: __span
       pygments_lang_class: true
-  - pymdownx.inlinehilite  # necessary for code blocks & termynal
-  - pymdownx.snippets  # necessary for code blocks & termynal
-  - pymdownx.superfences  # necessary for code blocks & termynal
+  - pymdownx.inlinehilite  # necessary for code blocks
+  - pymdownx.snippets
+  - pymdownx.superfences  # necessary for code blocks
 
 extra_css:
-  - css/termynal.css
   - css/custom.css
-
-extra_javascript:
-  - js/termynal.js
-  - js/custom.js
+  - css/web-generator.css

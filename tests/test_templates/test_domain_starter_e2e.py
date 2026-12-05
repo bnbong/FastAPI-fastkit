@@ -12,7 +12,7 @@
 #   - exercise the full ``fastkit startdemo fastapi-domain-starter`` flow
 #     once and pin down what the generated artefact must contain;
 #   - import the generated app inside its own ``.venv`` and verify
-#     ``GET /api/v1/health`` actually responds 200.
+#     ``GET /health`` (application root) actually responds 200.
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
@@ -64,11 +64,16 @@ def _generate_domain_starter_project(
     workspace: Path,
     project_name: str,
     description: str = "Domain starter E2E test",
+    no_venv: bool = False,
 ) -> Path:
-    """Run ``fastkit startdemo fastapi-domain-starter`` and return the project dir."""
+    """Run ``fastkit startdemo fastapi-domain-starter`` and return the project dir.
+
+    ``no_venv`` skips the virtual environment and the dependency install, for
+    tests that only look at the generated files.
+    """
     result = runner.invoke(
         fastkit_cli,
-        ["startdemo", _TEMPLATE_NAME],
+        ["startdemo", _TEMPLATE_NAME, *(["--no-venv"] if no_venv else [])],
         input="\n".join(
             [
                 project_name,
@@ -170,7 +175,7 @@ class TestStartdemoGeneratedPyproject:
         project_name = "marker-check"
 
         project_path = _generate_domain_starter_project(
-            runner, isolated_workspace, project_name
+            runner, isolated_workspace, project_name, no_venv=True
         )
 
         pyproject = project_path / "pyproject.toml"
@@ -228,16 +233,15 @@ class TestStartdemoGeneratedAppRuns:
             f"startdemo did not provision a uv venv."
         )
 
-        # Tiny driver script: import the app, hit /api/v1/health, write
+        # Tiny driver script: import the app, hit /health, write
         # status code + body to stdout. Keep this to one process so we
         # don't have to bring up an HTTP server.
         driver = (
             "import sys\n"
             "from fastapi.testclient import TestClient\n"
             "from src.app.main import app\n"
-            "from src.app.core.config import settings\n"
             "client = TestClient(app)\n"
-            "r = client.get(f'{settings.API_V1_PREFIX}/health')\n"
+            "r = client.get('/health')\n"
             "sys.stdout.write(f'{r.status_code}|{r.text}')\n"
         )
 
@@ -255,10 +259,8 @@ class TestStartdemoGeneratedAppRuns:
         )
 
         status_str, _, body = completed.stdout.partition("|")
-        assert (
-            status_str == "200"
-        ), f"/api/v1/health returned {status_str!r}; body: {body!r}"
-        assert "ok" in body, f"/api/v1/health body must mention 'ok'; got: {body!r}"
+        assert status_str == "200", f"/health returned {status_str!r}; body: {body!r}"
+        assert body == '{"status":"ok"}', f"unexpected /health body: {body!r}"
 
 
 # --------------------------------------------------------------------------

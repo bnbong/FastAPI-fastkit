@@ -138,7 +138,13 @@ def test_crlf_checkout_keeps_container_files_lf(template: str, tmp_path: Path) -
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     project = _generate(template, workspace)
-    assert (project / ".gitattributes").is_file()
+    lf_files = lf_required_files(project)
+    if not (project / ".gitattributes").is_file():
+        # A template may go without a line-ending policy (fastapi-hello) only
+        # while it ships nothing a CRLF checkout could break.
+        assert lf_files == [], f"{template} has no .gitattributes for {lf_files}"
+        assert not (project / ".env").exists()
+        return
 
     # when
     clone = commit_and_clone_with_crlf(project, tmp_path)
@@ -149,6 +155,9 @@ def test_crlf_checkout_keeps_container_files_lf(template: str, tmp_path: Path) -
 
     # ...yet every shell / container file stayed LF
     checked = lf_required_files(clone)
-    assert any(p.name == ".env.example" for p in checked)
+    assert checked
+    assert [p.relative_to(clone) for p in checked] == [
+        p.relative_to(project) for p in lf_files
+    ]
     crlf = [str(p.relative_to(clone)) for p in checked if b"\r\n" in p.read_bytes()]
     assert crlf == [], f"CRLF in {template}: {crlf}"

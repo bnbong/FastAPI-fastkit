@@ -1,0 +1,15 @@
+"""
+Pydantic schema for the MCP server description resource.
+"""
+
+from pydantic import BaseModel
+
+
+class McpServerRead(BaseModel):
+    """How this application exposes its MCP server."""
+
+    enabled: bool
+    mount_path: str
+    title: str
+    description: str
+    tool_tags: list[str]

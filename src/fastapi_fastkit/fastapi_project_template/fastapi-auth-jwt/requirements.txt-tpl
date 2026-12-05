@@ -1,5 +1,8 @@
 # Runtime
 fastapi==0.141.1
+# FastAPI 0.142-0.165.1 fails every request with opentelemetry-api 1.46;
+# remove this line once a FastAPI release supports it.
+opentelemetry-api>=1.44.0,<1.46
 uvicorn[standard]==0.52.4
 pydantic==2.13.5
 pydantic-settings==2.15.0
@@ -14,10 +17,3 @@ psycopg[binary]==3.3.5
 # Authentication
 PyJWT==2.15.1
 pwdlib[argon2]==0.3.1
-# Development & tests
-pytest==9.1.1
-pytest-asyncio==1.4.0
-httpx==0.28.1
-black==26.10.1
-isort==9.0.1
-mypy==2.3.1

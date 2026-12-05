@@ -1,0 +1,101 @@
+{% include "header.j2" %}
+"""FastAPI-Users wiring: user database, user manager, JWT bearer backend.
+
+Every secret and lifetime comes from the project settings: tokens (and the
+password-reset / verification tokens) are signed with ``SECRET_KEY`` and
+access tokens expire after ``ACCESS_TOKEN_EXPIRE_MINUTES``. Use
+:data:`CurrentUser` in any route that needs a signed-in, active account::
+
+    @router.get("/orders")
+    async def list_orders(current_user: CurrentUser) -> ...
+"""
+
+import uuid
+from collections.abc import AsyncIterator
+from typing import Annotated, Any
+
+from fastapi import Depends
+from fastapi_users import BaseUserManager, FastAPIUsers, UUIDIDMixin
+from fastapi_users.authentication import (
+    AuthenticationBackend,
+    BearerTransport,
+    JWTStrategy,
+)
+from fastapi_users.exceptions import UserAlreadyExists
+from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
+from sqlalchemy.exc import IntegrityError
+
+{{ format_imports([
+    "from " ~ auth_module ~ ".models import User",
+    "from " ~ db_module ~ " import SessionDep",
+    "from " ~ settings_module ~ " import settings",
+]) }}
+
+
+class UserDatabase(SQLAlchemyUserDatabase[User, uuid.UUID]):
+    """The library's user table adapter, safe under concurrent registration.
+
+    ``UserManager.create`` checks for an existing email before inserting, but
+    two simultaneous registrations of one address both pass that check; the
+    unique index then rejects the second insert. That violation becomes the
+    library's :class:`UserAlreadyExists`, which the register route answers
+    with ``400 REGISTER_USER_ALREADY_EXISTS``, instead of a 500.
+    """
+
+    async def create(self, create_dict: dict[str, Any]) -> User:
+        try:
+            return await super().create(create_dict)
+        except IntegrityError as exc:
+            await self.session.rollback()
+            raise UserAlreadyExists() from exc
+
+
+async def get_user_db(session: SessionDep) -> AsyncIterator[UserDatabase]:
+    """The user table adapter; it commits each change itself."""
+    yield UserDatabase(session, User)
+
+
+class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
+    """Account logic. Override the ``on_after_*`` hooks to send emails.
+
+    The library hashes passwords (argon2) synchronously on the event loop,
+    so each process computes at most one hash at a time: registration and
+    login requests queue behind each other instead of allocating 64 MiB
+    per concurrent request.
+    """
+
+    reset_password_token_secret = settings.SECRET_KEY
+    verification_token_secret = settings.SECRET_KEY
+
+
+async def get_user_manager(
+    user_db: Annotated[UserDatabase, Depends(get_user_db)],
+) -> AsyncIterator[UserManager]:
+    yield UserManager(user_db)
+
+
+# Swagger UI's Authorize button posts the login form here.
+bearer_transport = BearerTransport(tokenUrl=f"{settings.API_V1_PREFIX}/auth/jwt/login")
+
+
+# Access tokens are JWTs signed with SECRET_KEY that expire after a set time.
+# https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/
+def get_jwt_strategy() -> JWTStrategy[User, uuid.UUID]:
+    return JWTStrategy(
+        secret=settings.SECRET_KEY,
+        lifetime_seconds=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+    )
+
+
+auth_backend = AuthenticationBackend(
+    name="jwt",
+    transport=bearer_transport,
+    get_strategy=get_jwt_strategy,
+)
+
+fastapi_users = FastAPIUsers[User, uuid.UUID](get_user_manager, [auth_backend])
+
+#: Dependency resolving the bearer token into an active account.
+current_active_user = fastapi_users.current_user(active=True)
+
+CurrentUser = Annotated[User, Depends(current_active_user)]

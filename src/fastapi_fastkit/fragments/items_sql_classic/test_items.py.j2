@@ -1,0 +1,250 @@
+{% include "header.j2" %}
+"""Item endpoint testcases on the SQL-backed items.
+
+Every test starts from ``SEED_ITEMS`` in a fresh in-memory SQLite database
+(see ``tests/conftest.py``), so ids and totals never depend on another test.
+"""
+
+import pytest
+from fastapi.testclient import TestClient
+{% if create_item_table %}
+from sqlalchemy import inspect
+from sqlalchemy.engine import Connection
+{% endif %}
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+{% set first_party = [
+    "from " ~ pkg ~ ".models.items import Item",
+    "from tests.conftest import ITEMS_URL",
+] %}
+{% if create_item_table %}
+{% set first_party = first_party + [
+    "from " ~ db_module ~ " import engine",
+    "from " ~ main_module ~ " import app",
+] %}
+{% endif %}
+{{ format_imports(first_party) }}
+
+NEW_ITEM = {"name": "New Item", "price": 30.0, "category": "new"}
+
+
+def test_list_items_returns_a_page(client: TestClient) -> None:
+    response = client.get(ITEMS_URL)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body) == {"items", "total", "limit", "offset"}
+    assert body["total"] == 2
+    assert body["limit"] == 20
+    assert body["offset"] == 0
+    assert [item["id"] for item in body["items"]] == [1, 2]
+
+
+def test_list_items_limit_and_offset(client: TestClient) -> None:
+    response = client.get(ITEMS_URL, params={"limit": 1, "offset": 1})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["name"] for item in body["items"]] == ["Test Item 2"]
+    assert body["total"] == 2
+    assert body["limit"] == 1
+    assert body["offset"] == 1
+
+
+def test_list_items_offset_past_the_end(client: TestClient) -> None:
+    body = client.get(ITEMS_URL, params={"offset": 10}).json()
+
+    assert body["items"] == []
+    assert body["total"] == 2
+
+
+@pytest.mark.parametrize(
+    "params", [{"limit": 0}, {"limit": 101}, {"offset": -1}, {"limit": "x"}]
+)
+def test_list_items_rejects_out_of_range_pagination(
+    client: TestClient, params: dict[str, object]
+) -> None:
+    assert client.get(ITEMS_URL, params=params).status_code == 422
+
+
+def test_collection_is_served_without_redirect(client: TestClient) -> None:
+    response = client.get(ITEMS_URL, follow_redirects=False)
+
+    assert response.status_code == 200
+
+
+def test_get_item(client: TestClient) -> None:
+    response = client.get(f"{ITEMS_URL}/1")
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Test Item 1"
+
+
+def test_get_item_not_found(client: TestClient) -> None:
+    response = client.get(f"{ITEMS_URL}/999")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Item not found"}
+
+
+def test_create_item_returns_201_and_location(client: TestClient) -> None:
+    response = client.post(ITEMS_URL, json=NEW_ITEM)
+
+    assert response.status_code == 201
+    created = response.json()
+    assert created["id"] not in (1, 2)
+    assert created["name"] == "New Item"
+    location = response.headers["location"]
+    assert location.endswith(f"{ITEMS_URL}/{created['id']}")
+    assert client.get(location).json() == created
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {**NEW_ITEM, "name": ""},
+        {**NEW_ITEM, "price": -1},
+        {"name": "No price", "category": "new"},
+    ],
+)
+def test_create_item_validates_input(
+    client: TestClient, payload: dict[str, object]
+) -> None:
+    assert client.post(ITEMS_URL, json=payload).status_code == 422
+
+
+def test_put_replaces_the_whole_item(client: TestClient) -> None:
+    client.patch(f"{ITEMS_URL}/1", json={"description": "will be dropped"})
+
+    response = client.put(
+        f"{ITEMS_URL}/1", json={"name": "Replaced", "price": 1.0, "category": "x"}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": 1,
+        "name": "Replaced",
+        "description": None,
+        "price": 1.0,
+        "category": "x",
+    }
+
+
+def test_put_requires_every_field(client: TestClient) -> None:
+    response = client.put(f"{ITEMS_URL}/1", json={"name": "Only a name"})
+
+    assert response.status_code == 422
+
+
+def test_put_not_found(client: TestClient) -> None:
+    response = client.put(f"{ITEMS_URL}/999", json=NEW_ITEM)
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Item not found"}
+
+
+def test_patch_changes_only_the_sent_fields(client: TestClient) -> None:
+    response = client.patch(f"{ITEMS_URL}/1", json={"price": 99.0})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["price"] == 99.0
+    assert body["name"] == "Test Item 1"
+    assert body["category"] == "test"
+
+
+def test_patch_can_clear_a_nullable_field(client: TestClient) -> None:
+    client.patch(f"{ITEMS_URL}/1", json={"description": "temporary"})
+
+    response = client.patch(f"{ITEMS_URL}/1", json={"description": None})
+
+    assert response.status_code == 200
+    assert response.json()["description"] is None
+
+
+def test_patch_rejects_null_for_required_fields(client: TestClient) -> None:
+    response = client.patch(f"{ITEMS_URL}/1", json={"name": None})
+
+    assert response.status_code == 422
+    assert client.get(f"{ITEMS_URL}/1").json()["name"] == "Test Item 1"
+
+
+def test_patch_not_found(client: TestClient) -> None:
+    response = client.patch(f"{ITEMS_URL}/999", json={"price": 1.0})
+
+    assert response.status_code == 404
+
+
+def test_delete_item_returns_204(client: TestClient) -> None:
+    response = client.delete(f"{ITEMS_URL}/1")
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert client.get(f"{ITEMS_URL}/1").status_code == 404
+
+
+def test_delete_item_not_found(client: TestClient) -> None:
+    response = client.delete(f"{ITEMS_URL}/999")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Item not found"}
+
+
+def _stored(
+    client: TestClient, sessions: async_sessionmaker[AsyncSession], item_id: int
+) -> Item | None:
+    """The row as a new session reads it straight from the database."""
+
+    async def read() -> Item | None:
+        async with sessions() as session:
+            return await session.get(Item, item_id)
+
+    assert client.portal is not None
+    return client.portal.call(read)
+
+
+def test_created_item_is_committed_to_the_database(
+    client: TestClient, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    created = client.post(ITEMS_URL, json=NEW_ITEM).json()
+
+    stored = _stored(client, sessions, created["id"])
+
+    assert stored is not None
+    assert (stored.name, stored.price, stored.category) == ("New Item", 30.0, "new")
+
+
+def test_patch_is_committed_to_the_database(
+    client: TestClient, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    client.patch(f"{ITEMS_URL}/1", json={"price": 12.0})
+
+    stored = _stored(client, sessions, 1)
+
+    assert stored is not None
+    assert stored.price == 12.0
+
+
+def test_delete_removes_the_row(
+    client: TestClient, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    assert client.delete(f"{ITEMS_URL}/1").status_code == 204
+
+    assert _stored(client, sessions, 1) is None
+{% if create_item_table %}
+
+
+async def _items_table_exists() -> bool:
+    def has_items(connection: Connection) -> bool:
+        return inspect(connection).has_table("items")
+
+    async with engine.connect() as connection:
+        return await connection.run_sync(has_items)
+
+
+def test_startup_creates_the_items_table() -> None:
+    """Without migrations the app creates its table when it starts."""
+    with TestClient(app) as started:
+        assert started.portal is not None
+        assert started.portal.call(_items_table_exists)
+{% endif %}

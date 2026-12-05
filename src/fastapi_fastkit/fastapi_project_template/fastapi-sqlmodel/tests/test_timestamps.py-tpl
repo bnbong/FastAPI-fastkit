@@ -1,0 +1,52 @@
+# --------------------------------------------------------------------------
+# Timestamps are stored and returned as aware UTC datetimes.
+# --------------------------------------------------------------------------
+from datetime import UTC, datetime, timedelta, timezone
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy.exc import StatementError
+from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from src.app.core.config import settings
+from src.app.domains.items.models import Item
+
+API = settings.API_V1_PREFIX
+
+
+async def test_created_at_round_trips_as_aware_utc(session: AsyncSession) -> None:
+    # Written with a +09:00 offset; must come back as the same instant in UTC.
+    written = datetime(2026, 1, 2, 12, 30, tzinfo=timezone(timedelta(hours=9)))
+    session.add(Item(name="Clock", price=1.0, created_at=written))
+    await session.commit()
+    session.expunge_all()
+
+    item = (await session.exec(select(Item))).one()
+
+    assert item.created_at.tzinfo is not None
+    assert item.created_at.utcoffset() == timedelta(0)
+    assert item.created_at == written
+    assert item.created_at.hour == 3
+
+
+async def test_naive_datetime_is_rejected(session: AsyncSession) -> None:
+    session.add(Item(name="Clock", price=1.0, created_at=datetime(2026, 1, 2, 12)))
+
+    with pytest.raises(StatementError, match="naive datetime"):
+        await session.commit()
+    await session.rollback()
+
+
+async def test_api_timestamps_carry_an_offset(client: AsyncClient) -> None:
+    before = datetime.now(UTC)
+    response = await client.post(f"{API}/items", json={"name": "Pin", "price": 1.0})
+    assert response.status_code == 201, response.text
+
+    created_at = response.json()["created_at"]
+    fetched = (await client.get(response.headers["location"])).json()["created_at"]
+
+    for value in (created_at, fetched):
+        parsed = datetime.fromisoformat(value)
+        assert parsed.utcoffset() == timedelta(0), value
+        assert parsed >= before - timedelta(seconds=1)

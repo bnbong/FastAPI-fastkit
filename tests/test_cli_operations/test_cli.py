@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 from click.testing import CliRunner
 
 from fastapi_fastkit.cli import fastkit_cli
+from fastapi_fastkit.utils.platform import venv_python
 
 
 class TestCLI:
@@ -60,6 +61,8 @@ class TestCLI:
         project_path = Path(temp_dir) / "test-project"
         assert project_path.exists() and project_path.is_dir()
         assert "Success" in result.output
+        # The real install is what creates the virtual environment.
+        assert (project_path / ".venv").is_dir()
 
         # Check core module files. Templates are pyproject-first: metadata
         # lives in pyproject.toml, not a setup.py shim.
@@ -130,8 +133,9 @@ class TestCLI:
         )
 
         # then
-        assert result.exit_code != 0
-        assert "Error" in result.output or "Invalid" in result.output
+        assert result.exit_code == 1
+        assert isinstance(result.exception, SystemExit)
+        assert "does not exist" in result.output
 
     def test_startdemo_cancel_confirmation(self, temp_dir: str) -> None:
         # given
@@ -154,7 +158,7 @@ class TestCLI:
         )
 
         # then
-        # CLI returns 0 even when user cancels (just prints error and returns)
+        # Declining the confirmation is a cancel, not a failure: exit status 0
         assert result.exit_code == 0
         assert "Project creation aborted!" in result.output
 
@@ -181,12 +185,8 @@ class TestCLI:
         )
 
         # then
-        # CLI should handle error gracefully
-        assert (
-            result.exit_code != 0
-            or "Error" in result.output
-            or "does not exist" in result.output
-        )
+        assert result.exit_code == 1
+        assert "does not exist" in result.output
 
     def test_delete_demoproject(self, temp_dir: str) -> None:
         # given
@@ -194,7 +194,7 @@ class TestCLI:
         project_name = "test-project-delete"
         result = self.runner.invoke(
             fastkit_cli,
-            ["startdemo", "fastapi-default"],
+            ["startdemo", "fastapi-default", "--no-venv"],
             input="\n".join(
                 [
                     project_name,
@@ -228,7 +228,7 @@ class TestCLI:
         project_name = "test-project-delete-cancel"
         self.runner.invoke(
             fastkit_cli,
-            ["startdemo", "fastapi-default"],
+            ["startdemo", "fastapi-default", "--no-venv"],
             input="\n".join(
                 [
                     project_name,
@@ -267,8 +267,7 @@ class TestCLI:
         )
 
         # then
-        # CLI returns 0 even when project doesn't exist (just prints error and returns)
-        assert result.exit_code == 0
+        assert result.exit_code == 1
         assert "does not exist" in result.output
 
     def test_list_templates(self, temp_dir: str) -> None:
@@ -281,39 +280,29 @@ class TestCLI:
         # then
         assert "Available Templates" in result.output
         assert "fastapi-default" in result.output
-        assert "fastapi-dockerized" in result.output
+        assert "fastapi-sqlmodel" in result.output
+        for removed in ("fastapi-async-crud", "fastapi-dockerized", "fastapi-psql-orm"):
+            assert removed not in result.output
 
     @patch("fastapi_fastkit.backend.package_managers.uv_manager.UvManager.is_available")
     @patch("subprocess.run")
-    def test_init_minimal(
-        self, mock_subprocess: MagicMock, mock_uv_available: MagicMock, temp_dir: str
+    def test_init_hello(
+        self,
+        mock_subprocess: MagicMock,
+        mock_uv_available: MagicMock,
+        temp_dir: str,
+        terminal: None,
     ) -> None:
         # given
         os.chdir(temp_dir)
-        project_name = "test-minimal"
+        project_name = "test-hello"
         author = "test-author"
         author_email = "test@example.com"
-        description = "A minimal FastAPI project"
+        description = "A hello FastAPI project"
 
         # Mock package manager as available and subprocess calls
         mock_uv_available.return_value = True
-        mock_subprocess.return_value.returncode = 0
-
-        # Mock subprocess to create venv directory when called
-        def mock_subprocess_side_effect(*args: Any, **kwargs: Any) -> MagicMock:
-            if "venv" in str(args[0]):
-                venv_path = Path(temp_dir) / project_name / ".venv"
-                venv_path.mkdir(parents=True, exist_ok=True)
-                # Also create Scripts/bin directory for pip path checks
-                if os.name == "nt":
-                    (venv_path / "Scripts").mkdir(exist_ok=True)
-                else:
-                    (venv_path / "bin").mkdir(exist_ok=True)
-            mock_result = MagicMock()
-            mock_result.returncode = 0
-            return mock_result
-
-        mock_subprocess.side_effect = mock_subprocess_side_effect
+        mock_subprocess.side_effect = _venv_creating_run(Path(temp_dir) / project_name)
 
         # when
         result = self.runner.invoke(
@@ -322,18 +311,21 @@ class TestCLI:
             input="\n".join(
                 [
                     project_name,
+                    "",  # level: hello (default)
+                    "y",  # customise package manager and project details
+                    "",  # package manager: uv (default)
                     author,
                     author_email,
                     description,
-                    "minimal",
-                    "uv",
-                    "Y",  # Proceed with project creation
-                    "Y",  # Create new project folder
+                    "",  # new folder
+                    "",  # create the project
                 ]
-            ),
+            )
+            + "\n",
         )
 
         # then
+        assert result.exit_code == 0, result.output
         project_path = Path(temp_dir) / project_name
         assert project_path.exists() and project_path.is_dir()
         assert "Success" in result.output
@@ -346,139 +338,75 @@ class TestCLI:
         assert author in pyproject_content
         assert author_email in pyproject_content
         assert description in pyproject_content
-
-        # Check dependency file (pyproject.toml for uv)
-        if (project_path / "pyproject.toml").exists():
-            with open(project_path / "pyproject.toml", "r") as f:
-                content = f.read()
-                assert "fastapi" in content
-                assert "uvicorn" in content
-                assert "sqlalchemy" not in content
-        else:
-            with open(project_path / "requirements.txt", "r") as f:
-                content = f.read()
-                assert "fastapi" in content
-                assert "uvicorn" in content
-                assert "sqlalchemy" not in content
+        assert "fastapi" in pyproject_content
+        assert "uvicorn" in pyproject_content
+        assert "sqlalchemy" not in pyproject_content
 
         venv_path = project_path / ".venv"
         assert venv_path.exists() and venv_path.is_dir()
 
-        # Note: Actual dependency installation is mocked in tests
-        # Check that subprocess.run was called for dependency installation
-        assert (
-            mock_subprocess.call_count >= 2
-        )  # venv creation + dependency installation
+        # venv creation + dependency installation (mocked)
+        assert mock_subprocess.call_count >= 2
 
     @patch("fastapi_fastkit.backend.package_managers.uv_manager.UvManager.is_available")
     @patch("subprocess.run")
-    def test_init_full(
-        self, mock_subprocess: MagicMock, mock_uv_available: MagicMock, temp_dir: str
+    def test_init_production(
+        self,
+        mock_subprocess: MagicMock,
+        mock_uv_available: MagicMock,
+        temp_dir: str,
+        terminal: None,
     ) -> None:
         # given
         os.chdir(temp_dir)
-        project_name = "test-full"
-        author = "test-author"
-        author_email = "test@example.com"
-        description = "A full FastAPI project"
-
-        # Mock package manager as available and subprocess calls
+        project_name = "test-production"
         mock_uv_available.return_value = True
-        mock_subprocess.return_value.returncode = 0
-
-        # Mock subprocess to create venv directory when called
-        def mock_subprocess_side_effect(*args: Any, **kwargs: Any) -> MagicMock:
-            if "venv" in str(args[0]):
-                venv_path = Path(temp_dir) / project_name / ".venv"
-                venv_path.mkdir(parents=True, exist_ok=True)
-                # Also create Scripts/bin directory for pip path checks
-                if os.name == "nt":
-                    (venv_path / "Scripts").mkdir(exist_ok=True)
-                else:
-                    (venv_path / "bin").mkdir(exist_ok=True)
-            mock_result = MagicMock()
-            mock_result.returncode = 0
-            return mock_result
-
-        mock_subprocess.side_effect = mock_subprocess_side_effect
+        mock_subprocess.side_effect = _venv_creating_run(Path(temp_dir) / project_name)
 
         # when
         result = self.runner.invoke(
             fastkit_cli,
-            ["init"],
+            ["init", "--level", "production", "--author", "test-author"],
             input="\n".join(
                 [
                     project_name,
-                    author,
-                    author_email,
-                    description,
-                    "full",
-                    "uv",
-                    "Y",  # Proceed with project creation
-                    "Y",  # Create new project folder
+                    "",  # database: PostgreSQL (the level's default)
+                    "n",  # customise features
+                    "",  # create the project
                 ]
-            ),
+            )
+            + "\n",
         )
 
         # then
+        assert result.exit_code == 0, result.output
         project_path = Path(temp_dir) / project_name
-        assert project_path.exists() and project_path.is_dir()
-        assert "Success" in result.output
-
-        # Metadata is injected into pyproject.toml (pyproject-first templates).
-        pyproject = project_path / "pyproject.toml"
-        assert pyproject.exists()
-        pyproject_content = pyproject.read_text(encoding="utf-8")
+        pyproject_content = (project_path / "pyproject.toml").read_text(
+            encoding="utf-8"
+        )
         assert project_name in pyproject_content
-        assert author in pyproject_content
-        assert author_email in pyproject_content
-        assert description in pyproject_content
+        assert "test-author" in pyproject_content
+        assert "fastapi" in pyproject_content
+        assert "sqlalchemy" in pyproject_content
+        assert "alembic" in pyproject_content
+        assert (project_path / ".venv").is_dir()
+        assert mock_subprocess.call_count >= 2
 
-        # Check dependency file (pyproject.toml for uv)
-        if (project_path / "pyproject.toml").exists():
-            with open(project_path / "pyproject.toml", "r") as f:
-                content = f.read()
-                assert "fastapi" in content
-                assert "uvicorn" in content
-                assert "sqlalchemy" in content
-        else:
-            with open(project_path / "requirements.txt", "r") as f:
-                content = f.read()
-                assert "fastapi" in content
-                assert "uvicorn" in content
-                assert "sqlalchemy" in content
-
-        venv_path = project_path / ".venv"
-        assert venv_path.exists() and venv_path.is_dir()
-
-        # Note: Actual dependency installation is mocked in tests
-        # Check that subprocess.run was called for dependency installation
-        assert (
-            mock_subprocess.call_count >= 2
-        )  # venv creation + dependency installation
-
-    def test_init_cancel_confirmation(self, temp_dir: str) -> None:
+    def test_init_cancel_confirmation(self, temp_dir: str, terminal: None) -> None:
         # given
         os.chdir(temp_dir)
         project_name = "test-cancel"
 
         # when
-        self.runner.invoke(
+        result = self.runner.invoke(
             fastkit_cli,
             ["init"],
-            input="\n".join(
-                [
-                    project_name,
-                    "author",
-                    "email@example.com",
-                    "description",
-                    "minimal",
-                    "N",
-                ]
-            ),
+            input="\n".join([project_name, "", "n", "n"]),
         )
 
         # then
+        assert result.exit_code == 0
+        assert "Project creation aborted!" in result.output
         project_path = Path(temp_dir) / project_name
         assert not project_path.exists()
 
@@ -494,19 +422,7 @@ class TestCLI:
         # when
         result = self.runner.invoke(
             fastkit_cli,
-            ["init"],
-            input="\n".join(
-                [
-                    project_name,
-                    "author",
-                    "email@example.com",
-                    "description",
-                    "minimal",
-                    "uv",
-                    "Y",  # Proceed with project creation
-                    "Y",  # Create new project folder
-                ]
-            ),
+            ["init", "--project-name", project_name, "--no-venv"],
         )
 
         # then
@@ -514,8 +430,8 @@ class TestCLI:
         assert result.exit_code == 1
         assert "already exists" in result.output
 
-    def test_init_existing_project(self, temp_dir: str) -> None:
-        # given
+    def test_init_existing_project(self, temp_dir: str, terminal: None) -> None:
+        # given: in a terminal, an existing name is refused and asked again
         os.chdir(temp_dir)
         project_name = "test-existing"
         project_path = Path(temp_dir) / project_name
@@ -524,24 +440,15 @@ class TestCLI:
         # when
         result = self.runner.invoke(
             fastkit_cli,
-            ["init"],
-            input="\n".join(
-                [
-                    project_name,
-                    "author",
-                    "email@example.com",
-                    "description",
-                    "minimal",
-                    "Y",  # Proceed with project creation
-                    "Y",  # Create new project folder
-                ]
-            ),
+            ["init", "--no-venv"],
+            input="\n".join([project_name, "test-fresh", "", "n", "n"]),
         )
 
         # then
-        # CLI prints the error and exits non-zero without touching the directory
-        assert result.exit_code == 1
+        assert result.exit_code == 0, result.output
         assert "already exists" in result.output
+        assert list(project_path.iterdir()) == []
+        assert not (Path(temp_dir) / "test-fresh").exists()
 
     def test_is_fastkit_project_function(self, temp_dir: str) -> None:
         # given
@@ -549,7 +456,7 @@ class TestCLI:
         project_name = "test-project-isfastkit"
         result = self.runner.invoke(
             fastkit_cli,
-            ["startdemo", "fastapi-default"],
+            ["startdemo", "fastapi-default", "--no-venv"],
             input="\n".join(
                 [
                     project_name,
@@ -590,7 +497,7 @@ class TestCLI:
         project_name = "test-project-runserver"
         result = self.runner.invoke(
             fastkit_cli,
-            ["startdemo", "fastapi-default"],
+            ["startdemo", "fastapi-default", "--no-venv"],
             input="\n".join(
                 [
                     project_name,
@@ -607,19 +514,14 @@ class TestCLI:
         assert project_path.exists() and project_path.is_dir()
         assert "Success" in result.output
 
+        # A fake virtual environment: what runserver needs is a .venv with an
+        # interpreter in it (test_startdemo covers the real install).
         venv_path = project_path / ".venv"
-        if not venv_path.exists():
-            print(f"WARNING: Virtual environment not found at {venv_path}")
-            print(f"Project creation output: {result.output}")
+        interpreter = Path(venv_python(venv_path))
+        interpreter.parent.mkdir(parents=True)
+        interpreter.write_text("")
 
         os.chdir(project_path)
-
-        venv_exists = venv_path.exists()
-        assert venv_exists, (
-            f"Virtual environment was not created at {venv_path}. "
-            f"This is required for runserver command. "
-            f"Project creation output: {result.output}"
-        )
 
         # when
         with patch("fastapi_fastkit.cli.subprocess.run") as mock_run:
@@ -633,6 +535,7 @@ class TestCLI:
             print(f"Virtual environment path: {venv_path}")
         assert result.exit_code == 0, f"runserver failed with output: {result.output}"
         assert mock_run.called
+        assert mock_run.call_args[0][0][0] == str(interpreter)
 
     def test_runserver_no_venv_project(self, temp_dir: str) -> None:
         # given
@@ -676,7 +579,7 @@ class TestCLI:
         project_name = "test-project-addroute"
         result = self.runner.invoke(
             fastkit_cli,
-            ["startdemo", "fastapi-default"],
+            ["startdemo", "fastapi-default", "--no-venv"],
             input="\n".join(
                 [
                     project_name,
@@ -714,8 +617,7 @@ class TestCLI:
         )
 
         # then
-        # CLI returns 0 even when project doesn't exist (just prints error and returns)
-        assert result.exit_code == 0
+        assert result.exit_code == 1
         assert "does not exist" in result.output
 
     def test_addroute_cancel_confirmation(self, temp_dir: str) -> None:
@@ -724,7 +626,7 @@ class TestCLI:
         project_name = "test-project-addroute-cancel"
         result = self.runner.invoke(
             fastkit_cli,
-            ["startdemo", "fastapi-default"],
+            ["startdemo", "fastapi-default", "--no-venv"],
             input="\n".join(
                 [
                     project_name,
@@ -748,7 +650,7 @@ class TestCLI:
         )
 
         # then
-        # CLI returns 0 even when user cancels (just prints error and returns)
+        # Declining the confirmation is not an error.
         assert result.exit_code == 0
         assert "Operation cancelled!" in result.output
 
@@ -761,7 +663,7 @@ class TestCLI:
         # First create a project
         result = self.runner.invoke(
             fastkit_cli,
-            ["startdemo", "fastapi-default"],
+            ["startdemo", "fastapi-default", "--no-venv"],
             input="\n".join(
                 [
                     project_name,
@@ -804,7 +706,7 @@ class TestCLI:
         result = self.runner.invoke(fastkit_cli, ["addroute", "user", "."], input="Y")
 
         # then
-        assert result.exit_code == 0
+        assert result.exit_code == 1
         assert "Current directory is not a FastAPI-fastkit project." in result.output
 
     def test_startdemo_no_project_folder(self, tmp_path: Path) -> None:
@@ -819,7 +721,7 @@ class TestCLI:
         # when
         result = self.runner.invoke(
             fastkit_cli,
-            ["startdemo", "fastapi-default"],
+            ["startdemo", "fastapi-default", "--no-venv"],
             input="\n".join(
                 [
                     "test-project-no-folder",
@@ -849,34 +751,15 @@ class TestCLI:
             not project_folder.exists()
         ), "Project folder should not be created when user selects 'N'"
 
-    def test_init_no_project_folder(self, tmp_path: Path) -> None:
+    def test_init_no_project_folder(self, tmp_path: Path, terminal: None) -> None:
         """Test init with no project folder creation (deploy to current directory)."""
         # given
-        # A directory of its own: the session-wide temp_dir already holds
-        # files from other in-place deployments, which a non-interactive
-        # run without --yes now refuses to overwrite.
         temp_dir = str(tmp_path)
         os.chdir(temp_dir)
 
         # Mock subprocess for venv creation
         with patch("subprocess.run") as mock_subprocess:
-            mock_subprocess.return_value.returncode = 0
-
-            # Mock subprocess to create venv directory when called
-            def mock_subprocess_side_effect(*args, **kwargs):  # type: ignore
-                if "venv" in str(args[0]):
-                    venv_path = Path(temp_dir) / ".venv"
-                    venv_path.mkdir(parents=True, exist_ok=True)
-                    # Also create Scripts/bin directory for pip path checks
-                    if os.name == "nt":
-                        (venv_path / "Scripts").mkdir(exist_ok=True)
-                    else:
-                        (venv_path / "bin").mkdir(exist_ok=True)
-                mock_result = MagicMock()
-                mock_result.returncode = 0
-                return mock_result
-
-            mock_subprocess.side_effect = mock_subprocess_side_effect
+            mock_subprocess.side_effect = _venv_creating_run(Path(temp_dir))
 
             # when
             result = self.runner.invoke(
@@ -885,20 +768,22 @@ class TestCLI:
                 input="\n".join(
                     [
                         "test-project-no-folder",
+                        "",  # level: hello
+                        "y",  # customise
+                        "",  # package manager
                         "bnbong",
                         "bbbong9@gmail.com",
                         "test project",
-                        "minimal",
-                        "uv",
-                        "Y",  # Proceed with project creation
                         "N",  # Do not create new project folder
+                        "",  # create the project
                     ]
-                ),
+                )
+                + "\n",
             )
 
         # then
         # Files should be deployed directly to temp_dir, not in a subfolder
-        assert result.exit_code == 0
+        assert result.exit_code == 0, result.output
         assert "Success" in result.output
 
         # Check that main files exist directly in temp_dir
@@ -917,3 +802,24 @@ class TestCLI:
         assert (
             not project_folder.exists()
         ), "Project folder should not be created when user selects 'N'"
+
+
+def _venv_creating_run(project_dir: Path) -> Any:
+    """A ``subprocess.run`` stand-in that creates ``.venv`` when asked to."""
+
+    def run(*args: Any, **kwargs: Any) -> MagicMock:
+        if "venv" in str(args[0]):
+            venv_path = project_dir / ".venv"
+            venv_path.mkdir(parents=True, exist_ok=True)
+            # Also create Scripts/bin directory for pip path checks
+            if os.name == "nt":
+                (venv_path / "Scripts").mkdir(exist_ok=True)
+            else:
+                (venv_path / "bin").mkdir(exist_ok=True)
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+        mock_result.stdout = ""
+        mock_result.stderr = ""
+        return mock_result
+
+    return run

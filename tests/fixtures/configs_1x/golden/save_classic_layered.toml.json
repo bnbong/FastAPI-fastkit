@@ -1,0 +1,50 @@
+{
+  "template": "fastapi-default",
+  "preset": "classic-layered",
+  "features": [
+    "database:SQLite",
+    "authentication:Session-based",
+    "testing:Basic"
+  ],
+  "package_manager": "pip",
+  "app_module": "src.main:app",
+  "runtime": [
+    "aiosqlite",
+    "email-validator",
+    "fastapi>=0.141.1",
+    "itsdangerous",
+    "opentelemetry-api>=1.44.0,<1.46",
+    "pwdlib[argon2]",
+    "pydantic-settings>=2.15.0",
+    "pydantic>=2.13.5",
+    "python-dotenv>=1.2.3",
+    "sqlalchemy[asyncio]",
+    "uvicorn[standard]>=0.52.4"
+  ],
+  "dev": [
+    "httpx",
+    "httpx2",
+    "pytest",
+    "pytest-asyncio"
+  ],
+  "overlay_files": [
+    "conftest.py",
+    "requirements-dev.txt",
+    "src/auth/__init__.py",
+    "src/auth/dependencies.py",
+    "src/auth/middleware.py",
+    "src/auth/models.py",
+    "src/auth/repository.py",
+    "src/auth/router.py",
+    "src/auth/schemas.py",
+    "src/auth/security.py",
+    "src/auth/service.py",
+    "src/core/database.py",
+    "src/features/__init__.py",
+    "src/features/readiness.py",
+    "src/models/__init__.py",
+    "src/models/items.py",
+    "tests/test_auth.py",
+    "tests/test_readiness.py"
+  ]
+}

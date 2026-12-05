@@ -20,14 +20,14 @@ import os
 import tomllib
 from typing import Any, Dict, List, Tuple
 
-from fastapi_fastkit.backend.interactive.validators import (
-    validate_email_format,
-    validate_project_name,
-)
 from fastapi_fastkit.backend.project_builder.config_schema import (
     ConfigSchemaError,
     normalize_project_config,
     validate_project_config_schema,
+)
+from fastapi_fastkit.utils.validation import (
+    validate_email_format,
+    validate_project_name,
 )
 
 JSON_EXTENSIONS: Tuple[str, ...] = (".json",)
@@ -39,8 +39,9 @@ SUPPORTED_EXTENSIONS: Tuple[str, ...] = (
 )
 
 # Keys the scaffolder needs; everything else in the file is passed through
-# untouched so feature blocks stay forward-compatible.
-REQUIRED_KEYS: Tuple[str, ...] = ("project_name", "author", "author_email")
+# untouched so feature blocks stay forward-compatible. Author and email may
+# be missing or empty (an empty one is left out of the generated project).
+REQUIRED_KEYS: Tuple[str, ...] = ("project_name",)
 
 
 class ConfigFileError(Exception):
@@ -171,14 +172,19 @@ def _load_yaml(path: str) -> Any:
         raise ConfigFileError(f"Could not parse YAML config '{path}': {e}")
 
 
-def validate_project_config(config: Dict[str, Any]) -> List[str]:
+def validate_project_config(
+    config: Dict[str, Any], *, check_combinations: bool = True
+) -> List[str]:
     """
     Validate a loaded configuration against the interactive-mode rules.
 
-    Reuses ``interactive.validators`` so a file-driven run is held to exactly
-    the same standard as an answered prompt.
+    Reuses the interactive validators (``utils.validation``) so a file-driven
+    run is held to exactly the same standard as an answered prompt.
 
     :param config: Configuration dictionary
+    :param check_combinations: Also apply the feature combination rules;
+        False for a 2.0 config, whose combinations are checked on the
+        selection its level generates
     :return: List of human-readable error messages (empty when the config is valid)
     """
     errors: List[str] = []
@@ -188,7 +194,12 @@ def validate_project_config(config: Dict[str, Any]) -> List[str]:
             errors.append(f"Missing required config key: '{key}'")
 
     project_name = config.get("project_name")
-    if isinstance(project_name, str) and project_name:
+    if project_name is not None and not isinstance(project_name, str):
+        errors.append(
+            "Config key 'project_name' must be a string, got "
+            f"{type(project_name).__name__}"
+        )
+    elif isinstance(project_name, str) and project_name:
         is_valid, message = validate_project_name(project_name)
         if not is_valid and message:
             errors.append(message)
@@ -201,7 +212,9 @@ def validate_project_config(config: Dict[str, Any]) -> List[str]:
     # Feature selections are held to the catalog: an axis spelled in a shape
     # the pipeline cannot read used to reach generation and produce a project
     # whose ``main.py`` imported modules nobody wrote.
-    errors.extend(validate_project_config_schema(config))
+    errors.extend(
+        validate_project_config_schema(config, check_combinations=check_combinations)
+    )
 
     return errors
 

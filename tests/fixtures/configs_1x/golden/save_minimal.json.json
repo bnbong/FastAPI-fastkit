@@ -1,0 +1,24 @@
+{
+  "template": "fastapi-empty",
+  "preset": "minimal",
+  "features": [
+    "testing:Basic"
+  ],
+  "package_manager": "poetry",
+  "app_module": "src.main:app",
+  "runtime": [
+    "fastapi",
+    "pydantic",
+    "pydantic-settings",
+    "uvicorn"
+  ],
+  "dev": [
+    "httpx",
+    "httpx2",
+    "pytest",
+    "pytest-asyncio"
+  ],
+  "overlay_files": [
+    "requirements-dev.txt"
+  ]
+}

@@ -1,66 +1,129 @@
 # --------------------------------------------------------------------------
 # <new_route> API routes.
 # --------------------------------------------------------------------------
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
-from <domain_module>.schemas import <entity_class>Create, <entity_class>Read
-from <domain_module>.service import <entity_class>NotFoundError, <entity_class>Service
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
-router = APIRouter()
+from <pagination_module> import DEFAULT_LIMIT, LimitParam, OffsetParam, Page
+from <responses_module> import error_responses
+from <domain_module>.schemas import (
+    <entity_class>Create,
+    <entity_class>Read,
+    <entity_class>Update,
+)
+from <domain_module>.service import (
+    <entity_class>NotFoundError,
+    <entity_class>Service,
+)
+
+router = APIRouter(prefix="/<new_route>", tags=["<new_route>"])
+
+NOT_FOUND = "<entity_title> not found"
+
+# Route names are global to the app: a module-scoped name keeps url_for() from
+# resolving another router's route for the same entity.
+GET_ROUTE_NAME = "<new_route>:get_<entity_snake>"
 
 
-def get_<new_route>_service() -> <entity_class>Service:
+def get_<entity_snake>_service() -> <entity_class>Service:
     return <entity_class>Service()
 
 
-@router.get("", response_model=list[<entity_class>Read])
+<entity_class>ServiceDep = Annotated[
+    <entity_class>Service,
+    Depends(get_<entity_snake>_service),
+]
+
+
+def not_found() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
+
+
+@router.get("")
 def list_<new_route>(
-    service: <entity_class>Service = Depends(get_<new_route>_service),
-) -> list[<entity_class>Read]:
-    return [<entity_class>Read.model_validate(entity) for entity in service.list_<new_route>()]
+    service: <entity_class>ServiceDep,
+    limit: LimitParam = DEFAULT_LIMIT,
+    offset: OffsetParam = 0,
+) -> Page[<entity_class>Read]:
+    """List <entity_label> records ordered by id, one page at a time."""
+    entities, total = service.list_page(offset=offset, limit=limit)
+    return Page[<entity_class>Read](
+        items=[<entity_class>Read.model_validate(entity) for entity in entities],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
 
 
-@router.get("/{entity_id}", response_model=<entity_class>Read)
-def get_<new_route>(
-    entity_id: int, service: <entity_class>Service = Depends(get_<new_route>_service)
-) -> <entity_class>Read:
-    try:
-        return <entity_class>Read.model_validate(service.get_<new_route>(entity_id))
-    except <entity_class>NotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
-
-
-@router.post("", response_model=<entity_class>Read, status_code=status.HTTP_201_CREATED)
-def create_<new_route>(
-    payload: <entity_class>Create, service: <entity_class>Service = Depends(get_<new_route>_service)
-) -> <entity_class>Read:
-    return <entity_class>Read.model_validate(service.create_<new_route>(payload))
-
-
-@router.put("/{entity_id}", response_model=<entity_class>Read)
-def replace_<new_route>(
-    entity_id: int,
+@router.post("", status_code=status.HTTP_201_CREATED)
+def create_<entity_snake>(
     payload: <entity_class>Create,
-    service: <entity_class>Service = Depends(get_<new_route>_service),
+    request: Request,
+    response: Response,
+    service: <entity_class>ServiceDep,
+) -> <entity_class>Read:
+    """Create a record; the Location header points at it."""
+    entity = service.create(payload)
+    location = request.url_for(GET_ROUTE_NAME, <entity_snake>_id=entity.id)
+    response.headers["Location"] = str(location)
+    return <entity_class>Read.model_validate(entity)
+
+
+@router.get(
+    "/{<entity_snake>_id}",
+    name=GET_ROUTE_NAME,
+    summary="Get <entity_heading>",
+    responses=error_responses(404),
+)
+def get_<entity_snake>(
+    <entity_snake>_id: int,
+    service: <entity_class>ServiceDep,
 ) -> <entity_class>Read:
     try:
-        return <entity_class>Read.model_validate(service.replace_<new_route>(entity_id, payload))
+        return <entity_class>Read.model_validate(service.get(<entity_snake>_id))
     except <entity_class>NotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
+        raise not_found() from exc
 
 
-@router.delete("/{entity_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_<new_route>(
-    entity_id: int, service: <entity_class>Service = Depends(get_<new_route>_service)
-) -> Response:
+@router.put("/{<entity_snake>_id}", responses=error_responses(404))
+def replace_<entity_snake>(
+    <entity_snake>_id: int,
+    payload: <entity_class>Create,
+    service: <entity_class>ServiceDep,
+) -> <entity_class>Read:
+    """Replace every field (PUT): omitted optional fields are cleared."""
     try:
-        service.delete_<new_route>(entity_id)
+        entity = service.replace(<entity_snake>_id, payload)
     except <entity_class>NotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+        raise not_found() from exc
+    return <entity_class>Read.model_validate(entity)
+
+
+@router.patch("/{<entity_snake>_id}", responses=error_responses(404))
+def update_<entity_snake>(
+    <entity_snake>_id: int,
+    payload: <entity_class>Update,
+    service: <entity_class>ServiceDep,
+) -> <entity_class>Read:
+    """Change only the fields present in the body (PATCH)."""
+    try:
+        entity = service.update(<entity_snake>_id, payload)
+    except <entity_class>NotFoundError as exc:
+        raise not_found() from exc
+    return <entity_class>Read.model_validate(entity)
+
+
+@router.delete(
+    "/{<entity_snake>_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(404),
+)
+def delete_<entity_snake>(
+    <entity_snake>_id: int,
+    service: <entity_class>ServiceDep,
+) -> None:
+    try:
+        service.delete(<entity_snake>_id)
+    except <entity_class>NotFoundError as exc:
+        raise not_found() from exc

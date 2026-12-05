@@ -17,12 +17,16 @@ Pick this template when you want:
   layer can evolve independently.
 - A **`pyproject.toml`-first** project (PEP 621) compatible with `uv`,
   `pdm`, or `poetry` out of the box — no `setup.py` to maintain.
-- Sensible defaults for settings, testing, formatting, and a built-in
-  `/health` probe.
+- Sensible defaults for settings, testing, formatting, a built-in
+  `/health` probe, and paginated list endpoints.
 
 If you only need a quick CRUD demo, start with `fastapi-default`. If you
-need PostgreSQL, start with `fastapi-psql-orm`. If you want a single-file
-sandbox, use `fastapi-single-module`.
+need a database, `fastkit init --level domain --database PostgreSQL` (or
+MySQL, SQLite) stores the example items in it; `fastapi-sqlmodel` shows
+the same with SQLModel. If you want a single-file sandbox, use
+`fastapi-single-module`.
+
+<!-- fastkit:next-steps -->
 
 ## Project structure
 
@@ -30,6 +34,8 @@ sandbox, use `fastapi-single-module`.
 .
 ├── README.md
 ├── pyproject.toml
+├── requirements.txt    # runtime packages
+├── requirements-dev.txt  # requirements.txt plus the test and lint tools
 ├── .env                # local settings, git-ignored (generated)
 ├── .env.example        # shareable example, committed
 ├── .gitignore
@@ -42,12 +48,14 @@ sandbox, use `fastapi-single-module`.
 │   └── app/
 │       ├── main.py             # FastAPI app entry point
 │       ├── core/
-│       │   └── config.py       # pydantic-settings configuration
+│       │   ├── config.py       # pydantic-settings configuration
+│       │   ├── pagination.py   # Page[T] envelope + limit/offset params
+│       │   └── responses.py    # OpenAPI error-response helper
 │       ├── db/
 │       │   └── memory.py       # in-memory store stand-in for a real DB
 │       ├── api/
-│       │   ├── router.py       # aggregates health + every domain router
-│       │   └── health.py       # GET /health
+│       │   ├── router.py       # aggregates every domain router (/api/v1)
+│       │   └── health.py       # GET /health (application root)
 │       └── domains/
 │           └── items/          # example domain (CRUD over an item entity)
 │               ├── models.py       # entity dataclass
@@ -58,22 +66,29 @@ sandbox, use `fastapi-single-module`.
 └── tests/
     ├── conftest.py
     ├── test_health.py
-    └── test_items.py
+    ├── test_items.py
+    └── test_pagination.py
 ```
 
-The recipe for adding a new domain is:
+The recipe for adding a new domain is (`fastkit addroute <name>` does
+steps 1-3 for you):
 
 1. Create `src/app/domains/<your_domain>/`.
 2. Mirror the `items` layout (`models.py`, `schemas.py`, `repository.py`,
-   `service.py`, `router.py`).
-3. Register the router in `src/app/api/router.py`.
-4. Add tests under `tests/test_<your_domain>.py`.
+   `service.py`, `router.py`). The router carries only its resource prefix
+   (`APIRouter(prefix="/orders", tags=["orders"])`); list endpoints return
+   `Page[...]` from `src/app/core/pagination.py`.
+3. Register the router in `src/app/api/router.py`, which `main.py` mounts
+   under `settings.API_V1_PREFIX` (`/api/v1`).
+4. Add tests under `tests/test_<your_domain>.py`. Give the domain's
+   `service.py` a `reset_store()` function and `tests/conftest.py` empties
+   its store before and after every test.
 
 ## Running the app
 
 ```bash
 # create a virtualenv and install dependencies
-$ uv sync   # or: pip install -e ".[dev]"
+$ uv sync   # or: pip install -r requirements-dev.txt
 
 # launch the dev server
 $ bash scripts/run-server.sh
@@ -92,14 +107,19 @@ API docs are then served at:
 
 ## API endpoints
 
-| Method | Endpoint                  | Description                  |
-|--------|---------------------------|------------------------------|
-| GET    | `/api/v1/health`          | Liveness probe               |
-| GET    | `/api/v1/items`           | List items                   |
-| GET    | `/api/v1/items/{item_id}` | Read a single item           |
-| POST   | `/api/v1/items`           | Create an item               |
-| PUT    | `/api/v1/items/{item_id}` | Replace an item              |
-| DELETE | `/api/v1/items/{item_id}` | Delete an item               |
+| Method | Endpoint                  | Description                                   |
+|--------|---------------------------|-----------------------------------------------|
+| GET    | `/health`                 | Liveness probe, returns `{"status": "ok"}`    |
+| GET    | `/api/v1/items`           | List items (`?limit=1..100&offset=0`), paged  |
+| GET    | `/api/v1/items/{item_id}` | Read a single item (404 if missing)           |
+| POST   | `/api/v1/items`           | Create an item (201 + `Location` header)      |
+| PUT    | `/api/v1/items/{item_id}` | Replace an item (full body required)          |
+| PATCH  | `/api/v1/items/{item_id}` | Update only the fields sent                   |
+| DELETE | `/api/v1/items/{item_id}` | Delete an item (204, no body)                 |
+
+List endpoints answer with one envelope:
+`{"items": [...], "total": 42, "limit": 20, "offset": 0}`, ordered by id.
+Errors use FastAPI's `{"detail": "..."}` body, e.g. `{"detail": "Item not found"}`.
 
 ## Running tests
 
@@ -107,6 +127,8 @@ API docs are then served at:
 $ bash scripts/test.sh
 # or directly:
 $ pytest
+# with a coverage report of src/ (settings in pyproject.toml):
+$ pytest --cov
 ```
 
 ## Configuration
@@ -114,9 +136,17 @@ $ pytest
 `src/app/core/config.py` reads settings from environment variables (or a
 local `.env` file). fastkit generated `.env` from `.env.example` with a
 unique `SECRET_KEY`. `.env` is git-ignored and stays on your machine; commit
-`.env.example` and keep only placeholder values in it. With
-`ENVIRONMENT=production` the app refuses to start while `SECRET_KEY` is still
-an example value such as `changethis`.
+`.env.example` and keep only placeholder values in it. With any
+`ENVIRONMENT` other than `development` (`staging`, `production`) the app
+refuses to start when `SECRET_KEY` is unset, a public example value such as
+`changethis` or shorter than 32 bytes. The
+shipped code signs nothing with the key yet, but authentication you add later
+(including the JWT and Session options of `fastkit init`) signs tokens or
+cookies with it.
+
+`BACKEND_CORS_ORIGINS` takes comma-separated origins or a JSON list. `*` allows
+any origin, but then the app sends no credentials (cookies, `Authorization`
+headers), because browsers refuse that combination.
 
 ## Project Origin
 
@@ -129,7 +159,7 @@ environment in a framework-like structure.
 
 For an end-to-end walkthrough of this template — the generated tree,
 the bundled `items` example, and how to add your next domain — see the
-[**Domain-oriented Project tutorial**](https://bnbong.github.io/FastAPI-fastkit/tutorial/domain-starter/).
+[**Domain-oriented Project tutorial**](https://bnbong.github.io/FastAPI-fastkit/learn/migrate/).
 
 ### Template Information
 - Template creator: [bnbong](mailto:bbbong9@gmail.com)

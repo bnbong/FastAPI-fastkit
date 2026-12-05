@@ -13,14 +13,14 @@ from typing import Any, Dict, List
 import pytest
 from click.testing import CliRunner
 
-from fastapi_fastkit.backend.interactive import InteractiveConfigBuilder
 from fastapi_fastkit.backend.project_builder.config_schema import (
     ConfigSchemaError,
     normalize_project_config,
     validate_project_config_schema,
 )
 from fastapi_fastkit.cli import fastkit_cli
-from fastapi_fastkit.core.settings import FastkitConfig
+from fastapi_fastkit.generation.dependencies import resolve_dependencies
+from fastapi_fastkit.generation.spec import spec_from_config
 from fastapi_fastkit.utils.config_file import (
     ConfigFileError,
     load_project_config,
@@ -28,6 +28,8 @@ from fastapi_fastkit.utils.config_file import (
     validate_project_config,
 )
 from fastapi_fastkit.utils.main import read_fastkit_metadata
+
+from .init_helpers import flat
 
 MINIMAL_CONFIG: Dict[str, Any] = {
     "project_name": "config-driven",
@@ -101,8 +103,8 @@ class TestConfigFileSerialization:
         # when
         errors = validate_project_config({})
 
-        # then
-        assert len(errors) == 3
+        # then: the project name is the only required key
+        assert errors == ["Missing required config key: 'project_name'"]
 
 
 class TestCLIConfigOptions:
@@ -138,7 +140,8 @@ class TestCLIConfigOptions:
         assert project_path.is_dir(), result.output
         metadata = read_fastkit_metadata(str(project_path))
         assert metadata["managed"] is True
-        assert metadata["preset"] == "minimal"
+        # "minimal" is an alias of single-module since fastkit 2.0.
+        assert metadata["preset"] == "single-module"
         assert metadata["app_module"] == "src.main:app"
         assert metadata["package_manager"] == "pip"
         assert not (project_path / ".venv").exists()
@@ -155,7 +158,27 @@ class TestCLIConfigOptions:
 
         # then
         assert result.exit_code == 1
-        assert "Invalid author email" in result.output
+        assert "Invalid author email" in flat(result.output)
+        assert not (tmp_path / "config-driven").exists()
+
+    @pytest.mark.parametrize("database", ["None", "MongoDB", "Redis"])
+    def test_init_from_config_rejects_fastapi_users_without_sql(
+        self, tmp_path: Path, database: str
+    ) -> None:
+        # given
+        config_path = self._write_config(
+            tmp_path, authentication="FastAPI-Users", database={"type": database}
+        )
+        os.chdir(tmp_path)
+
+        # when
+        result = self.runner.invoke(
+            fastkit_cli, ["init", "--config", config_path, "--no-venv"]
+        )
+
+        # then
+        assert result.exit_code == 1
+        assert "'FastAPI-Users' needs a SQL database" in flat(result.output)
         assert not (tmp_path / "config-driven").exists()
 
     def test_init_from_config_reports_missing_file(self, tmp_path: Path) -> None:
@@ -324,10 +347,7 @@ class TestLayoutAwareCommands:
         assert (
             "from src.app.domains.user import router as user_router" in router_content
         )
-        assert (
-            'api_router.include_router(user_router.router, prefix="/user", tags=["user"])'
-            in router_content
-        )
+        assert "api_router.include_router(user_router.router)" in router_content
 
     @pytest.mark.parametrize("route_layout", ["domain", "classic-layer"])
     def test_addroute_imports_resolve_for_the_domain_starter_layout(
@@ -353,20 +373,16 @@ class TestLayoutAwareCommands:
             route_content = (package / "domains" / "user" / "router.py").read_text(
                 encoding="utf-8"
             )
-            assert (
-                "from src.app.domains.user.schemas import UserCreate, UserRead"
-                in route_content
-            )
-            assert (
-                "from src.app.domains.user.service import UserNotFoundError, UserService"
-                in route_content
-            )
+            assert "from src.app.domains.user.schemas import (" in route_content
+            assert "from src.app.domains.user.service import (" in route_content
+            assert "    UserNotFoundError,\n    UserService,\n" in route_content
         else:
             route_content = (package / "api" / "routes" / "user.py").read_text(
                 encoding="utf-8"
             )
-            assert "from src.app.crud.user import *" in route_content
-            assert "from src.app.schemas.user import *" in route_content
+            assert "from src.app.crud.user import (" in route_content
+            assert "from src.app.schemas.user import (" in route_content
+            assert "import *" not in route_content
         assert "<package_root>" not in route_content
         assert "<domain_module>" not in route_content
         assert _unresolved_project_imports(project_path) == []
@@ -386,8 +402,16 @@ class TestLayoutAwareCommands:
         route_content = (project_path / "src" / "api" / "routes" / "user.py").read_text(
             encoding="utf-8"
         )
-        assert "from src.crud.user import *" in route_content
-        assert "from src.schemas.user import *" in route_content
+        # The repository dependency joins the example items one in api/deps.py.
+        assert "from src.api.deps import UserRepositoryDep" in route_content
+        deps_content = (project_path / "src" / "api" / "deps.py").read_text(
+            encoding="utf-8"
+        )
+        assert "from src.crud.user import UserRepository, get_user_repository" in (
+            deps_content
+        )
+        assert "from src.schemas.user import (" in route_content
+        assert "import *" not in route_content
         assert _unresolved_project_imports(project_path) == []
 
     def test_runserver_prefers_the_recorded_app_module(self, tmp_path: Path) -> None:
@@ -473,8 +497,9 @@ class TestConfigSchemaNormalization:
         assert normalized["caching"] == "Redis"
         assert normalized["migrations"] == "Alembic"
         assert normalized["logging"] == "structured"
-        # The metadata alias folds into the canonical preset key.
-        assert normalized["architecture_preset"] == "minimal"
+        # The metadata alias folds into the canonical preset key, and the
+        # "minimal" preset alias into its target.
+        assert normalized["architecture_preset"] == "single-module"
         assert "preset" not in normalized
         # Unset axes get their sentinel, so every consumer reads the same keys.
         assert normalized["monitoring"] == "None"
@@ -489,16 +514,13 @@ class TestConfigSchemaNormalization:
         assert once == twice
 
     def test_dependency_collector_sees_every_normalized_axis(self) -> None:
-        # given
-        settings = FastkitConfig()
-
         # when
-        config = InteractiveConfigBuilder(settings).build_config_from_mapping(
-            DICT_SHAPED_CONFIG
+        resolved = resolve_dependencies(
+            spec_from_config(normalize_project_config(DICT_SHAPED_CONFIG))
         )
 
         # then
-        dependencies = config["all_dependencies"]
+        dependencies = list(resolved.runtime) + list(resolved.dev)
         for package in (
             "asyncpg",
             "pyjwt[crypto]",
@@ -573,11 +595,8 @@ class TestConfigSchemaNormalization:
     def test_saved_config_round_trips_through_normalization(
         self, tmp_path: Path
     ) -> None:
-        # given: what --save-config would write for a file-driven run
-        settings = FastkitConfig()
-        saved = InteractiveConfigBuilder(settings).build_config_from_mapping(
-            DICT_SHAPED_CONFIG
-        )
+        # given: a 1.x config as --config normalises it
+        saved = normalize_project_config(DICT_SHAPED_CONFIG)
         path = str(tmp_path / "fastkit.config.json")
 
         # when

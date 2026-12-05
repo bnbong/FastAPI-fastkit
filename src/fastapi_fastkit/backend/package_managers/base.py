@@ -8,13 +8,12 @@ import shutil
 import subprocess
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import settings
 from fastapi_fastkit.utils.logging import debug_log
-from fastapi_fastkit.utils.main import (
-    console,
+from fastapi_fastkit.utils.output import (
     handle_exception,
     print_error,
     print_warning,
@@ -71,6 +70,17 @@ class BasePackageManager(ABC):
         """
         pass
 
+    def check_supported(self) -> None:
+        """
+        Check that the installed tool can handle the projects fastkit generates.
+
+        Called once before generation creates anything, so an unusable tool
+        stops the run with a clear message instead of failing half-way. The
+        default accepts every version.
+
+        :raises BackendExceptions: if the installed tool cannot be used
+        """
+
     @abstractmethod
     def get_dependency_file_name(self) -> str:
         """
@@ -108,15 +118,23 @@ class BasePackageManager(ABC):
         author: str = "",
         author_email: str = "",
         description: str = "",
+        *,
+        dev_dependencies: Optional[Sequence[str]] = None,
     ) -> None:
         """
         Generate a dependency file with the given dependencies and metadata.
 
-        :param dependencies: List of dependency specifications
+        :param dependencies: List of runtime dependency specifications
         :param project_name: Name of the project
         :param author: Author name
         :param author_email: Author email
         :param description: Project description
+        :param dev_dependencies: Development dependencies. ``None`` leaves the
+            development declarations as they are; a list (even an empty one)
+            is written as the project's development dependencies, exactly as
+            given (uv / PDM: ``[dependency-groups].dev``, Poetry:
+            ``[tool.poetry.group.dev.dependencies]``, pip:
+            ``requirements-dev.txt``)
         """
         pass
 
@@ -204,6 +222,7 @@ class BasePackageManager(ABC):
         cwd: Optional[str] = None,
         timeout: Optional[int] = None,
         summarize_output: bool = False,
+        env: Optional[Mapping[str, str]] = None,
     ) -> subprocess.CompletedProcess[str]:
         """
         Run a command with a status spinner and uniform error handling.
@@ -213,11 +232,17 @@ class BasePackageManager(ABC):
         :param error_prefix: Message used for the raised ``BackendExceptions``
         :param cwd: Working directory (defaults to the project directory)
         :param timeout: Timeout in seconds (defaults to the general timeout)
-        :param summarize_output: Print the tail of the command output on success
+        :param summarize_output: Print the command output on success (with
+            ``--debug`` only)
+        :param env: Environment of the command (defaults to fastkit's own)
         :return: CompletedProcess instance
         :raises BackendExceptions: if the command fails, times out or cannot run
         """
         timeout = timeout if timeout is not None else settings.get_subprocess_timeout()
+        extra: Dict[str, Any] = {} if env is None else {"env": dict(env)}
+
+        # Imported here: generation imports this module and must not load rich.
+        from fastapi_fastkit.utils.main import console
 
         try:
             with console.status(f"[bold green]{status_msg}"):
@@ -230,10 +255,13 @@ class BasePackageManager(ABC):
                     encoding="utf-8",
                     errors="replace",
                     timeout=timeout,
+                    **extra,
                 )
 
-            if summarize_output:
-                self._print_output_summary(result)
+            if summarize_output and settings.DEBUG_MODE:
+                # Only with --debug, and then all of it: a few trailing lines
+                # (a part of the installed packages) explain nothing.
+                self._print_output_summary(result, max_lines=None)
 
             return result
 
@@ -263,7 +291,7 @@ class BasePackageManager(ABC):
 
     @staticmethod
     def _print_output_summary(
-        result: subprocess.CompletedProcess[str], max_lines: int = 5
+        result: subprocess.CompletedProcess[str], max_lines: Optional[int] = 5
     ) -> None:
         """
         Print the tail of a completed command's output.
@@ -272,7 +300,8 @@ class BasePackageManager(ABC):
         whole log. Silently does nothing when there is no textual output.
 
         :param result: Completed process whose output should be summarized
-        :param max_lines: Maximum number of trailing lines to print
+        :param max_lines: Maximum number of trailing lines to print (None:
+            every line)
         """
         chunks = [
             chunk
@@ -287,7 +316,9 @@ class BasePackageManager(ABC):
         if not lines:
             return
 
-        for line in lines[-max_lines:]:
+        from fastapi_fastkit.utils.main import console
+
+        for line in lines if max_lines is None else lines[-max_lines:]:
             console.print(f"[dim]  {line}[/dim]")
 
     def _ensure_venv(self, venv_path: str) -> str:

@@ -9,11 +9,11 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
-from typing import Optional
 
 from sqlalchemy import update
 from sqlmodel import Session, select
 
+from src.app.db.session import atomic
 from src.app.domains.auth.models import RefreshToken
 
 
@@ -24,12 +24,8 @@ class RefreshTokenRepository:
     @contextmanager
     def atomic(self) -> Iterator[None]:
         """Commit everything staged inside the block once, or roll it all back."""
-        try:
+        with atomic(self.session):
             yield
-            self.session.commit()
-        except BaseException:
-            self.session.rollback()
-            raise
 
     def add(self, jti: str, user_id: int, expires_at: datetime) -> RefreshToken:
         """Stage a new refresh token record (flushed, not committed)."""
@@ -39,7 +35,7 @@ class RefreshTokenRepository:
         self.session.flush()
         return record
 
-    def get_by_jti(self, jti: str) -> Optional[RefreshToken]:
+    def get_by_jti(self, jti: str) -> RefreshToken | None:
         statement = select(RefreshToken).where(RefreshToken.jti == jti)
         return self.session.exec(statement).first()
 

@@ -14,16 +14,17 @@ Pick this template when you want:
   in `ItemBase` and every request/response schema inherits it.
 - **Async database access all the way down** — `sqlalchemy[asyncio]` engine,
   `AsyncSession` request scope, async Alembic migrations.
-- **SQLite for free, PostgreSQL when you need it.** The default
+- **SQLite for free, PostgreSQL or MySQL when you need it.** The default
   `DATABASE_URL` is a local SQLite file; point it at
-  `postgresql+asyncpg://...` and nothing else changes.
+  `postgresql+asyncpg://...` or `mysql+asyncmy://...` and nothing else
+  changes.
 - **CRUD you don't rewrite per domain.** `CRUDBase` supplies create / read /
-  list / count / update / delete; each domain subclasses it and adds only
-  what is specific to it.
+  paginated list / count / replace / update / delete; each domain subclasses
+  it and adds only what is specific to it.
 
-If you don't need a database, start with `fastapi-domain-starter`. If you
-want a Docker Compose PostgreSQL stack with synchronous SQLModel, use
-`fastapi-psql-orm`.
+If you don't need a database, start with `fastapi-domain-starter`.
+
+<!-- fastkit:next-steps -->
 
 ## Stack
 
@@ -31,7 +32,7 @@ want a Docker Compose PostgreSQL stack with synchronous SQLModel, use
 - Python 3.12
 - SQLModel 0.0.42 on SQLAlchemy 2.0 (async)
 - Alembic 1.19
-- aiosqlite (default) / asyncpg (optional extra)
+- aiosqlite (default) / asyncpg or asyncmy (optional extras)
 - pytest + pytest-asyncio + httpx
 
 ## Project structure
@@ -41,8 +42,11 @@ want a Docker Compose PostgreSQL stack with synchronous SQLModel, use
 ├── README.md
 ├── pyproject.toml
 ├── requirements.txt
+├── requirements-dev.txt
 ├── alembic.ini
 ├── Dockerfile
+├── docker-compose.yml  # local PostgreSQL / MySQL for trying them (profiles)
+├── docker/             # their init scripts (create the app_test database)
 ├── .env                # local settings, git-ignored (generated)
 ├── .env.example        # shareable example, committed
 ├── .gitignore
@@ -56,27 +60,32 @@ want a Docker Compose PostgreSQL stack with synchronous SQLModel, use
 │   └── app/
 │       ├── main.py                 # FastAPI app + lifespan
 │       ├── core/
-│       │   └── config.py           # pydantic-settings configuration
+│       │   ├── config.py           # pydantic-settings configuration
+│       │   ├── pagination.py       # Page[T] envelope, limit/offset parameters
+│       │   └── responses.py        # error_responses() for OpenAPI
 │       ├── db/
 │       │   ├── session.py          # async engine, session dependency
+│       │   ├── url.py              # DATABASE_URL -> database and async driver
+│       │   ├── types.py            # timezone-aware UTC datetime column
 │       │   └── base.py             # metadata aggregation for Alembic
 │       ├── crud/
-│       │   ├── base.py             # generic CRUDBase
-│       │   └── pagination.py       # Page[T] envelope
+│       │   └── base.py             # generic CRUDBase
 │       ├── alembic/
 │       │   ├── env.py              # async migration environment
-│       │   └── versions/
-│       │       └── 0001_create_items_table.py
+│       │   └── versions/           # 0001-0002: the items table
 │       ├── api/
-│       │   ├── router.py           # aggregates health + domain routers
-│       │   └── health.py           # GET /health
+│       │   ├── deps.py             # SessionDep
+│       │   ├── router.py           # aggregates domain routers (addroute anchors)
+│       │   └── health.py           # GET /health, GET /ready (app root)
 │       └── domains/
 │           └── items/              # example domain
-│               ├── models.py       # Item table + Create/Update/Public schemas
+│               ├── models.py       # ItemBase + Item table
+│               ├── schemas.py      # ItemCreate / ItemUpdate / ItemRead
 │               ├── crud.py         # ItemCRUD(CRUDBase)
 │               └── router.py       # FastAPI router
 └── tests/
     ├── conftest.py                 # in-memory SQLite fixtures
+    ├── test_database.py            # DATABASE_URL and engine options
     ├── test_health.py
     ├── test_items.py
     └── test_crud_base.py
@@ -85,11 +94,12 @@ want a Docker Compose PostgreSQL stack with synchronous SQLModel, use
 ## Running the app
 
 ```bash
-# create a virtualenv and install dependencies
-$ uv venv && uv pip install -r requirements.txt
+# create a virtualenv and install dependencies (requirements-dev.txt adds
+# the test and lint tools to requirements.txt, which the Dockerfile installs)
+$ uv venv && uv pip install -r requirements-dev.txt
 # or: uv sync
 
-# apply migrations
+# create the tables: Alembic owns the schema
 $ bash scripts/migrate.sh
 
 # launch the dev server
@@ -97,6 +107,13 @@ $ bash scripts/run-server.sh
 # or directly:
 $ uvicorn src.app.main:app --reload
 ```
+
+Run the migrations again after pulling new ones or adding your own (see
+"Adding a domain"). `CREATE_TABLES_ON_STARTUP=true` in `.env` creates the
+tables from the models when the app starts instead; use it only for a
+throwaway SQLite database that you never migrate, because `alembic upgrade
+head` then fails on the tables that already exist (delete `app.db` to start
+over).
 
 > **Windows:** activate the virtualenv with `.venv\Scripts\activate` instead of
 > `source .venv/bin/activate`. `fastkit runserver` starts the dev server on every
@@ -109,40 +126,88 @@ API docs are then served at:
 
 ## API endpoints
 
-| Method | Endpoint                  | Description                          |
-|--------|---------------------------|--------------------------------------|
-| GET    | `/api/v1/health`          | Liveness probe                       |
-| GET    | `/api/v1/items`           | List items (`offset`, `limit`)       |
-| GET    | `/api/v1/items/{item_id}` | Read a single item                   |
-| POST   | `/api/v1/items`           | Create an item                       |
-| PATCH  | `/api/v1/items/{item_id}` | Partially update an item             |
-| DELETE | `/api/v1/items/{item_id}` | Delete an item                       |
+Business routes are mounted under `API_V1_PREFIX` (`/api/v1`); the probes
+stay at the application root.
 
-List responses are wrapped in a page envelope:
+| Method | Endpoint                  | Description                                |
+|--------|---------------------------|--------------------------------------------|
+| GET    | `/health`                 | Liveness probe, no database access         |
+| GET    | `/ready`                  | Readiness probe: `SELECT 1`, 503 when down |
+| GET    | `/api/v1/items`           | List items (`limit` 1-100, `offset` >= 0)  |
+| GET    | `/api/v1/items/{item_id}` | Read a single item                         |
+| POST   | `/api/v1/items`           | Create an item (201 + `Location` header)   |
+| PUT    | `/api/v1/items/{item_id}` | Replace an item (every field)              |
+| PATCH  | `/api/v1/items/{item_id}` | Partially update an item                   |
+| DELETE | `/api/v1/items/{item_id}` | Delete an item (204)                       |
+
+List responses are wrapped in a page envelope, ordered by id. A `limit`
+outside 1-100 or a negative `offset` is rejected with a 422:
 
 ```json
-{"items": [...], "total": 42, "offset": 0, "limit": 20}
+{"items": [...], "total": 42, "limit": 20, "offset": 0}
 ```
 
-## Switching to PostgreSQL
+A missing item answers 404 with `{"detail": "Item not found"}`.
 
-```bash
-$ uv pip install "asyncpg>=0.31.0"
-$ export DATABASE_URL="postgresql+asyncpg://user:password@localhost:5432/app"
-$ bash scripts/migrate.sh
-```
+## Use PostgreSQL or MySQL
 
-`CREATE_TABLES_ON_STARTUP` is convenient against SQLite but should be set to
-`false` once Alembic owns the schema.
+SQLite needs no setup. To switch, install one driver and change
+`DATABASE_URL`; the models, CRUD and routers stay the same.
+
+1. Start a local server with Docker (its user and password are for local
+   development only):
+
+   ```bash
+   $ docker compose --profile postgres up -d --wait   # or: --profile mysql
+   ```
+
+2. Install the driver:
+
+   ```bash
+   $ uv sync --extra postgresql                       # or: --extra mysql
+   ```
+
+   With pip, uncomment `asyncpg` (or `asyncmy`) in `requirements.txt` and run
+   `pip install -r requirements.txt`; the Docker image then has it too.
+   Poetry: `poetry install --extras postgresql`; PDM:
+   `pdm install -G postgresql`.
+
+3. In `.env`, replace `DATABASE_URL` with the matching commented line from
+   `.env.example` (keep `CREATE_TABLES_ON_STARTUP=false`: Alembic owns the
+   schema):
+
+   ```bash
+   DATABASE_URL=postgresql+asyncpg://app:local-dev-only@127.0.0.1:5432/app
+   # DATABASE_URL=mysql+asyncmy://app:local-dev-only@127.0.0.1:3306/app
+   ```
+
+4. Create the tables and start the app; `GET /ready` now checks that
+   server:
+
+   ```bash
+   $ bash scripts/migrate.sh
+   $ uvicorn src.app.main:app --reload
+   ```
+
+To run the tests on that server too, point `TEST_DATABASE_URL` at the
+`app_test` database the compose file creates:
+`TEST_DATABASE_URL=postgresql+asyncpg://app:local-dev-only@127.0.0.1:5432/app_test pytest`.
+Such a run uses a dedicated database whose name ends in `_test` and must not
+run in parallel with another one on the same server: every test creates and
+drops the tables. `docker compose --profile postgres down` stops the server; add `-v` to
+delete its data.
 
 ## Adding a domain
 
 1. Create `src/app/domains/<your_domain>/` mirroring `items`
-   (`models.py`, `crud.py`, `router.py`).
+   (`models.py`, `schemas.py`, `crud.py`, `router.py`), or run
+   `fastkit addroute <your_domain>`.
 2. Import the table model in `src/app/db/base.py` — Alembic autogenerate and
    `create_db_and_tables` only see models that were imported.
 3. Register the router in `src/app/api/router.py` (the `# fastkit:imports`
-   and `# fastkit:routes` anchors mark where `fastkit addroute` inserts code).
+   and `# fastkit:routes` anchors mark where `fastkit addroute` inserts code);
+   it is served under `/api/v1`. Paginate list endpoints with
+   `src/app/core/pagination.py`.
 4. Generate a migration: `alembic revision --autogenerate -m "add <domain>"`.
 5. Add tests under `tests/test_<your_domain>.py`.
 
@@ -155,7 +220,8 @@ $ pytest
 ```
 
 Tests run against a fresh in-memory SQLite database per test — no migrations,
-no fixtures files, no cleanup.
+no fixtures files, no cleanup. `TEST_DATABASE_URL` runs them on PostgreSQL or
+MySQL instead (see above).
 
 ## Project Origin
 

@@ -1,5 +1,5 @@
 name: "FastAPI SQLModel"
-description: "SQLModel + Alembic async persistence layer with a generic CRUD base and pagination"
+description: "SQLModel + Alembic async persistence on SQLite, PostgreSQL or MySQL, with a generic CRUD base and pagination"
 category: "database"
 requires_docker: false
 

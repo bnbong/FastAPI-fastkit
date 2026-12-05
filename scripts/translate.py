@@ -9,12 +9,16 @@
 # - Creating GitHub Pull Requests for review
 #
 # This script translate en/ directory materials to other languages.
+# Fenced code, generated blocks and front matter never reach the API: they
+# are replaced by placeholder lines and put back unchanged. Pages that are
+# maintained by hand in each language (HAND_MAINTAINED) are skipped.
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import argparse
 import logging
 import os
+import re
 import subprocess
 import sys
 import time
@@ -23,11 +27,120 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
+sys.path.insert(0, str(Path(__file__).parent))
 
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-)
+from docs_blocks import find_blocks  # noqa: E402
+
 logger = logging.getLogger(__name__)
+
+#: API providers this script can call (any OpenAI-compatible endpoint, see
+#: --api-base-url); the translate-docs workflow offers the same choices.
+API_PROVIDERS = ("openai",)
+
+#: Pages under docs/en/ that are never machine-translated: the web
+#: generator page is translated by hand (see the translation guide) and
+#: changelog.md only includes CHANGELOG.md in every language.
+HAND_MAINTAINED = ("start/web-generator.md", "changelog.md")
+
+#: A line that stands for a part of the page the API must not see.
+KEEP_MARKER = "<!-- fastkit:keep {} -->"
+
+#: A fence line; indented fences sit inside list items, admonitions and tabs.
+FENCE = re.compile(r"^(\s*)(`{3,}|~{3,})(.*)$")
+
+
+def _fence_end(lines: List[str], start: int) -> int:
+    """
+    Index of the last line of the fence opened at ``start``: its closing
+    line, the line before the end of its container (a line indented less
+    than an indented fence), or the last line of the page.
+    """
+    opening = FENCE.match(lines[start])
+    assert opening is not None
+    indent, fence = len(opening.group(1)), opening.group(2)
+    end = start + 1
+    while end < len(lines):
+        line = lines[end]
+        close = FENCE.match(line)
+        if (
+            close
+            and close.group(2)[0] == fence[0]
+            and len(close.group(2)) >= len(fence)
+            and not close.group(3).strip()
+        ):
+            return end
+        if indent and line.strip() and len(line) - len(line.lstrip()) < indent:
+            end -= 1
+            while end > start and not lines[end].strip():
+                end -= 1
+            return end
+        end += 1
+    return len(lines) - 1
+
+
+def protect(text: str) -> Tuple[str, List[str]]:
+    """
+    Replace the front matter, every fenced code block and every generated
+    block of a page by a placeholder line each.
+
+    :return: the text to translate and the parts, in placeholder order
+    :raises docs_blocks.BlockError: on broken generated-block markers
+    """
+    lines = text.replace("\r\n", "\n").split("\n")
+    starts = {block.start: block.end for block in find_blocks(text)}
+    out: List[str] = []
+    kept: List[str] = []
+    index = 0
+    if lines[0] == "---" and "---" in lines[1:]:
+        index = lines.index("---", 1) + 1
+        kept.append("\n".join(lines[:index]))
+        out.append(KEEP_MARKER.format(0))
+    while index < len(lines):
+        line = lines[index]
+        end = starts.get(index)
+        match = FENCE.match(line)
+        if (
+            end is None
+            and match
+            and not (match.group(2)[0] == "`" and "`" in match.group(3))
+        ):
+            end = _fence_end(lines, index)
+        if end is None:
+            out.append(line)
+            index += 1
+            continue
+        # The placeholder keeps the indentation, so that a fence stays
+        # inside its list item or admonition.
+        out.append(
+            line[: len(line) - len(line.lstrip())] + KEEP_MARKER.format(len(kept))
+        )
+        kept.append("\n".join(lines[index : end + 1]))
+        index = end + 1
+    return "\n".join(out), kept
+
+
+def restore(text: str, kept: List[str]) -> str:
+    """
+    Put the protected parts back into a translated text.
+
+    :raises ValueError: if a placeholder is missing, repeated or out of order
+    """
+    lines = text.split("\n")
+    found = [
+        (index, int(match.group(1)))
+        for index, line in enumerate(lines)
+        for match in [re.fullmatch(r"\s*<!-- fastkit:keep (\d+) -->\s*", line)]
+        if match
+    ]
+    if [number for _, number in found] != list(range(len(kept))):
+        raise ValueError(
+            "the translation lost, repeated or moved the placeholder lines "
+            f"of the code and generated blocks: {[n for _, n in found]}"
+        )
+    for index, number in found:
+        # The part carries its own indentation.
+        lines[index] = kept[number]
+    return "\n".join(lines)
 
 
 @dataclass
@@ -39,9 +152,9 @@ class TranslationConfig:
         default_factory=lambda: ["ko", "ja", "zh", "es", "fr", "de"]
     )
     docs_dir: Path = Path(__file__).parent.parent / "docs" / source_lang
-    api_provider: str = "openai"  # openai, github, etc.
+    api_provider: str = "openai"  # one of API_PROVIDERS
     api_key: Optional[str] = None
-    api_base_url: Optional[str] = None  # Custom API endpoint (e.g., GitHub Models)
+    api_base_url: Optional[str] = None  # Another OpenAI-compatible endpoint
     model_name: str = "gpt-4o-mini"  # Default model name
     create_pr: bool = True
     branch_prefix: str = "translation"
@@ -89,8 +202,9 @@ IMPORTANT RULES:
 3. Maintain the same document structure
 4. Keep the same level of technical detail
 5. Use appropriate technical terminology for the target language
-6. Preserve all code block language identifiers (```python, ```bash, etc.)
+6. Keep every line of the form <!-- fastkit:keep N --> exactly as it is, on its own line
 7. Keep all special formatting like admonitions, tables, etc.
+8. Keep link targets, image paths and heading ids such as {{#features}} unchanged; translate link texts and image alt texts
 
 Source text:
 
@@ -100,24 +214,22 @@ Provide only the translated text without any additional commentary or explanatio
 
 
 class OpenAITranslator(TranslationAPI):
-    """OpenAI API translator (compatible with GitHub Models API)."""
+    """OpenAI API translator (any OpenAI-compatible endpoint via base_url)."""
 
-    # Approximate token limits for different models (conservative estimates)
+    # Tokens of source text sent per request, which sets the chunk size. These
+    # are this script's own conservative choices, not the models' limits. A
+    # model not listed uses the default; max_chunk_chars overrides both.
     MODEL_TOKEN_LIMITS = {
-        "gpt-5": 3000,  # GitHub Models gpt-5 has ~4000 limit, use 3000 for safety
-        "openai/gpt-5": 3000,
         "gpt-4o": 12000,
-        "openai/gpt-4o": 12000,
         "gpt-4o-mini": 12000,
-        "openai/gpt-4o-mini": 12000,
     }
-    DEFAULT_TOKEN_LIMIT = 3000  # Conservative default
+    DEFAULT_TOKEN_LIMIT = 3000
 
     def __init__(
         self,
         api_key: str,
         base_url: Optional[str] = None,
-        model_name: str = "openai/gpt-4o-mini",
+        model_name: str = "gpt-4o-mini",
         max_retries: int = 5,
         retry_delay: float = 60.0,
         request_delay: float = 2.0,
@@ -130,7 +242,7 @@ class OpenAITranslator(TranslationAPI):
         self.retry_delay = retry_delay
         self.request_delay = request_delay
         self._client = None
-        # Estimate max chars based on token limit (roughly 4 chars per token for English)
+        # English averages about 4 characters per token; count 3 to stay below.
         token_limit = self.MODEL_TOKEN_LIMITS.get(model_name, self.DEFAULT_TOKEN_LIMIT)
         self.max_chunk_chars = max_chunk_chars or (
             token_limit * 3
@@ -237,7 +349,8 @@ class OpenAITranslator(TranslationAPI):
             # Simplified prompt for continuation chunks
             prompt = f"""Continue translating the following text to {target_lang}.
 Maintain the same style and formatting as before.
-IMPORTANT: Preserve all markdown formatting, code blocks, and technical terms.
+IMPORTANT: Preserve all markdown formatting and technical terms, and keep every
+<!-- fastkit:keep N --> line exactly as it is.
 
 Text:
 
@@ -341,6 +454,8 @@ class DocumentTranslator:
     def __init__(self, config: TranslationConfig):
         self.config = config
         self.translator = self._initialize_translator()
+        #: Pages that could not be translated, over every call.
+        self.failed: List[Path] = []
 
     def _initialize_translator(self) -> TranslationAPI:
         """Initialize the appropriate translation API."""
@@ -349,15 +464,10 @@ class DocumentTranslator:
                 "API key is required. Set via --api-key or environment variable."
             )
 
-        if self.config.api_provider in ("openai", "github"):
-            # For GitHub Models, set default base_url if not provided
-            base_url = self.config.api_base_url
-            if self.config.api_provider == "github" and not base_url:
-                base_url = "https://models.github.ai/inference"
-
+        if self.config.api_provider in API_PROVIDERS:
             return OpenAITranslator(
                 api_key=self.config.api_key,
-                base_url=base_url,
+                base_url=self.config.api_base_url,
                 model_name=self.config.model_name,
                 max_retries=self.config.max_retries,
                 retry_delay=self.config.retry_delay,
@@ -377,14 +487,20 @@ class DocumentTranslator:
         """Translate a single file."""
         logger.info(f"Translating {file_path.name} to {target_lang}")
 
-        # Read source file
-        with open(file_path, "r", encoding="utf-8") as f:
+        # Read source file, keeping its line endings
+        with open(file_path, "r", encoding="utf-8", newline="") as f:
             content = f.read()
+        newline = "\r\n" if "\r\n" in content else "\n"
 
-        # Translate content
-        translated_content = self.translator.translate(
-            content, target_lang=target_lang, source_lang=self.config.source_lang
+        # Translate the prose only; code and generated blocks stay as they are
+        prose, kept = protect(content)
+        translated = self.translator.translate(
+            prose, target_lang=target_lang, source_lang=self.config.source_lang
         )
+        translated_content = restore(translated.replace("\r\n", "\n"), kept)
+        if content.endswith(newline) and not translated_content.endswith("\n"):
+            translated_content += "\n"
+        translated_content = translated_content.replace("\n", newline)
 
         # Determine target path
         relative_path = file_path.relative_to(str(self.config.docs_dir))
@@ -396,7 +512,7 @@ class DocumentTranslator:
         """Save translated content to file."""
         target_path.parent.mkdir(parents=True, exist_ok=True)
 
-        with open(target_path, "w", encoding="utf-8") as f:
+        with open(target_path, "w", encoding="utf-8", newline="") as f:
             f.write(content)
 
         logger.info(f"Saved translation to {target_path}")
@@ -411,6 +527,10 @@ class DocumentTranslator:
         translated_files = []
 
         for file_path in file_paths:
+            relative = file_path.relative_to(self.config.docs_dir).as_posix()
+            if relative in HAND_MAINTAINED:
+                logger.info(f"Skipping {relative}: maintained by hand in each language")
+                continue
             try:
                 translated_content, target_path = self.translate_file(
                     file_path, target_lang
@@ -419,6 +539,7 @@ class DocumentTranslator:
                 translated_files.append(target_path)
             except Exception as e:
                 logger.error(f"Failed to translate {file_path}: {e}")
+                self.failed.append(file_path)
                 continue
 
         return translated_files
@@ -487,7 +608,7 @@ Please review the translations for accuracy and consistency."""
             return None
 
 
-def main() -> None:
+def main(argv: Optional[List[str]] = None) -> None:
     """Main entry point."""
     parser = argparse.ArgumentParser(
         description="Translate FastAPI-fastkit documentation to multiple languages"
@@ -500,25 +621,25 @@ def main() -> None:
     parser.add_argument(
         "--api-provider",
         type=str,
-        choices=["openai", "github"],
+        choices=API_PROVIDERS,
         default="openai",
-        help="AI API provider for translation (openai or github)",
+        help="AI API provider for translation (openai; see --api-base-url)",
     )
     parser.add_argument(
         "--api-key",
         type=str,
-        help="API key for translation service. Can also be set via TRANSLATION_API_KEY (OpenAI) or GITHUB_TOKEN (GitHub) environment variable.",
+        help="API key for translation service. Can also be set via the TRANSLATION_API_KEY environment variable.",
     )
     parser.add_argument(
         "--api-base-url",
         type=str,
-        help="Custom API base URL. Defaults to https://models.github.ai/inference for github provider.",
+        help="Base URL of another OpenAI-compatible API (default: OpenAI's).",
     )
     parser.add_argument(
         "--model",
         type=str,
         default="gpt-4o-mini",
-        help="Model name to use for translation (default: gpt-4o-mini). For GitHub, use format like 'openai/gpt-4o-mini'.",
+        help="Model name to use for translation (default: gpt-4o-mini).",
     )
     parser.add_argument(
         "--no-pr", action="store_true", help="Skip creating GitHub Pull Request"
@@ -550,18 +671,17 @@ def main() -> None:
         help="Delay in seconds between consecutive API requests to avoid rate limits (default: 2.0)",
     )
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    )
 
-    # Get API key from args or environment (support both TRANSLATION_API_KEY and GITHUB_TOKEN)
+    # Get API key from args or environment
     api_key = args.api_key or os.getenv("TRANSLATION_API_KEY")
-    if not api_key and args.api_provider == "github":
-        api_key = os.getenv("GITHUB_TOKEN")
     if not api_key:
-        env_var = (
-            "GITHUB_TOKEN" if args.api_provider == "github" else "TRANSLATION_API_KEY"
-        )
         logger.error(
-            f"API key is required. Provide via --api-key or {env_var} environment variable."
+            "API key is required. Provide via --api-key or TRANSLATION_API_KEY environment variable."
         )
         sys.exit(1)
 
@@ -589,12 +709,13 @@ def main() -> None:
 
     # Get file paths if specified
     file_paths = None
+    missing: List[Path] = []
     if args.files:
         file_paths = [config.docs_dir / f for f in args.files]
         # Verify files exist
-        for fp in file_paths:
-            if not fp.exists():
-                logger.warning(f"File not found: {fp}")
+        missing = [fp for fp in file_paths if not fp.exists()]
+        for fp in missing:
+            logger.error(f"File not found: {fp}")
         file_paths = [fp for fp in file_paths if fp.exists()]
 
     # Determine target languages
@@ -618,6 +739,14 @@ def main() -> None:
         else:
             logger.warning(f"No files were translated to {lang}")
 
+    # A page that is missing or failed must not go unnoticed (the workflow
+    # would open a pull request without it).
+    if missing or translator.failed:
+        logger.error(
+            f"{len(missing) + len(translator.failed)} page(s) not translated: "
+            + ", ".join(str(fp) for fp in missing + translator.failed)
+        )
+        sys.exit(1)
     logger.info("Translation process completed!")
 
 

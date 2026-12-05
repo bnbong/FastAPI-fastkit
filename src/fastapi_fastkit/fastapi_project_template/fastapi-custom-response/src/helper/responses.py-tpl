@@ -1,0 +1,18 @@
+# --------------------------------------------------------------------------
+# The module builds the envelope for successful responses.
+# --------------------------------------------------------------------------
+from fastapi import Request
+
+from src.schemas.base import ResponseSchema, utc_timestamp
+
+
+def success_response[T](
+    request: Request, message: T, status_code: int = 200
+) -> ResponseSchema[T]:
+    return ResponseSchema[T](
+        timestamp=utc_timestamp(),
+        status=status_code,
+        code=f"HTTP-{status_code}",
+        path=request.url.path,
+        message=message,
+    )

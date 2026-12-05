@@ -1,33 +1,43 @@
 # --------------------------------------------------------------------------
 # Items domain — end-to-end coverage of the CRUD endpoints.
 # --------------------------------------------------------------------------
+from typing import Any
+
 from httpx import AsyncClient
+
 from src.app.core.config import settings
 
 ITEMS_URL = f"{settings.API_V1_PREFIX}/items"
+
+
+async def _create(client: AsyncClient, payload: dict[str, Any]) -> dict[str, Any]:
+    response = await client.post(ITEMS_URL, json=payload)
+    assert response.status_code == 201, response.text
+    body: dict[str, Any] = response.json()
+    return body
 
 
 async def test_list_items_starts_empty(client: AsyncClient) -> None:
     response = await client.get(ITEMS_URL)
 
     assert response.status_code == 200
-    body = response.json()
-    assert body["items"] == []
-    assert body["total"] == 0
+    assert response.json() == {"items": [], "total": 0, "limit": 20, "offset": 0}
 
 
-async def test_create_then_read_item(
+async def test_create_returns_201_and_a_resolvable_location(
     client: AsyncClient, item_payload: dict[str, object]
 ) -> None:
     create_response = await client.post(ITEMS_URL, json=item_payload)
 
     assert create_response.status_code == 201
     created = create_response.json()
-    assert created["id"] == 1
+    assert isinstance(created["id"], int)
     assert created["name"] == "Sticker"
     assert created["in_stock"] is True
 
-    read_response = await client.get(f"{ITEMS_URL}/{created['id']}")
+    location = create_response.headers["Location"]
+    assert location.endswith(f"{ITEMS_URL}/{created['id']}")
+    read_response = await client.get(location)
 
     assert read_response.status_code == 200
     assert read_response.json() == created
@@ -37,12 +47,47 @@ async def test_get_unknown_item_returns_404(client: AsyncClient) -> None:
     response = await client.get(f"{ITEMS_URL}/999")
 
     assert response.status_code == 404
+    assert response.json() == {"detail": "Item not found"}
+
+
+async def test_put_replaces_every_field(
+    client: AsyncClient, item_payload: dict[str, object]
+) -> None:
+    created = await _create(client, {**item_payload, "in_stock": False})
+
+    response = await client.put(
+        f"{ITEMS_URL}/{created['id']}", json={"name": "Poster", "price": 7.0}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["name"] == "Poster"
+    # Omitted optional fields fall back to their defaults.
+    assert body["description"] is None
+    assert body["in_stock"] is True
+    assert body["created_at"] == created["created_at"]
+
+
+async def test_put_requires_the_full_representation(
+    client: AsyncClient, item_payload: dict[str, object]
+) -> None:
+    created = await _create(client, item_payload)
+
+    response = await client.put(f"{ITEMS_URL}/{created['id']}", json={"price": 1.0})
+
+    assert response.status_code == 422
+
+
+async def test_put_unknown_item_returns_404(client: AsyncClient) -> None:
+    response = await client.put(f"{ITEMS_URL}/999", json={"name": "x", "price": 1.0})
+
+    assert response.status_code == 404
 
 
 async def test_partial_update_leaves_other_fields_alone(
     client: AsyncClient, item_payload: dict[str, object]
 ) -> None:
-    created = (await client.post(ITEMS_URL, json=item_payload)).json()
+    created = await _create(client, item_payload)
 
     response = await client.patch(f"{ITEMS_URL}/{created['id']}", json={"price": 11.0})
 
@@ -56,11 +101,9 @@ async def test_partial_update_leaves_other_fields_alone(
 async def test_partial_update_rejects_explicit_null_for_non_nullable_field(
     client: AsyncClient, item_payload: dict[str, object]
 ) -> None:
-    created = (await client.post(ITEMS_URL, json=item_payload)).json()
+    created = await _create(client, item_payload)
 
-    response = await client.patch(
-        f"{ITEMS_URL}/{created['id']}", json={"name": None}
-    )
+    response = await client.patch(f"{ITEMS_URL}/{created['id']}", json={"name": None})
 
     assert response.status_code == 422
 
@@ -68,7 +111,7 @@ async def test_partial_update_rejects_explicit_null_for_non_nullable_field(
 async def test_partial_update_allows_explicit_null_for_nullable_field(
     client: AsyncClient, item_payload: dict[str, object]
 ) -> None:
-    created = (await client.post(ITEMS_URL, json=item_payload)).json()
+    created = await _create(client, item_payload)
 
     response = await client.patch(
         f"{ITEMS_URL}/{created['id']}", json={"description": None}
@@ -78,16 +121,30 @@ async def test_partial_update_allows_explicit_null_for_nullable_field(
     assert response.json()["description"] is None
 
 
+async def test_patch_unknown_item_returns_404(client: AsyncClient) -> None:
+    response = await client.patch(f"{ITEMS_URL}/999", json={"price": 1.0})
+
+    assert response.status_code == 404
+
+
 async def test_delete_item(
     client: AsyncClient, item_payload: dict[str, object]
 ) -> None:
-    created = (await client.post(ITEMS_URL, json=item_payload)).json()
+    created = await _create(client, item_payload)
 
     delete_response = await client.delete(f"{ITEMS_URL}/{created['id']}")
     assert delete_response.status_code == 204
+    assert delete_response.content == b""
 
     follow_up = await client.get(f"{ITEMS_URL}/{created['id']}")
     assert follow_up.status_code == 404
+
+
+async def test_delete_unknown_item_returns_404(client: AsyncClient) -> None:
+    response = await client.delete(f"{ITEMS_URL}/999")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Item not found"}
 
 
 async def test_create_item_validates_payload(client: AsyncClient) -> None:
@@ -97,8 +154,10 @@ async def test_create_item_validates_payload(client: AsyncClient) -> None:
 
 
 async def test_pagination_reports_total_and_window(client: AsyncClient) -> None:
-    for index in range(5):
-        await client.post(ITEMS_URL, json={"name": f"Item {index}", "price": 1.0})
+    ids = [
+        (await _create(client, {"name": f"Item {index}", "price": 1.0}))["id"]
+        for index in range(5)
+    ]
 
     response = await client.get(ITEMS_URL, params={"offset": 2, "limit": 2})
 
@@ -107,4 +166,16 @@ async def test_pagination_reports_total_and_window(client: AsyncClient) -> None:
     assert body["total"] == 5
     assert body["offset"] == 2
     assert body["limit"] == 2
-    assert [item["name"] for item in body["items"]] == ["Item 2", "Item 3"]
+    assert [item["id"] for item in body["items"]] == sorted(ids)[2:4]
+
+
+async def test_pagination_rejects_out_of_range_parameters(client: AsyncClient) -> None:
+    for params in ({"limit": 0}, {"limit": 101}, {"offset": -1}):
+        response = await client.get(ITEMS_URL, params=params)
+        assert response.status_code == 422, params
+
+
+async def test_collection_is_served_without_a_redirect(client: AsyncClient) -> None:
+    response = await client.get(ITEMS_URL, follow_redirects=False)
+
+    assert response.status_code == 200

@@ -1,19 +1,53 @@
 {% include "header.j2" %}
-FROM python:3.12-slim
 
-WORKDIR /app
+# The image starts from the official slim Python image and adds the app on top.
+# https://fastapi.tiangolo.com/deployment/docker/
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+# Unprivileged runtime user with a fixed UID/GID, so file ownership on mounted
+# volumes stays predictable across rebuilds.
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --no-create-home \
+        --home-dir /nonexistent --shell /usr/sbin/nologin app
 
 # Install dependencies
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy application
-COPY . .
+# Only what the app runs is copied, never the whole directory: .env (and
+# other local files) stay out of the image even without .dockerignore. The
+# source stays owned by root, read-only for the app user.
+{% for path in copy_paths %}
+COPY {{ path }}
+{% endfor %}
+{% for path in writable_dirs %}
+
+# {{ path.comment }}
+RUN mkdir -p {{ path.dir }} && chown -R app:app {{ path.dir }}
+{% endfor %}
+
+ENV PYTHONPATH=/app
+ENV ENVIRONMENT=production
+{% for line in env_lines %}
+ENV {{ line }}
+{% endfor %}
+
+USER app
 
 EXPOSE 8000
 
-# Run application
+# Liveness: GET /health answers without touching the database or cache.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+
+# Settings come from the environment at run time, never from a file in the
+# image, e.g.:
+#   docker run -p 8000:8000 --env-file .env -e ENVIRONMENT=production <image>
+# ENVIRONMENT=production refuses to start without an explicit, strong
+# SECRET_KEY.
 CMD {{ cmd | tojson }}

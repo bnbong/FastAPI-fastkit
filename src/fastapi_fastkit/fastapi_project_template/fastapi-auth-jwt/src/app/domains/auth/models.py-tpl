@@ -4,22 +4,24 @@
 # Only the token id (``jti``) is persisted, never the token itself, so a
 # leaked database dump cannot be replayed as a credential.
 # --------------------------------------------------------------------------
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 from sqlmodel import Field, SQLModel
 
+from src.app.db.types import UTCDateTime
+
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class RefreshToken(SQLModel, table=True):
     __tablename__ = "refresh_tokens"
 
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     jti: str = Field(index=True, unique=True, max_length=64)
     user_id: int = Field(index=True, foreign_key="users.id")
-    expires_at: datetime
+    # Aware UTC in and out, on SQLite and PostgreSQL alike (see db/types.py).
+    expires_at: datetime = Field(sa_type=UTCDateTime)
     revoked: bool = Field(default=False)
-    created_at: datetime = Field(default_factory=_utcnow)
+    created_at: datetime = Field(default_factory=_utcnow, sa_type=UTCDateTime)

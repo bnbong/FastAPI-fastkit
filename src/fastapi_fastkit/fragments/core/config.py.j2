@@ -1,0 +1,144 @@
+{% include "header.j2" %}
+"""Application settings, read from the environment and the local ``.env``.
+
+Every configurable value of the project lives on :class:`Settings`; import
+the shared instance with ``from {{ settings_module }} import settings``.
+Environment variables win over ``.env``.
+"""
+
+import json
+import secrets
+import warnings
+from typing import Annotated, Any, Literal
+
+from pydantic import AnyUrl, BeforeValidator, computed_field, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+#: Every example SECRET_KEY fastkit has shipped in templates, ``.env`` files
+#: and ``fastkit init`` modules, in any version. They are public, so anyone
+#: could sign tokens or cookies with them: staging and production refuse
+#: them.
+KNOWN_EXAMPLE_SECRET_KEYS = frozenset(
+    {
+{% for key in example_secret_keys %}
+        {{ key | tojson }},
+{% endfor %}
+    }
+)
+
+#: Shortest SECRET_KEY staging and production accept. HMAC-SHA256 (HS256)
+#: wants a key of at least 32 bytes.
+MIN_SECRET_KEY_BYTES = {{ min_secret_key_bytes }}
+
+_GENERATE_KEY_HINT = (
+    "Generate one with "
+    '`python -c "import secrets; print(secrets.token_urlsafe(32))"` '
+    "and set it as SECRET_KEY in the environment or .env."
+)
+
+
+def parse_cors(value: Any) -> Any:
+    """Read origins from a comma-separated string or a JSON list.
+
+    Blank entries are dropped, so ``BACKEND_CORS_ORIGINS=`` or a trailing
+    comma never turns into an empty origin.
+    """
+    if isinstance(value, str):
+        value = value.strip()
+        if value.startswith("["):
+            value = json.loads(value)
+        else:
+            value = value.split(",")
+    if isinstance(value, list):
+        return [str(origin).strip() for origin in value if str(origin).strip()]
+    raise ValueError(value)
+
+
+# Each origin is a full URL such as http://localhost:3000, or "*" for any
+# origin. "*" never goes together with credentials (cookies, Authorization
+# headers): browsers refuse that, so main.py turns credentials off for it.
+CorsOrigins = Annotated[
+    list[Literal["*"] | AnyUrl], NoDecode, BeforeValidator(parse_cors)
+]
+
+
+# BaseSettings fills each field from an environment variable or .env, else its default.
+# https://fastapi.tiangolo.com/advanced/settings/
+class Settings(BaseSettings):
+    """Project configuration."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_ignore_empty=True,
+        extra="ignore",
+    )
+
+    PROJECT_NAME: str = {{ project_name | tojson }}
+    ENVIRONMENT: Literal["development", "staging", "production"] = "development"
+    # Signs the tokens and session cookies of the authentication options.
+    # fastkit writes a unique value to .env; without one a per-process random
+    # key is used. Staging and production refuse a missing, public or short
+    # key (see _check_secret_key below).
+    SECRET_KEY: str = secrets.token_urlsafe(32)
+
+    API_V1_PREFIX: str = "/api/v1"
+
+    # Browser origins allowed to call the API, comma-separated or a JSON list:
+    # "http://localhost:3000,https://app.example.com". Empty: no cross-origin
+    # access.
+    BACKEND_CORS_ORIGINS: CorsOrigins = []
+{% for group in settings_groups %}
+
+    # {{ group.title }}
+{% for field in group.fields %}
+    {{ field.name }}: {{ field.annotation }} = {{ field.default }}
+{% endfor %}
+{% endfor %}
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def all_cors_origins(self) -> list[str]:
+        """Configured origins without trailing slashes; ``["*"]`` for any origin."""
+        origins = [str(origin).rstrip("/") for origin in self.BACKEND_CORS_ORIGINS]
+        # "*" already allows every origin; other entries next to it add nothing.
+        return ["*"] if "*" in origins else origins
+
+    @model_validator(mode="after")
+    def _check_secret_key(self) -> "Settings":
+        """Refuse a missing, public or short SECRET_KEY outside development.
+
+        Staging and production are usually reachable from the internet, so
+        both refuse to start without a strong explicit key. In development a
+        public example value only warns, so a fresh checkout still starts.
+        """
+        is_example = self.SECRET_KEY.strip() in KNOWN_EXAMPLE_SECRET_KEYS
+        if self.ENVIRONMENT == "development":
+            if is_example:
+                warnings.warn(
+                    "SECRET_KEY is a public example value; never deploy it. "
+                    + _GENERATE_KEY_HINT,
+                    stacklevel=2,
+                )
+            return self
+        env = f"ENVIRONMENT={self.ENVIRONMENT}"
+        if "SECRET_KEY" not in self.model_fields_set:
+            raise ValueError(
+                f"SECRET_KEY must be set explicitly when {env}: "
+                "the random default differs between processes and restarts, so "
+                "tokens and cookies signed by one would fail in another. "
+                + _GENERATE_KEY_HINT
+            )
+        if is_example:
+            raise ValueError(
+                "SECRET_KEY is a public example value, which must not be used "
+                f"when {env}. " + _GENERATE_KEY_HINT
+            )
+        if len(self.SECRET_KEY.encode()) < MIN_SECRET_KEY_BYTES:
+            raise ValueError(
+                f"SECRET_KEY must be at least {MIN_SECRET_KEY_BYTES} bytes when "
+                f"{env}. " + _GENERATE_KEY_HINT
+            )
+        return self
+
+
+settings = Settings()

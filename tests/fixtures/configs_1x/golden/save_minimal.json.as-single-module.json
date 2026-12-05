@@ -1,0 +1,29 @@
+{
+  "template": "fastapi-single-module",
+  "preset": "single-module",
+  "features": [
+    "testing:Basic"
+  ],
+  "package_manager": "poetry",
+  "app_module": "src.main:app",
+  "runtime": [
+    "fastapi>=0.141.1",
+    "opentelemetry-api>=1.44.0,<1.46",
+    "pydantic",
+    "pydantic-settings>=2.15.0",
+    "uvicorn[standard]>=0.52.4"
+  ],
+  "dev": [
+    "httpx",
+    "httpx2",
+    "pytest",
+    "pytest-asyncio"
+  ],
+  "overlay_files": [
+    "requirements-dev.txt",
+    "src/core/__init__.py",
+    "src/core/pagination.py",
+    "src/core/responses.py",
+    "tests/test_pagination.py"
+  ]
+}

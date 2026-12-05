@@ -22,6 +22,10 @@ temp/
 *_api_key.txt
 translation_cache/
 
+# Web generator assets (built by scripts/web_generator/build_assets.py) and downloads
+docs/en/assets/fastkit-generator/
+.cache/web-generator/
+
 .pdm-python
 ### VisualStudioCode template
 .vscode/*

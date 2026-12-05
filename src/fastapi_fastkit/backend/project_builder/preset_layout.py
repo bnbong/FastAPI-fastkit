@@ -5,11 +5,13 @@
 # decisions interactive ``init`` makes:
 #
 #   - which template ships as the base scaffold,
-#   - whether the dynamic ``main.py`` overlay should overwrite the shipped one,
-#   - where database / auth config files should land so they sit next to the
-#     template's existing structure rather than in a parallel ``src/config``,
-#   - and which feature combinations need a "you must wire this up manually"
-#     warning because the dynamic ``main.py`` overlay isn't applied.
+#   - where database / auth config files and the settings module live, so
+#     they sit next to the template's existing structure,
+#   - which generated features are spliced into the template's ``main.py``
+#     through its ``# fastkit:`` anchors (a "wire this up manually" note is
+#     left only for a ``main.py`` that cannot be found),
+#   - whether the template keeps its settings in ``main.py`` (single module)
+#     and whether its example items API moves to the selected SQL database.
 #
 # Keeping every preset's layout knowledge in one place lets the CLI flow stay
 # linear ("ask the strategist where to write the file") instead of growing a
@@ -19,18 +21,22 @@
 # --------------------------------------------------------------------------
 from __future__ import annotations
 
+import ast
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Sequence, Tuple
 
+from fastapi_fastkit.catalog import load_catalog
 from fastapi_fastkit.core.settings import (
     NONE_CHOICE,
     AsyncTaskChoice,
     AuthChoice,
     CachingChoice,
+    DatabaseChoice,
     FeatureAxis,
     LoggingChoice,
+    MigrationsChoice,
     MonitoringChoice,
     UtilityChoice,
 )
@@ -39,10 +45,13 @@ from fastapi_fastkit.utils.textio import (
     write_text_preserving_newlines,
 )
 
-# Canonical preset id used when a caller doesn't supply one. Picked to
-# preserve pre-#45 behaviour: interactive ``init`` historically deployed
-# ``fastapi-empty`` and regenerated ``src/main.py`` from feature flags.
-_FALLBACK_PRESET_ID: str = "minimal"
+#: Presets, their base templates and preset aliases come from the catalog.
+_CATALOG = load_catalog()
+
+# Canonical preset id used when a caller doesn't supply one (or an unknown
+# one). fastkit 1.x fell back to ``minimal`` (``fastapi-empty`` with a
+# regenerated ``src/main.py``); ``minimal`` is now an alias of this preset.
+_FALLBACK_PRESET_ID: str = "single-module"
 
 
 def _utility_selected(config: Dict[str, Any], utility: str) -> bool:
@@ -56,115 +65,153 @@ def _axis_is(config: Dict[str, Any], axis: str, choice: str) -> bool:
 
 
 @dataclass(frozen=True)
-class ShippedCollection:
-    """A list endpoint the base template already serves for one resource.
-
-    Feature overlays that would generate a demo router for the same
-    resource (see ``OverlayTarget.example_collection``) skip that router
-    instead of shadowing the template's own endpoint.
-    """
-
-    #: Resource name, matched against ``OverlayTarget.example_collection``.
-    name: str
-    #: ``"<METHOD> <path>"`` of the list endpoint as the app serves it.
-    endpoint: str
-    #: Project-relative module that defines the list endpoint.
-    module_relpath: str
-    #: Response schema of one element of the list.
-    schema: str
-
-
-@dataclass(frozen=True)
 class OverlayTarget:
     """One feature whose wiring normally lives in the dynamic main.py overlay.
 
-    ``label`` is what the user sees in the warning, ``applies`` decides
-    whether their configuration actually triggered it, and ``wiring`` (when
-    present) is the import / statement pair that can be spliced into a
-    template-shipped ``main.py`` through its ``# fastkit:`` anchors instead
-    of only being warned about.
+    ``label`` is what the user sees in the generation summary, ``applies``
+    decides whether their configuration actually triggered it, and
+    ``wiring`` (when present) is the import / statement pair spliced into a
+    template-shipped ``main.py`` through its ``# fastkit:`` anchors. Every
+    statement is a single module-level line (a router include or a
+    ``setup_*(app)`` call into a generated module), which the routes anchor
+    can take without rewriting template code (lifespans included: they are
+    carried by routers, which FastAPI merges into the app's lifespan).
 
-    A target whose generated router is a demo collection names that
-    resource in ``example_collection``. When the preset's base template
-    already ships that collection (``PresetProfile.shipped_collections``),
-    the demo router is not generated and ``collection_wiring`` replaces
-    ``wiring``; its statements are appended to the end of ``main.py``, after
-    the template's own routers are included, preceded by ``collection_hint``
-    as a comment.
+    ``middleware`` targets add middleware: their statements go right above
+    the template's CORS block, so CORS (added last) stays the outermost
+    middleware and its headers reach every response, errors included.
     """
 
     label: str
     applies: Callable[[Dict[str, Any]], bool]
-    #: ``(import lines, statement lines)`` rendered with ``{pkg}``.
+    #: ``(import lines, statement lines)`` rendered with ``{pkg}``,
+    #: ``{settings_module}``, ``{auth_module}`` and ``{db_module}``.
     wiring: Tuple[Tuple[str, ...], Tuple[str, ...]] = ((), ())
-    #: Resource the generated demo router serves as a collection, if any.
-    example_collection: str = ""
-    #: Module (relative to the application package) holding the demo router.
-    example_module: str = ""
-    #: Wiring used instead of ``wiring`` when the demo router is skipped.
-    collection_wiring: Tuple[Tuple[str, ...], Tuple[str, ...]] = ((), ())
-    #: Comment lines for ``collection_wiring`` (without ``# ``), each rendered
-    #: with the fields of the matching :class:`ShippedCollection`.
-    collection_hint: Tuple[str, ...] = ()
-    #: One-line how-to shown with the manual-wiring warning, rendered with
-    #: ``{auth_module}`` (dotted path of the generated auth module).
-    manual_hint: str = ""
+    #: Path the feature serves. When the preserved template already serves
+    #: it (``PresetProfile.shipped_paths``), nothing is generated or wired.
+    provides_path: str = ""
+    #: Whether the statements add middleware (placed before CORS).
+    middleware: bool = False
 
     @property
     def is_wirable(self) -> bool:
         return bool(self.wiring[0] or self.wiring[1])
 
 
+_SETTINGS_IMPORT = "from {settings_module} import settings"
+
+
+def _uses_database_or_cache(config: Dict[str, Any]) -> bool:
+    database = config.get(FeatureAxis.DATABASE) or {}
+    db_type = database.get("type") if isinstance(database, dict) else database
+    return (db_type or NONE_CHOICE) != NONE_CHOICE or _axis_is(
+        config, FeatureAxis.CACHING, CachingChoice.REDIS
+    )
+
+
+def _database_type(config: Dict[str, Any]) -> str:
+    database = config.get(FeatureAxis.DATABASE) or {}
+    db_type = database.get("type") if isinstance(database, dict) else database
+    return str(db_type or NONE_CHOICE)
+
+
+def _uses_database(config: Dict[str, Any]) -> bool:
+    return _database_type(config) != NONE_CHOICE
+
+
+#: Databases the SQLAlchemy fragment (and FastAPI-Users) work with.
+_SQL_DATABASES = (
+    DatabaseChoice.POSTGRESQL,
+    DatabaseChoice.MYSQL,
+    DatabaseChoice.SQLITE,
+)
+
+
+def generated_auth(config: Dict[str, Any]) -> str:
+    """The authentication option that is actually generated.
+
+    FastAPI-Users needs a SQL database; config validation rejects other
+    combinations, and nothing is generated for them.
+    """
+    auth = str(config.get(FeatureAxis.AUTHENTICATION) or NONE_CHOICE)
+    if (
+        auth == AuthChoice.FASTAPI_USERS
+        and _database_type(config) not in _SQL_DATABASES
+    ):
+        return NONE_CHOICE
+    return auth
+
+
+def _uses_session_auth(config: Dict[str, Any]) -> bool:
+    return generated_auth(config) in (AuthChoice.SESSION, AuthChoice.OAUTH2)
+
+
 #: Every feature the dynamic ``main.py`` overlay is responsible for. Presets
 #: that preserve their template's ``main.py`` name the subset they care about
 #: in ``PresetProfile.extra_warning_targets``.
 OVERLAY_TARGETS: Tuple[OverlayTarget, ...] = (
+    # Template entrypoints add CORSMiddleware from settings.all_cors_origins.
     OverlayTarget(
         label="CORS",
         applies=lambda c: _utility_selected(c, UtilityChoice.CORS),
     ),
     OverlayTarget(
+        label="Structured logging",
+        applies=lambda c: _axis_is(c, FeatureAxis.LOGGING, LoggingChoice.STRUCTURED),
+        wiring=(
+            ("from {pkg}.logging_config import setup_logging",),
+            ("setup_logging(app)",),
+        ),
+        middleware=True,
+    ),
+    OverlayTarget(
+        label="Loguru",
+        applies=lambda c: _axis_is(c, FeatureAxis.MONITORING, MonitoringChoice.LOGURU),
+        wiring=(("from {pkg}.loguru_config import setup_loguru",), ("setup_loguru()",)),
+    ),
+    OverlayTarget(
         label="Rate-Limiting",
         applies=lambda c: _utility_selected(c, UtilityChoice.RATE_LIMITING),
+        wiring=(
+            ("from {pkg}.rate_limiting import setup_rate_limiting",),
+            ("setup_rate_limiting(app)",),
+        ),
+        middleware=True,
+    ),
+    # Module level, right after ``app = FastAPI``: instrumenting adds
+    # middleware, which Starlette refuses once the app has started.
+    OverlayTarget(
+        label="Prometheus",
+        applies=lambda c: _axis_is(
+            c, FeatureAxis.MONITORING, MonitoringChoice.PROMETHEUS
+        ),
+        wiring=(
+            ("from prometheus_fastapi_instrumentator import Instrumentator",),
+            ('Instrumentator().instrument(app).expose(app, tags=["monitoring"])',),
+        ),
+        middleware=True,
     ),
     OverlayTarget(
-        label="WebSocket",
-        applies=lambda c: _utility_selected(c, UtilityChoice.WEBSOCKET),
-        wiring=(
-            ("from {pkg}.features.websocket import router as websocket_router",),
-            ("app.include_router(websocket_router)",),
+        label="OpenTelemetry",
+        applies=lambda c: _axis_is(
+            c, FeatureAxis.MONITORING, MonitoringChoice.OPENTELEMETRY
         ),
+        wiring=(
+            ("from {pkg}.telemetry import setup_telemetry",),
+            ("setup_telemetry(app)",),
+        ),
+        middleware=True,
     ),
+    # The database module's route-less ``lifespan_router`` opens (MongoDB)
+    # and closes the client or pool with the app. Included first, so its
+    # startup runs before routers that use the database on startup (the
+    # auth router creating its table) and its shutdown runs after theirs.
     OverlayTarget(
-        label="Pagination",
-        applies=lambda c: _utility_selected(c, UtilityChoice.PAGINATION),
+        label="Database lifespan",
+        applies=_uses_database,
         wiring=(
-            (
-                "from fastapi_pagination import add_pagination",
-                "from {pkg}.features.pagination import router as pagination_router",
-            ),
-            ("app.include_router(pagination_router)", "add_pagination(app)"),
-        ),
-        # The demo router serves ``GET /api/v1/items``; a template that already
-        # has an items API keeps its own endpoint and only gets
-        # ``add_pagination(app)`` plus a how-to comment.
-        example_collection="items",
-        example_module="features/pagination.py",
-        collection_wiring=(
-            ("from fastapi_pagination import add_pagination",),
-            ("add_pagination(app)",),
-        ),
-        collection_hint=(
-            "fastapi-pagination: this template already serves {endpoint},",
-            "so no example pagination router was generated. To paginate that",
-            "endpoint, edit {module_relpath}:",
-            "    from fastapi_pagination import Page, paginate",
-            "    @router.get(..., response_model=Page[{schema}])",
-            "    ...",
-            "        return paginate(items)",
-            "?page= and ?size= then become query parameters, and the response",
-            'body changes from a list to {{"items": [...], "total": ..., "page": ...,',
-            '"size": ..., "pages": ...}}, so update the template\'s list test too.',
+            ("from {db_module} import lifespan_router as database_lifespan",),
+            ("app.include_router(database_lifespan)",),
         ),
     ),
     OverlayTarget(
@@ -172,60 +219,66 @@ OVERLAY_TARGETS: Tuple[OverlayTarget, ...] = (
         applies=lambda c: c.get(FeatureAxis.ASYNC_TASKS, NONE_CHOICE)
         in (AsyncTaskChoice.CELERY, AsyncTaskChoice.DRAMATIQ),
         wiring=(
-            ("from {pkg}.features.tasks import router as tasks_router",),
-            ("app.include_router(tasks_router)",),
+            (
+                "from {pkg}.features.tasks import router as tasks_router",
+                _SETTINGS_IMPORT,
+            ),
+            ("app.include_router(tasks_router, prefix=settings.API_V1_PREFIX)",),
         ),
     ),
-    # Caching is deliberately warn-only: mounting ``cache_router`` without the
-    # ``FastAPICache.init`` lifespan hook would ship endpoints that raise at
-    # request time, which is worse than an unmounted module plus a warning.
+    # The cache router carries its own lifespan (FastAPICache.init), so
+    # including it is enough: no lifespan edit in the template is needed.
     OverlayTarget(
         label="Caching (Redis)",
         applies=lambda c: _axis_is(c, FeatureAxis.CACHING, CachingChoice.REDIS),
-    ),
-    # Warn-only: the package is installed but nothing is generated, and the
-    # instrumentation must run at import time, right after ``app = FastAPI``.
-    OverlayTarget(
-        label="Prometheus",
-        applies=lambda c: _axis_is(
-            c, FeatureAxis.MONITORING, MonitoringChoice.PROMETHEUS
-        ),
-        manual_hint=(
-            "Prometheus: add `Instrumentator().instrument(app).expose(app)` "
-            "(from prometheus_fastapi_instrumentator) right after "
-            "`app = FastAPI(...)`, not inside a lifespan handler."
+        wiring=(
+            (
+                "from {pkg}.features.cache import router as cache_router",
+                _SETTINGS_IMPORT,
+            ),
+            ("app.include_router(cache_router, prefix=settings.API_V1_PREFIX)",),
         ),
     ),
     OverlayTarget(
-        label="OpenTelemetry",
-        applies=lambda c: _axis_is(
-            c, FeatureAxis.MONITORING, MonitoringChoice.OPENTELEMETRY
+        label="WebSocket",
+        applies=lambda c: _utility_selected(c, UtilityChoice.WEBSOCKET),
+        wiring=(
+            ("from {pkg}.features import websocket", _SETTINGS_IMPORT),
+            (
+                "app.include_router(websocket.router)",
+                "app.include_router(websocket.api_router, "
+                "prefix=settings.API_V1_PREFIX)",
+            ),
         ),
     ),
     OverlayTarget(
-        label="OAuth2 session middleware",
-        applies=lambda c: _axis_is(c, FeatureAxis.AUTHENTICATION, AuthChoice.OAUTH2),
-        manual_hint=(
-            "OAuth2: import `auth_settings` and `router` from {auth_module}, then "
-            "add `app.add_middleware(SessionMiddleware, "
-            "secret_key=auth_settings.SECRET_KEY)` and "
-            "`app.include_router(router)`."
+        label="Readiness probe",
+        applies=_uses_database_or_cache,
+        wiring=(
+            ("from {pkg}.features.readiness import router as readiness_router",),
+            ("app.include_router(readiness_router)",),
         ),
+        provides_path="/ready",
     ),
     OverlayTarget(
-        label="Session-based auth middleware",
-        applies=lambda c: _axis_is(c, FeatureAxis.AUTHENTICATION, AuthChoice.SESSION),
-        manual_hint=(
-            "Session auth: import `auth_settings` and `router` from {auth_module}, "
-            "then add `app.add_middleware(SessionMiddleware, "
-            "secret_key=auth_settings.SECRET_KEY, "
-            "max_age=auth_settings.SESSION_MAX_AGE)` and "
-            "`app.include_router(router)`."
+        label="Session middleware",
+        applies=_uses_session_auth,
+        wiring=(
+            ("from {auth_module}.middleware import add_session_middleware",),
+            ("add_session_middleware(app)",),
         ),
+        middleware=True,
     ),
     OverlayTarget(
-        label="Structured logging",
-        applies=lambda c: _axis_is(c, FeatureAxis.LOGGING, LoggingChoice.STRUCTURED),
+        label="Authentication routes",
+        applies=lambda c: generated_auth(c) != NONE_CHOICE,
+        wiring=(
+            (
+                "from {auth_module}.router import router as auth_router",
+                _SETTINGS_IMPORT,
+            ),
+            ("app.include_router(auth_router, prefix=settings.API_V1_PREFIX)",),
+        ),
     ),
 )
 
@@ -239,6 +292,27 @@ _NON_CORS_TARGETS: Tuple[str, ...] = tuple(
     target.label for target in OVERLAY_TARGETS if target.label != "CORS"
 )
 
+#: Where the example items API of the domain starter keeps its items when
+#: the selected database is not a SQL one (MongoDB, Redis).
+ITEMS_MEMORY_NOTE = (
+    "The example `/items` API keeps its items in memory: fastkit stores them "
+    "in the database only for PostgreSQL, MySQL and SQLite."
+)
+
+#: Shown when a single-module project's settings moved to their own module.
+SETTINGS_SPLIT_NOTE = (
+    "single-file: the settings moved from src/main.py to src/core/config.py "
+    "because the generated modules import them; src/main.py keeps the app and "
+    "its routes."
+)
+
+#: Shown once whenever the (former) Pagination utility is selected.
+PAGINATION_NOTE = (
+    "Pagination: list endpoints are paginated by default "
+    "(limit/offset query parameters, Page envelope from core/pagination.py); "
+    "the option needs no extra package and generates nothing else."
+)
+
 
 @dataclass(frozen=True)
 class PresetProfile:
@@ -246,45 +320,76 @@ class PresetProfile:
 
     preset_id: str
     base_template: str
-    regenerate_main: bool
     main_py_relpath: str
     db_config_relpath: str
-    auth_config_relpath: str
-    # Hint shown when ``regenerate_main`` is False and the user picked a
-    # feature whose dynamic main.py overlay won't run. Empty string means
-    # "no special note for this preset".
+    #: Directory of the generated authentication package.
+    auth_package_relpath: str
+    # Hint shown when the template's ``main.py`` cannot be found, so the
+    # selected features could not be wired into it. Empty string means "no
+    # special note for this preset".
     manual_wiring_note: str = ""
     extra_warning_targets: Tuple[str, ...] = field(default_factory=tuple)
-    # List endpoints the base template ships and keeps (only meaningful when
-    # ``regenerate_main`` is False: a regenerated main.py does not mount the
-    # template's routers, so nothing generated can shadow them).
-    shipped_collections: Tuple[ShippedCollection, ...] = field(default_factory=tuple)
+    #: The project's settings module (pydantic-settings, exports ``settings``).
+    settings_relpath: str = "src/core/config.py"
+    #: Probe paths the template ``main.py`` serves itself; a generated router
+    #: for the same path is skipped.
+    shipped_paths: Tuple[str, ...] = field(default_factory=tuple)
+    #: Write ``core/pagination.py`` when the base template has none (base
+    #: templates without a list endpoint of their own).
+    provide_pagination: bool = False
+    #: Where the base template's example items API keeps its items, when
+    #: that is not the selected database ("" when the template has none).
+    items_store: str = ""
+    #: The template's ``main.py`` holds the settings between
+    #: ``# fastkit:settings-start`` / ``-end``; they move to
+    #: ``settings_relpath`` once a generated module imports them.
+    settings_in_main: bool = False
+    #: With a SQL database the example items API stores its items there
+    #: instead of the template's own store.
+    sql_items: bool = False
+    #: Shape of the SQL-backed items: ``"domain"`` (``fragments/items_sql``,
+    #: a ``domains/items`` package) or ``"classic"``
+    #: (``fragments/items_sql_classic``: model, CRUD module, routes).
+    items_layout: str = "domain"
+    #: Template files of the replaced store that SQL-backed items leave
+    #: unused (project-relative POSIX paths), and the template directories
+    #: holding nothing else.
+    store_files: Tuple[str, ...] = field(default_factory=tuple)
+    store_dirs: Tuple[str, ...] = field(default_factory=tuple)
+
+
+def _base_template(preset_id: str) -> str:
+    """The template a preset builds on, as the catalog declares it."""
+    return _CATALOG.preset(preset_id).template
 
 
 _PRESET_PROFILES: Dict[str, PresetProfile] = {
-    "minimal": PresetProfile(
-        preset_id="minimal",
-        base_template="fastapi-empty",
-        regenerate_main=True,
-        main_py_relpath="src/main.py",
-        db_config_relpath="src/config/database.py",
-        auth_config_relpath="src/config/auth.py",
-    ),
     "single-module": PresetProfile(
         preset_id="single-module",
-        base_template="fastapi-single-module",
-        regenerate_main=True,
+        base_template=_base_template("single-module"),
         main_py_relpath="src/main.py",
-        db_config_relpath="src/config/database.py",
-        auth_config_relpath="src/config/auth.py",
+        db_config_relpath="src/core/database.py",
+        auth_package_relpath="src/auth",
+        manual_wiring_note=(
+            "fastapi-single-module's shipped src/main.py is preserved. The "
+            "selections below need manual wiring there (CORS is already "
+            "wired — set BACKEND_CORS_ORIGINS in .env to activate it)."
+        ),
+        extra_warning_targets=_NON_CORS_TARGETS,
+        # The template keeps its settings in src/main.py. Generated modules
+        # cannot import them from there (main.py imports those modules), so
+        # they move here as soon as one does (next to core/pagination.py).
+        settings_relpath="src/core/config.py",
+        shipped_paths=("/health",),
+        provide_pagination=True,
+        settings_in_main=True,
     ),
     "classic-layered": PresetProfile(
         preset_id="classic-layered",
-        base_template="fastapi-default",
-        regenerate_main=False,
+        base_template=_base_template("classic-layered"),
         main_py_relpath="src/main.py",
         db_config_relpath="src/core/database.py",
-        auth_config_relpath="src/core/auth.py",
+        auth_package_relpath="src/auth",
         # CORS is intentionally NOT in this list: fastapi-default's shipped
         # main.py already imports CORSMiddleware and adds it conditionally
         # on settings.all_cors_origins, so the user only has to populate
@@ -295,36 +400,36 @@ _PRESET_PROFILES: Dict[str, PresetProfile] = {
             "wired — set BACKEND_CORS_ORIGINS in .env to activate it)."
         ),
         extra_warning_targets=_NON_CORS_TARGETS,
-        shipped_collections=(
-            ShippedCollection(
-                name="items",
-                endpoint="GET /items",
-                module_relpath="src/api/routes/items.py",
-                schema="ItemResponse",
-            ),
+        settings_relpath="src/core/config.py",
+        shipped_paths=("/health",),
+        items_store="in the JSON file src/mocks/mock_items.json",
+        sql_items=True,
+        items_layout="classic",
+        store_files=(
+            "src/mocks/__init__.py",
+            "src/mocks/mock_items.json",
+            "tests/test_item_store.py",
         ),
+        store_dirs=("src/mocks",),
     ),
     "domain-starter": PresetProfile(
         preset_id="domain-starter",
-        base_template="fastapi-domain-starter",
-        regenerate_main=False,
+        base_template=_base_template("domain-starter"),
         main_py_relpath="src/app/main.py",
         db_config_relpath="src/app/core/database.py",
-        auth_config_relpath="src/app/core/auth.py",
+        auth_package_relpath="src/app/domains/auth",
         manual_wiring_note=(
             "fastapi-domain-starter's shipped src/app/main.py is preserved. "
             "The selections below need manual wiring there (CORS is already "
             "wired — set BACKEND_CORS_ORIGINS in .env to activate it)."
         ),
         extra_warning_targets=_NON_CORS_TARGETS,
-        shipped_collections=(
-            ShippedCollection(
-                name="items",
-                endpoint="GET /api/v1/items",
-                module_relpath="src/app/domains/items/router.py",
-                schema="ItemRead",
-            ),
-        ),
+        settings_relpath="src/app/core/config.py",
+        shipped_paths=("/health",),
+        items_store="in process memory (src/app/db/memory.py)",
+        sql_items=True,
+        store_files=("src/app/db/__init__.py", "src/app/db/memory.py"),
+        store_dirs=("src/app/db",),
     ),
 }
 
@@ -343,40 +448,6 @@ def _package_dir(main_py_relpath: str) -> str:
     """Project-relative directory of the application package (``src/app``)."""
     normalized = main_py_relpath.replace("\\", "/").strip("/")
     return normalized.rsplit("/", 1)[0] if "/" in normalized else "src"
-
-
-def _wire_without_example(
-    content: str, target: OverlayTarget, collection: ShippedCollection, pkg: str
-) -> str:
-    """Apply ``target.collection_wiring`` to a preserved ``main.py``.
-
-    Imports go through the usual sorted insertion. The statements are
-    appended to the end of the module, after the template's own
-    ``include_router`` calls, so that anything that inspects the mounted
-    routes at call time (``add_pagination``) sees the template's endpoints.
-    The how-to comment from ``target.collection_hint`` precedes them.
-    """
-    # Imported lazily: ``backend.main`` imports this module at load time.
-    from fastapi_fastkit.backend.main import insert_import_line
-
-    imports, statements = target.collection_wiring
-    for line in imports:
-        content = insert_import_line(content, line.format(pkg=pkg))
-
-    pending = [line.format(pkg=pkg) for line in statements]
-    pending = [line for line in pending if line not in content]
-    if not pending:
-        return content
-
-    fields = {
-        "endpoint": collection.endpoint,
-        "module_relpath": collection.module_relpath,
-        "schema": collection.schema,
-    }
-    block = [f"# {line.format(**fields)}".rstrip() for line in target.collection_hint]
-    block.extend(pending)
-    # Two blank lines keep the block valid after a top-level function too.
-    return content.rstrip("\n") + "\n\n\n" + "\n".join(block) + "\n"
 
 
 def app_module_from_relpath(relpath: str) -> str:
@@ -418,9 +489,11 @@ class PresetLayoutStrategist:
     """Single source of truth for preset → generation-layout decisions."""
 
     def __init__(self, preset_id: str | None) -> None:
-        # Empty / None / unknown ids fall back to ``minimal`` so older callers
-        # that pre-date the architecture-preset prompt keep working.
-        canonical = (preset_id or _FALLBACK_PRESET_ID).strip()
+        # Empty / None / unknown ids fall back to ``single-module`` so older
+        # callers that pre-date the architecture-preset prompt keep working;
+        # catalog aliases (``minimal``) resolve to the preset they name.
+        canonical = (preset_id or "").strip() or _FALLBACK_PRESET_ID
+        canonical = _CATALOG.preset_aliases.get(canonical, canonical)
         self.profile: PresetProfile = _PRESET_PROFILES.get(
             canonical, _PRESET_PROFILES[_FALLBACK_PRESET_ID]
         )
@@ -438,9 +511,54 @@ class PresetLayoutStrategist:
     def base_template(self) -> str:
         return self.profile.base_template
 
-    @property
-    def should_regenerate_main(self) -> bool:
-        return self.profile.regenerate_main
+    def generator_options(self) -> Dict[str, Any]:
+        """Layout keyword arguments of ``DynamicConfigGenerator`` for this preset."""
+        profile = self.profile
+        return {
+            "main_py_relpath": profile.main_py_relpath,
+            "db_config_relpath": profile.db_config_relpath,
+            "auth_package_relpath": profile.auth_package_relpath,
+            "settings_relpath": profile.settings_relpath,
+            "shipped_paths": profile.shipped_paths,
+            "provide_pagination": profile.provide_pagination,
+            "settings_in_main": profile.settings_in_main,
+            "sql_items": profile.sql_items,
+            "items_layout": profile.items_layout,
+        }
+
+    def uses_sql_items(self, config: Dict[str, Any]) -> bool:
+        """Whether the example items API stores its items in the SQL database."""
+        return self.profile.sql_items and _database_type(config) in _SQL_DATABASES
+
+    def skipped_template_files(self, config: Dict[str, Any]) -> Tuple[str, ...]:
+        """Template files the copy must leave out for this selection.
+
+        With SQL-backed items the template's own store has no user left: the
+        domain starter's in-memory store (``db/__init__.py``, ``db/memory.py``),
+        fastapi-default's JSON file (``mocks/``) and its tests.
+        Project-relative POSIX paths.
+        """
+        if not self.uses_sql_items(config):
+            return ()
+        return self.profile.store_files
+
+    def skipped_template_dirs(self, config: Dict[str, Any]) -> Tuple[str, ...]:
+        """Template directories left out because every file in them is skipped."""
+        if not self.uses_sql_items(config):
+            return ()
+        return self.profile.store_dirs
+
+    def settings_moved(self, config: Dict[str, Any]) -> bool:
+        """Whether generation moves the settings out of ``main.py`` (single module)."""
+        if not self.profile.settings_in_main:
+            return False
+        # Imported lazily: the generator module imports this one.
+        from fastapi_fastkit.backend.project_builder.config_generator import (
+            DynamicConfigGenerator,
+        )
+
+        generator = DynamicConfigGenerator(config, ".", **self.generator_options())
+        return generator.settings_moved
 
     def main_py_target(self, project_dir: str) -> Path:
         """Absolute path where the dynamic main.py overlay should land."""
@@ -461,21 +579,15 @@ class PresetLayoutStrategist:
         """Absolute path for the generated database config module."""
         return Path(project_dir) / self.profile.db_config_relpath
 
-    def auth_config_target(self, project_dir: str) -> Path:
-        """Absolute path for the generated authentication config module."""
-        return Path(project_dir) / self.profile.auth_config_relpath
-
     def compatibility_warnings(
         self, config: Dict[str, Any], wired: Sequence[str] = ()
     ) -> List[str]:
-        """Return user-facing warnings for unsupported preset/feature mixes.
+        """Return user-facing warnings for selections left unwired.
 
-        The dynamic ``main.py`` overlay (middleware wiring, Prometheus
-        instrumentation, feature router mounting) only runs for presets that
-        regenerate ``main.py``. For the other presets we keep the
-        template-shipped ``main.py`` intact and surface a single warning
-        listing the affected features so users know to wire them up
-        themselves rather than assuming the package install was enough.
+        Every preset keeps its template's ``main.py`` and gets the features
+        spliced in through its anchors (:meth:`wire_generated_routers`).
+        Every target is wirable, so this lists something only when
+        ``main.py`` could not be found.
 
         Args:
             config: Interactive project configuration
@@ -485,9 +597,6 @@ class PresetLayoutStrategist:
         Returns:
             Warning strings, empty when nothing needs manual attention
         """
-        if self.profile.regenerate_main:
-            return []
-
         already_wired = set(wired)
         affected = [
             label
@@ -509,13 +618,6 @@ class PresetLayoutStrategist:
             + "' preset): "
             + ", ".join(affected)
         )
-        auth_module = self.profile.auth_config_relpath.removesuffix(".py").replace(
-            "/", "."
-        )
-        for label in affected:
-            hint = _TARGETS_BY_LABEL[label].manual_hint
-            if hint:
-                warnings.append(hint.format(auth_module=auth_module))
         return warnings
 
     def _affected_overlay_targets(self, config: Dict[str, Any]) -> List[str]:
@@ -523,77 +625,113 @@ class PresetLayoutStrategist:
         return [
             label
             for label in self.profile.extra_warning_targets
-            if label in _TARGETS_BY_LABEL and _TARGETS_BY_LABEL[label].applies(config)
+            if label in _TARGETS_BY_LABEL
+            and _TARGETS_BY_LABEL[label].applies(config)
+            and _TARGETS_BY_LABEL[label].provides_path not in self.profile.shipped_paths
         ]
 
-    def skipped_example_routers(
-        self, config: Dict[str, Any]
-    ) -> List[Tuple[OverlayTarget, ShippedCollection]]:
-        """Selected features whose demo router the base template would clash with.
+    def items_store_note(self, config: Dict[str, Any]) -> str:
+        """One line saying the example items are not in the selected database.
 
-        A feature that generates a demo collection router (for example the
-        pagination demo on ``GET /api/v1/items``) is not given that router
-        when the base template already serves the same collection: the demo
-        would shadow or duplicate the template's own endpoint.
-
-        Args:
-            config: Interactive project configuration
-
-        Returns:
-            ``(target, shipped collection)`` pairs, empty for presets that
-            regenerate ``main.py`` (they do not mount the template's routers)
+        Empty unless a database is selected and the base template's items
+        API keeps its items somewhere else (with SQL-backed items, only
+        MongoDB and Redis keep them in the template's store).
         """
-        if self.profile.regenerate_main:
-            return []
-        shipped = {
-            collection.name: collection
-            for collection in self.profile.shipped_collections
-        }
-        return [
-            (target, shipped[target.example_collection])
-            for target in OVERLAY_TARGETS
-            if target.example_collection in shipped and target.applies(config)
-        ]
+        if not (self.profile.items_store and _uses_database(config)):
+            return ""
+        if self.uses_sql_items(config):
+            return ""
+        if self.profile.items_layout == "domain":
+            return ITEMS_MEMORY_NOTE
+        return (
+            "The example /items API keeps its items "
+            f"{self.profile.items_store}, not in the selected database "
+            f"({_database_type(config)}); replace that store to persist items."
+        )
 
-    def skipped_example_labels(self, config: Dict[str, Any]) -> List[str]:
-        """Labels of :meth:`skipped_example_routers`, for the config generator."""
-        return [target.label for target, _ in self.skipped_example_routers(config)]
+    def generation_notes(self, config: Dict[str, Any]) -> List[str]:
+        """Informational lines for the generation summary (any preset)."""
+        notes: List[str] = []
+        if _utility_selected(config, UtilityChoice.PAGINATION):
+            notes.append(PAGINATION_NOTE)
+        items_note = self.items_store_note(config)
+        if items_note:
+            notes.append(items_note)
+        if self.settings_moved(config):
+            notes.append(SETTINGS_SPLIT_NOTE)
+        notes.extend(auth_generation_notes(config, self.profile.auth_package_relpath))
+        return notes
 
-    def skipped_example_notes(self, config: Dict[str, Any]) -> List[str]:
-        """One user-facing line per demo router that was not generated."""
-        package_dir = _package_dir(self.profile.main_py_relpath)
-        return [
-            f"{target.label}: the base template already serves "
-            f"{collection.endpoint} ({collection.module_relpath}), so the example "
-            f"router {package_dir}/{target.example_module} was not generated. "
-            f"See the comment at the end of {self.profile.main_py_relpath} "
-            "for how to apply it to the existing endpoint."
-            for target, collection in self.skipped_example_routers(config)
-        ]
-
-    def wire_generated_routers(
+    def auth_route_conflicts(
         self, project_dir: str, config: Dict[str, Any]
     ) -> List[str]:
-        """Splice generated feature routers into a preserved ``main.py``.
+        """Warn about template routers that claim the generated auth paths.
 
-        Presets that keep their template's ``main.py`` used to leave every
-        generated router (background tasks, WebSocket, pagination) sitting on
-        disk unmounted. Templates ship ``# fastkit:imports`` /
-        ``# fastkit:routes`` anchors precisely so generated code can be added
-        without rewriting the file, so we use them here and fall back to a
-        warning for anything not safely wirable.
+        Scans the project's Python modules (outside the generated auth
+        package) for ``APIRouter(prefix="/auth")`` / ``"/users"`` and
+        ``@...("/auth/...")`` / ``("/users/...")`` routes. Data-driven, so a
+        template that ships its own users or auth router is reported instead
+        of silently answering next to (or shadowing) the generated one.
 
         Args:
             project_dir: Absolute path of the generated project
             config: Interactive project configuration
 
         Returns:
-            Labels of the features actually wired (empty when the preset
-            regenerates ``main.py``, or when ``main.py`` is missing)
+            One warning per conflicting module (empty when there is none or
+            no authentication is generated)
         """
-        if self.profile.regenerate_main:
+        if generated_auth(config) == NONE_CHOICE:
             return []
+        root = Path(project_dir)
+        package = root / _package_dir(self.profile.main_py_relpath)
+        auth_dir = root / self.profile.auth_package_relpath
+        warnings: List[str] = []
+        if not package.is_dir():
+            return warnings
+        for path in sorted(package.rglob("*.py")):
+            if auth_dir in path.parents:
+                continue
+            try:
+                content, _ = read_text_preserving_newlines(path)
+                tree = ast.parse(content)
+            except (OSError, UnicodeDecodeError, SyntaxError):
+                continue
+            claimed = sorted(_claimed_auth_paths(tree))
+            if claimed:
+                relative = path.relative_to(root).as_posix()
+                warnings.append(
+                    f"{relative} already defines {', '.join(claimed)} routes; "
+                    "the generated authentication routes use the same paths. "
+                    "Keep one of them (or change a prefix)."
+                )
+        return warnings
 
+    def wire_generated_routers(
+        self, project_dir: str, config: Dict[str, Any]
+    ) -> List[str]:
+        """Splice generated features into the template's ``main.py``.
+
+        Templates ship ``# fastkit:imports`` / ``# fastkit:routes`` anchors
+        precisely so generated code can be added without rewriting the file.
+        Each wirable target contributes imports (sorted into the template's
+        import block) and module-level statements (placed below the routes
+        anchor, which sits after ``app = FastAPI(...)``): router includes,
+        mounted under ``settings.API_V1_PREFIX`` except root-level probes and
+        the WebSocket endpoint, and ``setup_*(app)`` calls into generated
+        modules. Anything not safely wirable is left to
+        :meth:`compatibility_warnings`. The settings import is left out when
+        ``main.py`` binds ``settings`` itself (a single module that keeps
+        its settings).
+
+        Args:
+            project_dir: Absolute path of the generated project
+            config: Interactive project configuration
+
+        Returns:
+            Labels of the features actually wired (empty when ``main.py`` is
+            missing)
+        """
         # Imported lazily: ``backend.main`` imports this module at load time.
         from fastapi_fastkit.backend.main import (
             insert_import_line,
@@ -604,34 +742,45 @@ class PresetLayoutStrategist:
         if not main_path.is_file():
             return []
 
-        pkg = _package_root(self.profile.main_py_relpath)
+        fields = {
+            "pkg": _package_root(self.profile.main_py_relpath),
+            "settings_module": _dotted_module(self.profile.settings_relpath),
+            "auth_module": _dotted_module(self.profile.auth_package_relpath),
+            "db_module": _dotted_module(self.profile.db_config_relpath),
+        }
         content, newline = read_text_preserving_newlines(main_path)
         original = content
         wired: List[str] = []
-        skipped = {
-            target.label: collection
-            for target, collection in self.skipped_example_routers(config)
-        }
+        settings_import = _SETTINGS_IMPORT.format(**fields)
+        settings_bound = _binds_at_top_level(content, "settings")
 
-        for label in self.profile.extra_warning_targets:
-            target = _TARGETS_BY_LABEL.get(label)
-            if target is None or not target.is_wirable:
+        affected = [
+            _TARGETS_BY_LABEL[label]
+            for label in self._affected_overlay_targets(config)
+            if _TARGETS_BY_LABEL[label].is_wirable
+        ]
+        # Middleware goes right above the CORS block, in declared order, so
+        # CORS stays outermost. Without a CORS block it joins the routes.
+        for target in affected:
+            if not target.middleware:
                 continue
-            if not target.applies(config):
-                continue
-
-            collection = skipped.get(label)
-            if collection is not None:
-                content = _wire_without_example(content, target, collection, pkg)
-                wired.append(label)
-                continue
-
+            for line in target.wiring[1]:
+                placed = insert_before_cors(content, line.format(**fields))
+                if placed is None:
+                    break
+                content = placed
+        # Each statement lands right below the anchor, so targets and their
+        # statements are inserted in reverse to keep the declared order.
+        for target in reversed(affected):
             imports, statements = target.wiring
             for line in imports:
-                content = insert_import_line(content, line.format(pkg=pkg))
-            for line in statements:
-                content = insert_statement_line(content, line.format(pkg=pkg))
-            wired.append(label)
+                line = line.format(**fields)
+                if line == settings_import and settings_bound:
+                    continue
+                content = insert_import_line(content, line)
+            for line in reversed(statements):
+                content = insert_statement_line(content, line.format(**fields))
+            wired.insert(0, target.label)
 
         if content != original:
             write_text_preserving_newlines(main_path, content, newline)
@@ -639,12 +788,171 @@ class PresetLayoutStrategist:
         return wired
 
 
+#: The auth package's route prefixes; template routers using them collide.
+_AUTH_PREFIXES = ("/auth", "/users")
+
+
+def _claimed_auth_paths(tree: ast.Module) -> set[str]:
+    """Auth / users prefixes a module's routers or routes declare."""
+    claimed: set[str] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = ast.unparse(node.func)
+        candidates: List[ast.expr] = []
+        if name.endswith("APIRouter"):
+            candidates = [kw.value for kw in node.keywords if kw.arg == "prefix"]
+        elif name.rsplit(".", 1)[-1] in ("get", "post", "put", "patch", "delete"):
+            candidates = node.args[:1]
+        for value in candidates:
+            if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                for prefix in _AUTH_PREFIXES:
+                    path = value.value.rstrip("/")
+                    if path == prefix or path.startswith(prefix + "/"):
+                        claimed.add(prefix)
+    return claimed
+
+
+def insert_before_cors(content: str, statement: str) -> str | None:
+    """Insert ``statement`` above the module-level block that adds CORS.
+
+    The block is the first top-level statement whose code calls
+    ``add_middleware`` with ``CORSMiddleware``; comment lines directly above
+    it stay attached to it. Middleware added before CORS ends up inside it
+    (Starlette makes the last added middleware the outermost one).
+
+    Args:
+        content: Source of a ``main.py`` (``\\n`` line endings)
+        statement: One module-level statement
+
+    Returns:
+        The updated source (unchanged when the statement is already there
+        as code: a commented-out copy does not count), or None when the
+        module has no CORS block (or does not parse)
+    """
+    # Imported lazily: ``backend.main`` imports this module at load time.
+    from fastapi_fastkit.backend.main import statement_present
+
+    if statement_present(content, statement):
+        return content
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return None
+    for node in tree.body:
+        if any(
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Attribute)
+            and call.func.attr == "add_middleware"
+            and call.args
+            and ast.unparse(call.args[0]).endswith("CORSMiddleware")
+            for call in ast.walk(node)
+        ):
+            lines = content.split("\n")
+            index = node.lineno - 1
+            while index > 0 and lines[index - 1].lstrip().startswith("#"):
+                index -= 1
+            lines[index:index] = [statement]
+            return "\n".join(lines)
+    return None
+
+
+def auth_generation_notes(
+    config: Dict[str, Any], auth_package_relpath: str
+) -> List[str]:
+    """Summary lines describing what the selected auth option generated.
+
+    Args:
+        config: Interactive project configuration
+        auth_package_relpath: Directory of the generated auth package
+
+    Returns:
+        Informational lines (empty without an auth selection)
+    """
+    auth = generated_auth(config)
+    if auth == NONE_CHOICE:
+        return []
+    db_type = _database_type(config)
+    notes = [f"Authentication ({auth}): generated in {auth_package_relpath}/."]
+    if auth in (AuthChoice.JWT, AuthChoice.SESSION) and db_type not in _SQL_DATABASES:
+        if db_type == DatabaseChoice.MONGODB:
+            notes.append(
+                "Accounts are stored in the MongoDB 'users' collection "
+                "(unique index on email, created on first registration)."
+            )
+        else:
+            notes.append(
+                "Accounts are kept IN MEMORY: they are lost on restart and not "
+                "shared between worker processes. Select a database to persist them."
+            )
+    if auth in (AuthChoice.JWT, AuthChoice.SESSION, AuthChoice.FASTAPI_USERS) and (
+        db_type in _SQL_DATABASES
+    ):
+        if config.get(FeatureAxis.MIGRATIONS) == MigrationsChoice.ALEMBIC:
+            notes.append(
+                "The users table is created by the initial Alembic revision: "
+                "run `alembic upgrade head`."
+            )
+        else:
+            notes.append(
+                "The users table is created on startup when missing "
+                "(no migrations selected)."
+            )
+    if auth == AuthChoice.SESSION:
+        notes.append(
+            "Demo account demo@example.com / demo-password works only with "
+            "ENABLE_DEMO_USERS=true (refused unless ENVIRONMENT=development)."
+        )
+    if auth == AuthChoice.OAUTH2:
+        notes.append(
+            "Set GOOGLE_* / GITHUB_* client credentials in .env to enable a provider."
+        )
+    return notes
+
+
+def _binds_at_top_level(content: str, name: str) -> bool:
+    """Whether a top-level statement of the module binds ``name``.
+
+    Imports, assignments, functions and classes count; a module that does
+    not parse binds nothing.
+    """
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return False
+    for node in tree.body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            if any(
+                (alias.asname or alias.name.split(".", 1)[0]) == name
+                for alias in node.names
+            ):
+                return True
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if node.name == name:
+                return True
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id == name for t in targets):
+                return True
+    return False
+
+
+def _dotted_module(relpath: str) -> str:
+    """``src/app/core/config.py`` -> ``src.app.core.config``."""
+    return relpath.replace("\\", "/").removesuffix(".py").replace("/", ".")
+
+
 __all__ = [
+    "ITEMS_MEMORY_NOTE",
     "OVERLAY_TARGETS",
     "OverlayTarget",
+    "PAGINATION_NOTE",
+    "SETTINGS_SPLIT_NOTE",
     "PresetLayoutStrategist",
     "PresetProfile",
-    "ShippedCollection",
     "app_module_from_main_path",
+    "auth_generation_notes",
+    "generated_auth",
+    "insert_before_cors",
     "app_module_from_relpath",
 ]

@@ -1,0 +1,44 @@
+all_dependencies:
+- alembic
+- asyncpg
+- fastapi
+- httpx
+- pwdlib[argon2]
+- pydantic
+- pydantic-settings
+- pyjwt[crypto]
+- pytest
+- pytest-asyncio
+- pytest-cov
+- ruff
+- sqlalchemy[asyncio]
+- uvicorn
+architecture_preset: domain-starter
+architecture_preset_description: 'Domain-oriented: src/app/domains/<concept>/ with
+  router/service/repository (recommended).'
+async_tasks: None
+authentication: JWT
+author: Jane Doe
+author_email: jane@example.com
+base_template: null
+caching: None
+custom_packages: []
+database:
+  packages:
+  - asyncpg
+  - sqlalchemy[asyncio]
+  type: PostgreSQL
+deployment:
+- Docker
+- docker-compose
+description: Online shop API
+logging: structured
+migrations: Alembic
+monitoring: None
+package_manager: uv
+project_name: shop_api
+testing: Coverage
+tooling:
+- ruff
+utilities:
+- CORS

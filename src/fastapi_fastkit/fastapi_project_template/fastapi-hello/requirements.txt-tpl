@@ -1,0 +1,5 @@
+fastapi>=0.141.1
+# FastAPI 0.142-0.165.1 fails every request with opentelemetry-api 1.46;
+# remove this line once a FastAPI release supports it.
+opentelemetry-api>=1.44.0,<1.46
+uvicorn[standard]>=0.52.4

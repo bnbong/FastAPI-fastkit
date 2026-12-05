@@ -4,18 +4,24 @@
 Run the worker next to the API with::
 
     celery -A {{ pkg }}.worker.celery_app worker --loglevel=info
+
+Configure the broker and result backend with ``CELERY_BROKER_URL`` and
+``CELERY_RESULT_BACKEND`` (environment or ``.env``).
 """
 
-import os
 from typing import Any
 
 from celery import Celery
 from celery.utils.log import get_task_logger
 
-BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
-RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", BROKER_URL)
+from {{ settings_module }} import settings
 
-celery_app = Celery("{{ project_slug }}", broker=BROKER_URL, backend=RESULT_BACKEND)
+celery_app = Celery(
+    "{{ project_slug }}",
+    broker=settings.CELERY_BROKER_URL,
+    # Results go to the broker unless CELERY_RESULT_BACKEND names another store.
+    backend=settings.CELERY_RESULT_BACKEND or settings.CELERY_BROKER_URL,
+)
 celery_app.conf.update(
     task_serializer="json",
     result_serializer="json",

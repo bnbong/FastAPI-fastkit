@@ -1,0 +1,42 @@
+{% include "header.j2" %}
+"""Request and response bodies of the authentication endpoints."""
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+
+class UserCreate(BaseModel):
+    """Registration body. The email is stored lower-cased."""
+
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    full_name: str | None = Field(default=None, max_length=255)
+
+
+class UserRead(BaseModel):
+    """Public profile of an account; never carries the password hash."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: {{ id_type }}
+    email: EmailStr
+    full_name: str | None = None
+    is_active: bool
+{% if auth_kind == "jwt" %}
+
+
+class Token(BaseModel):
+    """Response of ``POST /auth/token`` (RFC 6749 section 5.1)."""
+
+    access_token: str
+    token_type: str = "bearer"
+    #: Lifetime of the access token in seconds.
+    expires_in: int
+{% else %}
+
+
+class LoginRequest(BaseModel):
+    """Credentials posted to ``POST /auth/login``."""
+
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+{% endif %}

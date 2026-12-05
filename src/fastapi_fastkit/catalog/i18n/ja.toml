@@ -1,0 +1,395 @@
+[levels."hello"]
+label = "Hello"
+description = "main.py 1 ファイルにエンドポイント 3 つとメモリ上のデータをまとめ、テストも付いています。"
+read_first = "`main.py` を上から下まで読んでみましょう。各コメントに、その部分を説明する FastAPI チュートリアルのページへのリンクがあります。"
+extend = "既存のコードをまねてリソースを追加します。`Item` のモデル、`create_item`、`read_item` とそのテストをコピーし、`/users` 用に名前を変えてください。"
+
+[levels."single-file"]
+label = "単一ファイル"
+description = "アプリ全体を 1 つのモジュールにまとめた構成で、設定とテストも用意しています。"
+read_first = "`src/main.py` を読みましょう。設定、アプリ、ルートが 1 つのモジュールにまとまっています。"
+
+[levels."layered"]
+label = "レイヤー型"
+description = "ルート、CRUD、スキーマ、コア設定がレイヤーごとに分かれています。"
+read_first = "`src/main.py` を読み、続いて `src/api/routes/items.py`、`src/crud/items.py`、`src/schemas/items.py` を読みましょう。"
+
+[levels."domain"]
+label = "ドメイン型"
+description = "ドメインごとにパッケージを 1 つ置き、その中にルーター、サービス、リポジトリを持たせます。"
+read_first = "`src/app/main.py` を読み、続いて `src/app/domains/items/` の `router.py`、`service.py`、`repository.py` を読みましょう。"
+
+[levels."production"]
+label = "プロダクション"
+description = "ドメイン型に PostgreSQL、Alembic、JWT、CI、Docker を加えた構成です。"
+read_first = "`src/app/main.py` を読み、続いて `src/app/domains/items/` を読みましょう。README.md には、選択した機能が 1 つずつ説明されています。"
+
+[presets."single-module"]
+summary = "すべてを 1 つのモジュールにまとめた構成で、小さなスクリプトやプロトタイプに向いています。"
+
+[presets."classic-layered"]
+summary = "api/routes、crud、schemas、core に分けたレイヤー構成です(fastapi-default と同じ方式)。"
+
+[presets."domain-starter"]
+summary = "ドメイン中心の構成で、src/app/domains/<concept>/ の下に router/service/repository を置きます(推奨)。"
+
+[templates."fastapi-hello"]
+description = "最小の FastAPI アプリです。エンドポイント 3 つ、モデル 1 つ、そのテストが入っています。"
+read_first = "`main.py` を上から下まで読んでみましょう。各コメントに、その部分を説明する FastAPI チュートリアルのページへのリンクがあります。"
+extend = "既存のコードをまねてリソースを追加します。`Item` のモデル、`create_item`、`read_item` とそのテストをコピーし、`/users` 用に名前を変えてください。"
+
+[templates."fastapi-single-module"]
+description = "FastAPI 単一モジュールのテンプレートです。"
+read_first = "`src/main.py` を読みましょう。設定、アプリ、ルートが 1 つのモジュールにまとまっています。"
+
+[templates."fastapi-default"]
+description = "シンプルな FastAPI プロジェクトです。"
+read_first = "`src/main.py` を読み、続いて `src/api/routes/items.py`、`src/crud/items.py`、`src/schemas/items.py` を読みましょう。"
+
+[templates."fastapi-domain-starter"]
+description = "FastAPI ドメインスターターです。"
+read_first = "`src/app/main.py` を読み、続いて `src/app/domains/items/` の `router.py`、`service.py`、`repository.py` を読みましょう。"
+
+[templates."fastapi-custom-response"]
+description = "カスタムレスポンスの仕組みを備えた、非同期のアイテム管理 API です。"
+read_first = "`src/main.py` を読み、続いて `src/helper/responses.py` と `src/api/routes/items.py` を読むと、レスポンスのエンベロープの構造が分かります。"
+
+[templates."fastapi-auth-jwt"]
+description = "JWT 認証を備えた FastAPI プロジェクトです。"
+read_first = "`src/app/main.py` を読み、続いて `src/app/domains/auth/` と `src/app/core/security.py` を読みましょう。"
+
+[templates."fastapi-sqlmodel"]
+description = "SQLModel を使う FastAPI プロジェクトです。"
+read_first = "`src/app/main.py` を読み、続いて `src/app/domains/items/` と `src/app/db/session.py` を読みましょう。PostgreSQL や MySQL への切り替え方は README に書かれています。"
+
+[templates."fastapi-mcp"]
+description = "MCP を使う FastAPI プロジェクトです。"
+read_first = "`src/main.py` を読み、続いて `src/mcp_server/router.py` と `src/auth/` を読みましょう。"
+
+[templates."fastapi-llm-agent"]
+description = "LLM エージェントを使う FastAPI プロジェクトです。"
+read_first = "`src/app/main.py` を読み、続いて `src/app/api/chat.py` と `src/app/llm/agent.py` を読みましょう。"
+
+[package_managers."pip"]
+description = "Python 標準のパッケージマネージャーです。"
+
+[package_managers."uv"]
+description = "高速な Python パッケージマネージャーです。"
+
+[package_managers."pdm"]
+description = "モダンな Python の依存関係管理ツールです。"
+
+[package_managers."poetry"]
+description = "Python の依存関係管理とパッケージ化を行うツールです。"
+
+[axes."database"]
+label = "データベース"
+description = "データベースと ORM を選びます。"
+
+[axes."database".options."PostgreSQL"]
+summary = "asyncpg を使う非同期 SQLAlchemy で PostgreSQL に接続します。"
+guide = "asyncpg 経由で PostgreSQL に接続する非同期 SQLAlchemy エンジンと、リクエストごとのセッション(`SessionDep`)を用意します。`.env` に `DATABASE_URL` を設定してください。`GET /ready` で接続を確認できます。"
+
+[axes."database".options."MySQL"]
+summary = "aiomysql を使う非同期 SQLAlchemy で MySQL に接続します。"
+guide = "aiomysql 経由で MySQL に接続する非同期 SQLAlchemy エンジンと、リクエストごとのセッション(`SessionDep`)を用意します。`.env` に `DATABASE_URL` を設定してください。`GET /ready` で接続を確認できます。"
+
+[axes."database".options."MongoDB"]
+summary = "PyMongo の非同期クライアントで MongoDB に接続します。"
+guide = "アプリの起動時に開き、終了時に閉じる PyMongo の非同期クライアントを用意します。`.env` に `MONGODB_URL` を設定してください。`GET /ready` でサーバーに ping を送ります。"
+
+[axes."database".options."Redis"]
+summary = "Redis をキーバリューストアとして使います(redis-py の asyncio クライアント)。"
+guide = "アプリの終了時に閉じる redis-py の asyncio クライアント(`redis_client`)を用意します。`.env` に `REDIS_URL` を設定してください。"
+
+[axes."database".options."SQLite"]
+summary = "aiosqlite を使う非同期 SQLAlchemy で SQLite ファイルに接続します。サーバーは不要です。"
+guide = "aiosqlite 経由で SQLite ファイルに接続する非同期 SQLAlchemy エンジンと、リクエストごとのセッション(`SessionDep`)を用意します。サーバーは不要です。`.env` の `DATABASE_URL` でファイルを指定します。"
+
+[axes."database".options."None"]
+label = "なし"
+summary = "データベースを使いません。"
+
+[axes."authentication"]
+label = "認証"
+description = "ユーザー認証と認可を選びます。"
+
+[axes."authentication".options."JWT"]
+summary = "JWT を使う OAuth2 パスワードフローです(API に推奨)。"
+guide = "OAuth2 パスワードフローを用意します。`POST /api/v1/auth/token` は `SECRET_KEY` で署名した JWT を返し、`CurrentUser` 依存関係がエンドポイントを保護します。"
+
+[axes."authentication".options."OAuth2"]
+summary = "authlib を使う OAuth2 です。"
+guide = "Authlib を使って Google や GitHub でのログインを提供します。`.env` に `GOOGLE_*` または `GITHUB_*` の認証情報を設定すると、そのプロバイダーが有効になります。"
+
+[axes."authentication".options."FastAPI-Users"]
+summary = "ユーザー管理機能一式です(JWT を使用し、SQL データベースのみに対応)。"
+guide = "FastAPI-Users による会員登録、ログイン、ユーザー管理を提供します。ユーザー情報は SQL データベースに保存されます。"
+
+[axes."authentication".options."Session-based"]
+summary = "従来型のセッションベース認証です。"
+guide = "ログインすると署名付きのセッション Cookie が設定され、ログアウトするとそのアカウントのすべてのセッションが終了します。"
+
+[axes."authentication".options."None"]
+label = "なし"
+summary = "認証を使いません。"
+
+[axes."async_tasks"]
+label = "バックグラウンドタスク"
+description = "バックグラウンドタスクの処理方式を選びます。"
+
+[axes."async_tasks".options."Celery"]
+summary = "Redis をブローカーにする Celery ワーカーです。"
+guide = "Celery ワーカーと、Redis にジョブを登録する `/api/v1/tasks` エンドポイントを用意します。ワーカーは API と並行して実行してください。"
+
+[axes."async_tasks".options."Dramatiq"]
+summary = "Redis をブローカーにする Dramatiq ワーカーです。"
+guide = "Dramatiq ワーカーと、Redis にジョブを登録する `/api/v1/tasks` エンドポイントを用意します。ワーカーは API と並行して実行してください。"
+
+[axes."async_tasks".options."None"]
+label = "なし"
+summary = "バックグラウンドタスクキューを使いません。"
+
+[axes."testing"]
+label = "テスト"
+description = "テストフレームワークとツールを選びます。"
+
+[axes."testing".options."Basic"]
+summary = "API テスト用の pytest と httpx です。"
+guide = "機能ごとにテストモジュールを置く pytest の構成です(SQL データベースではメモリ上の SQLite を使います)。"
+
+[axes."testing".options."Coverage"]
+summary = "基本構成にコードカバレッジを加えます。"
+guide = "機能ごとにテストモジュールを置く pytest の構成です(SQL データベースではメモリ上の SQLite を使います)。`pytest --cov` でカバレッジを確認できます。"
+
+[axes."testing".options."Advanced"]
+summary = "カバレッジに、フィクスチャ用の faker と factory-boy を加えます。"
+guide = "機能ごとにテストモジュールを置く pytest の構成です(SQL データベースではメモリ上の SQLite を使います)。`pytest --cov` でカバレッジを確認でき、`tests/factories.py` に faker と factory-boy のファクトリーがあります。"
+
+[axes."testing".options."None"]
+label = "なし"
+summary = "テストフレームワークを使いません。"
+
+[axes."caching"]
+label = "キャッシュ"
+description = "レスポンスとデータのキャッシュを選びます。"
+
+[axes."caching".options."Redis"]
+summary = "Redis でレスポンスをキャッシュします(fastapi-cache2)。"
+guide = "Redis 上の fastapi-cache2 でレスポンスをキャッシュします。`/api/v1/cache` 以下のルーターにデコレーターの使い方の例があります。"
+
+[axes."caching".options."None"]
+label = "なし"
+summary = "キャッシュを使いません。"
+
+[axes."monitoring"]
+label = "モニタリング"
+description = "アプリケーションの監視とログを選びます。"
+
+[axes."monitoring".options."Loguru"]
+summary = "Loguru でログを強化します。"
+guide = "Loguru がアプリケーションと Uvicorn のログ出力を引き受けます。"
+
+[axes."monitoring".options."OpenTelemetry"]
+summary = "分散トレーシングとメトリクスを提供します。"
+guide = "すべてのリクエストをトレースし、生成したスパンを OTLP でエクスポートします。エクスポーターの設定は `.env` で指定してください。"
+
+[axes."monitoring".options."Prometheus"]
+summary = "Prometheus のメトリクス計測を提供します。"
+guide = "リクエストのメトリクスを `/metrics` で公開します。"
+
+[axes."monitoring".options."None"]
+label = "なし"
+summary = "追加のモニタリングを使いません。"
+
+[axes."utilities"]
+label = "ユーティリティ"
+description = "追加のユーティリティとミドルウェアを選びます。"
+
+[axes."utilities".options."Rate-Limiting"]
+summary = "クライアントごとに API のリクエスト数を制限します(limits)。"
+guide = "すべてのルートにクライアントごとの制限(`RATE_LIMIT_DEFAULT`)を適用します。認証を選んだ場合、ログイン用エンドポイントにはより厳しい制限(`RATE_LIMIT_AUTH`)を適用します。制限を超えたクライアントには 429 が返ります。"
+
+[axes."utilities".options."WebSocket"]
+summary = "WebSocket エンドポイントの例です(websockets)。"
+guide = "`/ws` の WebSocket エンドポイントと `GET /api/v1/connections` を用意します。"
+
+[axes."utilities".options."None"]
+label = "なし"
+
+[axes."migrations"]
+label = "マイグレーション"
+description = "データベーススキーマのマイグレーションを選びます。"
+
+[axes."migrations".options."Alembic"]
+summary = "alembic.ini、非同期の alembic/env.py、scripts/migrate.sh を作ります。"
+guide = "`alembic/` に Alembic のマイグレーションを用意します。`alembic upgrade head` でテーブルを作成し、`alembic revision --autogenerate -m \"add orders\"` でモデルの変更を記録します。"
+
+[axes."migrations".options."None"]
+label = "なし"
+summary = "マイグレーションツールを使いません。"
+
+[axes."tooling"]
+label = "開発ツール"
+description = "開発ツールと CI の設定を選びます。"
+
+[axes."tooling".options."ruff"]
+summary = "pyproject.toml に ruff と ruff-format の設定を追加します(black と isort の代わり)。"
+guide = "ruff がコードのチェックと整形を行います。`ruff check .` と `ruff format .` を使ってください。"
+
+[axes."tooling".options."pre-commit"]
+summary = ".pre-commit-config.yaml を作ります。"
+guide = "`pre-commit install` を実行しておくと、コミットのたびに、その前にチェックが実行されます。"
+
+[axes."tooling".options."github-actions"]
+summary = ".github/workflows/test.yml を作ります(Python 3.12)。"
+guide = "`main` へのプッシュと、すべてのプルリクエストでテストを実行します。"
+
+[axes."tooling".options."devcontainer"]
+summary = ".devcontainer/devcontainer.json を作ります。"
+guide = "適切な Python が入った開発コンテナでプロジェクトを開きます。"
+
+[axes."tooling".options."makefile"]
+summary = "install/test/lint/format/run を備えた Makefile を作ります。"
+guide = "ショートカットとして `make install`、`make test`、`make lint`、`make format`、`make run` を用意します。"
+
+[axes."tooling".options."None"]
+label = "なし"
+
+[axes."logging"]
+label = "ログ"
+description = "アプリケーションのログ形式を選びます。"
+
+[axes."logging".options."structured"]
+summary = "JSON ログと X-Request-ID の相関ミドルウェアを提供します(標準ライブラリのみ)。"
+guide = "リクエストごとに `X-Request-ID`(リクエストから取得、なければ生成)を付けた JSON のログ行を出力します。"
+
+[axes."logging".options."None"]
+label = "なし"
+summary = "Uvicorn 標準のプレーンテキストのログを使います。"
+
+[axes."deployment"]
+label = "デプロイ"
+description = "コンテナ用のデプロイファイルを選びます。"
+
+[axes."deployment".options."Docker"]
+summary = "Dockerfile を作ります。"
+guide = "アプリのイメージをビルドします(`docker build -t <project_name> .`)。コンテナは、コピーされた `.env` ではなく環境変数から設定を読み込みます。"
+
+[axes."deployment".options."docker-compose"]
+summary = "docker-compose.yml を作ります(Docker を含む)。"
+guide = "`docker compose up --build` でアプリと必要なサービスを一緒に起動します。"
+
+[axes."deployment".options."None"]
+label = "なし"
+summary = "デプロイ設定を作りません。"
+
+[rules."fastapi-users-needs-sql"]
+message = "認証 'FastAPI-Users' には SQL データベース({allowed})が必要ですが、{selected} が選択されています。それらのデータベースのいずれかを選ぶか、すべてのデータベースで動作する 'JWT' オプションを選んでください。"
+
+[rules."shared-redis"]
+message = "情報: キャッシュとタスクキューの両方で Redis を使います(共有の依存関係)。"
+
+[concepts."first-steps"]
+title = "最初のステップ"
+
+[concepts."path-parameters"]
+title = "パスパラメータ"
+
+[concepts."query-parameters"]
+title = "クエリパラメータ"
+
+[concepts."request-body"]
+title = "リクエストボディ"
+
+[concepts."response-model"]
+title = "レスポンスモデル"
+
+[concepts."status-codes"]
+title = "レスポンスステータスコード"
+
+[concepts."handling-errors"]
+title = "エラーハンドリング"
+
+[concepts."dependencies"]
+title = "依存関係"
+
+[concepts."dependencies-with-yield"]
+title = "yield を使う依存関係"
+
+[concepts."bigger-applications"]
+title = "複数ファイルで作る大きなアプリケーション"
+
+[concepts."settings"]
+title = "設定と環境変数"
+
+[concepts."lifespan"]
+title = "Lifespan イベント"
+
+[concepts."sql-databases"]
+title = "SQL データベース"
+
+[concepts."security-jwt"]
+title = "パスワードと JWT トークンを使う OAuth2"
+
+[concepts."cors"]
+title = "CORS"
+
+[concepts."middleware"]
+title = "ミドルウェア"
+
+[concepts."testing"]
+title = "テスト"
+
+[concepts."background-tasks"]
+title = "バックグラウンドタスク"
+
+[concepts."websockets"]
+title = "WebSocket"
+
+[concepts."deployment-docker"]
+title = "コンテナでの FastAPI(Docker)"
+
+[concepts."async"]
+title = "並行処理と async / await"
+
+[guide]
+next_steps = "次のステップ"
+open = "プロジェクトのフォルダーに移動します。"
+install = "仮想環境を作成し、依存関係をインストールします。"
+install_pip = "仮想環境を作成して有効化し、依存関係をインストールします。"
+install_into_venv = "fastkit が作成した仮想環境に依存関係をインストールします。"
+activate = "仮想環境を有効化します。"
+env = "サンプルファイルからローカル用の設定ファイルを作成し、バージョン管理の対象から外します。"
+env_written = ".env を確認してください。fastkit が .env.example をもとに、固有の SECRET_KEY を入れて作成しました。"
+env_kept = "既存の .env はそのまま残しました。新しい設定がないか、.env.example と見比べてください。"
+services = "{services} を起動し、.env の URL 設定が起動したサービスを指すようにします。"
+list_separator = "、"
+list_and = "{items} と {last}"
+migrate = "データベースのテーブルを作成します。"
+worker = "2 つ目のターミナルでバックグラウンドワーカーを起動します。"
+run = "開発サーバーを起動し、http://127.0.0.1:8000/docs を開きます。"
+run_readme_alternative = "fastkit がインストールされていれば、`fastkit runserver` でも同じことができます。"
+run_compose = "Docker Compose を使ってコンテナで実行することもできます。`docker compose up --build` を実行してください。"
+test = "テストを実行します。"
+extend_classic = "ルート、スキーマ、データ層、テストを備えたリソースを追加します。"
+extend_domain = "ルーター、スキーマ、サービス、リポジトリ、テストを備えたドメインを追加します。"
+needs_fastkit = "このコマンドには fastkit のインストールが必要です。"
+next_level = "もっと構造を整えたくなったら、次のレベルでプロジェクトを作成します。"
+items_sql = "サンプルの `/items` API は、このデータベースにアイテムを保存します。"
+items_memory = "サンプルの `/items` API はアイテムをメモリ上に保持します。fastkit がアイテムをデータベースに保存するのは、PostgreSQL、MySQL、SQLite の場合だけです。"
+items_file = "サンプルの `/items` API は、アイテムをこのデータベースではなく JSON ファイル `src/mocks/mock_items.json` に保持します。"
+tables_alembic = "`alembic upgrade head` でテーブルを作成します。"
+tables_startup = "テーブルはアプリの起動時に作成されます(マイグレーションを選択していないためです)。"
+compose_urls = "コンテナ内では、これらのサービスの URL は `docker-compose.yml` から取得されます。`.env` の URL は、自分のマシンでアプリを実行するときに使います。"
+compose_migrate = "アプリの起動前に、1 回限りの `migrate` サービスが Alembic のマイグレーションを適用します。"
+compose_sqlite = "SQLite のデータベースファイルは `sqlite_data` ボリュームに保存されます。"
+compose_environment = "`.env` の `ENVIRONMENT=development` がイメージの `ENVIRONMENT=production` より優先されるため、`docker compose up` はアプリを開発モードで実行します。本番モードで実行するには、`app` サービスの `environment:` に `ENVIRONMENT=production` を追加してください。ここに書いた項目は `.env` より優先されます。"
+read_single_file_split = "アプリとルートは `src/main.py`、設定は `src/core/config.py` で確認しましょう。"
+read_layered_sql_items = "`src/main.py` を読み、続いて `src/api/routes/items.py`、`src/crud/items.py`、`src/models/items.py`、`src/schemas/items.py` を読みましょう。"
+single_file_split = "選択した機能が設定を読み込むモジュールを追加するため、設定を `src/main.py` から `src/core/config.py` に移しました。`src/main.py` にはアプリとルートが残り、機能もここで組み込みます。"
+files = "ファイル"
+settings = "設定"
+learn_more = "詳しく見る"
+selected_features = "選択した機能"
+same_in_readme = "README.md には、プロジェクトをクローンしたばかりの状態から始める手順が書かれています。"

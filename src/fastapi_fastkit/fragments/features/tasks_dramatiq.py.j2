@@ -1,15 +1,36 @@
 {% include "header.j2" %}
-"""Task submission / status endpoints backed by Dramatiq."""
+"""Task submission / status endpoints backed by Dramatiq.
 
+The status lives in Dramatiq's result backend (Redis), not in this process:
+a submission stores a ``PENDING`` marker under the message's result key
+before the message is enqueued, and the worker overwrites it with the
+result. Any API process or replica can therefore answer for any task, and
+the entry expires after ``TASK_TTL_MS`` like the results themselves (an
+expired or unknown id answers 404).
+
+The handlers are plain ``def``: enqueueing and reading results is blocking
+Redis I/O, so FastAPI runs them in its threadpool. An unreachable Redis
+answers ``503``.
+"""
+
+import logging
+import uuid
 from typing import Any
 
-from dramatiq.results.errors import ResultMissing
-from fastapi import APIRouter, status
+from dramatiq import Message
+from dramatiq.results.errors import ResultFailure, ResultMissing
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
+from redis.exceptions import RedisError
 
-from {{ pkg }}.worker import example_task
+from {{ pkg }}.worker import TASK_TTL_MS, example_task, result_backend
 
-router = APIRouter(prefix="/api/v1/tasks", tags=["Tasks"])
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/tasks", tags=["tasks"])
+
+#: Stored as the result of a task that has not finished yet.
+PENDING_MARKER = {"fastkit_task_status": "PENDING"}
 
 
 class TaskSubmission(BaseModel):
@@ -33,28 +54,68 @@ class TaskStatus(BaseModel):
     result: Any = None
 
 
-#: Dramatiq has no server-side message registry, so keep the handles we
-#: created in-process. Swap for a shared store when running multiple replicas.
-_MESSAGES: dict[str, Any] = {}
+def _queue_unavailable(exc: RedisError) -> HTTPException:
+    logger.warning("Task queue unavailable: %s", exc)
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Task queue unavailable",
+    )
 
 
-@router.post("", response_model=TaskAccepted, status_code=status.HTTP_202_ACCEPTED)
-async def submit_task(submission: TaskSubmission) -> TaskAccepted:
-    """Queue :func:`example_task` and return its message id."""
-    message = example_task.send(submission.payload)
-    _MESSAGES[message.message_id] = message
+def _task_message(task_id: str) -> Message:
+    """A message with the identity of ``task_id`` (all its result key needs)."""
+    return example_task.message().copy(message_id=task_id)
+
+
+# A worker runs the queued task later, so the endpoint answers 202 right away.
+# https://fastapi.tiangolo.com/tutorial/background-tasks/
+@router.post(
+    "",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={503: {"description": "Task queue unavailable"}},
+)
+def submit_task(
+    submission: TaskSubmission, request: Request, response: Response
+) -> TaskAccepted:
+    """Queue :func:`example_task`; ``Location`` points at its status."""
+    message = example_task.message(submission.payload)
+    try:
+        # The marker first: a fast worker may store the result right away.
+        result_backend.store_result(message, PENDING_MARKER, TASK_TTL_MS)
+        example_task.broker.enqueue(message)
+    except RedisError as exc:
+        raise _queue_unavailable(exc) from exc
+    response.headers["Location"] = str(
+        request.url_for("get_task_status", task_id=message.message_id)
+    )
     return TaskAccepted(task_id=message.message_id, status="PENDING")
 
 
-@router.get("/{task_id}", response_model=TaskStatus)
-async def get_task_status(task_id: str) -> TaskStatus:
-    """Poll a previously submitted task."""
-    message = _MESSAGES.get(task_id)
-    if message is None:
-        return TaskStatus(task_id=task_id, status="UNKNOWN")
-
+@router.get(
+    "/{task_id}",
+    responses={
+        404: {"description": "Task not found"},
+        503: {"description": "Task queue unavailable"},
+    },
+)
+def get_task_status(task_id: str) -> TaskStatus:
+    """Poll a task submitted by any API process, until it expires."""
     try:
-        result = message.get_result(block=False)
+        uuid.UUID(task_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Task not found"
+        ) from None
+    try:
+        result = result_backend.get_result(_task_message(task_id), block=False)
     except ResultMissing:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Task not found"
+        ) from None
+    except ResultFailure:
+        return TaskStatus(task_id=task_id, status="FAILURE")
+    except RedisError as exc:
+        raise _queue_unavailable(exc) from exc
+    if result == PENDING_MARKER:
         return TaskStatus(task_id=task_id, status="PENDING")
     return TaskStatus(task_id=task_id, status="SUCCESS", result=result)

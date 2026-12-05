@@ -9,6 +9,7 @@
 # --------------------------------------------------------------------------
 import re
 import tomllib
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any, Dict, List
 from unittest.mock import Mock, patch
@@ -26,6 +27,7 @@ from fastapi_fastkit.backend.package_managers.pyproject import (
     ensure_requires_python,
     merge_pyproject_tables,
     replace_project_dependencies,
+    replace_project_version,
     split_toml_tables,
     toml_string,
     update_pep621_pyproject,
@@ -477,17 +479,87 @@ class TestPipAvailability:
         assert probe[-1] == "import ensurepip, venv"
 
 
-def test_requirements_txt_follows_the_manager_actually_used(tmp_path: Path) -> None:
-    """A pip request that auto-detection turned into uv still gets requirements.txt."""
+@pytest.mark.parametrize("manager", ["pip", "uv", "pdm", "poetry"])
+def test_dependency_file_rendering_never_probes(tmp_path: Path, manager: str) -> None:
+    """The requested manager renders the files whether or not it is installed."""
     (tmp_path / "pyproject.toml").write_text(TEMPLATE_PYPROJECT, encoding="utf-8")
     (tmp_path / "requirements.txt").write_text("stale==1.0\n", encoding="utf-8")
 
-    with patch(
-        "fastapi_fastkit.backend.main.PackageManagerFactory.create_manager",
-        return_value=UvManager(str(tmp_path)),
-    ):
-        generate_dependency_file_with_manager(str(tmp_path), DEPENDENCIES, "pip")
+    with ExitStack() as stack:
+        for cls in (PipManager, UvManager, PdmManager, PoetryManager):
+            stack.enter_context(
+                patch.object(cls, "is_available", side_effect=AssertionError("probed"))
+            )
+        generate_dependency_file_with_manager(str(tmp_path), DEPENDENCIES, manager)
 
     requirements = (tmp_path / "requirements.txt").read_text(encoding="utf-8")
     assert requirements.splitlines() == DEPENDENCIES
-    assert _load(tmp_path / "pyproject.toml")["project"]["dependencies"] == DEPENDENCIES
+
+
+def test_dev_dependencies_go_to_requirements_dev_txt(tmp_path: Path) -> None:
+    """With dev dependencies a non-pip manager also writes requirements-dev.txt."""
+    (tmp_path / "pyproject.toml").write_text(TEMPLATE_PYPROJECT, encoding="utf-8")
+
+    generate_dependency_file_with_manager(
+        str(tmp_path), DEPENDENCIES, "uv", dev_dependencies=["pytest"]
+    )
+
+    assert (tmp_path / "requirements.txt").read_text(encoding="utf-8").splitlines() == (
+        DEPENDENCIES
+    )
+    assert (tmp_path / "requirements-dev.txt").read_text(
+        encoding="utf-8"
+    ).splitlines() == ["-r requirements.txt", "pytest"]
+    assert _load(tmp_path / "pyproject.toml")["dependency-groups"]["dev"] == ["pytest"]
+
+
+# --------------------------------------------------------------------------
+# replace_project_version (a config file's ``version``)
+# --------------------------------------------------------------------------
+
+
+class TestReplaceProjectVersion:
+    def test_replaces_the_project_and_poetry_versions_only(self) -> None:
+        content = (
+            "[project]\n"
+            'name = "p"\n'
+            'version = "0.1.0"  # keep this comment\n'
+            "\n"
+            "[tool.poetry]\n"
+            'version = "0.1.0"\n'
+            "\n"
+            "[tool.fastapi-fastkit]\n"
+            'version = "2.0.0"\n'
+        )
+
+        updated = replace_project_version(content, "1.2.3")
+
+        assert updated == content.replace('"0.1.0"  #', '"1.2.3"  #', 1).replace(
+            '[tool.poetry]\nversion = "0.1.0"', '[tool.poetry]\nversion = "1.2.3"'
+        )
+        assert tomllib.loads(updated)["tool"]["fastapi-fastkit"]["version"] == "2.0.0"
+
+    def test_adds_a_missing_project_version(self) -> None:
+        updated = replace_project_version('[project]\nname = "p"\n', "1.0")
+
+        assert tomllib.loads(updated)["project"] == {"name": "p", "version": "1.0"}
+
+    def test_leaves_a_dynamic_version_and_poetry_without_one(self) -> None:
+        content = (
+            '[project]\nname = "p"\ndynamic = ["version"]\n\n'
+            "[tool.poetry]\npackage-mode = false\n"
+        )
+
+        assert replace_project_version(content, "1.0") == content
+
+    def test_keeps_crlf_line_endings(self) -> None:
+        content = '[project]\r\nname = "p"\r\nversion = "0.1.0"\r\n'
+
+        assert (
+            replace_project_version(content, "2.0")
+            == '[project]\r\nname = "p"\r\nversion = "2.0"\r\n'
+        )
+
+    def test_refuses_a_project_table_it_cannot_edit(self) -> None:
+        with pytest.raises(PyprojectMergeError, match="standard table"):
+            replace_project_version('project = {name = "p", version = "0.1"}\n', "1.0")

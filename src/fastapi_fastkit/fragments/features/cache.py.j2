@@ -1,22 +1,47 @@
 {% include "header.j2" %}
-"""Example endpoints demonstrating ``fastapi-cache2``.
+"""Example endpoints demonstrating ``fastapi-cache2`` on Redis.
 
-``FastAPICache`` is initialised in the application lifespan; the ``@cache``
-decorator below stores the response in Redis for ``expire`` seconds.
+The router carries its own lifespan (:func:`cache_lifespan`): including it
+in the app initialises ``FastAPICache`` on startup and closes the Redis
+connection pool on shutdown. If you remove these example routes but keep
+using ``@cache`` elsewhere, move ``cache_lifespan`` into the application
+lifespan. Configure the server with ``REDIS_URL`` (environment or ``.env``).
 """
 
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
-from fastapi import APIRouter
+from fastapi import APIRouter, FastAPI
+from fastapi_cache import FastAPICache
+from fastapi_cache.backends.redis import RedisBackend
 from fastapi_cache.decorator import cache
+from redis import asyncio as aioredis
 
-router = APIRouter(prefix="/api/v1/cache", tags=["Cache"])
+from {{ settings_module }} import settings
+
+#: Namespaces this project's keys in a Redis server shared with others.
+CACHE_PREFIX = {{ (project_slug ~ "-cache") | tojson }}
+
+
+@asynccontextmanager
+async def cache_lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Initialise the fastapi-cache2 Redis backend for the app's lifetime."""
+    redis_client = aioredis.from_url(settings.REDIS_URL)
+    FastAPICache.init(RedisBackend(redis_client), prefix=CACHE_PREFIX)
+    try:
+        yield
+    finally:
+        await redis_client.aclose()
+
+
+router = APIRouter(prefix="/cache", tags=["cache"], lifespan=cache_lifespan)
 
 
 @router.get("/expensive")
 @cache(expire=60)
 async def expensive_operation() -> dict[str, float]:
-    """Cached for 60s — the timestamp only moves once per minute."""
+    """Cached for 60s: the timestamp only moves once per minute."""
     return {"computed_at": time.time()}
 
 

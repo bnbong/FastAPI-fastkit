@@ -8,7 +8,7 @@
 # --------------------------------------------------------------------------
 import os
 import shutil
-from typing import Dict, List, Optional
+from typing import Collection, Dict, List, Optional
 
 from fastapi_fastkit.core.exceptions import TemplateExceptions
 from fastapi_fastkit.utils.logging import debug_log, get_logger
@@ -105,10 +105,10 @@ def _normalize_line_endings(file_path: str, file_name: str) -> None:
 
     Templates checked out on Windows (or with ``core.autocrlf=true``) carry
     CRLF, which makes a generated project's shell scripts unusable inside a
-    Linux container: ``env: 'bash\r': No such file or directory``. The rewrite
-    happens in place through :func:`fix_script_line_endings`, which truncates
-    rather than recreates the file and therefore keeps the executable bit
-    ``shutil.copy2`` just carried over.
+    Linux container: ``env: 'bash\r': No such file or directory``. The file
+    is truncated and rewritten in place, so its mode is kept; executable bits
+    are set afterwards by the generation pipeline
+    (:func:`fastapi_fastkit.utils.filemodes.mark_executable`).
 
     :param file_path: Path of the copied file
     :param file_name: File name used for the text/binary decision
@@ -116,16 +116,36 @@ def _normalize_line_endings(file_path: str, file_name: str) -> None:
     if not _looks_like_text_file(file_path, file_name):
         return
 
-    # Imported lazily: ``fastapi_fastkit.backend.inspection`` pulls in the
-    # scaffolder, which imports this module, so a top-level import would be
-    # circular.
-    from fastapi_fastkit.backend.inspection.fsutils import fix_script_line_endings
+    try:
+        with open(file_path, "rb") as f:
+            content = f.read()
+        normalized = content.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        if normalized != content:
+            with open(file_path, "wb") as f:
+                f.write(normalized)
+    except OSError as e:
+        debug_log(f"Failed to fix line endings in {file_path}: {e}", "warning")
 
-    fix_script_line_endings(file_path)
+
+def same_file(path: str, other: str) -> bool:
+    """Whether two existing paths name the same file on this file system.
+
+    ``.ENV`` and ``.env`` are one file on a case-insensitive file system
+    (Windows, macOS by default) and two elsewhere; asking the file system
+    is the only reliable answer. False when either path is missing.
+    """
+    try:
+        return os.path.samefile(path, other)
+    except OSError:
+        return False
 
 
 def copy_and_convert_template(
-    template_dir: str, target_dir: str, project_name: str = ""
+    template_dir: str,
+    target_dir: str,
+    project_name: str = "",
+    *,
+    skip: Collection[str] = (),
 ) -> List[str]:
     """
     Copies all files from the template directory to the target directory,
@@ -136,6 +156,10 @@ def copy_and_convert_template(
     :type template_dir: str
     :param target_dir: The destination directory where files will be copied.
     :type target_dir: str
+    :param skip: Target-relative POSIX paths (converted names) never to
+        write, such as an existing ``.env`` the template also ships. A
+        template file whose destination is the same file on disk under
+        another case (``.ENV``) is skipped too.
     :raises OSError: If directory operations fail
     :raises PermissionError: If file access is denied
     :return: Absolute paths of the files this copy actually wrote. Callers use
@@ -154,18 +178,22 @@ def copy_and_convert_template(
         debug_log(f"Failed to create target directory {target_path}: {e}", "error")
         raise
 
-    return _process_directory_tree(template_dir, target_path)
+    return _process_directory_tree(template_dir, target_path, skip)
 
 
-def _process_directory_tree(template_dir: str, target_path: str) -> List[str]:
+def _process_directory_tree(
+    template_dir: str, target_path: str, skip: Collection[str] = ()
+) -> List[str]:
     """
     Process directory tree and copy files with template conversion.
 
     :param template_dir: Source template directory
     :param target_path: Target directory path
+    :param skip: Target-relative POSIX paths (converted names) to leave alone
     :return: Absolute paths of the written files
     """
     copied: List[str] = []
+    skip_paths = [os.path.join(target_path, *relpath.split("/")) for relpath in skip]
     for root, dirs, files in os.walk(template_dir):
         relative_path = os.path.relpath(root, template_dir)
 
@@ -176,11 +204,28 @@ def _process_directory_tree(template_dir: str, target_path: str) -> List[str]:
             else os.path.join(target_path, relative_path)
         )
 
-        _ensure_directory_exists(destination_dir)
+        # A directory is created for the files copied into it (or when the
+        # template ships it empty), so one whose every file is skipped is
+        # not left behind empty.
+        if not files and not dirs:
+            _ensure_directory_exists(destination_dir)
 
         # Process files in current directory
         for file in files:
+            converted = file.removesuffix("-tpl")
+            relative_file = (
+                converted
+                if relative_path == "."
+                else f"{relative_path.replace(os.sep, '/')}/{converted}"
+            )
+            if relative_file in skip or any(
+                same_file(os.path.join(destination_dir, converted), skipped)
+                for skipped in skip_paths
+            ):
+                debug_log(f"Keeping the existing {relative_file}", "debug")
+                continue
             src_file = os.path.join(root, file)
+            _ensure_directory_exists(destination_dir)
             dst_file = _copy_template_file(src_file, destination_dir, file)
             if dst_file:
                 copied.append(dst_file)
@@ -230,7 +275,9 @@ def _copy_template_file(
     dst_file = os.path.join(destination_dir, dst_file_name)
 
     try:
-        shutil.copy2(src_file, dst_file)
+        # Content only: the mode a wheel or checkout carried must not leak
+        # into the project. Scripts are marked executable by name later.
+        shutil.copyfile(src_file, dst_file)
         _normalize_line_endings(dst_file, dst_file_name)
         debug_log(f"Copied {src_file} to {dst_file}", "debug")
         return dst_file

@@ -1,0 +1,61 @@
+# Local database servers for trying PostgreSQL or MySQL; SQLite needs none.
+# Each one sits behind a profile, so start only the one you want:
+#
+#   docker compose --profile postgres up -d --wait
+#   docker compose --profile mysql up -d --wait
+#
+# then set the matching DATABASE_URL from .env.example. `down` stops the
+# server (same --profile flag); add -v to delete its data as well.
+#
+# LOCAL DEVELOPMENT ONLY: the user and password below are public and the
+# ports are reachable from this machine only. Never reuse them for a
+# server that holds real data.
+#
+# docker/*-init.sql also creates an "app_test" database, which the test
+# suite can use through TEST_DATABASE_URL (see README).
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: local-dev-only
+      POSTGRES_DB: app
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # TCP on purpose: during first-run initialisation the server listens
+      # on its socket only, so this passes once it really accepts clients.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app", "-d", "app"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  mysql:
+    image: mysql:8.4
+    profiles: ["mysql"]
+    environment:
+      MYSQL_USER: app
+      MYSQL_PASSWORD: local-dev-only
+      MYSQL_DATABASE: app
+      # No fixed root password: the app never needs root.
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # TCP on purpose, as above.
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+volumes:
+  postgres-data:
+  mysql-data:

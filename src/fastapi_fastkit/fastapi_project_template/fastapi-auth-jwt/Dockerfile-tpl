@@ -1,18 +1,45 @@
 FROM python:3.12-slim
 
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
 WORKDIR /app
+
+# Unprivileged runtime user with a fixed UID/GID, so file ownership on mounted
+# volumes stays predictable across rebuilds.
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --no-create-home \
+        --home-dir /nonexistent --shell /usr/sbin/nologin app
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# The source stays owned by root, read-only for the app user. .dockerignore
+# keeps .env, tests/, virtualenvs and local databases out of the build context.
 COPY pyproject.toml alembic.ini ./
 COPY src/ src/
-COPY tests/ tests/
 COPY scripts/ scripts/
+
+# The default SQLite database lives in /app/data, the only directory the app
+# user can write to. Mount a volume there to keep the data across containers,
+# or point DATABASE_URL at PostgreSQL.
+RUN mkdir -p /app/data && chown app:app /app/data
 
 ENV PYTHONPATH=/app
 ENV ENVIRONMENT=production
+ENV DATABASE_URL=sqlite:////app/data/app.db
+
+USER app
 
 EXPOSE 8000
 
+# Liveness probe on GET /health (the slim image has no curl, so python).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+
+# Settings come from the environment at run time, never from a file in the
+# image, e.g.:
+#   docker run -p 8000:8000 -e SECRET_KEY=... -v app-data:/app/data <image>
+# A DATABASE_URL you pass (for example with --env-file .env, whose default is
+# ./app.db) replaces the one above: keep SQLite files under /app/data.
 CMD ["uvicorn", "src.app.main:app", "--host", "0.0.0.0", "--port", "8000"]

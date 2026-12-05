@@ -1,0 +1,42 @@
+{
+  "template": "fastapi-single-module",
+  "preset": "single-module",
+  "features": [
+    "database:SQLite",
+    "authentication:JWT"
+  ],
+  "package_manager": "uv",
+  "app_module": "src.main:app",
+  "runtime": [
+    "aiosqlite",
+    "email-validator",
+    "fastapi>=0.141.1",
+    "opentelemetry-api>=1.44.0,<1.46",
+    "pwdlib[argon2]",
+    "pydantic",
+    "pydantic-settings>=2.15.0",
+    "pyjwt[crypto]",
+    "python-multipart",
+    "sqlalchemy[asyncio]",
+    "uvicorn[standard]>=0.52.4"
+  ],
+  "dev": [],
+  "overlay_files": [
+    "requirements-dev.txt",
+    "src/auth/__init__.py",
+    "src/auth/dependencies.py",
+    "src/auth/models.py",
+    "src/auth/repository.py",
+    "src/auth/router.py",
+    "src/auth/schemas.py",
+    "src/auth/security.py",
+    "src/auth/service.py",
+    "src/core/__init__.py",
+    "src/core/config.py",
+    "src/core/database.py",
+    "src/core/pagination.py",
+    "src/core/responses.py",
+    "src/features/__init__.py",
+    "src/features/readiness.py"
+  ]
+}

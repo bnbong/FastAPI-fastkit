@@ -1,0 +1,31 @@
+{% include "header.j2" %}
+"""The signed session cookie {% if auth_kind == "oauth2" %}(it carries the OAuth state and the signed-in profile){% else %}(it carries the signed-in account id){% endif %}.
+
+The cookie is signed with ``SECRET_KEY`` (it is client-side state, not a
+server-side session id) and expires ``SESSION_MAX_AGE`` seconds after the
+last response that renewed it: an idle timeout. ``SESSION_ABSOLUTE_MAX_AGE``
+bounds a session however active it is (checked by the code that reads the
+session). The cookie is sent over HTTPS only (``Secure``) unless
+``ENVIRONMENT=development`` (or always, with ``SESSION_HTTPS_ONLY=true``),
+never readable from JavaScript, and ``SameSite=Lax`` keeps other sites from
+sending it with their POST requests while still allowing the top-level
+redirect back from an OAuth provider.
+"""
+
+from fastapi import FastAPI
+from starlette.middleware.sessions import SessionMiddleware
+
+from {{ settings_module }} import settings
+
+
+def add_session_middleware(app: FastAPI) -> None:
+    """Install the session middleware on ``app`` (call it before CORS)."""
+    # A middleware runs around every request; this one keeps the session in a cookie.
+    # https://fastapi.tiangolo.com/tutorial/middleware/
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=settings.SECRET_KEY,
+        max_age=settings.SESSION_MAX_AGE,
+        same_site="lax",
+        https_only=settings.SESSION_HTTPS_ONLY or settings.ENVIRONMENT != "development",
+    )

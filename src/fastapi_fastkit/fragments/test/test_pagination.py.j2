@@ -1,0 +1,57 @@
+{% include "header.j2" %}
+"""Tests for the shared pagination helpers in ``core/pagination.py``."""
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from {{ pkg }}.core.pagination import (
+    DEFAULT_LIMIT,
+    MAX_LIMIT,
+    LimitParam,
+    OffsetParam,
+    Page,
+)
+
+NUMBERS = list(range(1, 51))
+
+app = FastAPI()
+
+
+@app.get("/numbers")
+def list_numbers(
+    limit: LimitParam = DEFAULT_LIMIT, offset: OffsetParam = 0
+) -> Page[int]:
+    return Page(
+        items=NUMBERS[offset : offset + limit],
+        total=len(NUMBERS),
+        limit=limit,
+        offset=offset,
+    )
+
+
+client = TestClient(app)
+
+
+def test_default_page() -> None:
+    body = client.get("/numbers").json()
+
+    assert body == {
+        "items": NUMBERS[:DEFAULT_LIMIT],
+        "total": 50,
+        "limit": DEFAULT_LIMIT,
+        "offset": 0,
+    }
+
+
+def test_limit_and_offset_select_a_slice() -> None:
+    body = client.get("/numbers", params={"limit": 1, "offset": 1}).json()
+
+    assert body["items"] == [2]
+
+
+def test_bounds_are_validated() -> None:
+    too_large = {"limit": MAX_LIMIT + 1}
+
+    assert client.get("/numbers", params={"limit": 0}).status_code == 422
+    assert client.get("/numbers", params=too_large).status_code == 422
+    assert client.get("/numbers", params={"offset": -1}).status_code == 422

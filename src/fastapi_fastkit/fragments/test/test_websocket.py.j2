@@ -1,0 +1,71 @@
+{% include "header.j2" %}
+"""Tests for the WebSocket example."""
+
+import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+{{ format_imports([
+    "from " ~ settings_module ~ " import settings",
+    "from " ~ pkg ~ ".features.websocket import MAX_MESSAGE_CHARS, manager",
+]) }}
+
+
+def test_websocket_echoes_to_the_sender_only(client: TestClient) -> None:
+    with client.websocket_connect("/ws") as websocket:
+        websocket.send_text("hello")
+
+        assert websocket.receive_text() == "you wrote: hello"
+        websocket.send_text("again")
+        # No "someone wrote: hello" in between: the sender is not relayed to.
+        assert websocket.receive_text() == "you wrote: again"
+
+
+def test_messages_are_relayed_to_the_other_clients(client: TestClient) -> None:
+    with client.websocket_connect("/ws") as alice:
+        with client.websocket_connect("/ws") as bob:
+            alice.send_text("hi bob")
+
+            assert alice.receive_text() == "you wrote: hi bob"
+            assert bob.receive_text() == "someone wrote: hi bob"
+
+
+def test_a_binary_frame_closes_the_connection_and_frees_it(
+    client: TestClient,
+) -> None:
+    with client.websocket_connect("/ws") as websocket:
+        websocket.send_bytes(b"\x00\x01")
+
+        with pytest.raises(WebSocketDisconnect) as closed:
+            websocket.receive_text()
+
+    assert closed.value.code == 1003
+    assert manager.active_connections == []
+
+
+def test_an_oversized_message_closes_the_connection(client: TestClient) -> None:
+    with client.websocket_connect("/ws") as websocket:
+        websocket.send_text("x" * (MAX_MESSAGE_CHARS + 1))
+
+        with pytest.raises(WebSocketDisconnect) as closed:
+            websocket.receive_text()
+
+    assert closed.value.code == 1009
+    assert manager.active_connections == []
+
+
+def test_an_abrupt_disconnect_frees_the_connection(client: TestClient) -> None:
+    with client.websocket_connect("/ws") as websocket:
+        websocket.send_text("hello")
+        websocket.receive_text()
+        # Leaving the block drops the connection without a close frame.
+
+    response = client.get(f"{settings.API_V1_PREFIX}/connections")
+    assert response.json() == {"active_connections": 0}
+
+
+def test_connection_count_is_versioned(client: TestClient) -> None:
+    response = client.get(f"{settings.API_V1_PREFIX}/connections")
+
+    assert response.status_code == 200
+    assert isinstance(response.json()["active_connections"], int)

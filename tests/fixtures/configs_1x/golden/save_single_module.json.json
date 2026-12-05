@@ -1,0 +1,50 @@
+{
+  "template": "fastapi-single-module",
+  "preset": "single-module",
+  "features": [
+    "database:MongoDB",
+    "async_tasks:Celery",
+    "testing:Coverage",
+    "caching:Redis",
+    "monitoring:Prometheus"
+  ],
+  "package_manager": "pdm",
+  "app_module": "src.main:app",
+  "runtime": [
+    "celery[redis]",
+    "fastapi-cache2",
+    "fastapi>=0.141.1",
+    "jinja2",
+    "motor",
+    "opentelemetry-api>=1.44.0,<1.46",
+    "prometheus-client",
+    "prometheus-fastapi-instrumentator",
+    "pydantic",
+    "pydantic-settings>=2.15.0",
+    "pymongo>=4.13",
+    "redis[hiredis]",
+    "uvicorn[standard]>=0.52.4"
+  ],
+  "dev": [
+    "httpx",
+    "httpx2",
+    "pytest",
+    "pytest-asyncio",
+    "pytest-cov"
+  ],
+  "overlay_files": [
+    "requirements-dev.txt",
+    "src/core/__init__.py",
+    "src/core/config.py",
+    "src/core/database.py",
+    "src/core/pagination.py",
+    "src/core/responses.py",
+    "src/features/__init__.py",
+    "src/features/cache.py",
+    "src/features/readiness.py",
+    "src/features/tasks.py",
+    "src/worker.py",
+    "tests/test_pagination.py",
+    "tests/test_readiness.py"
+  ]
+}

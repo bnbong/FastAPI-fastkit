@@ -12,34 +12,49 @@ import secrets
 import sys
 import tokenize
 import tomllib
-from typing import Any, Dict, Iterable, List, Optional
-
-import click
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 
 from fastapi_fastkit.backend.package_managers import PackageManagerFactory
+from fastapi_fastkit.backend.package_managers.pdm_manager import (
+    prepare_template_pyproject as prepare_pdm_pyproject,
+)
+from fastapi_fastkit.backend.package_managers.poetry_manager import (
+    prepare_template_pyproject as prepare_poetry_pyproject,
+)
 from fastapi_fastkit.backend.package_managers.pyproject import (
     PyprojectMergeError,
     replace_project_dependencies,
 )
+from fastapi_fastkit.backend.package_managers.requirements import (
+    write_requirements_files,
+)
 from fastapi_fastkit.backend.project_builder.preset_layout import (
     app_module_from_main_path,
 )
-from fastapi_fastkit.backend.route_wiring import register_router, router_alias
-from fastapi_fastkit.backend.transducer import (
-    copy_and_convert_template,
-    copy_and_convert_template_file,
+from fastapi_fastkit.backend.route_format import NaturalKey, natural_key
+from fastapi_fastkit.backend.route_plan import RoutePlan
+from fastapi_fastkit.backend.route_wiring import (
+    TYPING_MODULES,
+    live_branches,
+    reachable_nodes,
+    router_alias,
+    static_truth,
+    typing_names,
 )
+from fastapi_fastkit.backend.transducer import copy_and_convert_template
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import settings
 from fastapi_fastkit.utils.config_file import format_toml_value
 from fastapi_fastkit.utils.logging import debug_log, get_logger
-from fastapi_fastkit.utils.main import (
-    FASTKIT_DESCRIPTION_MARKER,
-    FASTKIT_TOOL_SECTION,
+from fastapi_fastkit.utils.output import (
     handle_exception,
     print_info,
     print_success,
     print_warning,
+)
+from fastapi_fastkit.utils.project_meta import (
+    FASTKIT_DESCRIPTION_MARKER,
+    FASTKIT_TOOL_SECTION,
     read_fastkit_metadata,
 )
 from fastapi_fastkit.utils.textio import (
@@ -123,47 +138,21 @@ def find_template_core_modules(project_dir: str) -> Dict[str, str]:
 
 def read_template_stack(template_path: str) -> List[str]:
     """
-    Read dependencies from a template's metadata files.
+    Read a template's runtime dependencies.
 
-    Lookup order preserves legacy behaviour for templates that still ship
-    ``requirements.txt-tpl`` while allowing modern pyproject-first templates
-    to resolve their stack from ``pyproject.toml-tpl``:
-
-    1. ``requirements.txt-tpl`` (legacy, highest precedence)
-    2. ``pyproject.toml-tpl`` ``[project].dependencies``
-    3. ``setup.py-tpl`` ``install_requires``
+    ``pyproject.toml-tpl`` is read first (``[project].dependencies``), then
+    ``requirements.txt-tpl`` (comments, option lines and development tools
+    left out), then ``setup.py-tpl``. See
+    :func:`fastapi_fastkit.generation.dependencies.template_dependencies`,
+    which also returns the development dependencies.
 
     :param template_path: Path to the template directory
     :return: List of PEP 508 requirement strings
     """
-    req_file = os.path.join(template_path, "requirements.txt-tpl")
-    if os.path.exists(req_file):
-        try:
-            with open(req_file, "r", encoding="utf-8") as f:
-                deps = [dep.strip() for dep in f.readlines() if dep.strip()]
-                return deps
-        except (OSError, UnicodeDecodeError) as e:
-            debug_log(
-                f"Error reading template dependencies from {req_file}: {e}", "error"
-            )
-            return []
+    # Imported lazily: the generation package imports this module.
+    from fastapi_fastkit.generation.dependencies import template_dependencies
 
-    pyproject_file = os.path.join(template_path, "pyproject.toml-tpl")
-    if os.path.exists(pyproject_file):
-        deps = _parse_pyproject_dependencies(pyproject_file)
-        if deps:
-            return deps
-
-    setup_file = os.path.join(template_path, "setup.py-tpl")
-    if os.path.exists(setup_file):
-        try:
-            with open(setup_file, "r", encoding="utf-8") as f:
-                content = f.read()
-                return _parse_setup_dependencies(content)
-        except (OSError, UnicodeDecodeError) as e:
-            debug_log(f"Error reading setup.py template: {e}", "error")
-
-    return []
+    return list(template_dependencies(template_path).runtime)
 
 
 def _parse_setup_dependencies(content: str) -> List[str]:
@@ -539,11 +528,16 @@ def inject_project_metadata(
 ENV_EXAMPLE_FILE = ".env.example"
 ENV_FILE = ".env"
 
+#: Printed whenever generation leaves an existing ``.env`` as it is.
+ENV_KEPT_MESSAGE = f"Keeping the existing {ENV_FILE}; it was not regenerated."
+
 # A non-commented ``SECRET_KEY=`` assignment, optionally ``export``-prefixed.
 _SECRET_KEY_LINE = re.compile(r"^([ \t]*(?:export[ \t]+)?SECRET_KEY[ \t]*=).*$", re.M)
 
 
-def render_local_env(example_content: str) -> str:
+def render_local_env(
+    example_content: str, secret_factory: Optional[Callable[[], str]] = None
+) -> str:
     """
     Build the content of a local ``.env`` from a ``.env.example``.
 
@@ -553,15 +547,18 @@ def render_local_env(example_content: str) -> str:
     reaches a running app. Everything else is kept verbatim.
 
     :param example_content: Text of the project's ``.env.example``
+    :param secret_factory: Returns one key per call; defaults to
+        ``secrets.token_urlsafe(32)``. Tests inject a seeded factory.
     :return: Text for the project's ``.env``
     """
+    new_secret = secret_factory or (lambda: secrets.token_urlsafe(32))
     content = example_content.replace("\r\n", "\n").replace("\r", "\n")
-    return _SECRET_KEY_LINE.sub(
-        lambda match: match.group(1) + secrets.token_urlsafe(32), content
-    )
+    return _SECRET_KEY_LINE.sub(lambda match: match.group(1) + new_secret(), content)
 
 
-def create_local_env_file(project_dir: str) -> Optional[str]:
+def create_local_env_file(
+    project_dir: str, secret_factory: Optional[Callable[[], str]] = None
+) -> Optional[str]:
     """
     Create the project's local ``.env`` from its ``.env.example``.
 
@@ -573,6 +570,7 @@ def create_local_env_file(project_dir: str) -> Optional[str]:
     printed.
 
     :param project_dir: Path to the generated project
+    :param secret_factory: Passed to :func:`render_local_env`
     :return: Absolute path of the ``.env`` that was written, or None when the
         project has no ``.env.example`` or already has a ``.env``
     :raises BackendExceptions: If the file cannot be read or written
@@ -583,7 +581,7 @@ def create_local_env_file(project_dir: str) -> Optional[str]:
     if not os.path.isfile(example_path):
         return None
     if os.path.lexists(env_path):
-        print_info(f"Keeping the existing {ENV_FILE}; it was not regenerated.")
+        print_info(ENV_KEPT_MESSAGE)
         return None
 
     try:
@@ -592,14 +590,14 @@ def create_local_env_file(project_dir: str) -> Optional[str]:
     except (OSError, UnicodeDecodeError) as e:
         raise BackendExceptions(f"Failed to read {ENV_EXAMPLE_FILE}: {e}") from e
 
-    content = render_local_env(example_content)
+    content = render_local_env(example_content, secret_factory)
 
     try:
         # "x" refuses to clobber a .env that appeared since the check above.
         with open(env_path, "x", encoding="utf-8", newline="\n") as f:
             f.write(content)
     except FileExistsError:
-        print_info(f"Keeping the existing {ENV_FILE}; it was not regenerated.")
+        print_info(ENV_KEPT_MESSAGE)
         return None
     except OSError as e:
         raise BackendExceptions(f"Failed to create {ENV_FILE}: {e}") from e
@@ -714,6 +712,44 @@ def _process_config_file(config_py: str, project_name: str) -> None:
         raise BackendExceptions(f"Failed to process config file: {e}")
 
 
+#: The ``authors`` array of a template ``pyproject.toml``: one inline table
+#: holding the two placeholders and nothing else.
+_TEMPLATE_AUTHORS_PATTERN = re.compile(
+    r'^authors\s*=\s*\[\s*\{\s*name\s*=\s*"<author>"\s*,'
+    r'\s*email\s*=\s*"<author_email>"\s*\}\s*,?\s*\]\s*?\n',
+    re.MULTILINE,
+)
+
+_TEMPLATE_AUTHOR_ENTRY = re.compile(
+    r'\{\s*name\s*=\s*"<author>"\s*,\s*email\s*=\s*"<author_email>"\s*\}'
+)
+
+
+def _drop_empty_author_fields(content: str, author: str, author_email: str) -> str:
+    """
+    Leave empty author fields out of a template's ``authors`` array.
+
+    Build backends reject an author entry with an empty name and email
+    (hatchling: "Author #1 ... must specify either `name` or `email`"), so
+    an empty field is left out of the inline table and an entry with
+    neither is removed together with its ``authors = [...]`` array. Runs
+    before the placeholders are replaced; a file whose ``authors`` array is
+    not the template's placeholder entry is returned unchanged.
+
+    :param content: ``pyproject.toml`` text with the template placeholders
+    :param author: Author name, may be empty
+    :param author_email: Author email, may be empty
+    :return: The text with the empty fields removed
+    """
+    has_name, has_email = bool(author.strip()), bool(author_email.strip())
+    if has_name and has_email:
+        return content
+    if not has_name and not has_email:
+        return _TEMPLATE_AUTHORS_PATTERN.sub("", content, count=1)
+    entry = '{name = "<author>"}' if has_name else '{email = "<author_email>"}'
+    return _TEMPLATE_AUTHOR_ENTRY.sub(entry, content, count=1)
+
+
 def _process_pyproject_file(
     pyproject_toml: str,
     project_name: str,
@@ -735,6 +771,8 @@ def _process_pyproject_file(
 
     try:
         content, newline = read_text_preserving_newlines(pyproject_toml)
+
+        content = _drop_empty_author_fields(content, author, author_email)
 
         # Replace placeholders
         replacements = {
@@ -1075,6 +1113,28 @@ def create_venv_with_manager(project_dir: str, manager_type: str = "pip") -> str
         raise BackendExceptions(f"Failed to create virtual environment: {str(e)}")
 
 
+def check_package_manager_supported(project_dir: str, manager_type: str) -> None:
+    """
+    Stop before generation when the requested package manager cannot be used.
+
+    Only an installed tool is checked (Poetry older than 2.0 is refused). A
+    missing one is not an error here: the later steps fall back to another
+    installed manager, as they always have.
+
+    :param project_dir: Path the project will be created in
+    :param manager_type: Package manager the project is generated for
+    :raises BackendExceptions: if the installed tool is too old
+    """
+    try:
+        package_manager = PackageManagerFactory.create_manager(
+            manager_type, project_dir
+        )
+    except BackendExceptions as e:
+        debug_log(f"Not checking {manager_type}: {e}", "debug")
+        return
+    package_manager.check_supported()
+
+
 def create_venv(project_dir: str) -> str:
     """
     Create a Python virtual environment in the project directory.
@@ -1122,6 +1182,36 @@ def install_dependencies(project_dir: str, venv_path: str) -> None:
     install_dependencies_with_manager(project_dir, venv_path, "pip")
 
 
+def prepare_dependency_file_for_manager(project_dir: str, manager_type: str) -> None:
+    """
+    Adapt a template's own pyproject.toml to the package manager.
+
+    Poetry gets ``package-mode = false`` so ``poetry install`` installs the
+    dependencies without trying to install the project as a package; PDM
+    gets ``distribution = false`` when the template declares no build
+    backend (``fastapi-hello``). pip and uv need nothing. The result does
+    not depend on which tools are installed.
+
+    :param project_dir: Path to the project directory
+    :param manager_type: Package manager the project is generated for
+    :raises BackendExceptions: if the file cannot be read or written
+    """
+    preparers = {
+        "poetry": (prepare_poetry_pyproject, "Poetry", "package-mode = false"),
+        "pdm": (prepare_pdm_pyproject, "PDM", "distribution = false"),
+    }
+    preparer = preparers.get(manager_type.lower())
+    if preparer is None:
+        return
+    prepare, name, setting = preparer
+    try:
+        if prepare(project_dir):
+            print_info(f"Set {setting} in pyproject.toml for {name}")
+    except (OSError, UnicodeDecodeError) as e:
+        debug_log(f"Error preparing pyproject.toml for {name}: {e}", "error")
+        raise BackendExceptions(f"Failed to prepare pyproject.toml for {name}: {e}")
+
+
 def generate_dependency_file_with_manager(
     project_dir: str,
     dependencies: List[str],
@@ -1130,45 +1220,60 @@ def generate_dependency_file_with_manager(
     author: str = "",
     author_email: str = "",
     description: str = "",
+    *,
+    dev_dependencies: Optional[Sequence[str]] = None,
 ) -> None:
     """
-    Generate a dependency file using the specified package manager.
+    Generate a dependency file for the specified package manager.
+
+    The file is rendered for ``manager_type`` whether or not that tool is
+    installed: rendering never probes the system, so the output does not
+    depend on the machine it runs on.
 
     :param project_dir: Path to the project directory
-    :param dependencies: List of dependency specifications
+    :param dependencies: Runtime dependency specifications
     :param manager_type: Type of package manager to use
     :param project_name: Name of the project
     :param author: Author name
     :param author_email: Author email
     :param description: Project description
+    :param dev_dependencies: Development dependencies. ``None`` leaves the
+        development declarations as they are and writes a single
+        ``requirements.txt`` for pip compatibility; a list is written to the
+        manager's dev group and to ``requirements-dev.txt``.
     :return: None
     :raises: BackendExceptions if dependency file generation fails
     """
     try:
         package_manager = PackageManagerFactory.create_manager(
-            manager_type, project_dir, auto_detect=True
+            manager_type, project_dir, probe=False
         )
         package_manager.generate_dependency_file(
-            dependencies, project_name, author, author_email, description
+            dependencies,
+            project_name,
+            author,
+            author_email,
+            description,
+            dev_dependencies=dev_dependencies,
         )
 
-        # Also generate requirements.txt for pip compatibility. Decided by the
-        # manager actually in use: auto-detection may have replaced the
-        # requested one, and a stale template requirements.txt would then
-        # disagree with pyproject.toml.
-        if package_manager.get_dependency_file_name() != "requirements.txt":
-            from pathlib import Path
-
-            requirements_path = Path(project_dir) / "requirements.txt"
-            try:
+        # Also generate requirements.txt (and requirements-dev.txt) for pip
+        # compatibility.
+        if package_manager.get_dependency_file_name() == "requirements.txt":
+            return
+        try:
+            if dev_dependencies is None:
                 write_generated_text(
-                    requirements_path, "".join(f"{dep}\n" for dep in dependencies)
+                    os.path.join(project_dir, "requirements.txt"),
+                    "".join(f"{dep}\n" for dep in dependencies),
                 )
-                debug_log("Generated requirements.txt for pip compatibility", "info")
-            except (OSError, UnicodeEncodeError) as e:
-                debug_log(
-                    f"Warning: Could not generate requirements.txt: {e}", "warning"
+            else:
+                write_requirements_files(
+                    project_dir, dependencies, list(dev_dependencies)
                 )
+            debug_log("Generated requirements.txt for pip compatibility", "info")
+        except (OSError, UnicodeEncodeError) as e:
+            debug_log(f"Warning: Could not generate requirements.txt: {e}", "warning")
 
     except Exception as e:
         debug_log(f"Error generating dependency file with {manager_type}: {e}", "error")
@@ -1178,6 +1283,69 @@ def generate_dependency_file_with_manager(
 # ------------------------------------------------------------
 # Add Route Functions
 # ------------------------------------------------------------
+
+
+#: A dotted module path, optionally with ``:attribute`` (``src.main:app``).
+_APP_MODULE_PATTERN = re.compile(
+    r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*(?::[A-Za-z_][A-Za-z0-9_]*)?"
+)
+
+
+def valid_app_module(value: str) -> bool:
+    """Whether ``value`` is ``package.module`` or ``package.module:attr``."""
+    return bool(_APP_MODULE_PATTERN.fullmatch(value.strip()))
+
+
+def is_within_directory(path: str, directory: str) -> bool:
+    """Whether ``path`` resolves (symlinks followed) to a place inside ``directory``."""
+    real_path = os.path.realpath(path)
+    real_dir = os.path.realpath(directory)
+    try:
+        return os.path.commonpath([real_path, real_dir]) == real_dir
+    except ValueError:  # different drives on Windows
+        return False
+
+
+def recorded_app_module_path(project_dir: str, recorded: Any) -> str:
+    """
+    The entry point file a recorded ``app_module`` names, if it is usable.
+
+    The value comes from ``pyproject.toml`` and is therefore untrusted: it
+    must be a dotted module name (``src.main:app``), and the file it names
+    must exist and resolve inside ``project_dir``. Anything else (a leading
+    dot, ``..``, an absolute path, a symlink out of the project) is ignored
+    with a warning.
+
+    :return: The path, or an empty string
+    """
+    if not isinstance(recorded, str) or not recorded.strip():
+        return ""
+    if not valid_app_module(recorded):
+        _warn_ignored_app_module(
+            recorded, "it is not a dotted module path such as 'src.main:app'"
+        )
+        return ""
+    module = recorded.strip().split(":", 1)[0]
+    candidate = os.path.join(project_dir, *module.split(".")) + ".py"
+    if not os.path.isfile(candidate):
+        return ""
+    if not is_within_directory(candidate, project_dir):
+        _warn_ignored_app_module(recorded, "it resolves outside the project directory")
+        return ""
+    return candidate
+
+
+_warned_app_modules: set[str] = set()
+
+
+def _warn_ignored_app_module(recorded: str, reason: str) -> None:
+    """Warn once per value: layout resolution runs several times per command."""
+    if recorded in _warned_app_modules:
+        return
+    _warned_app_modules.add(recorded)
+    print_warning(
+        f"Ignoring app_module = {recorded!r} in [tool.fastapi-fastkit]: {reason}."
+    )
 
 
 def resolve_project_layout(project_dir: str) -> Dict[str, str]:
@@ -1199,16 +1367,12 @@ def resolve_project_layout(project_dir: str) -> Dict[str, str]:
     """
     metadata = read_fastkit_metadata(project_dir)
 
-    main_path = ""
-    recorded_module = metadata.get("app_module")
-    if isinstance(recorded_module, str) and recorded_module:
-        module_path = recorded_module.split(":")[0].replace(".", os.sep)
-        candidate = os.path.join(project_dir, f"{module_path}.py")
-        if os.path.exists(candidate):
-            main_path = candidate
+    main_path = recorded_app_module_path(project_dir, metadata.get("app_module"))
 
     if not main_path:
         main_path = find_template_core_modules(project_dir).get("main", "")
+    if main_path and not is_within_directory(main_path, project_dir):
+        main_path = ""
 
     if main_path:
         package_dir = os.path.dirname(main_path)
@@ -1315,26 +1479,60 @@ def insert_import_line(content: str, import_line: str) -> str:
     if placed is not None:
         return placed
 
+    lines = content.split("\n")
+    future_end = _future_imports_end(content)
+    anchors = _anchor_line_numbers(content, IMPORT_ANCHOR)
+    if anchors and anchors[0] <= future_end:
+        # Nothing may precede a ``from __future__`` import: an anchor above
+        # one cannot be honoured, the import goes right below the last one.
+        lines.insert(future_end, import_line)
+        return "\n".join(lines)
+
     anchored = _insert_after_anchor(content, IMPORT_ANCHOR, import_line)
     if anchored is not None:
         return anchored
 
-    lines = content.split("\n")
     insert_at = _last_import_line(content)
     lines.insert(insert_at, import_line)
     return "\n".join(lines)
 
 
-def _module_level_imports(body: List[ast.stmt]) -> Iterable[ast.stmt]:
-    """Imports binding module-level names (also inside ``if`` / ``try``)."""
+def _future_imports_end(content: str) -> int:
+    """1-based last line of the module's ``from __future__`` imports, else 0."""
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return 0
+    end = 0
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module == "__future__":
+            end = node.end_lineno or node.lineno
+    return end
+
+
+def _module_level_imports(
+    body: List[ast.stmt], typing_aliases: frozenset[str] = TYPING_MODULES
+) -> Iterable[ast.stmt]:
+    """
+    Imports binding module-level names at runtime (also inside ``if`` /
+    ``try``). Branches that never run (``if TYPE_CHECKING:``, ``if False:``,
+    the ``else`` of ``if True:``) are left out; see
+    :func:`~fastapi_fastkit.backend.route_wiring.static_truth`.
+    """
     for node in body:
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             yield node
-        elif isinstance(node, (ast.If, ast.Try, ast.With)):
+        elif isinstance(node, ast.If):
+            yield from _module_level_imports(
+                live_branches(node, typing_aliases), typing_aliases
+            )
+        elif isinstance(node, (ast.Try, ast.With)):
             for field in ("body", "orelse", "finalbody"):
-                yield from _module_level_imports(getattr(node, field, []))
+                yield from _module_level_imports(
+                    getattr(node, field, []), typing_aliases
+                )
             for handler in getattr(node, "handlers", []):
-                yield from _module_level_imports(handler.body)
+                yield from _module_level_imports(handler.body, typing_aliases)
 
 
 def _import_bindings(nodes: Iterable[ast.stmt]) -> set[tuple[Any, ...]]:
@@ -1366,7 +1564,9 @@ def _import_already_present(content: str, import_line: str) -> bool:
         new_nodes, tree = [], None
     wanted = _import_bindings(new_nodes)
     if tree is not None and wanted:
-        return wanted <= _import_bindings(_module_level_imports(tree.body))
+        return wanted <= _import_bindings(
+            _module_level_imports(tree.body, typing_names(tree))
+        )
     target = import_line.strip()
     return any(line.strip() == target for line in content.splitlines())
 
@@ -1380,11 +1580,12 @@ _SECTION_FUTURE, _SECTION_STDLIB, _SECTION_THIRD_PARTY = 0, 1, 2
 _SECTION_FIRST_PARTY, _SECTION_LOCAL = 3, 4
 
 
-def _import_sort_key(node: ast.stmt) -> Optional[tuple[int, int, str]]:
+def _import_sort_key(node: ast.stmt) -> Optional[tuple[int, int, NaturalKey]]:
     """isort / ruff sort key of a top-level import: (section, kind, module).
 
     Within a section ruff's defaults put ``import x`` before ``from x import
-    y`` and compare module names case-insensitively.
+    y`` and compare module names case-insensitively, numbers by value
+    (``orders9`` before ``orders10``).
     """
     if isinstance(node, ast.Import):
         module, level, kind = node.names[0].name, 0, 0
@@ -1404,7 +1605,7 @@ def _import_sort_key(node: ast.stmt) -> Optional[tuple[int, int, str]]:
         section = _SECTION_STDLIB
     else:
         section = _SECTION_THIRD_PARTY
-    return section, kind, module.lower()
+    return section, kind, natural_key(module)
 
 
 def _insert_import_sorted(content: str, import_line: str) -> Optional[str]:
@@ -1544,12 +1745,16 @@ def insert_statement_line(
     """
     Insert a statement at the ``# fastkit:routes`` anchor, else append it.
 
+    Whether the statement is already present is decided from the code, not
+    the text: a commented-out copy (``# api_router.include_router(x)``) or
+    one inside a string does not count.
+
     :param content: Source of the module being edited
     :param statement: Statement to add
     :param anchor: Anchor comment to look for
     :return: Updated source (unchanged if the statement is already present)
     """
-    if statement in content:
+    if statement_present(content, statement):
         return content
 
     anchored = _insert_after_anchor(content, anchor, statement)
@@ -1559,6 +1764,73 @@ def insert_statement_line(
     if content and not content.endswith("\n"):
         content += "\n"
     return f"{content}{statement}\n"
+
+
+def code_without_comments(content: str) -> str:
+    """``content`` with every comment removed (strings are kept).
+
+    Uses the tokenizer; a source it cannot tokenize falls back to dropping
+    the lines that are only a comment.
+    """
+    try:
+        tokens = [
+            token
+            for token in tokenize.generate_tokens(io.StringIO(content).readline)
+            if token.type != tokenize.COMMENT
+        ]
+        return tokenize.untokenize(tokens)
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return "\n".join(
+            line for line in content.split("\n") if not line.lstrip().startswith("#")
+        )
+
+
+def statement_present(content: str, statement: str) -> bool:
+    """Whether ``statement`` is real code in ``content`` (not a comment).
+
+    Compared as AST when both parse (formatting differences do not
+    matter); otherwise as text with the comments removed.
+    """
+    try:
+        wanted_nodes = ast.parse(statement.strip()).body
+        tree = ast.parse(content)
+    except SyntaxError:
+        return statement.strip() in code_without_comments(content)
+    if not wanted_nodes:
+        return True
+    wanted = [ast.dump(node) for node in wanted_nodes]
+    wanted_types = [type(node) for node in wanted_nodes]
+    # A copy in a branch that never runs (``if TYPE_CHECKING:``) does not
+    # count; one inside a function does (an app factory), and so does one in
+    # any block of a ``try`` / ``for`` / ``while`` (``else``, ``finally``,
+    # ``except``).
+    aliases = typing_names(tree)
+    for node in reachable_nodes(tree, aliases):
+        if isinstance(node, ast.If):
+            truth = static_truth(node.test, aliases)
+            blocks = [node.body] if truth is not False else []
+            if truth is not True:
+                blocks.append(node.orelse)
+        else:
+            blocks = [
+                block
+                for block in (
+                    getattr(node, field, None)
+                    for field in ("body", "orelse", "finalbody")
+                )
+                if isinstance(block, list)
+            ]
+        for block in blocks:
+            statements = [child for child in block if isinstance(child, ast.stmt)]
+            for start in range(len(statements) - len(wanted) + 1):
+                window = statements[start : start + len(wanted)]
+                # Node types first: dumping every statement (a whole Settings
+                # class) is what made this slow.
+                if [type(node) for node in window] != wanted_types:
+                    continue
+                if [ast.dump(node) for node in window] == wanted:
+                    return True
+    return False
 
 
 def _anchor_line_numbers(content: str, anchor: str) -> List[int]:
@@ -1661,184 +1933,82 @@ def _last_import_line(content: str) -> int:
     return prelude_line
 
 
-def _ensure_project_structure(src_dir: str) -> Dict[str, str]:
-    """
-    Ensure the project structure exists for adding a new route.
-    Creates necessary directories if they don't exist.
-
-    :param src_dir: Source directory of the project
-    :return: Dictionary with paths to target directories
-    """
-    if not os.path.exists(src_dir):
-        raise BackendExceptions(f"Source directory not found at {src_dir}")
-
-    # Define target directories
-    target_dirs = {
-        "api": os.path.join(src_dir, "api"),
-        "api_routes": os.path.join(src_dir, "api", "routes"),
-        "crud": os.path.join(src_dir, "crud"),
-        "schemas": os.path.join(src_dir, "schemas"),
-    }
-
-    # Create directories and __init__.py files if needed
-    for dir_name, dir_path in target_dirs.items():
-        if not os.path.exists(dir_path):
-            os.makedirs(dir_path)
-
-            # Create __init__.py if it doesn't exist
-            init_file = os.path.join(dir_path, "__init__.py")
-            if not os.path.exists(init_file):
-                write_generated_text(init_file, "")
-
-    return target_dirs
-
-
-def _create_route_files(
-    modules_dir: str,
-    target_dirs: Dict[str, str],
+def _update_api_router(
+    api_router_file: str,
     route_name: str,
-    package_module: str = "src",
+    package_module: str = "",
+    plan: Optional[RoutePlan] = None,
 ) -> None:
     """
-    Create route files from templates.
+    Register a classic-layout route module in the API router file.
 
-    The route template imports its crud/schemas siblings through the
-    ``<package_root>`` placeholder, so the generated imports follow the
-    project's real package (``src`` for the classic layout, ``src.app`` for
-    the domain-starter one) instead of a hardcoded ``src``.
-
-    :param modules_dir: Path to the modules directory
-    :param target_dirs: Dictionary with paths to target directories
-    :param route_name: Name of the route to create
-    :param package_module: Dotted package holding ``api``/``crud``/``schemas``
-    """
-    replacements = {
-        "<new_route>": route_name,
-        "<package_root>": package_module or "src",
-    }
-    module_types = ["api/routes", "crud", "schemas"]
-
-    for module_type in module_types:
-        # Source template
-        source = os.path.join(modules_dir, module_type, "new_route.py-tpl")
-
-        # Target directory
-        if module_type == "api/routes":
-            target_dir = target_dirs["api_routes"]
-        else:
-            target_dir = target_dirs[module_type.split("/")[-1]]
-
-        # Target file
-        target = os.path.join(target_dir, f"{route_name}.py")
-
-        if os.path.exists(target):
-            print_warning(f"File {target} already exists, skipping...")
-            continue
-
-        if not copy_and_convert_template_file(source, target, replacements):
-            print_warning(f"Failed to copy template file {source} to {target}")
-
-
-def _handle_api_router_file(
-    target_dirs: Dict[str, str],
-    modules_dir: str,
-    route_name: str,
-    api_router_file: str = "",
-) -> None:
-    """
-    Handle API router file creation or update.
-
-    :param target_dirs: Dictionary with paths to target directories
-    :param modules_dir: Path to the modules directory
-    :param route_name: Name of the route
-    :param api_router_file: Router file resolved from the project layout.
-        Defaults to ``<api dir>/api.py`` for callers that don't resolve one.
-    """
-    api_dir = target_dirs["api"]
-    if not api_router_file:
-        api_router_file = os.path.join(api_dir, "api.py")
-
-    if not os.path.exists(api_router_file):
-        # Create the router module if it doesn't exist
-        api_source = os.path.join(modules_dir, "api", "__init__.py-tpl")
-        if os.path.exists(api_source):
-            copy_and_convert_template_file(api_source, api_router_file)
-
-        # The __init__ template may be empty; initialize the API router.
-        if os.path.exists(api_router_file):
-            with open(api_router_file, "r", encoding="utf-8") as f:
-                content = f.read()
-            if not content.strip():
-                write_generated_text(
-                    api_router_file,
-                    "from fastapi import APIRouter\n\napi_router = APIRouter()\n",
-                )
-
-    # Update API router to include new route
-    if os.path.exists(api_router_file):
-        _update_api_router(api_router_file, route_name)
-
-
-def _update_api_router(api_router_file: str, route_name: str) -> None:
-    """
-    Update API router file to include new route.
-
-    Insertion points come from the ``# fastkit:imports`` /
-    ``# fastkit:routes`` anchors when the template declares them, and from
-    the module's AST otherwise.
+    Each route module is imported on its own line, ``from
+    src.api.routes.orders import router as orders_router``, so the import
+    block stays isort-sorted however many routes are added (separate
+    ``from src.api.routes import a`` / ``import b`` lines would have to be
+    merged). A router module that already imports the route module itself
+    (the templates' ``from src.api.routes import items``, or the relative
+    ``from .routes import items`` older fastkit versions wrote) keeps that
+    import and its registration. The route's ``APIRouter`` carries its own
+    prefix and tags, so the registration takes none. Insertion points come
+    from the ``# fastkit:imports`` / ``# fastkit:routes`` anchors when the
+    module declares them, and from the module's AST otherwise.
 
     :param api_router_file: Path to API router file
     :param route_name: Name of the route
+    :param package_module: Dotted package holding ``api`` (``src``,
+        ``src.app``); empty for imports relative to the router module
+    :param plan: Plan to record the change in; applied here when omitted
     """
-    try:
-        with open(api_router_file, "r", encoding="utf-8") as f:
-            content = f.read()
+    from fastapi_fastkit.backend.route_wiring import (
+        existing_router_import,
+        plan_router_registration,
+        print_plan_notes,
+    )
 
-        alias = router_alias(api_router_file, "routes", route_name, route_name)
-        suffix = f" as {alias}" if alias != route_name else ""
-        route_import = f"from .routes import {route_name}{suffix}"
-        route_include = (
-            f"api_router.include_router({alias}.router, "
-            f'prefix="/{route_name}", tags=["{route_name}"])'
+    target_plan = plan if plan is not None else RoutePlan()
+    routes_package = f"{package_module}.api.routes" if package_module else ""
+    spellings = [(1, "routes")] + ([(0, routes_package)] if routes_package else [])
+    module_import = existing_router_import(
+        target_plan.read(api_router_file) or "", spellings, route_name
+    )
+    if module_import is not None:
+        bound = module_import.rsplit(" ", 1)[-1]
+        route_import, registered = module_import, f"{bound}.router"
+    else:
+        module = (
+            f"{routes_package}.{route_name}"
+            if routes_package
+            else f"routes.{route_name}"
         )
-
-        register_router(
-            {
-                "api_dir": os.path.dirname(api_router_file),
-                "api_router_file": api_router_file,
-            },
-            route_import,
-            route_include,
+        alias = router_alias(
+            api_router_file, module, "router", f"{route_name}_router", target_plan
         )
+        prefix = "" if routes_package else "."
+        suffix = f" as {alias}" if alias != "router" else ""
+        route_import = f"from {prefix}{module} import router{suffix}"
+        registered = alias
+    plan_router_registration(
+        target_plan,
+        {
+            "api_dir": os.path.dirname(api_router_file),
+            "api_router_file": api_router_file,
+        },
+        route_import,
+        f"api_router.include_router({registered})",
+    )
+    if plan is None:
+        print_plan_notes(target_plan)
+        target_plan.apply()
+    debug_log(f"Planned API router registration for {route_name}", "info")
 
-        debug_log(f"Updated API router to include {route_name}", "info")
 
-    except (OSError, UnicodeDecodeError) as e:
-        debug_log(f"Error updating API router: {e}", "error")
-
-
-def _process_init_files(
-    modules_dir: str, target_dirs: Dict[str, str], module_types: List[str]
-) -> None:
-    """
-    Process __init__.py files if they don't exist.
-
-    :param modules_dir: Path to the modules directory
-    :param target_dirs: Dictionary with paths to target directories
-    :param module_types: List of module types to process
-    """
-    for module_type in module_types:
-        module_base = module_type.split("/")[0]
-        init_source = os.path.join(modules_dir, module_base, "__init__.py-tpl")
-
-        if os.path.exists(init_source):
-            init_target_dir = target_dirs.get(module_base, None) or target_dirs.get(
-                f"{module_base}_routes"
-            )
-            if init_target_dir:
-                init_target = os.path.join(init_target_dir, "__init__.py")
-                if not os.path.exists(init_target):
-                    copy_and_convert_template_file(init_source, init_target)
+def _package_of_router_module(router_module: str) -> str:
+    """``src.app`` for ``src.app.api.router``; ``""`` for ``api.api``."""
+    parts = router_module.split(".")
+    if len(parts) >= 2 and parts[-2] == "api":
+        return ".".join(parts[:-2])
+    return ".".join(parts[:-1])
 
 
 def _update_main_app(
@@ -1846,9 +2016,13 @@ def _update_main_app(
     route_name: str,
     router_module: str = "",
     main_py_path: str = "",
+    plan: Optional[RoutePlan] = None,
 ) -> None:
     """
     Update the main application file to include the API router.
+
+    When the project's settings define ``API_V1_PREFIX`` the router is
+    mounted under it, as the templates mount their own routers.
 
     :param src_dir: Package directory holding ``main.py`` (``src`` or
         ``src/app`` depending on the template layout)
@@ -1857,85 +2031,205 @@ def _update_main_app(
         ``src_dir`` when omitted, preserving the classic ``src.api.api``.
     :param main_py_path: Explicit entrypoint path; defaults to
         ``<src_dir>/main.py``.
+    :param plan: Plan to record the change in; applied here when omitted
     """
+    from fastapi_fastkit.backend.route_wiring import print_plan_notes
+
     if not main_py_path:
         main_py_path = os.path.join(src_dir, "main.py")
     if not router_module:
         router_module = f"{os.path.basename(src_dir)}.api.api"
 
-    if not os.path.exists(main_py_path):
-        print_warning("main.py not found. Please manually add the API router.")
-        return
-
+    target_plan = plan if plan is not None else RoutePlan()
     try:
-        main_content, newline = read_text_preserving_newlines(main_py_path)
-
-        # Check if router is already imported or included
-        router_import = f"from {router_module} import api_router"
-        router_include = "app.include_router(api_router"
-
-        if router_import in main_content and router_include in main_content:
-            # Router already fully configured, nothing to do
-            return
-
-        # Check if FastAPI app is defined
-        if "app = FastAPI" not in main_content:
-            print_warning(
-                "FastAPI app instance not found in main.py. Please manually add router."
+        main_content = target_plan.read(main_py_path)
+        if main_content is None:
+            target_plan.note(
+                "main.py not found. Please manually add the API router.", "warning"
             )
-            return
-
-        main_content = insert_import_line(main_content, router_import)
-
-        if router_include not in main_content:
-            main_content = insert_statement_line(
-                main_content, "app.include_router(api_router)"
+        else:
+            _plan_main_app(
+                target_plan, src_dir, main_py_path, main_content, router_module
             )
-
-        write_text_preserving_newlines(main_py_path, main_content, newline)
-
-        debug_log(f"Updated main.py to include router for {route_name}", "info")
-
     except (OSError, UnicodeDecodeError) as e:
         debug_log(f"Error updating main.py: {e}", "error")
-        print_warning(f"Failed to update main.py: {e}")
+        target_plan.note(f"Failed to update main.py: {e}", "warning")
+
+    if plan is None:
+        print_plan_notes(target_plan)
+        target_plan.apply()
+    debug_log(f"Planned main.py update for {route_name}", "info")
+
+
+_PREFIXED_INCLUDE = "app.include_router(api_router, prefix=settings.API_V1_PREFIX)"
+
+
+def _binds_settings(content: str) -> bool:
+    """Whether a module binds ``settings`` at the top level."""
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return False
+    for node in tree.body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            if any((a.asname or a.name) == "settings" for a in node.names):
+                return True
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id == "settings" for t in targets):
+                return True
+    return False
+
+
+def _versioned_include(
+    plan: RoutePlan,
+    src_dir: str,
+    main_py_path: str,
+    main_content: str,
+    router_module: str,
+) -> tuple[str, str]:
+    """
+    Choose how ``main.py`` mounts the API router.
+
+    Business routers go under ``settings.API_V1_PREFIX`` whenever the
+    project's settings define it: settings living in ``main.py`` itself
+    (``fastapi-single-module``) or in ``core/config.py`` (imported when
+    ``main.py`` does not bind ``settings`` yet). Projects generated before
+    the setting existed get the router at the root, and the plan says so.
+
+    :return: ``(main_content, include statement)``
+    """
+    if "API_V1_PREFIX" in main_content and _binds_settings(main_content):
+        return main_content, _PREFIXED_INCLUDE
+    config = plan.read(os.path.join(src_dir, "core", "config.py")) or ""
+    if "API_V1_PREFIX" in config:
+        if not _binds_settings(main_content):
+            package = _package_of_router_module(router_module)
+            config_module = f"{package}.core.config" if package else "core.config"
+            main_content = insert_import_line(
+                main_content, f"from {config_module} import settings"
+            )
+        return main_content, _PREFIXED_INCLUDE
+    plan.note(
+        f"{plan.display(main_py_path)} mounts api_router at the root: the "
+        "project's settings define no API_V1_PREFIX. Add one and pass "
+        "prefix=settings.API_V1_PREFIX to app.include_router(api_router) to "
+        "version the API."
+    )
+    return main_content, "app.include_router(api_router)"
+
+
+def _includes_api_router(content: str) -> bool:
+    """Whether ``app.include_router(api_router, ...)`` runs in ``content``.
+
+    A call in a branch that never runs (``if TYPE_CHECKING:``) does not
+    count; see :func:`~fastapi_fastkit.backend.route_wiring.reachable_nodes`.
+    A module that does not parse falls back to a text search without
+    comments.
+    """
+    try:
+        tree = ast.parse(content)
+    except SyntaxError:
+        return "app.include_router(api_router" in code_without_comments(content)
+    for node in reachable_nodes(tree):
+        if not (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "include_router"
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "app"
+        ):
+            continue
+        router = node.args[0] if node.args else None
+        if router is None:
+            router = next(
+                (item.value for item in node.keywords if item.arg == "router"), None
+            )
+        if isinstance(router, ast.Name) and router.id == "api_router":
+            return True
+    return False
+
+
+def _plan_main_app(
+    plan: RoutePlan,
+    src_dir: str,
+    main_py_path: str,
+    main_content: str,
+    router_module: str,
+) -> None:
+    router_import = f"from {router_module} import api_router"
+    code = code_without_comments(main_content)
+
+    if _import_already_present(main_content, router_import) and _includes_api_router(
+        main_content
+    ):
+        # Router already fully configured, nothing to do
+        return
+
+    if "app = FastAPI" not in code:
+        plan.note(
+            "FastAPI app instance not found in main.py. Please manually add router.",
+            "warning",
+        )
+        return
+
+    main_content = insert_import_line(main_content, router_import)
+
+    if not _includes_api_router(main_content):
+        main_content, include = _versioned_include(
+            plan, src_dir, main_py_path, main_content, router_module
+        )
+        main_content = insert_statement_line(main_content, include)
+
+    plan.write(main_py_path, main_content)
 
 
 def add_new_route(
-    project_dir: str, route_name: str, layout: Optional[str] = None
-) -> None:
+    project_dir: str,
+    route_name: str,
+    layout: Optional[str] = None,
+    entity: Optional[str] = None,
+    plan: Optional[RoutePlan] = None,
+) -> RoutePlan:
     """
     Add a new API route to an existing FastAPI project.
 
     The target locations come from :func:`resolve_project_layout`, so the
     command works for both the classic ``src/main.py`` layout and the
-    domain-starter's ``src/app/main.py``.
+    domain-starter's ``src/app/main.py``. Every file is computed first
+    (:func:`~fastapi_fastkit.backend.route_generators.plan_new_route`) and
+    written only once the whole plan is known.
 
     :param project_dir: Path to the project directory
     :param route_name: Name of the new route to add
-    :param layout: Explicit route layout, or None to select from preset metadata
+    :param layout: Explicit route layout, or None to resolve it from the
+        project
+    :param entity: Explicit entity class name, or None to derive it
+    :param plan: A plan already computed by ``plan_new_route`` and shown to
+        the user (the CLI renders it before asking); computed here, and its
+        notes printed, when omitted
+    :return: The applied plan
     :raises BackendExceptions: If route addition fails
     """
     try:
         # Import here to avoid a circular import with route_generators.
-        from fastapi_fastkit.backend.route_generators import (
-            get_route_generator,
-            resolve_route_layout,
-        )
+        from fastapi_fastkit.backend.route_generators import plan_new_route
+        from fastapi_fastkit.backend.route_wiring import print_plan_notes
 
-        route_layout = resolve_route_layout(project_dir, layout)
-        project_layout = resolve_project_layout(project_dir)
-        get_route_generator(route_layout).add_new_route(
-            project_dir, route_name, project_layout
-        )
+        if plan is None:
+            plan = plan_new_route(project_dir, route_name, layout=layout, entity=entity)
+            print_plan_notes(plan)
+        plan.apply()
 
+        # The caller (the CLI) reports the success once.
         debug_log(f"Successfully added new route: {route_name}", "info")
-        print_success(f"Route '{route_name}' has been added successfully!")
+        return plan
 
-    except (OSError, PermissionError) as e:
+    except OSError as e:
+        # Reported once, as a plain message, by the caller (the CLI); the
+        # plan has already rolled back what it wrote.
         debug_log(f"File system error while adding route {route_name}: {e}", "error")
-        handle_exception(e, f"Error adding new route: {str(e)}")
-        raise BackendExceptions(f"Failed to add new route: {str(e)}")
+        raise BackendExceptions(f"Failed to add new route: {e}") from e
     except BackendExceptions:
         # Re-raise our own exceptions
         raise
@@ -1957,12 +2251,32 @@ def ask_create_project_folder(project_name: str) -> bool:
     :param project_name: Name of the project
     :return: True if user wants to create a folder, False otherwise
     """
+    # Imported here: generation imports this module and must not load click.
+    import click
+
     return click.confirm(
         f"\nCreate a new project folder named '{project_name}'?\n"
         f"Yes: Templates will be placed in './{project_name}/'\n"
         f"No: Templates will be placed in current directory",
         default=True,
     )
+
+
+def deployment_message(user_local: str, project_name: str, create_folder: bool) -> str:
+    """
+    The line printed before a template is deployed.
+
+    :param user_local: User's workspace directory
+    :param project_name: Name of the project
+    :param create_folder: Whether the project goes into a new folder
+    :return: Message text
+    """
+    if create_folder:
+        return (
+            f"FastAPI template project will deploy at '{user_local}' "
+            f"in folder '{project_name}'"
+        )
+    return f"FastAPI template project will deploy directly at '{user_local}'"
 
 
 def deploy_template_files(
@@ -1979,19 +2293,18 @@ def deploy_template_files(
         file list lets callers keep later rewriting passes scoped to what this
         deployment actually wrote.
     """
+    message = deployment_message(user_local, project_name, create_folder)
     if create_folder:
         project_dir = os.path.join(user_local, project_name)
-        deployment_message = f"FastAPI template project will deploy at '{user_local}' in folder '{project_name}'"
         copied = copy_and_convert_template(target_template, user_local, project_name)
     else:
         project_dir = user_local
-        deployment_message = (
-            f"FastAPI template project will deploy directly at '{user_local}'"
-        )
         copied = copy_and_convert_template(target_template, user_local, "")
 
-    click.echo(deployment_message)
-    return project_dir, deployment_message, copied
+    import click
+
+    click.echo(message)
+    return project_dir, message, copied
 
 
 def deploy_template_with_folder_option(
@@ -2028,6 +2341,7 @@ def get_deployment_success_message(
     :return: Success message string
     """
     if create_folder:
-        return f"FastAPI project '{project_name}' from '{template}' has been created and saved to {user_local}!"
+        project_dir = os.path.join(user_local, project_name)
+        return f"FastAPI project '{project_name}' from '{template}' has been created and saved to {project_dir}!"
     else:
         return f"FastAPI project '{project_name}' from '{template}' has been deployed directly to {user_local}!"

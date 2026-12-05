@@ -1,367 +1,153 @@
 # Guide de traduction
 
-Ce guide explique comment contribuer aux traductions de la documentation de FastAPI-fastkit.
+La documentation est publiée en sept langues : anglais (`en`), coréen (`ko`), japonais (`ja`), chinois (`zh`), espagnol (`es`), français (`fr`) et allemand (`de`). Cette page explique ce qu'il faut traduire, ce qui reste en anglais, comment se traduisent les tableaux générés, les textes du catalogue et la page du générateur web, et comment les tests vérifient une traduction.
 
-## Source de vérité et politique de traduction
+## L'anglais est la source
 
-> **L'anglais (`en`) est la référence canonique** pour la documentation de FastAPI-fastkit. Toutes les autres locales sont des cibles de traduction qui peuvent avoir un décalage d'une version complète ou de quelques pages par rapport à l'anglais.
->
-> Si une page traduite contredit la page anglaise, **faites confiance à la page anglaise** jusqu'à ce que la traduction rattrape son retard. Les traductions sont livrées dans l'état d'avancement atteint par les contributeurs — une couverture partielle est normale et attendue.
+Chaque page est d'abord écrite en anglais, dans `docs/en/`. Chaque langue a la même page au même chemin sous `docs/<lang>/`, par exemple `docs/en/learn/generate.md` et `docs/ko/learn/generate.md`. Chaque page existe dans les sept langues ; quand vous ajoutez ou modifiez une page anglaise, les six traductions suivent dans la même pull request ou dans la suivante.
 
-Le pendant côté utilisateur de cette politique est la page [État des traductions](../reference/translation-status.md), qui liste la complétude réelle de chaque locale et la manière dont MkDocs rend les pages qui n'ont pas encore été traduites (en résumé : elles retombent sur l'anglais).
+Quand une langue n'a pas de fichier pour une page, le site affiche la page anglaise dans le menu de cette langue. Considérez cette situation comme un manque à combler, et non comme l'état normal.
 
-Le `CHANGELOG.md` à la racine du dépôt reste également en anglais comme historique de versions canonique. Si une locale expose une page `changelog.md`, cette page doit pointer vers le changelog canonique en anglais ou l'inclure, plutôt que de maintenir une copie traduite séparée, à moins que la politique du projet ne change plus tard.
+`CHANGELOG.md` reste en anglais. Chaque `docs/<lang>/changelog.md` contient uniquement `\{!CHANGELOG.md!}`, qui inclut le fichier anglais.
 
-Lorsque vous contribuez à une traduction, mettez aussi à jour le tableau de la page d'état pour que les utilisateurs sachent ce qui est disponible sans avoir à deviner depuis le sélecteur de langue.
+## Ce qui reste en anglais
 
-## Vue d'ensemble
+- Tout ce que la ligne de commande affiche ou demande : questions, messages, tableaux, textes d'aide et autres sorties. Les lecteurs comparent la page avec leur terminal.
+- Les commandes, les options, les noms de fichiers, les chemins, le code, les clés de configuration et les noms de paquets, à l'intérieur comme à l'extérieur des blocs de code.
+- Les blocs de code. Chaque bloc délimité reste exactement tel qu'en anglais, commentaires et exemples de sortie compris.
+- Les blocs générés `cli` (les textes de `--help` de la page de référence de la CLI) et les titres des vérifications du tableau `doctor-checks`. Le script les produit en anglais dans toutes les langues.
+- Le texte à l'intérieur des images. Les images sont des fichiers partagés dans `docs/img/` ; toutes les langues utilisent la même image, alors faites un lien vers elle et n'en créez jamais de copie traduite.
+- Les cibles des liens et les identifiants des titres. Certains titres se terminent par un identifiant comme `{#features}`, parce que d'autres pages et des redirections pointent vers lui. Traduisez le texte du titre et conservez l'identifiant. Les titres formés de l'identifiant d'un template sur la page des projets d'exemple (`## fastapi-auth-jwt {#fastapi-auth-jwt}` et les autres) restent tels quels.
 
-FastAPI-fastkit utilise un système de traduction automatisé propulsé par l'IA pour traduire la documentation dans plusieurs langues. Le système :
+Traduisez le texte qui les entoure, les titres, le texte des encadrés, les textes des liens et le texte alternatif de chaque image. Laissez les liens relatifs tels quels : les chemins sont les mêmes dans toutes les langues.
 
-- Lit la documentation source en anglais
-- Traduit le contenu via des API IA (OpenAI ou Anthropic)
-- Enregistre les traductions dans des répertoires propres à chaque langue
-- Crée des pull requests GitHub pour relecture
+## Blocs générés
 
-L'automatisation produit un point de départ ; une relecture humaine reste requise avant la fusion. Les traductions générées par IA doivent être marquées comme « brouillon » dans leurs PR et relues par un locuteur courant avant d'atterrir.
+Certains tableaux sont générés à partir du catalogue et de la CLI. Dans la page, ils se trouvent entre deux lignes de commentaire :
 
-## Langues prises en charge
-
-Voici les locales que le site de documentation **compile** actuellement. La configuration de cible de build seule **ne signifie pas** que les pages d'une locale sont traduites — consultez [État des traductions](../reference/translation-status.md) pour la complétude réelle par locale.
-
-- 🇰🇷 Coréen (ko)
-- 🇯🇵 Japonais (ja)
-- 🇨🇳 Chinois (zh)
-- 🇪🇸 Espagnol (es)
-- 🇫🇷 Français (fr)
-- 🇩🇪 Allemand (de)
-
-## Prérequis
-
-### 1. Installer les dépendances de traduction
-
-```bash
-# Install using pip
-pip install openai anthropic
-
-# Or using pdm
-pdm install -G translation
+```markdown
+<!-- fastkit:generated levels -->
+...
+<!-- /fastkit:generated -->
 ```
 
-### 2. Configurer les clés d'API
+Copiez les deux lignes de commentaire depuis la page anglaise, et ne traduisez ni ne modifiez jamais ce qui se trouve entre elles. Produisez ensuite les blocs de votre langue :
 
-Vous avez besoin d'une clé d'API d'OpenAI ou d'Anthropic :
-
-```bash
-# For OpenAI
-export TRANSLATION_API_KEY="sk-..."
-
-# Or for Anthropic
-export TRANSLATION_API_KEY="sk-ant-..."
+```console
+$ python scripts/docs_blocks.py --lang ko
+$ python scripts/docs_blocks.py --check
 ```
 
-### 3. Installer GitHub CLI (optionnel)
+Les blocs du catalogue (`levels`, `features`, `rules`, `package-managers`, `examples`, `concepts`) prennent leurs textes dans l'overlay du catalogue de la langue de la page, décrit ci-dessous. Les mots fixes des tableaux proviennent de la table `HEADINGS` en haut de `scripts/docs_blocks.py` : les en-têtes de colonnes, des phrases courtes comme `{when} needs {require}.`, ainsi que la ponctuation et les liaisons des listes (`separator`, `join_or`, `join_and`), afin qu'une langue comme le japonais puisse supprimer les espaces qui les entourent. Une langue traduite a besoin d'une entrée avec toutes les clés de `en` et les mêmes `{placeholders}` ; une langue sans entrée reçoit les mots anglais. Les blocs `cli` et les titres des vérifications du tableau `doctor-checks` restent en anglais, car ce sont les textes propres de la ligne de commande.
 
-Pour la création automatique de PR :
+## Overlays du catalogue {#catalog-overlays}
 
-```bash
-# macOS
-brew install gh
+Les descriptions des niveaux, les libellés et résumés des fonctionnalités, les messages des règles, les titres des concepts et les textes des étapes suivantes proviennent du catalogue. Le texte anglais se trouve dans `src/fastapi_fastkit/catalog/catalog.toml` ; chaque langue a un overlay dans `src/fastapi_fastkit/catalog/i18n/<lang>.toml`, avec les mêmes clés :
 
-# Linux
-curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
-sudo apt update
-sudo apt install gh
-
-# Authenticate
-gh auth login
+```toml title="src/fastapi_fastkit/catalog/i18n/ko.toml"
+[levels."hello"]
+label = "Hello"
+description = "main.py 하나에 엔드포인트 3개와 메모리 데이터가 들어 있고, 테스트도 함께 제공됩니다."
 ```
 
-## Utilisation
+Les overlays alimentent les blocs générés et la page du générateur web. Pour voir toutes les clés à traduire, affichez le squelette anglais :
 
-### Avec les commandes Make (recommandé)
-
-La façon la plus simple d'exécuter les traductions :
-
-```bash
-# Translate all docs to all languages
-make translate
-
-# Translate to specific language
-make translate LANG=ko
-
-# Specify API provider and model
-make translate LANG=ko PROVIDER=openai MODEL=gpt-4
-make translate LANG=ko PROVIDER=github MODEL=gpt-4o-mini
+```console
+$ python -m fastapi_fastkit.catalog strings
+[levels."hello"]
+label = "Hello"
+description = "One main.py: 3 endpoints, in-memory data, tests."
+...
 ```
 
-### Avec le script directement
+Règles que vérifie `tests/test_catalog` :
 
-#### Traduire toute la documentation
+- Un overlay traduit chaque texte du squelette et ne contient aucune clé absente du catalogue.
+- Les identifiants, les noms de paquets et les URL ne sont jamais traduits, et les extraits de code entre backticks restent exactement tels qu'en anglais.
+- Les placeholders comme `{services}` restent, avec les mêmes noms.
+- Un texte ne peut être identique au texte anglais que pour les quelques noms listés dans `tests/test_catalog/test_overlays.py` (par exemple le libellé `Hello` du niveau).
 
-Traduire toute la documentation dans toutes les langues prises en charge :
+## Page du générateur web
 
-```bash
-python scripts/translate.py --api-provider openai
+`docs/<lang>/start/web-generator.md` est une copie de la page anglaise dans laquelle vous traduisez uniquement :
+
+- le titre H1 et le paragraphe d'introduction (conservez le lien vers Pyodide et l'extrait de code `fastkit init ... --no-venv`) ;
+- le texte de `<noscript>`, en conservant `<code>fastkit init</code>` et le `href` du lien, et en traduisant le texte du lien ;
+- le texte du paragraphe `fkg-static` ;
+- la phrase et le texte du lien du paragraphe masqué `fkg-static-failed`, en conservant `hidden`, la classe, `<code>fastkit init</code>` et le `href`.
+
+Conservez octet pour octet le front matter, la ligne `<div id="fastkit-generator" class="fkg" data-fkg-schema="1">`, chaque balise et la ligne `<script>`, et ne laissez aucune ligne vide à l'intérieur du `<div>`.
+
+Les textes propres à la page se trouvent dans `docs/js/web-generator-strings/<lang>.json` : un fichier plat `{"key": "text"}` en UTF-8, avec des fins de ligne LF et une indentation de deux espaces. Chaque fichier de langue a exactement les clés de `en.json`, dans le même ordre, et chaque texte conserve les noms des `{placeholder}` du texte anglais (`{name}`, `{package}`, `{max}`, `{count}`, `{filename}`, `{version}`, `{commit}`). Les textes ne contiennent pas de HTML. Ne traduisez pas `fastkit`, `fastkit init`, `--author`, `--author-email`, `git config`, `Pyodide`, `MPL-2.0`, `PyPI`, `PowerShell`, `Ctrl+C` / `⌘C`, l'exemple `orjson, httpx>=0.28` ni `(_)` / `(-)`. `tests/test_docs/test_web_generator_page.py` vérifie les clés et les placeholders.
+
+## Libellés de navigation
+
+Les libellés du menu proviennent de `nav` dans `mkdocs.yml`. Chaque langue liste ses libellés traduits sous `nav_translations` :
+
+```yaml title="mkdocs.yml"
+        - locale: ko
+          name: 한국어
+          build: true
+          nav_translations:
+            Home: 홈
+            Web Generator: 웹 생성기
+            Start: 시작하기
 ```
 
-### Traduire vers une langue spécifique
+Un libellé qui n'est pas listé reste en anglais ; une langue traduite liste donc chaque libellé de section et de page de la `nav`, ce que vérifie `tests/test_docs/test_locale_parity.py`. Quand la `nav` anglaise reçoit un nouveau libellé, ajoutez-le à chaque langue traduite. Conservez les fins de ligne de `mkdocs.yml` telles qu'elles sont.
 
-Traduire uniquement vers le coréen :
+## Traduction automatique
 
-```bash
-python scripts/translate.py --target-lang ko --api-provider openai
+`scripts/translate.py` envoie des pages anglaises à l'API d'OpenAI et écrit le résultat dans `docs/<lang>/`, au même chemin. Une autre API compatible avec OpenAI fonctionne aussi : passez son adresse avec `--api-base-url`. Le script a besoin du groupe de dépendances `translation` (`pdm install -G translation`) et d'une clé d'API dans `--api-key` ou `TRANSLATION_API_KEY`.
+
+```console
+$ python scripts/translate.py --help
+usage: translate.py [-h] [--target-lang TARGET_LANG] [--api-provider {openai}]
+                    [--api-key API_KEY] [--api-base-url API_BASE_URL]
+                    [--model MODEL] [--no-pr] [--files FILES [FILES ...]]
+                    [--docs-dir DOCS_DIR] [--max-retries MAX_RETRIES]
+                    [--retry-delay RETRY_DELAY]
+                    [--request-delay REQUEST_DELAY]
+...
 ```
 
-### Traduire des fichiers spécifiques
+Utilisez-le avec prudence :
 
-Traduire uniquement certains fichiers de documentation :
+- Sans `--files`, il traduit chaque fichier `.md` sous `docs/en/` et écrase les traductions existantes. Passez avec `--files` les pages que vous visez (chemins relatifs à `docs/en/`).
+- Il ne traduit jamais `start/web-generator.md`, dont les règles figurent plus haut, ni `changelog.md`.
+- Les blocs de code, les blocs générés et le front matter ne sont pas envoyés à l'API et reviennent inchangés, avec les fins de ligne du fichier. Lancez ensuite `python scripts/docs_blocks.py --lang <lang>` pour produire les blocs générés dans votre langue.
+- Quand une page ne peut pas être traduite, par exemple parce que la réponse a perdu l'une des lignes de placeholder qui remplacent le code, le script écrit les autres pages, puis se termine avec le code de sortie 1.
+- Sans `--no-pr`, il crée une branche, commite, pousse et ouvre une pull request avec `gh`, puis revient sur `main`. Passez `--no-pr` pour relire d'abord les fichiers en local.
+- Une personne qui parle couramment la langue relit chaque traduction automatique avant qu'elle soit fusionnée.
 
-```bash
-python scripts/translate.py \
-  --target-lang ko \
-  --files user-guide/installation.md user-guide/quick-start.md \
-  --api-provider openai
+`make translate LANG=ko MODEL=gpt-4o-mini` lance le même script. Le workflow « Translate Documentation » sur GitHub le lance, produit les blocs générés et ouvre la pull request.
+
+## Traduire une langue
+
+Une langue est soit en attente, avec ses anciennes pages 1.x encore en place, soit traduite. Les langues en attente sont listées dans `PENDING_LOCALES` dans `tests/test_docs/docs_support.py`. La pull request qui traduit une langue :
+
+1. Traduit chaque page de `docs/en/` dans `docs/<lang>/` au même chemin, y compris le texte alternatif de chaque image.
+2. Supprime les pages de `docs/<lang>/` qui n'ont pas de page anglaise. Leurs anciennes adresses redirigent vers les nouvelles pages.
+3. Ajoute l'entrée de la langue à `HEADINGS` dans `scripts/docs_blocks.py`, avec toutes les clés de `en`.
+4. Produit les blocs générés avec `python scripts/docs_blocks.py --lang <lang>`.
+5. Retire la langue de `PENDING_LOCALES`, afin que les vérifications ci-dessous s'exécutent pour elle.
+
+## Vérifier votre traduction
+
+```console
+$ python scripts/docs_blocks.py --check
+$ python -m pytest tests/test_docs tests/test_catalog -q
+$ mkdocs build --strict -d site
 ```
 
-### Sauter la création de PR
+Pour chaque langue qui n'est pas en attente, `tests/test_docs/test_locale_parity.py` compare chaque page avec la page anglaise et indique la page et le problème :
 
-Traduire sans créer de PR GitHub :
+- les mêmes pages que `docs/en/`, ni plus ni moins, et un `changelog.md` identique au fichier anglais ;
+- les mêmes blocs générés dans le même ordre, produits pour la langue, et le même front matter ;
+- les mêmes blocs de code, au contenu identique ;
+- les mêmes niveaux de titres dans le même ordre, les mêmes identifiants de titres, ainsi que les mêmes encadrés et onglets (`!!!`, `???`, `===`) avec leurs types ;
+- les mêmes images dans le même ordre, chacune avec un texte alternatif, et les mêmes cibles de liens ;
+- chaque lien vers un `#fragment` atteint un titre de la page de cette langue ;
+- un texte traduit : une page qui reprend le texte anglais échoue, tout comme une phrase de quatre mots ou plus laissée en anglais (hors tableaux).
 
-```bash
-python scripts/translate.py --target-lang ko --no-pr --api-provider openai
-```
-
-### Utiliser Anthropic Claude
-
-Utiliser Claude d'Anthropic au lieu d'OpenAI :
-
-```bash
-python scripts/translate.py \
-  --target-lang ko \
-  --api-provider anthropic \
-  --api-key "sk-ant-..."
-```
-
-## Structure des répertoires
-
-Après la traduction, la structure de la documentation ressemblera à ceci :
-
-```
-docs/
-├── en/                    # English (original)
-│   ├── index.md
-│   ├── user-guide/
-│   │   ├── installation.md
-│   │   ├── quick-start.md
-│   │   └── ...
-│   ├── tutorial/
-│   └── ...
-├── ko/                    # Korean
-│   ├── index.md
-│   ├── user-guide/
-│   └── ...
-├── ja/                    # Japanese
-├── zh/                    # Chinese
-├── es/                    # Spanish
-├── fr/                    # French
-├── de/                    # German
-├── css/                   # Shared assets
-├── js/                    # Shared assets
-└── img/                   # Shared assets
-```
-
-## Flux de travail de traduction
-
-### 1. Rédiger la documentation en anglais
-
-Toute la documentation doit d'abord être rédigée en anglais dans le répertoire `docs/` :
-
-```bash
-# Create new documentation
-vim docs/user-guide/new-feature.md
-```
-
-### 2. Lancer la traduction
-
-Une fois la documentation anglaise terminée, lancez le script de traduction :
-
-```bash
-python scripts/translate.py --target-lang ko
-```
-
-### 3. Relire la pull request
-
-Le script créera une pull request avec les traductions. Relisez la PR :
-
-1. Vérifiez que la mise en forme markdown est préservée
-2. Vérifiez que les termes techniques sont correctement traités
-3. Assurez-vous que les exemples de code restent inchangés
-4. Vérifiez les particularités propres à la langue
-
-### Politique sur le changelog
-
-- Conservez le `CHANGELOG.md` à la racine du dépôt en anglais.
-- N'ouvrez pas de PR de traduction dont l'objectif est de réécrire l'historique de versions dans une autre langue au sein du changelog racine.
-- Si une locale a besoin d'une page de changelog, traitez `docs/<locale>/changelog.md` comme une enveloppe ou un point d'entrée vers le changelog canonique en anglais.
-
-### 4. Approuver et fusionner (pour les mainteneurs)
-
-Une fois la traduction vérifiée :
-
-```bash
-gh pr review <pr-number> --approve
-gh pr merge <pr-number>
-```
-
-### 5. Déployer la documentation
-
-Le site de documentation sera automatiquement reconstruit avec les nouvelles traductions.
-
-## Configuration de la traduction
-
-Modifiez `scripts/translation_config.json` pour personnaliser :
-
-```json
-{
-  "source_language": "en",
-  "target_languages": [
-    {
-      "code": "ko",
-      "name": "Korean",
-      "native_name": "한국어",
-      "enabled": true
-    }
-  ],
-  "translation_settings": {
-    "default_api_provider": "openai",
-    "batch_size": 5,
-    "preserve_formatting": true
-  },
-  "github_settings": {
-    "create_pr_by_default": true,
-    "branch_prefix": "translation"
-  }
-}
-```
-
-## Bonnes pratiques
-
-### Pour la documentation source
-
-1. **Utilisez un langage clair** : rédigez un anglais clair et simple qui se traduit bien
-2. **Terminologie cohérente** : utilisez des termes techniques cohérents
-3. **Blocs de code propres** : précisez toujours la langue des blocs de code
-4. **Vérification des liens** : assurez-vous que tous les liens internes utilisent des chemins relatifs
-
-### Pour la relecture des traductions
-
-1. **Termes techniques** : vérifiez que les termes techniques sont appropriés à la langue cible
-2. **Contexte culturel** : vérifiez si les exemples nécessitent une localisation
-3. **Mise en forme** : assurez-vous que toute la mise en forme markdown est préservée
-4. **Intégrité du code** : vérifiez que les blocs de code sont inchangés
-
-## Dépannage
-
-### Limites de débit de l'API
-
-Si vous atteignez les limites de débit de l'API, traduisez par lots plus petits :
-
-```bash
-# Translate only user guide
-python scripts/translate.py \
-  --target-lang ko \
-  --files user-guide/*.md
-```
-
-### Problèmes de qualité de traduction
-
-Si les traductions sont de mauvaise qualité :
-
-1. Vérifiez que votre clé d'API est valide
-2. Essayez un autre fournisseur d'IA
-3. Découpez les documents complexes en sections plus petites
-4. Relisez et éditez manuellement la traduction
-
-### Échec de la PR GitHub
-
-Si la création de PR échoue :
-
-```bash
-# Translate without PR
-python scripts/translate.py --target-lang ko --no-pr
-
-# Manually create PR
-git checkout -b translation/ko
-git add docs/ko/
-git commit -m "Add Korean translations"
-git push -u origin translation/ko
-gh pr create --title "Add Korean translations"
-```
-
-## Traduction manuelle
-
-Vous pouvez aussi traduire manuellement :
-
-1. Copiez le fichier anglais dans le répertoire de la langue cible :
-```bash
-mkdir -p docs/ko/user-guide
-cp docs/en/user-guide/installation.md docs/ko/user-guide/installation.md
-```
-
-2. Éditez le fichier dans votre éditeur favori
-3. Committez et créez une PR
-
-## Changement de langue
-
-Le site de documentation inclut un sélecteur de langue dans la navigation supérieure. Les utilisateurs peuvent :
-
-1. Cliquer sur le sélecteur de langue
-2. Choisir leur langue préférée
-3. Naviguer dans la documentation traduite
-
-## Contribuer de nouvelles langues
-
-Pour ajouter une nouvelle langue :
-
-1. Modifiez `scripts/translation_config.json` :
-```json
-{
-  "code": "pt",
-  "name": "Portuguese",
-  "native_name": "Português",
-  "enabled": true
-}
-```
-
-2. Mettez à jour `mkdocs.yml` :
-```yaml
-- locale: pt
-  name: Português
-  build: true
-```
-
-3. Lancez la traduction :
-```bash
-python scripts/translate.py --target-lang pt
-```
-
-## Besoin d'aide ?
-
-- **Issues** : signalez les problèmes de traduction sur [GitHub Issues](https://github.com/bnbong/FastAPI-fastkit/issues)
-- **Discussions** : posez vos questions dans [GitHub Discussions](https://github.com/bnbong/FastAPI-fastkit/discussions)
-- **Contribution** : consultez [CONTRIBUTING.md](https://github.com/bnbong/FastAPI-fastkit/blob/main/CONTRIBUTING.md)
-
-## Standards de qualité des traductions
-
-Toutes les traductions doivent respecter ces standards :
-
-- ✅ Préserver toute la mise en forme markdown
-- ✅ Laisser les blocs de code inchangés
-- ✅ Maintenir une terminologie technique appropriée
-- ✅ Utiliser une grammaire et une orthographe correctes
-- ✅ Suivre les conventions propres à la langue
-- ✅ Vérifier que tous les liens fonctionnent
-
-Merci de contribuer aux traductions de FastAPI-fastkit ! 🌍
+Le build strict échoue sur un lien vers une page qui n'existe ni dans votre langue ni en anglais. Ouvrez les pages construites de votre langue et vérifiez les libellés du menu, les tableaux générés et la page du générateur web.

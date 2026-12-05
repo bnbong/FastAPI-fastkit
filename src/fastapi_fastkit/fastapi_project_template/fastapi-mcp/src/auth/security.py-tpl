@@ -1,0 +1,58 @@
+"""
+Password hashing and JWT access tokens.
+"""
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import jwt
+from pwdlib import PasswordHash
+
+from src.core.config import settings
+
+# Password hashing — argon2id, the recommended default for new applications.
+password_hash = PasswordHash.recommended()
+
+ACCESS_TOKEN_TYPE = "access"
+#: Claims every access token must carry (checked by PyJWT on decode).
+REQUIRED_CLAIMS = ["exp", "sub", "type"]
+
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    """Verify a password against its hash."""
+    return password_hash.verify(plain_password, hashed_password)
+
+
+def get_password_hash(password: str) -> str:
+    """Generate password hash."""
+    return password_hash.hash(password)
+
+
+def create_access_token(
+    data: dict[str, Any], expires_delta: timedelta | None = None
+) -> str:
+    """Create a signed JWT access token that expires."""
+    to_encode = data.copy()
+    if expires_delta is None:
+        expires_delta = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    to_encode["exp"] = datetime.now(UTC) + expires_delta
+    to_encode["type"] = ACCESS_TOKEN_TYPE
+    return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
+def decode_access_token(token: str) -> dict[str, Any]:
+    """Return the token payload; raise ``jwt.InvalidTokenError`` if invalid.
+
+    A token must carry ``exp``, ``sub`` and ``type``: a signed token without
+    an expiry would otherwise stay valid forever, and ``type`` keeps any other
+    token signed with ``SECRET_KEY`` from being used as an access token.
+    """
+    payload: dict[str, Any] = jwt.decode(
+        token,
+        settings.SECRET_KEY,
+        algorithms=[settings.ALGORITHM],
+        options={"require": REQUIRED_CLAIMS},
+    )
+    if payload["type"] != ACCESS_TOKEN_TYPE:
+        raise jwt.InvalidTokenError("not an access token")
+    return payload

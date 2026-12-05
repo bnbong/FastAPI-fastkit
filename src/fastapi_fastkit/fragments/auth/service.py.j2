@@ -1,0 +1,98 @@
+{% include "header.j2" %}
+"""Account logic: registration and the credential check.
+
+:meth:`UserService.authenticate` is the single place that decides whether an
+email and password are valid. To check credentials somewhere else (LDAP, an
+external identity provider), change that method or override the
+``get_user_service`` dependency.
+
+argon2 hashing is CPU-bound, so it runs in the thread pool instead of
+blocking the event loop.
+"""
+{% if auth_kind == "session" %}
+
+import secrets
+{% endif %}
+
+from starlette.concurrency import run_in_threadpool
+
+{% set first_party = [
+    "from " ~ auth_module ~ ".models import User",
+    "from " ~ auth_module ~ ".repository import EmailAlreadyRegisteredError, UserRepository",
+    "from " ~ auth_module ~ ".schemas import UserCreate",
+    "from " ~ auth_module ~ ".security import hash_password, verify_password",
+] %}
+{% if auth_kind == "session" %}
+{% set first_party = first_party + ["from " ~ settings_module ~ " import settings"] %}
+{% endif %}
+{{ format_imports(first_party) }}
+
+__all__ = ["EmailAlreadyRegisteredError", "UserService"]
+{% if auth_kind == "session" %}
+
+#: Demo account, accepted only while ENABLE_DEMO_USERS=true (only in
+#: development: the settings refuse it at startup in every other environment).
+#: Its address is reserved: :meth:`UserService.register` refuses it, so the
+#: account demo logins use is always the one created here, never one somebody
+#: planted.
+DEMO_USER_EMAIL = "demo@example.com"
+DEMO_USER_PASSWORD = "demo-password"
+{% endif %}
+
+
+class UserService:
+    def __init__(self, users: UserRepository) -> None:
+        self.users = users
+
+    async def register(self, payload: UserCreate) -> User:
+        """Create an account.
+
+        Raises:
+            EmailAlreadyRegisteredError: the email is already taken{% if auth_kind == "session" %} (or is
+                the reserved demo address){% endif %}.
+        """
+{% if auth_kind == "session" %}
+        if str(payload.email).lower() == DEMO_USER_EMAIL:
+            raise EmailAlreadyRegisteredError(DEMO_USER_EMAIL)
+        return await self._create(payload)
+
+    async def _create(self, payload: UserCreate) -> User:
+        """Hash the password and store the account."""
+{% endif %}
+        hashed_password = await run_in_threadpool(hash_password, payload.password)
+        return await self.users.add(
+            email=str(payload.email),
+            hashed_password=hashed_password,
+            full_name=payload.full_name,
+        )
+
+    async def authenticate(self, email: str, password: str) -> User | None:
+        """The account these credentials belong to, or None."""
+{% if auth_kind == "session" %}
+        if email.lower() == DEMO_USER_EMAIL:
+            return await self._authenticate_demo_user(password)
+{% endif %}
+        user = await self.users.get_by_email(email)
+        hashed_password = user.hashed_password if user else None
+        if not await run_in_threadpool(verify_password, password, hashed_password):
+            return None
+        return user
+{% if auth_kind == "session" %}
+
+    async def _authenticate_demo_user(self, password: str) -> User | None:
+        """The demo account, created on its first login while demo users are on."""
+        if not settings.ENABLE_DEMO_USERS:
+            return None
+        if not secrets.compare_digest(password, DEMO_USER_PASSWORD):
+            return None
+        user = await self.users.get_by_email(DEMO_USER_EMAIL)
+        if user is not None:
+            return user
+        try:
+            return await self._create(
+                UserCreate(email=DEMO_USER_EMAIL, password=DEMO_USER_PASSWORD)
+            )
+        except EmailAlreadyRegisteredError:
+            # A concurrent first login created it.
+            return await self.users.get_by_email(DEMO_USER_EMAIL)
+{% endif %}

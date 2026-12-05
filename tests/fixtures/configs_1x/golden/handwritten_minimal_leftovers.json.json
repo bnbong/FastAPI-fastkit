@@ -1,0 +1,25 @@
+{
+  "template": "fastapi-empty",
+  "preset": "minimal",
+  "features": [
+    "testing:Basic"
+  ],
+  "package_manager": "pip",
+  "app_module": "src.main:app",
+  "runtime": [
+    "fastapi==0.115.0",
+    "httpx",
+    "pydantic",
+    "pydantic-settings",
+    "redis",
+    "uvicorn"
+  ],
+  "dev": [
+    "httpx2",
+    "pytest",
+    "pytest-asyncio"
+  ],
+  "overlay_files": [
+    "requirements-dev.txt"
+  ]
+}

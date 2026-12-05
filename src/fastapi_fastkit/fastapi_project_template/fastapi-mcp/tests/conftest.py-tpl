@@ -1,27 +1,64 @@
 """
 Test configuration and fixtures.
 """
+
+from collections.abc import Callable, Iterator
+from functools import cache
+
 import pytest
 from fastapi.testclient import TestClient
-from src.api.routes.auth import create_access_token
+
+from src.auth import users
+from src.auth.security import create_access_token, get_password_hash
 from src.core.config import settings
+from src.crud.items import item_store
 from src.main import app
 
+TEST_PASSWORD = "testpass123"
+
+
+@cache
+def _test_users() -> dict[str, users.User]:
+    """Accounts used only by the tests (hashed once per session)."""
+    hashed = get_password_hash(TEST_PASSWORD)
+    return {
+        "test_user": users.User("test_user", "testuser", hashed),
+        "other_user": users.User("other_user", "otheruser", hashed),
+        "inactive_user": users.User("inactive_user", "inactive", hashed, active=False),
+        "test_admin": users.User("test_admin", "testadmin", hashed, is_superuser=True),
+    }
+
 
 @pytest.fixture
-def client():
-    """Create test client."""
-    return TestClient(app)
+def client() -> Iterator[TestClient]:
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest.fixture(autouse=True)
+def reset_item_store() -> Iterator[None]:
+    """Every test starts from the three seed items."""
+    item_store.reset()
+    yield
+    item_store.reset()
+
+
+@pytest.fixture(autouse=True)
+def test_users(monkeypatch: pytest.MonkeyPatch) -> dict[str, users.User]:
+    """Add the test accounts to whatever the user store returns."""
+    original = users.get_users_db
+    monkeypatch.setattr(users, "get_users_db", lambda: {**original(), **_test_users()})
+    return _test_users()
 
 
 @pytest.fixture
-def demo_users(monkeypatch):
+def demo_users(monkeypatch: pytest.MonkeyPatch) -> None:
     """Enable the built-in demo accounts (off by default) for one test."""
     monkeypatch.setattr(settings, "ENABLE_DEMO_USERS", True)
 
 
 @pytest.fixture
-def mcp_api_key(monkeypatch):
+def mcp_api_key(monkeypatch: pytest.MonkeyPatch) -> str:
     """Protect the MCP endpoint with a static API key for one test."""
     key = "test-mcp-api-key"
     monkeypatch.setattr(settings, "MCP_API_KEY", key)
@@ -29,39 +66,34 @@ def mcp_api_key(monkeypatch):
 
 
 @pytest.fixture
-def no_mcp_api_key(monkeypatch):
+def no_mcp_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     """Make sure MCP_API_KEY is unset, whatever .env says."""
     monkeypatch.setattr(settings, "MCP_API_KEY", None)
 
 
 @pytest.fixture
-def test_user():
-    """Test user data."""
-    return {
-        "user_id": "test_user",
-        "username": "testuser",
-        "password": "testpass123",
-    }
+def headers_for() -> Callable[[str], dict[str, str]]:
+    """``headers_for("test_admin")``: bearer headers for a test account."""
+
+    def make(user_id: str) -> dict[str, str]:
+        token = create_access_token(data={"sub": user_id})
+        return {"Authorization": f"Bearer {token}"}
+
+    return make
 
 
 @pytest.fixture
-def auth_token(test_user):
-    """Create authentication token for test user."""
-    token = create_access_token(
-        data={"sub": test_user["user_id"], "username": test_user["username"]}
-    )
-    return token
+def auth_token() -> str:
+    return create_access_token(data={"sub": "test_user"})
 
 
 @pytest.fixture
-def auth_headers(auth_token):
-    """Create authorization headers."""
+def auth_headers(auth_token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {auth_token}"}
 
 
 @pytest.fixture
-def test_item():
-    """Test item data."""
+def test_item() -> dict[str, object]:
     return {
         "name": "Test Item",
         "description": "This is a test item",

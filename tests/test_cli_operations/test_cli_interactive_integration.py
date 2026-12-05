@@ -1,8 +1,10 @@
 # --------------------------------------------------------------------------
-# Test cases for CLI interactive mode integration
+# Test cases for the guided ``fastkit init`` and the feature wiring it
+# produces (the dialogue in a terminal, flags without one).
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+import ast
 import os
 from pathlib import Path
 from typing import Any
@@ -12,6 +14,7 @@ import pytest
 from click.testing import CliRunner
 
 from fastapi_fastkit.cli import fastkit_cli
+from fastapi_fastkit.core.settings import FastkitConfig
 
 
 class TestCLIInteractiveMode:
@@ -42,50 +45,76 @@ class TestCLIInteractiveMode:
             or "catalog" in output_lower
         )
 
-    def test_init_help_mentions_architecture_preset(self, temp_dir: str) -> None:
-        """``fastkit init --help`` must call out the new preset step.
+    def test_list_features_shows_built_in_utilities_as_built_in(
+        self, temp_dir: str
+    ) -> None:
+        """CORS and Pagination are built in, as interactive init says.
 
-        Regression guard for issue #44's "docs/help text reflect the new
-        step" acceptance criterion — keeps the user-facing help in sync
-        with the actual interactive flow.
+        They are listed below the utilities table, not as rows to pick, and
+        stay in the catalog so saved configs that name them still load.
         """
+        # given
+        os.chdir(temp_dir)
+
+        # when
+        result = self.runner.invoke(fastkit_cli, ["list-features"])
+
+        # then
+        assert result.exit_code == 0, result.output
+        rows = [
+            line.strip("│ ").split("│")[0].strip()
+            for line in result.output.splitlines()
+            if line.startswith("│")
+        ]
+        assert "Rate-Limiting" in rows
+        assert "WebSocket" in rows
+        assert "ruff" in rows
+        assert "CORS" not in rows
+        assert "Pagination" not in rows
+        assert "Built into every project: CORS, Pagination." in result.output
+        utilities = FastkitConfig().PACKAGE_CATALOG["utilities"]
+        assert "CORS" in utilities and "Pagination" in utilities
+
+    def test_init_help_mentions_levels(self, temp_dir: str) -> None:
+        """``fastkit init --help`` names the levels it offers."""
         # given / when
         result = self.runner.invoke(fastkit_cli, ["init", "--help"])
 
         # then
         assert result.exit_code == 0
-        text = result.output.lower()
-        assert "architecture preset" in text or "architecture" in text
-        # The four canonical preset ids must all be discoverable from --help.
-        for preset_id in (
-            "minimal",
-            "single-module",
-            "classic-layered",
-            "domain-starter",
-        ):
-            assert preset_id in text, (
-                f"expected preset id {preset_id!r} in init --help output, "
+        for level_id in ("hello", "single-file", "layered", "domain", "production"):
+            assert level_id in result.output, (
+                f"expected level {level_id!r} in init --help output, "
                 f"got:\n{result.output}"
             )
 
-    def test_init_interactive_command_exists(self, temp_dir: str) -> None:
-        """Test that init --interactive command is recognized."""
+    def test_init_interactive_flag_is_hidden_but_accepted(self, temp_dir: str) -> None:
+        """``--interactive`` is accepted for 1.x scripts and not advertised."""
         # given
         os.chdir(temp_dir)
 
-        # when - just test that command doesn't error on --help
-        result = self.runner.invoke(fastkit_cli, ["init", "--help"])
+        # when
+        help_result = self.runner.invoke(fastkit_cli, ["init", "--help"])
+        result = self.runner.invoke(
+            fastkit_cli,
+            ["init", "--interactive", "--project-name", "accepted", "--no-venv"],
+        )
 
         # then
-        assert result.exit_code == 0
-        assert "--interactive" in result.output
+        assert "--interactive" not in help_result.output
+        assert result.exit_code == 0, result.output
+        assert (Path(temp_dir) / "accepted").is_dir()
 
     @patch("fastapi_fastkit.backend.package_managers.uv_manager.UvManager.is_available")
     @patch("subprocess.run")
     def test_init_interactive(
-        self, mock_subprocess: MagicMock, mock_uv_available: MagicMock, temp_dir: str
+        self,
+        mock_subprocess: MagicMock,
+        mock_uv_available: MagicMock,
+        temp_dir: str,
+        terminal: None,
     ) -> None:
-        """Test init --interactive with real stack selections (PostgreSQL + JWT)."""
+        """The guided init with customised features (PostgreSQL + JWT + ...)."""
         # given
         os.chdir(temp_dir)
         project_name = "test-interactive-fullstack"
@@ -116,32 +145,33 @@ class TestCLIInteractiveMode:
         # when
         result = self.runner.invoke(
             fastkit_cli,
-            ["init", "--interactive"],
+            ["init"],
             input="\n".join(
                 [
                     project_name,
-                    author,
-                    author_email,
-                    description,
-                    "",  # Architecture preset: accept default (domain-starter)
-                    # Template selection removed - always Empty project
+                    "4",  # Level: domain
                     "1",  # Database: PostgreSQL (1st option)
+                    "y",  # Customise features
                     "1",  # Authentication: JWT (1st option)
                     "1",  # Background Tasks: Celery (1st option)
                     "1",  # Caching: Redis (1st option)
                     "3",  # Monitoring: Prometheus (3rd option)
                     "1",  # Logging: structured (1st option)
                     "1",  # Testing: Basic (1st option)
-                    "1",  # Migrations: Alembic (recommended for SQL)
-                    "1",  # Utilities: CORS (option 1)
+                    "1",  # Migrations: Alembic
+                    "",  # Utilities: skip (CORS is built in)
                     "1,5",  # Tooling: ruff + makefile
                     "1",  # Deployment: Docker (1st option)
-                    "2",  # Package manager: uv (2nd option)
                     "",  # Custom packages: skip
-                    "Y",  # Proceed with project creation
+                    "2",  # Package manager: uv (2nd option)
+                    author,
+                    author_email,
+                    description,
                     "Y",  # Create project folder
+                    "Y",  # Create the project
                 ]
-            ),
+            )
+            + "\n",
         )
 
         # then
@@ -150,15 +180,11 @@ class TestCLIInteractiveMode:
             project_path.exists() and project_path.is_dir()
         ), f"Project directory was not created. Output: {result.output}"
 
-        # Check setup.py for project metadata
-        setup_py = project_path / "setup.py"
-        if setup_py.exists():
-            with open(setup_py, "r") as f:
-                setup_content = f.read()
-                assert project_name in setup_content
-                assert author in setup_content
-                assert author_email in setup_content
-                assert description in setup_content
+        pyproject_text = (project_path / "pyproject.toml").read_text(encoding="utf-8")
+        assert project_name in pyproject_text
+        assert author in pyproject_text
+        assert author_email in pyproject_text
+        assert description in pyproject_text
 
         # Check dependency files for selected stack
         dependency_file_found = False
@@ -213,11 +239,6 @@ class TestCLIInteractiveMode:
             "pytest" in deps_lower or "httpx" in deps_lower
         ), "Testing dependencies should be present"
 
-        print("\n✅ Interactive mode created full-stack project successfully!")
-        print(f"Project: {project_name}")
-        print("Stack: PostgreSQL + JWT + Celery + Redis + Prometheus")
-        print("Dependencies validated in pyproject.toml")
-
         # Check venv was created
         venv_path = project_path / ".venv"
         assert (
@@ -237,12 +258,12 @@ class TestCLIInteractiveMode:
             assert "WORKDIR /app" in dockerfile_content
             assert "uvicorn" in dockerfile_content
 
-        # Pytest config must land in pytest.ini, not overwrite tests/conftest.py
-        # (INI content in a Python module breaks the entire test suite).
-        pytest_ini = project_path / "pytest.ini"
-        assert pytest_ini.exists(), "Generated project should have a pytest.ini"
-        ini_content = pytest_ini.read_text(encoding="utf-8")
-        assert "[pytest]" in ini_content
+        # Pytest config must land in pyproject.toml (no pytest.ini shadowing
+        # it), not overwrite tests/conftest.py (INI content in a Python
+        # module breaks the entire test suite).
+        assert not (project_path / "pytest.ini").exists()
+        pyproject_text = (project_path / "pyproject.toml").read_text(encoding="utf-8")
+        assert "[tool.pytest.ini_options]" in pyproject_text
 
         conftest_path = project_path / "tests" / "conftest.py"
         if conftest_path.exists():
@@ -252,15 +273,18 @@ class TestCLIInteractiveMode:
             ), "conftest.py must remain a Python module, not INI content"
 
         # Every catalog selection must produce real code, not just a package
-        # install. The domain-starter preset (the default accepted above)
-        # roots the application package at ``src/app``.
+        # install. The domain level (domain-starter preset) roots the
+        # application package at ``src/app``.
         for relative, marker in (
             ("src/app/worker.py", "Celery("),
-            ("src/app/features/tasks.py", "/api/v1/tasks"),
+            # Feature routers carry only their resource prefix; main.py
+            # mounts them under settings.API_V1_PREFIX (checked below).
+            ("src/app/features/tasks.py", 'APIRouter(prefix="/tasks", tags=["tasks"])'),
             ("src/app/features/cache.py", "@cache(expire=60)"),
             ("src/app/logging_config.py", "class RequestIDMiddleware"),
             ("src/app/core/database.py", "sqlalchemy"),
-            ("src/app/core/auth.py", "JWT"),
+            ("src/app/domains/auth/router.py", '"/token",'),
+            ("src/app/domains/auth/security.py", "import jwt"),
             ("alembic/env.py", "async_engine_from_config"),
             ("alembic.ini", "script_location = alembic"),
             ("scripts/migrate.sh", "alembic upgrade"),
@@ -271,6 +295,23 @@ class TestCLIInteractiveMode:
             assert marker in target.read_text(
                 encoding="utf-8"
             ), f"{relative} missing {marker!r}"
+
+        tasks_source = (project_path / "src/app/features/tasks.py").read_text(
+            encoding="utf-8"
+        )
+        assert "/api/v1" not in tasks_source
+        main_statements = {
+            ast.unparse(node)
+            for node in ast.parse(
+                (project_path / "src/app/main.py").read_text(encoding="utf-8")
+            ).body
+        }
+        for statement in (
+            "app.include_router(tasks_router, prefix=settings.API_V1_PREFIX)",
+            "app.include_router(auth_router, prefix=settings.API_V1_PREFIX)",
+            "Instrumentator().instrument(app).expose(app, tags=['monitoring'])",
+        ):
+            assert statement in main_statements, statement
 
         # ruff was selected, so its configuration belongs in pyproject.toml.
         assert "[tool.ruff]" in (project_path / "pyproject.toml").read_text(
@@ -293,7 +334,7 @@ class TestCLIInteractiveMode:
         mock_create_venv: MagicMock,
         temp_dir: str,
     ) -> None:
-        """When interactive init fails, the partial project folder must be removed."""
+        """When init fails, the partial project folder must be removed."""
         # given
         os.chdir(temp_dir)
         project_name = "test-interactive-failure"
@@ -302,40 +343,41 @@ class TestCLIInteractiveMode:
             "simulated venv failure for cleanup test"
         )
 
-        # when: reuse the same selections as the happy-path test so only the
-        # patched create_venv_with_manager triggers the failure branch
+        # when: a rich selection, so only the patched create_venv_with_manager
+        # triggers the failure branch
         result = self.runner.invoke(
             fastkit_cli,
-            ["init", "--interactive"],
-            input="\n".join(
-                [
-                    project_name,
-                    "Failure Test",
-                    "failure@test.com",
-                    "Triggers interactive cleanup branch",
-                    "",  # Architecture preset: accept default (domain-starter)
-                    "1",  # Database: PostgreSQL
-                    "1",  # Authentication: JWT
-                    "1",  # Background Tasks: Celery
-                    "1",  # Caching: Redis
-                    "3",  # Monitoring: Prometheus
-                    "2",  # Logging: None (last option)
-                    "1",  # Testing: Basic
-                    "1",  # Migrations: Alembic (recommended for SQL)
-                    "1",  # Utilities: CORS
-                    "",  # Tooling: skip
-                    "1",  # Deployment: Docker
-                    "2",  # Package manager: uv
-                    "",  # Custom packages: skip
-                    "Y",  # Proceed
-                    "Y",  # Create project folder
-                ]
-            ),
+            [
+                "init",
+                "--project-name",
+                project_name,
+                "--level",
+                "domain",
+                "--database",
+                "PostgreSQL",
+                "--feature",
+                "authentication=JWT",
+                "--feature",
+                "async_tasks=Celery",
+                "--feature",
+                "caching=Redis",
+                "--feature",
+                "monitoring=Prometheus",
+                "--feature",
+                "testing=Basic",
+                "--feature",
+                "migrations=Alembic",
+                "--feature",
+                "deployment=Docker",
+                "--package-manager",
+                "uv",
+            ],
         )
 
-        # then: the except block ran
+        # then: the except block ran and the exit status says so
+        assert result.exit_code == 1
         assert (
-            "Error during project creation" in result.output
+            "Project creation failed" in result.output
         ), f"Expected cleanup branch to print error. Output: {result.output}"
         assert "simulated venv failure" in result.output
 
@@ -343,44 +385,33 @@ class TestCLIInteractiveMode:
         project_path = Path(temp_dir) / project_name
         assert (
             not project_path.exists()
-        ), "Failed interactive init must leave no partial project folder"
+        ), "Failed init must leave no partial project folder"
 
-    # Each tuple: (preset prompt input, project name suffix,
-    #              base template marker, marker file produced by the preset's
-    #              base template, dynamic db config target relative path,
-    #              should the dynamic main.py overlay overwrite the shipped one).
+    # Each tuple: (level, preset id, base template, marker file produced by
+    #              the preset's base template, dynamic db config target
+    #              relative path, should the dynamic main.py overlay
+    #              overwrite the shipped one).
     _PRESET_LAYOUT_CASES = [
         (
-            "1",
-            "minimal",
-            "fastapi-empty",
-            "src/main.py",
-            "src/config/database.py",
-            True,
-        ),
-        (
-            "2",
+            "single-file",
             "single-module",
             "fastapi-single-module",
             "src/main.py",
-            "src/config/database.py",
-            True,
+            "src/core/database.py",
         ),
         (
-            "3",
+            "layered",
             "classic-layered",
             "fastapi-default",
             "src/main.py",
             "src/core/database.py",
-            False,
         ),
         (
-            "4",
+            "domain",
             "domain-starter",
             "fastapi-domain-starter",
             "src/app/main.py",
             "src/app/core/database.py",
-            False,
         ),
     ]
 
@@ -415,34 +446,22 @@ class TestCLIInteractiveMode:
 
         mock_subprocess.side_effect = _mock_subprocess
 
-        # when — pick the domain-starter preset and Docker-only deployment.
+        # when — the domain level with Docker-only deployment.
         result = self.runner.invoke(
             fastkit_cli,
-            ["init", "--interactive"],
-            input="\n".join(
-                [
-                    project_name,
-                    "Docker Tester",
-                    "docker@test.com",
-                    "Domain-starter Docker regression",
-                    "4",  # Architecture preset: domain-starter
-                    "6",  # Database: None (last option)
-                    "5",  # Authentication: None (last option)
-                    "3",  # Background Tasks: None (last option)
-                    "2",  # Caching: None (last option)
-                    "4",  # Monitoring: None (last option)
-                    "2",  # Logging: None (last option)
-                    "1",  # Testing: Basic
-                    "2",  # Migrations: None (no SQL database selected)
-                    "",  # Utilities: skip
-                    "",  # Tooling: skip
-                    "1",  # Deployment: Docker
-                    "2",  # Package manager: uv
-                    "",  # Custom packages: skip
-                    "Y",  # Proceed
-                    "Y",  # Create project folder
-                ]
-            ),
+            [
+                "init",
+                "--project-name",
+                project_name,
+                "--level",
+                "domain",
+                "--feature",
+                "testing=Basic",
+                "--feature",
+                "deployment=Docker",
+                "--package-manager",
+                "uv",
+            ],
         )
 
         # then
@@ -472,7 +491,7 @@ class TestCLIInteractiveMode:
         )
 
     @pytest.mark.parametrize(
-        "preset_choice,suffix,base_template_name,main_relpath,db_relpath,regenerates_main",
+        "level,suffix,base_template_name,main_relpath,db_relpath",
         _PRESET_LAYOUT_CASES,
         ids=[case[1] for case in _PRESET_LAYOUT_CASES],
     )
@@ -483,20 +502,17 @@ class TestCLIInteractiveMode:
         mock_uv_available: MagicMock,
         mock_subprocess: MagicMock,
         temp_dir: str,
-        preset_choice: str,
+        level: str,
         suffix: str,
         base_template_name: str,
         main_relpath: str,
         db_relpath: str,
-        regenerates_main: bool,
     ) -> None:
-        """Each architecture preset deploys a different base template and
+        """Each level's preset deploys a different base template and
         writes generated database config into the preset-specific path.
 
-        The dynamic main.py overlay only replaces the shipped main.py for
-        presets that opt in (minimal, single-module); the richer presets
-        (classic-layered, domain-starter) preserve the template-shipped
-        main.py as a sentinel that we don't clobber router-aware code.
+        Every preset keeps the template-shipped main.py (no generated
+        main.py since 2.0.0) and gets the features wired into it.
         """
         # given
         os.chdir(temp_dir)
@@ -517,35 +533,30 @@ class TestCLIInteractiveMode:
         mock_subprocess.side_effect = _mock_subprocess
 
         # Pick a feature combination that triggers warnings on richer
-        # presets (CORS + Prometheus) so the same input string exercises
-        # both code paths.
+        # presets (CORS + Prometheus) so the same flags exercise both code
+        # paths.
+        # --debug: the "Wired generated features into" step is printed only
+        # in debug mode.
         result = self.runner.invoke(
             fastkit_cli,
-            ["init", "--interactive"],
-            input="\n".join(
-                [
-                    project_name,
-                    "Layout Tester",
-                    "layout@test.com",
-                    f"Layout regression for {suffix}",
-                    preset_choice,  # Architecture preset
-                    "1",  # Database: PostgreSQL
-                    "5",  # Authentication: None (last option)
-                    "3",  # Background Tasks: None (last option)
-                    "2",  # Caching: None (last option)
-                    "3",  # Monitoring: Prometheus
-                    "2",  # Logging: None (last option)
-                    "1",  # Testing: Basic
-                    "1",  # Migrations: Alembic (recommended for SQL)
-                    "1",  # Utilities: CORS
-                    "",  # Tooling: skip
-                    "3",  # Deployment: None
-                    "2",  # Package manager: uv
-                    "",  # Custom packages: skip
-                    "Y",  # Proceed
-                    "Y",  # Create project folder
-                ]
-            ),
+            [
+                "--debug",
+                "init",
+                "--project-name",
+                project_name,
+                "--level",
+                level,
+                "--database",
+                "PostgreSQL",
+                "--feature",
+                "monitoring=Prometheus",
+                "--feature",
+                "testing=Basic",
+                "--feature",
+                "migrations=Alembic",
+                "--package-manager",
+                "uv",
+            ],
         )
 
         # then
@@ -555,55 +566,17 @@ class TestCLIInteractiveMode:
             f"output:\n{result.output}"
         )
 
-        # The confirmation summary must surface the architecture preset
-        # row regardless of which preset the user picked. Issue #46
-        # acceptance: "Tests fail if preset-specific output regresses in
-        # key files OR DIRECTORIES" — the preset row in the summary table
-        # is the single user-facing artefact that ties the choice to the
-        # generated layout.
-        #
-        # Be careful with the slicing. The bare label "Architecture
-        # Preset" appears earlier in the captured output (the prompt
-        # header), and the chosen preset id + em-dash also appear LATER
-        # in the captured output (e.g. inside the "Preset compatibility"
-        # warning text for preserve-main presets). To isolate just the
-        # summary table content, bound the section at the table title on
-        # one side and at the "Total dependencies to install" line that
-        # ``confirm_selections`` always prints right after the table on
-        # the other.
-        title_marker = "Project Configuration Summary"
-        end_marker = "Total dependencies to install"
+        # The summary ties the level to the template it generates from.
+        title_marker = "Project summary"
         assert title_marker in result.output, (
-            f"[{suffix}] confirmation summary table missing entirely.\n"
-            f"output:\n{result.output}"
+            f"[{suffix}] summary table missing entirely.\n" f"output:\n{result.output}"
         )
-        assert end_marker in result.output, (
-            f"[{suffix}] 'Total dependencies' marker missing — "
-            f"summary table never closed.\n"
-            f"output:\n{result.output}"
-        )
-        summary_section = result.output.split(title_marker, 1)[1].split(end_marker, 1)[
-            0
-        ]
-
-        # All three summary-specific signals must appear inside the
-        # bounded section: the row label, the chosen preset id, and the
-        # em-dash separator from the cell's "<id> — <description>"
-        # format. Neither the prompt header nor any later CLI output
-        # provides all three at once.
-        assert "Architecture Preset" in summary_section, (
-            f"[{suffix}] summary section missing 'Architecture Preset' row.\n"
-            f"summary section:\n{summary_section}"
-        )
-        assert suffix in summary_section, (
-            f"[{suffix}] chosen preset id missing from summary section.\n"
-            f"summary section:\n{summary_section}"
-        )
-        assert "—" in summary_section, (
-            f"[{suffix}] em-dash separator missing from summary section "
-            f"(expected '<id> — <description>' format).\n"
-            f"summary section:\n{summary_section}"
-        )
+        summary_section = result.output.split(title_marker, 1)[1].split(
+            "Environment", 1
+        )[0]
+        assert f"{level}:" in summary_section, summary_section
+        assert base_template_name in summary_section, summary_section
+        assert "Monitoring: Prometheus" in " ".join(summary_section.split())
 
         # The base template's signature file ends up in the project, which
         # is how we tell that the strategist picked the right template.
@@ -620,61 +593,34 @@ class TestCLIInteractiveMode:
             f"contents:\n{list(project_path.rglob('*'))}"
         )
 
-        # Dynamic main.py marker is the FastAPI-fastkit header comment
-        # that ``DynamicConfigGenerator.generate_main_py`` always emits.
-        # Presence/absence is the contract: regenerated for minimal /
-        # single-module, preserved for classic-layered / domain-starter.
+        # Generated modules carry the FastAPI-fastkit header comment; the
+        # template-shipped main.py never does, on every preset.
         main_text = main_py.read_text(encoding="utf-8")
-        if regenerates_main:
-            assert "Generated by FastAPI-fastkit" in main_text, (
-                f"[{suffix}] main.py was not regenerated by the dynamic "
-                f"overlay. content head:\n{main_text[:400]}"
-            )
-        else:
-            assert "Generated by FastAPI-fastkit" not in main_text, (
-                f"[{suffix}] template-shipped main.py was overwritten by "
-                f"the dynamic overlay; preserve-main contract violated. "
-                f"content head:\n{main_text[:400]}"
-            )
+        assert "Generated by FastAPI-fastkit" not in main_text, (
+            f"[{suffix}] template-shipped main.py was overwritten by "
+            f"the dynamic overlay; preserve-main contract violated. "
+            f"content head:\n{main_text[:400]}"
+        )
 
-        # Compatibility warnings only fire on preserve-main presets, and
-        # only for selections whose dynamic main.py overlay isn't applied.
-        # CORS is pre-wired in the shipped main.py for both preserve-main
-        # presets, so the warning must NOT mention it — it should mention
-        # Prometheus (selected above) which truly does need manual wiring.
-        if regenerates_main:
-            assert "Preset compatibility" not in result.output, (
-                f"[{suffix}] unexpected compatibility warning. "
-                f"output:\n{result.output}"
-            )
-        else:
-            assert "Preset compatibility" in result.output, (
-                f"[{suffix}] expected a 'Preset compatibility' warning for "
-                f"Prometheus on a preserve-main preset.\n"
-                f"output:\n{result.output}"
-            )
-            assert "Prometheus" in result.output, (
-                f"[{suffix}] warning must list Prometheus.\n"
-                f"output:\n{result.output}"
-            )
-            # The warning's "affected selections" line lists each affected
-            # feature individually; CORS must not appear there because it
-            # is already wired in the shipped main.py.
-            warning_section = result.output.split("Preset compatibility", 1)[1]
-            affected_line = next(
-                (
-                    line
-                    for line in warning_section.splitlines()
-                    if "Affected selections" in line
-                ),
-                "",
-            )
-            assert affected_line, (
-                f"[{suffix}] expected an 'Affected selections' line.\n"
-                f"output:\n{result.output}"
-            )
-            assert "CORS" not in affected_line, (
-                f"[{suffix}] CORS must NOT appear in the affected-selections "
-                f"line — it is pre-wired in the shipped main.py.\n"
-                f"output:\n{result.output}"
-            )
+        # Nothing selected here needs manual wiring on any preset: Prometheus
+        # is spliced in at module level through the anchors (CORS is already
+        # wired in the shipped main.py).
+        assert "Preset compatibility" not in result.output, (
+            f"[{suffix}] unexpected compatibility warning. " f"output:\n{result.output}"
+        )
+        module_level = [ast.unparse(node) for node in ast.parse(main_text).body]
+        assert (
+            "Instrumentator().instrument(app).expose(app, tags=['monitoring'])"
+            in module_level
+        ), (
+            f"[{suffix}] Prometheus is not instrumented at module level.\n"
+            f"{main_text}"
+        )
+        assert main_text.index("app = FastAPI(") < main_text.index("Instrumentator()")
+        assert "Wired generated features into" in result.output
+        wired_line = next(
+            line
+            for line in result.output.splitlines()
+            if "Wired generated features into" in line
+        )
+        assert "Prometheus" in wired_line and "CORS" not in wired_line

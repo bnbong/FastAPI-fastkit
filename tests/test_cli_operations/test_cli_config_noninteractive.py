@@ -12,12 +12,11 @@ from pathlib import Path
 from typing import Any, Dict, List
 from unittest.mock import MagicMock, patch
 
-import click
 import pytest
 from click.testing import CliRunner
 
-from fastapi_fastkit.cli import _init_from_config, fastkit_cli
-from fastapi_fastkit.core.settings import FastkitConfig
+from fastapi_fastkit.cli import fastkit_cli
+from fastapi_fastkit.utils.main import read_fastkit_metadata
 
 CONFIG: Dict[str, Any] = {
     "project_name": "unattended-app",
@@ -105,9 +104,9 @@ class TestConfigInitWithClosedStdin:
         assert (tmp_path / "unattended-app").is_dir()
 
     def test_missing_required_key_fails_without_project(self, tmp_path: Path) -> None:
-        # given
+        # given: project_name is the only required key
         config = dict(CONFIG)
-        config.pop("author_email")
+        config.pop("project_name")
         config_path = _write_config(tmp_path, config)
 
         # when
@@ -117,8 +116,24 @@ class TestConfigInitWithClosedStdin:
 
         # then
         assert result.returncode != 0
-        assert "author_email" in result.stdout
-        assert not (tmp_path / "unattended-app").exists()
+        assert "project_name" in result.stdout
+        assert os.listdir(tmp_path) == ["fastkit.config.json"]
+
+    def test_config_without_author_is_valid(self, tmp_path: Path) -> None:
+        # given
+        config = dict(CONFIG)
+        config.pop("author")
+        config.pop("author_email")
+        config_path = _write_config(tmp_path, config)
+
+        # when
+        result = _run_fastkit(
+            tmp_path, "init", "--config", str(config_path), "--no-venv"
+        )
+
+        # then
+        assert result.returncode == 0, result.stdout
+        assert (tmp_path / "unattended-app").is_dir()
 
     def test_existing_project_directory_fails(self, tmp_path: Path) -> None:
         # given
@@ -176,8 +191,7 @@ class TestConfigInitWithoutUtf8Override:
 
     def test_failure_is_reported_without_crashing(self, tmp_path: Path) -> None:
         # given
-        config = dict(CONFIG)
-        config.pop("author_email")
+        config = dict(CONFIG, author_email="not-an-email")
         config_path = _write_config(tmp_path, config)
 
         # when
@@ -193,7 +207,7 @@ class TestConfigInitWithoutUtf8Override:
         # then
         assert result.returncode == 1, result.stdout
         assert "UnicodeEncodeError" not in result.stdout
-        assert "author_email" in result.stdout
+        assert "not-an-email" in result.stdout
 
 
 class TestConfigInitExitStatus:
@@ -206,12 +220,10 @@ class TestConfigInitExitStatus:
     def teardown_method(self) -> None:
         os.chdir(self.current_workspace)
 
-    @patch("fastapi_fastkit.cli.ask_create_project_folder")
     def test_config_never_asks_for_the_project_folder(
-        self, mock_ask: MagicMock, tmp_path: Path
+        self, tmp_path: Path, terminal: None, no_prompts: None
     ) -> None:
-        # given
-        mock_ask.side_effect = AssertionError("--config must not prompt")
+        # given: even with a terminal, --config asks nothing
         config_path = _write_config(tmp_path, CONFIG)
         os.chdir(tmp_path)
 
@@ -222,15 +234,16 @@ class TestConfigInitExitStatus:
 
         # then
         assert result.exit_code == 0, result.output
-        mock_ask.assert_not_called()
         assert (tmp_path / "unattended-app").is_dir()
 
-    @patch("fastapi_fastkit.cli._select_package_manager")
+    @patch(
+        "fastapi_fastkit.commands.defaults.default_package_manager",
+        return_value=("pip", "uv is not installed"),
+    )
     def test_config_without_package_manager_uses_default(
-        self, mock_select: MagicMock, tmp_path: Path
+        self, mock_default: MagicMock, tmp_path: Path, no_prompts: None
     ) -> None:
         # given: package manager is optional in a config file
-        mock_select.side_effect = AssertionError("--config must not prompt")
         config = dict(CONFIG)
         config.pop("package_manager")
         config_path = _write_config(tmp_path, config)
@@ -243,8 +256,10 @@ class TestConfigInitExitStatus:
 
         # then
         assert result.exit_code == 0, result.output
-        mock_select.assert_not_called()
-        assert (tmp_path / "unattended-app").is_dir()
+        mock_default.assert_called_once_with()
+        assert "pip (uv is not installed)" in result.output
+        metadata = read_fastkit_metadata(str(tmp_path / "unattended-app"))
+        assert metadata["package_manager"] == "pip"
 
     def test_config_schema_error_exits_non_zero(self, tmp_path: Path) -> None:
         # given
@@ -274,7 +289,7 @@ class TestConfigInitExitStatus:
         # then
         assert result.exit_code == 1
 
-    @patch("fastapi_fastkit.backend.scaffolder.inject_project_metadata")
+    @patch("fastapi_fastkit.generation.pipeline.inject_project_metadata")
     def test_scaffold_failure_exits_non_zero_and_rolls_back(
         self, mock_inject: MagicMock, tmp_path: Path
     ) -> None:
@@ -290,7 +305,7 @@ class TestConfigInitExitStatus:
 
         # then
         assert result.exit_code == 1
-        assert "Error during project creation" in result.output
+        assert "Project creation failed" in result.output
         assert "simulated generation failure" in result.output
         assert not (tmp_path / "unattended-app").exists()
 
@@ -366,7 +381,9 @@ class TestPlainInitExitStatus:
         assert "Invalid project name" in result.output
         assert os.listdir(tmp_path) == []
 
-    def test_declining_creation_keeps_exit_status_zero(self, tmp_path: Path) -> None:
+    def test_declining_creation_keeps_exit_status_zero(
+        self, tmp_path: Path, terminal: None
+    ) -> None:
         # given
         os.chdir(tmp_path)
 
@@ -386,7 +403,7 @@ class TestPlainInitExitStatus:
                 "--package-manager",
                 "pip",
             ],
-            input="minimal\nn\n",
+            input="\nn\nn\n",  # level: hello; no customising; decline
         )
 
         # then
@@ -396,48 +413,46 @@ class TestPlainInitExitStatus:
 
 
 class TestInitFromConfigGuards:
-    """``_init_from_config`` refuses configurations it cannot generate from.
+    """``init --config`` refuses configurations it cannot generate from."""
 
-    The CLI validates a config file before it gets here, so these guards only
-    fire for a caller that hands over an unvalidated mapping.
-    """
+    def setup_method(self) -> None:
+        self.runner = CliRunner()
+        self.current_workspace = os.getcwd()
 
-    @staticmethod
-    def _context(tmp_path: Path) -> click.Context:
-        settings = FastkitConfig()
-        settings.USER_WORKSPACE = str(tmp_path)
-        return click.Context(fastkit_cli, obj={"settings": settings})
+    def teardown_method(self) -> None:
+        os.chdir(self.current_workspace)
 
-    def _run(self, tmp_path: Path, config: Dict[str, Any]) -> int:
-        ctx = self._context(tmp_path)
-        with ctx, pytest.raises(click.exceptions.Exit) as raised:
-            _init_from_config(
-                ctx,
-                config,
-                package_manager=None,
-                dry_run=False,
-                no_venv=True,
-                no_install=True,
-            )
-        return raised.value.exit_code
+    def _run(self, tmp_path: Path, config: Dict[str, Any], *args: str) -> Any:
+        config_path = _write_config(tmp_path, config)
+        os.chdir(tmp_path)
+        return self.runner.invoke(
+            fastkit_cli, ["init", "--config", str(config_path), "--no-venv", *args]
+        )
 
-    def test_missing_project_name_exits_non_zero(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_missing_project_name_exits_non_zero(self, tmp_path: Path) -> None:
         # given
         config = {key: value for key, value in CONFIG.items() if key != "project_name"}
 
         # when
-        exit_code = self._run(tmp_path, config)
+        result = self._run(tmp_path, config)
 
         # then
-        assert exit_code == 1
-        assert "missing 'project_name'" in capsys.readouterr().out
-        assert os.listdir(tmp_path) == []
+        assert result.exit_code == 1
+        assert "'project_name'" in result.output
+        assert os.listdir(tmp_path) == ["fastkit.config.json"]
 
-    def test_invalid_feature_selection_exits_non_zero(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_project_name_flag_supplies_a_missing_name(self, tmp_path: Path) -> None:
+        # given
+        config = {key: value for key, value in CONFIG.items() if key != "project_name"}
+
+        # when
+        result = self._run(tmp_path, config, "--project-name", "named-by-flag")
+
+        # then
+        assert result.exit_code == 0, result.output
+        assert (tmp_path / "named-by-flag").is_dir()
+
+    def test_invalid_feature_selection_exits_non_zero(self, tmp_path: Path) -> None:
         # given: no package list, so it is derived from an invalid selection
         config = {
             key: value for key, value in CONFIG.items() if key != "all_dependencies"
@@ -445,9 +460,9 @@ class TestInitFromConfigGuards:
         config["caching"] = ["Redis"]
 
         # when
-        exit_code = self._run(tmp_path, config)
+        result = self._run(tmp_path, config)
 
         # then
-        assert exit_code == 1
-        assert "Invalid project config" in capsys.readouterr().out
-        assert os.listdir(tmp_path) == []
+        assert result.exit_code == 1
+        assert "'caching' takes a single" in " ".join(result.output.split())
+        assert os.listdir(tmp_path) == ["fastkit.config.json"]

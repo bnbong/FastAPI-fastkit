@@ -1,0 +1,303 @@
+{% include "header.j2" %}
+"""OAuth2 password flow with JWT access tokens.
+
+Every test runs on its own account store ({% if backend == "sql" %}an in-memory SQLite database{% elif backend == "mongo" %}a dict-backed fake of the MongoDB repository{% else %}a fresh in-memory store{% endif %}),
+so nothing touches a configured database and no network is used.
+"""
+
+import secrets
+from collections.abc import {% if backend == "sql" %}AsyncIterator, {% endif %}Callable, Iterator
+from typing import Any
+
+import jwt
+import pytest
+{% if backend == "mongo" %}
+from bson import ObjectId
+{% endif %}
+from fastapi.testclient import TestClient
+{% if rate_limit %}
+from limits import parse
+{% endif %}
+from pydantic import ValidationError
+{% if backend == "mongo" %}
+from pymongo import AsyncMongoClient
+from pymongo.errors import PyMongoError
+{% endif %}
+{% if backend == "sql" %}
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.pool import StaticPool
+{% endif %}
+
+{% set first_party = [
+    "from " ~ main_module ~ " import app",
+    "from " ~ settings_module ~ " import Settings, settings",
+] %}
+{% if backend != "memory" %}
+{% set first_party = first_party + ["from " ~ auth_module ~ ".models import User"] %}
+{% endif %}
+{% if backend == "sql" %}
+{% set first_party = first_party + [
+    "from " ~ auth_module ~ ".repository import UserRepository",
+    "from " ~ db_module ~ " import Base, get_db",
+] %}
+{% if create_tables %}
+{% set first_party = first_party + ["from " ~ auth_module ~ " import router as auth_routes"] %}
+{% endif %}
+{% elif backend == "mongo" %}
+{% set first_party = first_party + [
+    "from " ~ auth_module ~ ".dependencies import get_user_repository",
+    "from " ~ auth_module ~ ".repository import EmailAlreadyRegisteredError, UserRepository",
+] %}
+{% else %}
+{% set first_party = first_party + [
+    "from " ~ auth_module ~ ".dependencies import get_user_repository",
+    "from " ~ auth_module ~ ".repository import UserRepository",
+] %}
+{% endif %}
+{% if rate_limit %}
+{% set first_party = first_party + ["from " ~ pkg ~ ".rate_limiting import limiter"] %}
+{% endif %}
+{{ format_imports(first_party) }}
+
+REGISTER_URL = f"{settings.API_V1_PREFIX}/auth/register"
+TOKEN_URL = f"{settings.API_V1_PREFIX}/auth/token"
+ME_URL = f"{settings.API_V1_PREFIX}/users/me"
+
+EMAIL = "alice@example.com"
+PASSWORD = "correct-horse-battery"
+
+
+{% include "test/_auth_store_fixtures.j2" %}
+
+
+def register(
+    api: TestClient, email: str = EMAIL, password: str = PASSWORD
+) -> dict[str, Any]:
+    response = api.post(REGISTER_URL, json={"email": email, "password": password})
+    assert response.status_code == 201, response.text
+    registered: dict[str, Any] = response.json()
+    return registered
+
+
+def request_token(api: TestClient, password: str = PASSWORD) -> str:
+    response = api.post(TOKEN_URL, data={"username": EMAIL, "password": password})
+    assert response.status_code == 200, response.text
+    token: str = response.json()["access_token"]
+    return token
+
+
+def bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_register_returns_201_with_location(api: TestClient) -> None:
+    response = api.post(
+        REGISTER_URL,
+        json={"email": "Alice@Example.com", "password": PASSWORD, "full_name": "Alice"},
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["email"] == EMAIL
+    assert body["is_active"] is True
+    assert "password" not in body and "hashed_password" not in body
+    assert response.headers["Location"].endswith(
+        f"{settings.API_V1_PREFIX}/users/{body['id']}"
+    )
+
+
+def test_duplicate_email_is_a_conflict(api: TestClient) -> None:
+    register(api)
+
+    response = api.post(
+        REGISTER_URL, json={"email": EMAIL.upper(), "password": PASSWORD}
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "An account with this email already exists"}
+
+
+def test_short_password_is_rejected(api: TestClient) -> None:
+    response = api.post(REGISTER_URL, json={"email": EMAIL, "password": "short"})
+
+    assert response.status_code == 422
+
+
+def test_token_flow(api: TestClient) -> None:
+    register(api)
+
+    response = api.post(TOKEN_URL, data={"username": EMAIL, "password": PASSWORD})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["token_type"] == "bearer"
+    assert body["expires_in"] == settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
+    assert response.headers["Cache-Control"] == "no-store"
+
+    me = api.get(ME_URL, headers=bearer(body["access_token"]))
+    assert me.status_code == 200
+    assert me.json()["email"] == EMAIL
+
+
+@pytest.mark.parametrize("email", [EMAIL, "nobody@example.com"])
+def test_wrong_credentials_get_401_with_challenge(api: TestClient, email: str) -> None:
+    register(api)
+
+    response = api.post(
+        TOKEN_URL, data={"username": email, "password": "wrong-password"}
+    )
+
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+    assert response.json() == {"detail": "Incorrect email or password"}
+
+
+def test_protected_route_requires_a_token(api: TestClient) -> None:
+    response = api.get(ME_URL)
+
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        "not-a-jwt",
+        jwt.encode(
+            {"sub": "1", "type": "access", "exp": 4102444800},
+            "a-different-signing-key-of-at-least-32-bytes",
+        ),
+    ],
+)
+def test_protected_route_rejects_invalid_tokens(api: TestClient, token: str) -> None:
+    register(api)
+
+    response = api.get(ME_URL, headers=bearer(token))
+
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+    assert response.json() == {"detail": "Could not validate credentials"}
+
+
+@pytest.mark.parametrize(
+    "claims",
+    [
+        {"sub": "1", "type": "access"},
+        {"sub": "1", "exp": 4102444800},
+        {"type": "access", "exp": 4102444800},
+    ],
+)
+def test_tokens_without_a_required_claim_are_rejected(
+    api: TestClient, claims: dict[str, object]
+) -> None:
+    register(api)
+    token = jwt.encode(claims, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+
+    response = api.get(ME_URL, headers=bearer(token))
+
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize("algorithm", ["none", "RS256", "hs256"])
+def test_only_hmac_algorithms_are_accepted(algorithm: str) -> None:
+    with pytest.raises(ValidationError, match="JWT_ALGORITHM"):
+        make_settings(JWT_ALGORITHM=algorithm)
+
+
+def test_inactive_account_is_forbidden(
+    api: TestClient, deactivate: Callable[[str], None]
+) -> None:
+    user = register(api)
+    token = request_token(api)
+
+    deactivate(str(user["id"]))
+
+    assert api.get(ME_URL, headers=bearer(token)).status_code == 403
+    response = api.post(TOKEN_URL, data={"username": EMAIL, "password": PASSWORD})
+    assert response.status_code == 403
+    assert response.json() == {"detail": "Inactive user"}
+
+
+def test_accounts_only_read_themselves(api: TestClient) -> None:
+    user = register(api)
+    headers = bearer(request_token(api))
+    other = register(api, email="bob@example.com")
+
+    own = api.get(f"{settings.API_V1_PREFIX}/users/{user['id']}", headers=headers)
+    foreign = api.get(f"{settings.API_V1_PREFIX}/users/{other['id']}", headers=headers)
+
+    assert own.status_code == 200
+    assert foreign.status_code == 404
+
+
+def test_swagger_authorize_uses_the_token_endpoint(api: TestClient) -> None:
+    schemes = api.get("/openapi.json").json()["components"]["securitySchemes"]
+
+    assert schemes["OAuth2PasswordBearer"]["flows"]["password"]["tokenUrl"] == TOKEN_URL
+{% if rate_limit %}
+
+
+def test_token_endpoint_has_a_stricter_rate_limit(api: TestClient) -> None:
+    attempts = parse(settings.RATE_LIMIT_AUTH).amount
+    form = {"username": EMAIL, "password": "wrong-password"}
+
+    statuses = [api.post(TOKEN_URL, data=form).status_code for _ in range(attempts)]
+    blocked = api.post(TOKEN_URL, data=form)
+
+    assert set(statuses) == {401}
+    assert blocked.status_code == 429
+
+
+def test_registration_has_the_stricter_rate_limit(api: TestClient) -> None:
+    attempts = parse(settings.RATE_LIMIT_AUTH).amount
+
+    statuses = [
+        api.post(
+            REGISTER_URL, json={"email": f"user{n}@example.com", "password": PASSWORD}
+        ).status_code
+        for n in range(attempts)
+    ]
+    blocked = api.post(
+        REGISTER_URL, json={"email": "late@example.com", "password": PASSWORD}
+    )
+
+    assert set(statuses) == {201}
+    assert blocked.status_code == 429
+{% endif %}
+{% include "test/_auth_settings_tests.j2" %}
+{% if backend == "mongo" %}
+
+
+async def test_mongo_repository_against_a_server() -> None:
+    """Runs against MONGODB_URL when a server answers; skipped otherwise.
+
+    Uses a separate ``<MONGODB_DB_NAME>_fastkit_test`` database and drops it.
+    """
+    client: AsyncMongoClient[dict] = AsyncMongoClient(
+        settings.MONGODB_URL, serverSelectionTimeoutMS=500
+    )
+    try:
+        try:
+            await client.admin.command("ping")
+        except PyMongoError:
+            pytest.skip("no MongoDB server reachable at MONGODB_URL")
+        database = client[f"{settings.MONGODB_DB_NAME}_fastkit_test"]
+        try:
+            users = UserRepository(database)
+            user = await users.add(email=EMAIL, hashed_password="hash")
+            assert (await users.get(user.id)) == user
+            assert (await users.get_by_email(EMAIL.upper())) == user
+            with pytest.raises(EmailAlreadyRegisteredError):
+                await users.add(email=EMAIL, hashed_password="hash")
+            assert await users.set_active(user.id, False)
+            assert (await users.get(user.id)).is_active is False
+        finally:
+            await client.drop_database(database.name)
+    finally:
+        await client.close()
+{% endif %}

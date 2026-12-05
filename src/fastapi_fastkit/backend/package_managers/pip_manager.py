@@ -4,12 +4,12 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import sys
-from typing import List
+from typing import List, Optional, Sequence
 
 from fastapi_fastkit.core.exceptions import BackendExceptions
 from fastapi_fastkit.core.settings import settings
 from fastapi_fastkit.utils.logging import debug_log, get_logger
-from fastapi_fastkit.utils.main import print_success
+from fastapi_fastkit.utils.output import print_success
 from fastapi_fastkit.utils.textio import (
     UNTRANSLATED,
     read_text_preserving_newlines,
@@ -18,6 +18,8 @@ from fastapi_fastkit.utils.textio import (
 )
 
 from .base import BasePackageManager
+from .pyproject import sync_pyproject_dev_file
+from .requirements import REQUIREMENTS_DEV_FILE, write_requirements_files
 
 logger = get_logger(__name__)
 
@@ -76,6 +78,11 @@ class PipManager(BasePackageManager):
         """
         venv_path = self._ensure_venv(venv_path)
         requirements_path = self._require_dependency_file("Requirements file not found")
+        # requirements-dev.txt pulls in requirements.txt and adds the
+        # development tools, as uv / PDM / Poetry install the dev group.
+        dev_requirements_path = self.project_dir / REQUIREMENTS_DEV_FILE
+        if dev_requirements_path.is_file():
+            requirements_path = dev_requirements_path
 
         pip_path = self.get_executable_path("pip", venv_path)
 
@@ -105,16 +112,32 @@ class PipManager(BasePackageManager):
         author: str = "",
         author_email: str = "",
         description: str = "",
+        *,
+        dev_dependencies: Optional[Sequence[str]] = None,
     ) -> None:
         """
         Generate a requirements.txt file with the given dependencies.
 
-        :param dependencies: List of dependency specifications
+        With ``dev_dependencies`` a ``requirements-dev.txt`` is written next
+        to it (``-r requirements.txt`` plus the development dependencies), and
+        the dev declarations a project ``pyproject.toml`` already has are set
+        to the same list (:func:`sync_pyproject_dev_file`).
+
+        :param dependencies: List of runtime dependency specifications
         :param project_name: Name of the project (not used for pip)
         :param author: Author name (not used for pip)
         :param author_email: Author email (not used for pip)
         :param description: Project description (not used for pip)
+        :param dev_dependencies: Development dependencies for
+            ``requirements-dev.txt``; ``None`` writes requirements.txt only
         """
+        if dev_dependencies is not None:
+            write_requirements_files(
+                self.project_dir, dependencies, list(dev_dependencies)
+            )
+            sync_pyproject_dev_file(self.project_dir, dev_dependencies)
+            return
+
         requirements_path = self.get_dependency_file_path()
 
         try:

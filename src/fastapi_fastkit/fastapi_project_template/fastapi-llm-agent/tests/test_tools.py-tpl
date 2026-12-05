@@ -4,7 +4,18 @@
 # The calculator is the one place user-controlled text is evaluated, so its
 # rejection cases get as much coverage as its happy path.
 # --------------------------------------------------------------------------
-from src.app.llm.tools import calculator, current_time, run_tool
+import logging
+import time
+
+import pytest
+
+from src.app.llm import tools
+from src.app.llm.tools import (
+    MAX_EXPRESSION_LENGTH,
+    calculator,
+    current_time,
+    run_tool,
+)
 
 
 def test_calculator_evaluates_arithmetic() -> None:
@@ -35,3 +46,86 @@ def test_run_tool_dispatches_and_guards() -> None:
     assert run_tool("calculator", {"expression": "2+2"}) == "4"
     assert run_tool("nope", {}).startswith("Error: unknown tool")
     assert run_tool("calculator", {"wrong": 1}).startswith("Error: bad arguments")
+
+
+def test_calculator_accepts_an_expression_at_the_length_limit() -> None:
+    terms = (MAX_EXPRESSION_LENGTH + 1) // 2
+    expression = "+".join(["1"] * terms)
+    assert len(expression) == MAX_EXPRESSION_LENGTH - 1
+
+    assert calculator(expression) == str(terms)
+    assert calculator("(" * 90 + "1" + ")" * 90) == "1"
+    assert calculator("2 ** 300").startswith("20370359763344860")
+
+
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        # Far past the length limit: used to raise MemoryError while parsing.
+        ("-" * 100_000 + "1", "Error: expression is too long"),
+        ("(" * 5_000 + "1" + ")" * 5_000, "Error: expression is too long"),
+        # Within the length limit but nested deeper than the evaluator allows.
+        ("-" * 150 + "1", "Error: expression or result is too large"),
+        # Exponents and magnitudes are checked before the result is used.
+        ("9 ** 9 ** 9", "Error: expression or result is too large"),
+        ("2 ** 100000", "Error: expression or result is too large"),
+        ("1e308 * 10", "Error: expression or result is too large"),
+        ("1e308 * 10 - 1e308 * 10", "Error: expression or result is too large"),
+        ("10 ** 101", "Error: expression or result is too large"),
+        ("1" + "0" * 150, "Error: expression or result is too large"),
+    ],
+)
+def test_calculator_rejects_oversized_input_quickly(
+    expression: str, expected: str
+) -> None:
+    started = time.perf_counter()
+
+    result = run_tool("calculator", {"expression": expression})
+
+    assert result.startswith(expected)
+    assert time.perf_counter() - started < 1.0
+
+
+def test_calculator_rejects_booleans() -> None:
+    assert calculator("True + 1").startswith("Error:")
+
+
+def test_run_tool_never_raises_and_hides_internals(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def broken(expression: str) -> str:
+        raise RuntimeError("secret internal detail")
+
+    monkeypatch.setitem(tools.TOOL_HANDLERS, "calculator", broken)
+
+    with caplog.at_level(logging.ERROR, logger="app.tools"):
+        result = run_tool("calculator", {"expression": "1"})
+
+    assert result == "Error: the 'calculator' tool failed."
+    assert "secret internal detail" not in result
+    # The operator still gets the real cause.
+    assert "secret internal detail" in caplog.text
+
+
+def test_run_tool_reports_memory_errors_as_tool_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def exhausted(expression: str) -> str:
+        raise MemoryError
+
+    monkeypatch.setitem(tools.TOOL_HANDLERS, "calculator", exhausted)
+
+    assert run_tool("calculator", {"expression": "1"}).startswith("Error:")
+
+
+def test_run_tool_does_not_mistake_internal_type_errors_for_bad_arguments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def buggy(expression: str) -> str:
+        raise TypeError("internal bug")
+
+    monkeypatch.setitem(tools.TOOL_HANDLERS, "calculator", buggy)
+
+    result = run_tool("calculator", {"expression": "1"})
+
+    assert result == "Error: the 'calculator' tool failed."

@@ -150,7 +150,7 @@ class TestConsoleSizing:
         data = {
             "fastapi-custom-response": "Async Item Management API with Custom Response System",
             "fastapi-domain-starter": "FastAPI Domain Starter",
-            "fastapi-psql-orm": "Dockerized FastAPI Item Management API with PostgreSQL",
+            "fastapi-single-module": "Single-file FastAPI Item Management API with tests",
         }
         console = Console(file=StringIO(), width=width, no_color=True)
 

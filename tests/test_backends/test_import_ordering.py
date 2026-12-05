@@ -127,17 +127,18 @@ def test_preset_wiring_produces_a_sorted_block(tmp_path: Path) -> None:
         str(tmp_path), config
     )
 
-    # then: fastapi-default already serves an items list, so Pagination is
-    # wired as ``add_pagination`` only and no example router is imported
+    # then: Pagination is built into list endpoints and wires nothing; the
+    # generated routers land sorted below the anchor
     content = main_py.read_text(encoding="utf-8")
-    assert set(wired) == {"WebSocket", "Pagination", "Background tasks"}
+    assert wired == ["Background tasks", "WebSocket"]
     assert (
-        SORTED_IMPORTS.replace(
-            "from src.features.pagination import router as pagination_router\n", ""
-        )
-        in content
-    )
-    assert "pagination_router" not in content
+        "from src.core.config import settings\n"
+        "\n"
+        "# fastkit:imports\n"
+        "from src.features import websocket\n"
+        "from src.features.tasks import router as tasks_router\n"
+    ) in content
+    assert "pagination" not in content
 
 
 # ------------------------------------------------------------------
@@ -173,12 +174,12 @@ def test_addroute_singular_next_to_plural_imports_the_router(tmp_path: Path) -> 
         encoding="utf-8",
     )
 
-    _update_api_router(str(api), "user")
+    _update_api_router(str(api), "user", package_module="src")
     first = api.read_text(encoding="utf-8")
-    _update_api_router(str(api), "user")
+    _update_api_router(str(api), "user", package_module="src")
 
-    assert "from .routes import user\n" in first
-    assert "include_router(user.router" in first
+    assert "from src.api.routes.user import router as user_router\n" in first
+    assert "include_router(user_router)" in first
     assert api.read_text(encoding="utf-8") == first
     # The module must bind every router it registers.
     tree = ast.parse(first)
@@ -189,16 +190,39 @@ def test_addroute_singular_next_to_plural_imports_the_router(tmp_path: Path) -> 
         for alias in node.names
     }
     registered = {
-        node.args[0].value.id
+        ast.unparse(node.args[0]).split(".")[0]
         for node in ast.walk(tree)
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
         and node.func.attr == "include_router"
-        and isinstance(node.args[0], ast.Attribute)
-        and isinstance(node.args[0].value, ast.Name)
     }
-    assert registered == {"users", "user"}
+    assert registered == {"users", "user_router"}
     assert registered <= bound
+
+
+def test_addroute_imports_stay_sorted_in_a_template_router(tmp_path: Path) -> None:
+    """Route imports join the template's block in isort order, one per line."""
+    api = tmp_path / "api.py"
+    api.write_text(
+        "from fastapi import APIRouter\n\nfrom src.api.routes import items\n\n"
+        "# fastkit:imports\n\napi_router = APIRouter()\n"
+        "api_router.include_router(items.router)\n# fastkit:routes\n",
+        encoding="utf-8",
+    )
+
+    for name in ("users", "user", "accounts", "items"):
+        _update_api_router(str(api), name, package_module="src")
+
+    content = api.read_text(encoding="utf-8")
+    imports = [line for line in content.splitlines() if line.startswith("from src")]
+    assert imports == [
+        "from src.api.routes import items",
+        "from src.api.routes.accounts import router as accounts_router",
+        "from src.api.routes.user import router as user_router",
+        "from src.api.routes.users import router as users_router",
+    ]
+    assert content.count("include_router(items.router)") == 1
+    assert content.count("include_router(") == 4
 
 
 def test_import_joins_its_section_below_the_anchor() -> None:

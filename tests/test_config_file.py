@@ -14,6 +14,7 @@ from click.testing import CliRunner
 
 from fastapi_fastkit.cli import fastkit_cli
 from fastapi_fastkit.utils.config_file import (
+    REQUIRED_KEYS,
     ConfigFileError,
     _yaml_module,
     format_toml_value,
@@ -159,10 +160,33 @@ class TestValidateProjectConfig:
         # when
         errors = validate_project_config(config)
 
-        # then
-        assert any("project_name" in e for e in errors)
-        assert any("author" in e for e in errors)
-        assert any("author_email" in e for e in errors)
+        # then: only the project name is required
+        assert errors == ["Missing required config key: 'project_name'"]
+
+    def test_author_and_email_are_optional(self) -> None:
+        assert REQUIRED_KEYS == ("project_name",)
+        assert validate_project_config({"project_name": "my_app"}) == []
+
+    def test_empty_author_email_is_accepted(self) -> None:
+        config = {"project_name": "my_app", "author": "", "author_email": ""}
+
+        assert validate_project_config(config) == []
+
+    def test_invalid_non_empty_author_email_is_rejected(self) -> None:
+        config = {"project_name": "my_app", "author_email": "not-an-email"}
+
+        assert validate_project_config(config) == [
+            "Invalid author email format: 'not-an-email'"
+        ]
+
+    def test_level_and_template_keys_pass_the_schema(self) -> None:
+        assert validate_project_config({"project_name": "a", "level": "hello"}) == []
+        assert (
+            validate_project_config(
+                {"project_name": "a", "template": "fastapi-sqlmodel"}
+            )
+            == []
+        )
 
     def test_reports_invalid_project_name(self) -> None:
         # given

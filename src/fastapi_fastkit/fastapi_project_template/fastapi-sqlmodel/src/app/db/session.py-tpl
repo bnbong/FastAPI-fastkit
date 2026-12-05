@@ -2,24 +2,89 @@
 # Async SQLModel engine and session management.
 #
 # One engine is created per process; sessions are created per request and
-# handed to routers through the ``get_session`` dependency.
+# handed to routers through the ``get_session`` dependency (``SessionDep``
+# in ``src/app/api/deps.py``). ``DATABASE_URL`` alone decides the database
+# (``src/app/db/url.py``); the engine options below follow from it.
 # --------------------------------------------------------------------------
 from collections.abc import AsyncGenerator
+from typing import Any
 
+from sqlalchemy import event
+from sqlalchemy.engine import URL
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.app.core.config import settings
+from src.app.db.url import DRIVER_EXTRAS, async_database_url, is_sqlite
+
+#: Seconds a PostgreSQL or MySQL driver may spend opening a connection.
+#: Without it an unreachable host blocks a request for the driver default
+#: (asyncpg: 60 s, libpq: no limit).
+CONNECT_TIMEOUT_SECONDS = 5
+
+#: Seconds after which a pooled PostgreSQL or MySQL connection is replaced.
+#: MySQL closes connections idle for ``wait_timeout`` (8 hours by default),
+#: and proxies or load balancers often drop them sooner.
+POOL_RECYCLE_SECONDS = 1800
 
 
-def create_engine(url: str | None = None) -> AsyncEngine:
+def _connect_args(url: str | URL) -> dict[str, Any]:
+    """Driver-specific connect timeout; SQLite needs none."""
+    driver = async_database_url(url).get_driver_name()
+    if driver == "asyncpg":
+        return {"timeout": CONNECT_TIMEOUT_SECONDS}
+    if driver in ("psycopg", "asyncmy", "aiomysql"):
+        return {"connect_timeout": CONNECT_TIMEOUT_SECONDS}
+    return {}
+
+
+def engine_options(url: str | URL) -> dict[str, Any]:
+    """``create_async_engine`` arguments that suit the database in ``url``.
+
+    SQLite runs inside this process: SQLAlchemy picks its pool (one shared
+    connection for an in-memory database), and there is no server
+    connection to test or recycle. PostgreSQL and MySQL get a sized pool
+    whose connections are checked before each use.
+    """
+    options: dict[str, Any] = {"echo": settings.DB_ECHO}
+    if is_sqlite(async_database_url(url)):
+        return options
+    return options | {
+        # Replace connections the server closed while they sat in the pool.
+        "pool_pre_ping": True,
+        "pool_size": settings.DB_POOL_SIZE,
+        "max_overflow": settings.DB_MAX_OVERFLOW,
+        "pool_recycle": POOL_RECYCLE_SECONDS,
+        "connect_args": _connect_args(url),
+    }
+
+
+def _enable_sqlite_foreign_keys(dbapi_connection: Any, _: Any) -> None:
+    """SQLite ignores foreign keys unless each connection turns them on."""
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
+
+
+def create_engine(url: str | URL | None = None) -> AsyncEngine:
     """Build an async engine for ``url`` (defaults to ``settings.DATABASE_URL``)."""
-    return create_async_engine(
-        url or settings.DATABASE_URL,
-        echo=settings.DB_ECHO,
-        future=True,
-    )
+    database_url = async_database_url(url or settings.DATABASE_URL)
+    try:
+        engine = create_async_engine(database_url, **engine_options(database_url))
+    except ModuleNotFoundError as exc:
+        driver = database_url.get_driver_name()
+        extra = DRIVER_EXTRAS.get(driver)
+        if extra is None or exc.name != driver:
+            raise
+        raise RuntimeError(
+            f"DATABASE_URL needs the {driver} driver, which is not installed. "
+            f"Install it with `uv sync --extra {extra}`, or uncomment it in "
+            "requirements.txt and run `pip install -r requirements.txt`."
+        ) from exc
+    if is_sqlite(database_url):
+        event.listen(engine.sync_engine, "connect", _enable_sqlite_foreign_keys)
+    return engine
 
 
 engine: AsyncEngine = create_engine()
@@ -34,8 +99,8 @@ async_session_factory = async_sessionmaker(
 async def create_db_and_tables() -> None:
     """Create every table declared on the SQLModel metadata.
 
-    Convenient for the SQLite default and for tests. Production deployments
-    should run ``alembic upgrade head`` instead.
+    Convenient for the SQLite default and for tests. With PostgreSQL or
+    MySQL, and in production, run ``alembic upgrade head`` instead.
     """
     # Importing the models registers them on ``SQLModel.metadata``.
     from src.app.db import base  # noqa: F401
@@ -45,6 +110,14 @@ async def create_db_and_tables() -> None:
 
 
 async def get_session() -> AsyncGenerator[AsyncSession, None]:
-    """FastAPI dependency yielding a request-scoped session."""
+    """FastAPI dependency yielding a request-scoped session.
+
+    The CRUD layer commits its own writes; this dependency only rolls back
+    whatever is left uncommitted when the request fails.
+    """
     async with async_session_factory() as session:
-        yield session
+        try:
+            yield session
+        except Exception:
+            await session.rollback()
+            raise

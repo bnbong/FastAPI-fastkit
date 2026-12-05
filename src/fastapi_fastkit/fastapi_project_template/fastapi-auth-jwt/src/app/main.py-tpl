@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from sqlmodel import Session
 from starlette.middleware.cors import CORSMiddleware
 
+from src.app.api import health
 from src.app.api.router import api_router
 from src.app.core.config import settings
 from src.app.db.session import create_db_and_tables, engine
@@ -60,10 +61,12 @@ if settings.all_cors_origins:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.all_cors_origins,
-        allow_credentials=True,
+        # Browsers refuse credentials with the "*" wildcard; never send both.
+        allow_credentials="*" not in settings.all_cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
-app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+app.include_router(health.router)
 # fastkit:routes
+app.include_router(api_router, prefix=settings.API_V1_PREFIX)

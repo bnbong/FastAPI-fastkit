@@ -1,16 +1,36 @@
 # --------------------------------------------------------------------------
 # <new_route> API schemas.
 # --------------------------------------------------------------------------
-
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class <entity_class>Create(BaseModel):
+    """Body of POST (create) and PUT (full replacement)."""
+
     name: str = Field(min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=500)
+
+
+class <entity_class>Update(BaseModel):
+    """Body of PATCH: omitted fields keep their current value."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=500)
+
+    @field_validator("name")
+    @classmethod
+    def name_is_not_null(cls, value: str | None) -> str:
+        # ``name`` may be omitted but not set to null: it is required.
+        if value is None:
+            raise ValueError("name cannot be null")
+        return value
 
 
 class <entity_class>Read(BaseModel):
-    id: int
-    name: str
+    """Response body for one <entity_label> record."""
 
     model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    description: str | None

@@ -34,6 +34,30 @@ jobs:
       - name: Install docs dependencies
         run: |
             pip install -r requirements-docs.txt
+      # Web generator page: assets from this commit's wheel, checked against
+      # the CLI before anything is deployed.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/cache@v4
+        with:
+          path: .cache/web-generator
+          key: web-generator-${{ hashFiles('scripts/web_generator/pyodide.toml') }}
+      - name: Build and install the fastkit wheel
+        run: |
+          python -m pip wheel --no-deps -w dist .
+          python -m pip install dist/fastapi_fastkit-*.whl
+      - name: Build the web generator assets
+        run: >-
+          python scripts/web_generator/build_assets.py
+          --wheel dist/fastapi_fastkit-*.whl
+          --out docs/en/assets/fastkit-generator
+          --commit "$GITHUB_SHA"
+      - name: Compare web output with the CLI
+        run: >-
+          python scripts/web_generator/compare_with_cli.py
+          --assets docs/en/assets/fastkit-generator
+          --cases tests/fixtures/web_generator/cases.json
       - run: echo "cache_id=$(date --utc '+%V')" >> $GITHUB_ENV
       - uses: actions/cache@v4
         with:
@@ -41,4 +65,4 @@ jobs:
             path: .cache
             restore-keys: |
               mkdocs-material-
-      - run: mkdocs gh-deploy --force
+      - run: mkdocs gh-deploy --strict --force

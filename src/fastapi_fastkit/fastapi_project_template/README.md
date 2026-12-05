@@ -99,21 +99,15 @@ Every template targets **Python 3.12**: `requires-python = ">=3.12"`, black
 
 | Template | When to choose |
 |---|---|
+| `fastapi-hello` | First FastAPI app: one root-level `main.py` with three endpoints and their tests. No settings module, no `.env`, no `/api/v1` prefix and no `/health` route on purpose; it comes before those concepts. |
 | `fastapi-default` | Quick CRUD demo with the classic layered layout (`api/routes`, `crud`, `schemas`). Good first stop. |
-| `fastapi-empty` | Minimal scaffold for users who want to add their own structure on top. |
 | `fastapi-single-module` | Single-file sandbox for tiny prototypes / scripts. |
 | `fastapi-custom-response` | Demonstrates custom response formatting / envelope patterns. |
-| `fastapi-psql-orm` | PostgreSQL + SQLAlchemy + Alembic (synchronous); pick this for a Compose stack around a real database. |
 | `fastapi-mcp` | Model Context Protocol integration. |
 | `fastapi-domain-starter` | **Recommended modern default for medium-sized APIs.** Pyproject-first, domain-oriented layout (`src/app/domains/<concept>/`) with a clean transport / service / repository split, plus a built-in `/health` probe. |
 | `fastapi-auth-jwt` | JWT authentication: access/refresh rotation tracked by `jti`, argon2id hashing, role and scope guards, SQLModel users, Alembic migrations. |
 | `fastapi-sqlmodel` | Persistence-first: SQLModel over an async SQLAlchemy engine, async Alembic, a generic `CRUDBase`, paginated list endpoints. |
 | `fastapi-llm-agent` | Streaming Claude chat agent: SSE token delivery, a tool-call loop with an iteration cap, conversation memory, offline tests. |
-| `fastapi-async-crud` | ⚠️ **Deprecated.** Async-flavoured equivalent of `fastapi-default`; use `fastapi-sqlmodel` instead. |
-| `fastapi-dockerized` | ⚠️ **Deprecated.** Added a production-ready Dockerfile to the default layout; every current template now ships one. |
-
-Deprecated templates are still shipped and still generate working projects.
-They are kept for existing users and are not recommended for new projects.
 
 ## Base structure of modules template
 

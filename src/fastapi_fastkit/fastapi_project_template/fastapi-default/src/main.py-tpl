@@ -10,25 +10,32 @@ from src.core.config import settings
 
 # fastkit:imports
 
+# `app` is the FastAPI application that uvicorn serves: `uvicorn src.main:app`.
+# https://fastapi.tiangolo.com/tutorial/first-steps/
 app = FastAPI(
     title=settings.PROJECT_NAME,
 )
 
+# Origins come only from BACKEND_CORS_ORIGINS; with none configured the
+# middleware is not installed at all.
 if settings.all_cors_origins:
+    # CORSMiddleware lets web pages from the listed origins call this API.
+    # https://fastapi.tiangolo.com/tutorial/cors/
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.all_cors_origins,
-        allow_credentials=True,
+        # Browsers refuse credentials with the "*" wildcard; never send both.
+        allow_credentials="*" not in settings.all_cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
 
 # fastkit:routes
-app.include_router(api_router)
+app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
 
-@app.get("/health")
+@app.get("/health", tags=["health"])
 async def health_check() -> dict[str, str]:
-    """Health check endpoint."""
-    return {"status": "healthy"}
+    """Liveness probe: no authentication and no I/O."""
+    return {"status": "ok"}

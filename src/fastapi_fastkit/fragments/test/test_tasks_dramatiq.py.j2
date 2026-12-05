@@ -1,0 +1,106 @@
+{% include "header.j2" %}
+"""Dramatiq task routes on Dramatiq's stub broker and stub result backend.
+
+No Redis is needed: the actor's broker and the result backend are swapped
+for the in-memory stand-ins Dramatiq ships for tests, and a real Dramatiq
+worker processes the queue.
+"""
+
+from collections.abc import Iterator
+
+import pytest
+from dramatiq import Worker
+from dramatiq.brokers.stub import StubBroker
+from dramatiq.results import Results
+from dramatiq.results.backends import StubBackend
+from fastapi.testclient import TestClient
+from redis.exceptions import ConnectionError as RedisConnectionError
+
+{{ format_imports([
+    "from " ~ settings_module ~ " import settings",
+    "from " ~ pkg ~ ".features import tasks",
+    "from " ~ pkg ~ ".worker import TASK_TTL_MS, example_task",
+]) }}
+
+TASKS_URL = f"{settings.API_V1_PREFIX}/tasks"
+
+
+@pytest.fixture
+def stub_broker(monkeypatch: pytest.MonkeyPatch) -> Iterator[StubBroker]:
+    backend = StubBackend()
+    backend.results = {}  # the class-level dict would be shared between tests
+    broker = StubBroker()
+    broker.add_middleware(Results(backend=backend, result_ttl=TASK_TTL_MS))
+    broker.emit_after("process_boot")
+    broker.declare_actor(example_task)
+    monkeypatch.setattr(example_task, "broker", broker)
+    monkeypatch.setattr(tasks, "result_backend", backend)
+    yield broker
+    broker.flush_all()
+    broker.close()
+
+
+def run_queue(broker: StubBroker) -> None:
+    worker = Worker(broker, worker_timeout=100)
+    worker.start()
+    try:
+        broker.join(example_task.queue_name)
+        worker.join()
+    finally:
+        worker.stop()
+
+
+def test_a_task_is_pending_until_the_worker_ran_it(
+    client: TestClient, stub_broker: StubBroker
+) -> None:
+    response = client.post(TASKS_URL, json={"payload": {"n": 1}})
+
+    assert response.status_code == 202
+    task_id = response.json()["task_id"]
+    assert response.headers["Location"].endswith(f"{TASKS_URL}/{task_id}")
+    assert client.get(f"{TASKS_URL}/{task_id}").json()["status"] == "PENDING"
+
+    run_queue(stub_broker)
+
+    body = client.get(f"{TASKS_URL}/{task_id}").json()
+    assert body == {
+        "task_id": task_id,
+        "status": "SUCCESS",
+        "result": {"received": {"n": 1}},
+    }
+
+
+@pytest.mark.parametrize(
+    "task_id", ["not-a-uuid", "00000000-0000-4000-8000-000000000000"]
+)
+def test_unknown_tasks_are_404(
+    client: TestClient, stub_broker: StubBroker, task_id: str
+) -> None:
+    response = client.get(f"{TASKS_URL}/{task_id}")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Task not found"}
+
+
+def test_the_status_expires(
+    client: TestClient, stub_broker: StubBroker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tasks, "TASK_TTL_MS", 0)
+
+    task_id = client.post(TASKS_URL, json={}).json()["task_id"]
+
+    assert client.get(f"{TASKS_URL}/{task_id}").status_code == 404
+
+
+def test_an_unreachable_redis_is_503(
+    client: TestClient, stub_broker: StubBroker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unreachable(*args: object, **kwargs: object) -> None:
+        raise RedisConnectionError("Connection refused")
+
+    monkeypatch.setattr(tasks.result_backend, "store_result", unreachable)
+
+    response = client.post(TASKS_URL, json={})
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Task queue unavailable"}

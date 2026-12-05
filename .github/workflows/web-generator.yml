@@ -1,0 +1,79 @@
+name: Web generator
+
+# The docs site's web generator runs fastkit in the browser with Pyodide.
+# This job runs the page's generator core under Node with the same assets and
+# compares every case with the `fastkit init` CLI from the same wheel, then
+# builds the docs site and checks the page in every locale.
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "docs/**"
+      - "README.md"
+      - "CHANGELOG.md"
+      - "scripts/mkdocs_hooks/**"
+      - "scripts/docs_blocks.py"
+      - "scripts/web_generator/**"
+      - "tests/fixtures/web_generator/**"
+      - "pyproject.toml"
+      - "mkdocs.yml"
+      - "requirements-docs.txt"
+      - ".github/workflows/web-generator.yml"
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  web-vs-cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Cache Pyodide downloads
+        uses: actions/cache@v4
+        with:
+          path: .cache/web-generator
+          key: web-generator-${{ hashFiles('scripts/web_generator/pyodide.toml') }}
+
+      - name: Build and install the fastkit wheel
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip wheel --no-deps -w dist .
+          python -m pip install dist/fastapi_fastkit-*.whl
+
+      - name: Build the web generator assets
+        run: >-
+          python scripts/web_generator/build_assets.py
+          --wheel dist/fastapi_fastkit-*.whl
+          --out docs/en/assets/fastkit-generator
+          --commit "$GITHUB_SHA"
+
+      - name: Compare web output with the CLI
+        run: >-
+          python scripts/web_generator/compare_with_cli.py
+          --assets docs/en/assets/fastkit-generator
+          --cases tests/fixtures/web_generator/cases.json
+
+      - name: Build the docs site
+        run: |
+          python -m pip install -r requirements-docs.txt
+          mkdocs build --strict -d site
+
+      - name: Check the web generator page
+        run: python scripts/web_generator/check_site.py site

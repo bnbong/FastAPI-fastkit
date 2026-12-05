@@ -8,11 +8,21 @@ import tempfile
 from enum import StrEnum
 from pathlib import Path
 
+from fastapi_fastkit.catalog import load_catalog
+
 from .exceptions import BackendExceptions
+
+#: The catalog (``catalog/catalog.toml``) every list, description, default
+#: and package set below is derived from. The enums in this module stay
+#: hand-written because code branches on their members; an agreement test
+#: fails when they and the catalog drift apart.
+_CATALOG = load_catalog()
 
 
 class FeatureAxis(StrEnum):
     """Canonical keys of every axis in :attr:`FastkitConfig.PACKAGE_CATALOG`.
+
+    Mirrors the ``features`` axes of the catalog (checked by a test).
 
     The interactive config dict is keyed by these strings, and both
     ``DynamicConfigGenerator`` and ``DependencyCollector`` look choices up
@@ -36,9 +46,8 @@ class FeatureAxis(StrEnum):
 NONE_CHOICE = "None"
 
 #: Axes whose selection is a list of choices rather than a single choice.
-MULTI_SELECT_AXES: tuple[str, ...] = (
-    FeatureAxis.UTILITIES,
-    FeatureAxis.TOOLING,
+MULTI_SELECT_AXES: tuple[str, ...] = tuple(
+    FeatureAxis(axis.id) for axis in _CATALOG.feature_axes() if axis.multi
 )
 
 #: Python version generated projects target. Matches fastkit's own
@@ -182,41 +191,14 @@ class FastkitConfig:
     # Architecture Presets (interactive ``init`` wizard)
     #
     # The preset shapes how the generated project is laid out (single file vs.
-    # layered vs. domain-oriented). Preset-specific generation logic lives in
-    # later issues — this catalog is the user-facing menu and the canonical
-    # set of preset ids persisted in the interactive config.
+    # layered vs. domain-oriented): preset id -> summary, from the catalog.
     ARCHITECTURE_PRESETS: dict[str, str] = {
-        "minimal": "Smallest viable FastAPI app — a single app + a couple of files.",
-        "single-module": "Everything in one module; ideal for tiny scripts and prototypes.",
-        "classic-layered": "Layered split: api/routes, crud, schemas, core (a la fastapi-default).",
-        "domain-starter": "Domain-oriented: src/app/domains/<concept>/ with router/service/repository (recommended).",
+        preset.id: preset.summary for preset in _CATALOG.presets
     }
-    DEFAULT_ARCHITECTURE_PRESET: str = "domain-starter"
-
-    # Startproject Options
-    PROJECT_STACKS: dict[str, list[str]] = {
-        "minimal": ["fastapi", "uvicorn", "pydantic", "pydantic-settings"],
-        "standard": [
-            "fastapi",
-            "uvicorn",
-            "sqlalchemy",
-            "alembic",
-            "pytest",
-            "pydantic",
-            "pydantic-settings",
-        ],
-        "full": [
-            "fastapi",
-            "uvicorn",
-            "sqlalchemy",
-            "alembic",
-            "pytest",
-            "redis",
-            "celery",
-            "pydantic",
-            "pydantic-settings",
-        ],
-    }
+    DEFAULT_ARCHITECTURE_PRESET: str = _CATALOG.defaults.preset
+    #: Retired preset id -> the preset it now means (``minimal`` ->
+    #: ``single-module``); configs written by fastkit 1.x keep working.
+    PRESET_ALIASES: dict[str, str] = dict(_CATALOG.preset_aliases)
 
     # Package Manager Options
     #
@@ -231,140 +213,29 @@ class FastkitConfig:
         "default": 300,
     }
 
-    DEFAULT_PACKAGE_MANAGER: str = "uv"
-    SUPPORTED_PACKAGE_MANAGERS: list[str] = ["pip", "uv", "pdm", "poetry"]
+    DEFAULT_PACKAGE_MANAGER: str = _CATALOG.defaults.package_manager
+    SUPPORTED_PACKAGE_MANAGERS: list[str] = [
+        manager.id for manager in _CATALOG.package_managers
+    ]
     PACKAGE_MANAGER_CONFIG: dict[str, dict[str, str]] = {
-        "pip": {
-            "dependency_file": "requirements.txt",
-            "executable": "pip",
-            "description": "Standard Python package manager",
-        },
-        "uv": {
-            "dependency_file": "pyproject.toml",
-            "executable": "uv",
-            "description": "Fast Python package manager",
-        },
-        "pdm": {
-            "dependency_file": "pyproject.toml",
-            "executable": "pdm",
-            "description": "Modern Python dependency management",
-        },
-        "poetry": {
-            "dependency_file": "pyproject.toml",
-            "executable": "poetry",
-            "description": "Python dependency management and packaging",
-        },
+        manager.id: {
+            "dependency_file": manager.dependency_file,
+            "executable": manager.executable,
+            "description": manager.description,
+        }
+        for manager in _CATALOG.package_managers
     }
 
-    # Package Catalog for Interactive Mode (v1.2.0+)
-    # Based on recommendations from: https://github.com/mjhea0/awesome-fastapi
+    # Package Catalog for Interactive Mode: feature axis -> option -> packages
+    # (runtime and dev packages together; ``catalog.toml`` keeps them apart).
     PACKAGE_CATALOG: dict[str, dict[str, list[str]]] = {
-        FeatureAxis.DATABASE: {
-            # The generated database module is async (``sqlalchemy.ext.asyncio``),
-            # which needs greenlet. SQLAlchemy 2.1 only installs it through the
-            # ``asyncio`` extra, and 2.0 skipped it on some platforms (macOS arm64).
-            DatabaseChoice.POSTGRESQL: ["asyncpg", "sqlalchemy[asyncio]"],
-            DatabaseChoice.MYSQL: ["aiomysql", "sqlalchemy[asyncio]"],
-            DatabaseChoice.MONGODB: ["motor"],
-            # ``aioredis`` is abandoned (merged into redis-py) and does not
-            # install on Python 3.12 — redis[hiredis] ships the asyncio client.
-            DatabaseChoice.REDIS: ["redis[hiredis]"],
-            DatabaseChoice.SQLITE: ["sqlalchemy[asyncio]", "aiosqlite"],
-            DatabaseChoice.NONE: [],
-        },
-        FeatureAxis.AUTHENTICATION: {
-            AuthChoice.JWT: ["pyjwt[crypto]", "pwdlib[argon2]"],
-            # SessionMiddleware (used by the OAuth2 login flow) needs itsdangerous.
-            AuthChoice.OAUTH2: ["authlib", "itsdangerous", "httpx"],
-            AuthChoice.FASTAPI_USERS: [
-                "fastapi-users[sqlalchemy]",
-                "pyjwt[crypto]",
-                "pwdlib[argon2]",
-            ],
-            AuthChoice.SESSION: ["itsdangerous"],
-            AuthChoice.NONE: [],
-        },
-        FeatureAxis.ASYNC_TASKS: {
-            AsyncTaskChoice.CELERY: ["celery[redis]", "redis[hiredis]"],
-            AsyncTaskChoice.DRAMATIQ: ["dramatiq[redis]", "redis[hiredis]"],
-            AsyncTaskChoice.NONE: [],
-        },
-        FeatureAxis.TESTING: {
-            TestingChoice.BASIC: ["pytest", "pytest-asyncio", "httpx"],
-            TestingChoice.COVERAGE: [
-                "pytest",
-                "pytest-asyncio",
-                "pytest-cov",
-                "httpx",
-            ],
-            TestingChoice.ADVANCED: [
-                "pytest",
-                "pytest-asyncio",
-                "pytest-cov",
-                "httpx",
-                "faker",
-                "factory-boy",
-            ],
-            TestingChoice.NONE: [],
-        },
-        FeatureAxis.CACHING: {
-            # fastapi-cache2 imports starlette.templating at module scope,
-            # which hard-requires jinja2 — without it the app fails to import.
-            CachingChoice.REDIS: ["redis[hiredis]", "fastapi-cache2", "jinja2"],
-            CachingChoice.NONE: [],
-        },
-        FeatureAxis.MONITORING: {
-            MonitoringChoice.LOGURU: ["loguru"],
-            MonitoringChoice.OPENTELEMETRY: [
-                "opentelemetry-api",
-                "opentelemetry-sdk",
-                "opentelemetry-instrumentation-fastapi",
-                "opentelemetry-exporter-otlp-proto-http",
-            ],
-            MonitoringChoice.PROMETHEUS: [
-                "prometheus-client",
-                "prometheus-fastapi-instrumentator",
-            ],
-            MonitoringChoice.NONE: [],
-        },
-        FeatureAxis.UTILITIES: {
-            UtilityChoice.CORS: [],  # Built-in to FastAPI
-            UtilityChoice.RATE_LIMITING: ["slowapi"],
-            UtilityChoice.PAGINATION: ["fastapi-pagination"],
-            UtilityChoice.WEBSOCKET: ["websockets"],
-            UtilityChoice.NONE: [],
-        },
-        FeatureAxis.MIGRATIONS: {
-            MigrationsChoice.ALEMBIC: ["alembic"],
-            MigrationsChoice.NONE: [],
-        },
-        FeatureAxis.TOOLING: {
-            ToolingChoice.RUFF: ["ruff"],
-            ToolingChoice.PRE_COMMIT: ["pre-commit"],
-            ToolingChoice.GITHUB_ACTIONS: [],  # workflow file only
-            ToolingChoice.DEVCONTAINER: [],  # devcontainer.json only
-            ToolingChoice.MAKEFILE: [],  # Makefile only
-            ToolingChoice.NONE: [],
-        },
-        FeatureAxis.LOGGING: {
-            # Stdlib ``logging`` + ``json`` only — no third-party dependency.
-            LoggingChoice.STRUCTURED: [],
-            LoggingChoice.NONE: [],
-        },
+        axis.id: {option.id: list(option.packages) for option in axis.options}
+        for axis in _CATALOG.feature_axes()
     }
 
     # Feature descriptions for display in interactive mode
     FEATURE_DESCRIPTIONS: dict[str, str] = {
-        FeatureAxis.DATABASE: "Database and ORM selection",
-        FeatureAxis.AUTHENTICATION: "User authentication and authorization",
-        FeatureAxis.ASYNC_TASKS: "Background task processing",
-        FeatureAxis.TESTING: "Testing framework and tools",
-        FeatureAxis.CACHING: "Response and data caching",
-        FeatureAxis.MONITORING: "Application monitoring and logging",
-        FeatureAxis.UTILITIES: "Additional utilities and middleware",
-        FeatureAxis.MIGRATIONS: "Database schema migrations",
-        FeatureAxis.TOOLING: "Developer tooling and CI configuration",
-        FeatureAxis.LOGGING: "Application logging format",
+        axis.id: axis.description for axis in _CATALOG.feature_axes()
     }
 
     # Testing Options

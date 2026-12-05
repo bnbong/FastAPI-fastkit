@@ -14,15 +14,24 @@ Pick this template when your API needs real accounts on day one:
   `jti` in the database, so a used token dies immediately and a replay is rejected.
 - **Argon2id password hashing** through `pwdlib` — the current recommended default,
   not a legacy bcrypt setup.
-- **Real logout.** Revoke one session (`/auth/logout`) or every session of a user
-  (`/auth/logout-all`).
+- **Session revocation.** Revoke one session (`/auth/logout`) or every session of
+  a user (`/auth/logout-all`). This revokes refresh tokens only: access tokens
+  are not tracked, so one already issued stays valid until it expires
+  (`ACCESS_TOKEN_EXPIRE_MINUTES`, 30 by default). See
+  [Logout and access tokens](#logout-and-access-tokens).
+- **Login hardening.** An unknown email is checked against a dummy hash, so
+  response times do not reveal which emails are registered, and
+  `/auth/register`, `/auth/login` and `/auth/refresh` are rate limited per
+  client address (429 with `Retry-After`).
 - **Role and scope guards** wired as FastAPI dependencies: `get_current_user`,
   `get_current_active_superuser`, and a reusable `require_scopes(...)` factory.
 - **SQLite by default, PostgreSQL by env var.** The project runs with zero external
   services; point `DATABASE_URL` at PostgreSQL when you're ready.
 
 If you don't need authentication, start with `fastapi-domain-starter`. If you want
-PostgreSQL-first CRUD without auth, use `fastapi-psql-orm`.
+database-backed CRUD without auth, use `fastapi-sqlmodel`.
+
+<!-- fastkit:next-steps -->
 
 ## Project structure
 
@@ -31,6 +40,7 @@ PostgreSQL-first CRUD without auth, use `fastapi-psql-orm`.
 ├── README.md
 ├── pyproject.toml
 ├── requirements.txt
+├── requirements-dev.txt
 ├── alembic.ini
 ├── Dockerfile
 ├── .env                # local settings, git-ignored (generated)
@@ -46,13 +56,17 @@ PostgreSQL-first CRUD without auth, use `fastapi-psql-orm`.
 │       ├── main.py                 # FastAPI app entry point (lifespan)
 │       ├── core/
 │       │   ├── config.py           # pydantic-settings configuration
+│       │   ├── pagination.py       # Page[T] envelope, limit/offset parameters
+│       │   ├── rate_limit.py       # per-client limit for the anonymous auth routes
+│       │   ├── responses.py        # error_responses() for OpenAPI
 │       │   └── security.py         # argon2 hashing + JWT encode/decode
 │       ├── db/
-│       │   └── session.py          # engine + get_session dependency
+│       │   ├── session.py          # engine, get_session, atomic() transactions
+│       │   └── types.py            # UTCDateTime: timezone-aware UTC timestamps
 │       ├── api/
-│       │   ├── router.py           # aggregates health + every domain router
-│       │   ├── health.py           # GET /health
-│       │   └── deps.py             # session, current user, role/scope guards
+│       │   ├── router.py           # aggregates every domain router (addroute anchors)
+│       │   ├── health.py           # GET /health, GET /ready (app root)
+│       │   └── deps.py             # session, services, current user, guards
 │       ├── domains/
 │       │   ├── auth/               # login, refresh rotation, logout
 │       │   │   ├── models.py       # RefreshToken entity
@@ -69,21 +83,27 @@ PostgreSQL-first CRUD without auth, use `fastapi-psql-orm`.
 │       └── alembic/                # migration environment + versions/
 └── tests/
     ├── conftest.py
-    ├── test_health.py
     ├── test_auth.py
+    ├── test_config.py
+    ├── test_health.py
+    ├── test_login_hardening.py
+    ├── test_refresh_rotation.py
+    ├── test_timestamps.py
     └── test_users.py
 ```
 
 Each domain follows the same split: `router.py` (transport), `service.py`
-(business logic), `repository.py` (data access), `models.py` (tables), and
-`schemas.py` (API I/O). Add a new domain by mirroring that layout and
-registering its router in `src/app/api/router.py`.
+(business logic and transactions), `repository.py` (data access, never
+commits), `models.py` (tables), and `schemas.py` (API I/O). Add a new domain
+by mirroring that layout (or with `fastkit addroute <name>`) and registering
+its router in `src/app/api/router.py`, which is served under `/api/v1`.
 
 ## Running the app
 
 ```bash
-# create a virtualenv and install dependencies
-$ uv sync   # or: pip install -r requirements.txt
+# create a virtualenv and install dependencies (requirements-dev.txt adds
+# the test and lint tools to requirements.txt, which the Dockerfile installs)
+$ uv sync   # or: pip install -r requirements-dev.txt
 
 # launch the dev server
 $ bash scripts/run-server.sh
@@ -105,18 +125,35 @@ The Swagger "Authorize" button drives the same OAuth2 password flow as
 
 ## API endpoints
 
-| Method | Endpoint                    | Auth        | Description                          |
-|--------|-----------------------------|-------------|--------------------------------------|
-| GET    | `/api/v1/health`            | —           | Liveness probe                       |
-| POST   | `/api/v1/auth/register`     | —           | Create an account                    |
-| POST   | `/api/v1/auth/login`        | —           | OAuth2 password form → token pair    |
-| POST   | `/api/v1/auth/refresh`      | refresh tok | Rotate into a fresh token pair       |
-| POST   | `/api/v1/auth/logout`       | refresh tok | Revoke one refresh token             |
-| POST   | `/api/v1/auth/logout-all`   | access tok  | Revoke every session of the user     |
-| GET    | `/api/v1/users/me`          | access tok  | Current user's profile               |
-| PATCH  | `/api/v1/users/me`          | access tok  | Update the current user's profile    |
-| GET    | `/api/v1/users/me/scopes`   | scope `me`  | Scope-gated example route            |
-| GET    | `/api/v1/users`             | superuser   | Role-gated user listing              |
+Business routes are mounted under `API_V1_PREFIX` (`/api/v1`); the probes
+stay at the application root.
+
+| Method | Endpoint                    | Auth        | Description                               |
+|--------|-----------------------------|-------------|-------------------------------------------|
+| GET    | `/health`                   | —           | Liveness probe, no database access        |
+| GET    | `/ready`                    | —           | Readiness: `SELECT 1`, 503 when down      |
+| POST   | `/api/v1/auth/register`     | —           | Create an account (201 + `Location`)¹     |
+| POST   | `/api/v1/auth/login`        | —           | OAuth2 password form → token pair¹        |
+| POST   | `/api/v1/auth/refresh`      | refresh tok | Rotate into a fresh token pair¹           |
+| POST   | `/api/v1/auth/logout`       | refresh tok | Revoke one refresh token (204)            |
+| POST   | `/api/v1/auth/logout-all`   | access tok  | Revoke every session of the user (204)    |
+| GET    | `/api/v1/users/me`          | access tok  | Current user's profile                    |
+| PATCH  | `/api/v1/users/me`          | access tok  | Update only the fields sent               |
+| GET    | `/api/v1/users/me/scopes`   | scope `me`  | Scope-gated example route                 |
+| GET    | `/api/v1/users`             | superuser   | Paginated user listing (`limit`, `offset`)|
+| GET    | `/api/v1/users/{user_id}`   | superuser   | One user (404 when unknown)               |
+
+Token responses carry `access_token`, `refresh_token`, `token_type` and
+`expires_in` (seconds) with `Cache-Control: no-store`. A rejected refresh
+token answers 400 `{"error": "invalid_grant", ...}` as in RFC 6749; every 401
+carries `WWW-Authenticate: Bearer`. `PATCH /users/me` with
+`{"full_name": null}` clears the name. The user listing returns
+`{"items": [...], "total": ..., "limit": ..., "offset": ...}` ordered by id.
+Timestamps such as `created_at` are UTC and carry the offset (`...Z`).
+
+¹ Rate limited: `AUTH_RATE_LIMIT_REQUESTS` requests (10) per endpoint and
+client address every `AUTH_RATE_LIMIT_WINDOW_SECONDS` (60); over the budget
+the answer is `429 {"detail": "Too many requests"}` with `Retry-After`.
 
 ### Walkthrough
 
@@ -149,11 +186,13 @@ scopes:
 
 ```python
 from fastapi import Depends
+
 from src.app.api.deps import require_scopes
+
 
 @router.get("/reports", dependencies=[Depends(require_scopes("reports"))])
 def read_reports() -> list[str]:
-    ...
+    return ["monthly-revenue"]
 ```
 
 Scopes live on the user row as a comma-separated string and are copied into
@@ -164,12 +203,20 @@ permission model outgrows it.
 
 The app starts on SQLite (`sqlite:///./app.db`) and creates its tables on
 startup, so `pytest` and `uvicorn` both work with no setup. To move to
-PostgreSQL, set `DATABASE_URL` and run the migrations instead:
+PostgreSQL, set `DATABASE_URL` and run the migrations before the first start
+(the startup call then finds the tables and leaves them alone; on a database
+the app already created, run `alembic stamp head` once instead):
 
 ```bash
 $ export DATABASE_URL='postgresql+psycopg://postgres:postgres@localhost:5432/app_db'
 $ alembic upgrade head
 ```
+
+Timestamps are `TIMESTAMP WITH TIME ZONE` columns read back as UTC
+(`src/app/db/types.py`), so stored instants do not depend on the server's
+`TimeZone`. Migration `0002` converts the columns of databases created by an
+earlier version of this template; run it with the same server time zone the
+application used, so existing values keep their instant.
 
 A new migration after a model change:
 
@@ -187,7 +234,9 @@ $ pytest
 
 Tests use `httpx.AsyncClient` against an in-memory SQLite database, covering the
 register → login → me → refresh → logout flow plus the rejection paths
-(wrong password, malformed token, expired token, replayed refresh token).
+(wrong password, malformed token, expired token, token without a required
+claim, replayed refresh token), the dummy-hash login path, the rate limits, UTC
+timestamps, the paginated user listing, `/health` and `/ready`.
 
 ## Configuration
 
@@ -196,13 +245,40 @@ register → login → me → refresh → logout flow plus the rejection paths
 
 - **`SECRET_KEY`** signs every token. fastkit generated your local `.env` from
   `.env.example` with a unique key. `.env` is git-ignored; commit `.env.example`,
-  which keeps only a placeholder. With `ENVIRONMENT=production` the app refuses
-  to start while `SECRET_KEY` is still an example value. Leave it unset and a
-  random key is generated per process, which logs everyone out on restart.
+  which keeps only a placeholder. With any `ENVIRONMENT` other than
+  `development` (`staging`, `production`) the app refuses to start when
+  `SECRET_KEY` is unset, a public example value or shorter than 32 bytes. In
+  development an unset key falls back to a random key per process, which logs
+  everyone out on restart and differs between workers.
 - **`DATABASE_URL`** selects the database.
+
+`BACKEND_CORS_ORIGINS` takes comma-separated origins or a JSON list. `*` allows
+any origin, but then the app sends no credentials (cookies, `Authorization`
+headers), because browsers refuse that combination.
 
 Set `FIRST_SUPERUSER_EMAIL` and `FIRST_SUPERUSER_PASSWORD` to have a superuser
 seeded on startup.
+
+`AUTH_RATE_LIMIT_REQUESTS` and `AUTH_RATE_LIMIT_WINDOW_SECONDS` set the budget
+of the anonymous auth endpoints; `AUTH_RATE_LIMIT_ENABLED=false` turns the limit
+off. The counters live in each process, so with several workers or replicas
+the effective budget is multiplied by their number: back `RateLimiter` in
+`src/app/core/rate_limit.py` with a shared store (Redis, the `limits` package)
+for a hard limit. Behind a reverse proxy, start uvicorn with `--proxy-headers
+--forwarded-allow-ips=<proxy address>`, or every client shares the proxy's
+budget.
+
+## Logout and access tokens
+
+`/auth/logout` and `/auth/logout-all` revoke refresh tokens, so a logged-out
+session can never be refreshed. Access tokens are self-contained JWTs that
+are not looked up on each request: one issued before the logout keeps
+working until its `exp`, at most `ACCESS_TOKEN_EXPIRE_MINUTES` later. To
+narrow that window, lower `ACCESS_TOKEN_EXPIRE_MINUTES` (clients refresh more
+often). To cut access off immediately, check the token's `jti` against a
+revocation list (or a per-user "tokens valid after" timestamp) in
+`get_current_user` in `src/app/api/deps.py`; changing `SECRET_KEY` invalidates
+every token of every user at once.
 
 ## Project Origin
 

@@ -1,11 +1,11 @@
 # --------------------------------------------------------------------------
 # <new_route> domain models.
 # --------------------------------------------------------------------------
+import dataclasses
 
-from dataclasses import dataclass
 
-
-@dataclass
+@dataclasses.dataclass(frozen=True)
 class <entity_class>:
     id: int
     name: str
+    description: str | None = None

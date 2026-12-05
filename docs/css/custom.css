@@ -1,17 +1,3 @@
-.termynal-comment {
-    color: #4a968f;
-    font-style: italic;
-    display: block;
-}
-
-.termy [data-termynal] {
-    white-space: pre-wrap;
-}
-
-.termy .linenos {
-    display: none;
-}
-
 a.external-link::after {
     /* \00A0 is a non-breaking space
         to make the mark be on the same line as the link
@@ -68,4 +54,18 @@ a.internal-link::after {
 .user .count {
     font-size: 80%;
     text-align: center;
+}
+
+/* Copy button of code blocks: copy the commands of a console block, not
+   its "$ " prompts or its output. Material sets data-md-copying on the
+   code element while it reads innerText, which skips hidden elements. */
+.highlight code[data-md-copying] .gp,
+.highlight code[data-md-copying] .go {
+    display: none;
+}
+
+/* An output line also drops its line break (pymdownx line spans); kept as
+   a rule of its own so browsers without :has() still apply the one above. */
+.highlight code[data-md-copying] span[id^="__span-"]:has(> .go) {
+    display: none;
 }

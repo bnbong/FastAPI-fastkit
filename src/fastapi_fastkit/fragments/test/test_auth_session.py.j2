@@ -1,0 +1,322 @@
+{% include "header.j2" %}
+"""Cookie-session authentication.
+
+Every test runs on its own account store ({% if backend == "sql" %}an in-memory SQLite database{% elif backend == "mongo" %}a dict-backed fake of the MongoDB repository{% else %}a fresh in-memory store{% endif %}),
+so nothing touches a configured database and no network is used.
+"""
+
+import secrets
+import time
+from collections.abc import {% if backend == "sql" %}AsyncIterator, {% endif %}Callable, Iterator
+from typing import Any
+
+import pytest
+{% if backend == "mongo" %}
+from bson import ObjectId
+{% endif %}
+from fastapi import FastAPI, Request
+from fastapi.testclient import TestClient
+{% if rate_limit %}
+from limits import parse
+{% endif %}
+from pydantic import ValidationError
+{% if backend == "mongo" %}
+{% endif %}
+{% if backend == "sql" %}
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.pool import StaticPool
+{% endif %}
+
+{% set first_party = [
+    "from " ~ main_module ~ " import app",
+    "from " ~ settings_module ~ " import Settings, settings",
+    "from " ~ auth_module ~ ".service import DEMO_USER_EMAIL, DEMO_USER_PASSWORD",
+    "from " ~ auth_module ~ ".middleware import add_session_middleware",
+    "from " ~ auth_module ~ " import dependencies as auth_dependencies",
+] %}
+{% if backend != "memory" %}
+{% set first_party = first_party + ["from " ~ auth_module ~ ".models import User"] %}
+{% endif %}
+{% if backend == "sql" %}
+{% set first_party = first_party + [
+    "from " ~ auth_module ~ ".repository import UserRepository",
+    "from " ~ db_module ~ " import Base, get_db",
+] %}
+{% if create_tables %}
+{% set first_party = first_party + ["from " ~ auth_module ~ " import router as auth_routes"] %}
+{% endif %}
+{% elif backend == "mongo" %}
+{% set first_party = first_party + [
+    "from " ~ auth_module ~ ".dependencies import get_user_repository",
+    "from " ~ auth_module ~ ".repository import EmailAlreadyRegisteredError",
+] %}
+{% else %}
+{% set first_party = first_party + [
+    "from " ~ auth_module ~ ".dependencies import get_user_repository",
+    "from " ~ auth_module ~ ".repository import UserRepository",
+] %}
+{% endif %}
+{% if rate_limit %}
+{% set first_party = first_party + ["from " ~ pkg ~ ".rate_limiting import limiter"] %}
+{% endif %}
+{{ format_imports(first_party) }}
+
+REGISTER_URL = f"{settings.API_V1_PREFIX}/auth/register"
+LOGIN_URL = f"{settings.API_V1_PREFIX}/auth/login"
+LOGOUT_URL = f"{settings.API_V1_PREFIX}/auth/logout"
+ME_URL = f"{settings.API_V1_PREFIX}/users/me"
+
+EMAIL = "alice@example.com"
+PASSWORD = "correct-horse-battery"
+
+
+{% include "test/_auth_store_fixtures.j2" %}
+
+
+def register(
+    api: TestClient, email: str = EMAIL, password: str = PASSWORD
+) -> dict[str, Any]:
+    response = api.post(REGISTER_URL, json={"email": email, "password": password})
+    assert response.status_code == 201, response.text
+    registered: dict[str, Any] = response.json()
+    return registered
+
+
+def log_in(api: TestClient, email: str = EMAIL, password: str = PASSWORD) -> int:
+    response = api.post(LOGIN_URL, json={"email": email, "password": password})
+    return response.status_code
+
+
+def test_register_returns_201_with_location(api: TestClient) -> None:
+    response = api.post(
+        REGISTER_URL, json={"email": "Alice@Example.com", "password": PASSWORD}
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["email"] == EMAIL
+    assert "password" not in body and "hashed_password" not in body
+    assert response.headers["Location"].endswith(
+        f"{settings.API_V1_PREFIX}/users/{body['id']}"
+    )
+
+
+def test_duplicate_email_is_a_conflict(api: TestClient) -> None:
+    register(api)
+
+    response = api.post(REGISTER_URL, json={"email": EMAIL, "password": PASSWORD})
+
+    assert response.status_code == 409
+
+
+def test_login_sets_a_signed_session_cookie(api: TestClient) -> None:
+    register(api)
+
+    response = api.post(LOGIN_URL, json={"email": EMAIL, "password": PASSWORD})
+
+    assert response.status_code == 200
+    assert response.json()["email"] == EMAIL
+    cookie = response.headers["set-cookie"].lower()
+    assert "httponly" in cookie
+    assert "samesite=lax" in cookie
+    assert api.get(ME_URL).json()["email"] == EMAIL
+
+
+@pytest.mark.parametrize("email", [EMAIL, "nobody@example.com"])
+def test_wrong_credentials_get_401_with_challenge(api: TestClient, email: str) -> None:
+    register(api)
+
+    response = api.post(LOGIN_URL, json={"email": email, "password": "wrong-password"})
+
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Cookie"
+    assert response.json() == {"detail": "Incorrect email or password"}
+
+
+def test_protected_route_requires_a_session(api: TestClient) -> None:
+    response = api.get(ME_URL)
+
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Cookie"
+
+
+def test_forged_session_cookie_is_ignored(api: TestClient) -> None:
+    api.cookies.set("session", "forged-value")
+
+    assert api.get(ME_URL).status_code == 401
+
+
+def test_logout_returns_204_and_ends_the_session(api: TestClient) -> None:
+    register(api)
+    assert log_in(api) == 200
+
+    response = api.post(LOGOUT_URL)
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert api.get(ME_URL).status_code == 401
+
+
+def test_a_cookie_captured_before_logout_is_refused_afterwards(api: TestClient) -> None:
+    register(api)
+    assert log_in(api) == 200
+    captured = api.cookies.get("session")
+    assert captured
+
+    assert api.post(LOGOUT_URL).status_code == 204
+    api.cookies.clear()
+    api.cookies.set("session", captured)
+    response = api.get(ME_URL)
+
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Cookie"
+
+
+def test_logging_in_again_after_logout_works(api: TestClient) -> None:
+    register(api)
+    assert log_in(api) == 200
+    assert api.post(LOGOUT_URL).status_code == 204
+
+    assert log_in(api) == 200
+    assert api.get(ME_URL).status_code == 200
+
+
+def test_sessions_end_after_the_absolute_lifetime(
+    api: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    register(api)
+    login_time = time.time()
+    monkeypatch.setattr(auth_dependencies, "session_clock", lambda: login_time)
+    assert log_in(api) == 200
+
+    # Still active just before the limit (every request renews the cookie).
+    monkeypatch.setattr(
+        auth_dependencies,
+        "session_clock",
+        lambda: login_time + settings.SESSION_ABSOLUTE_MAX_AGE - 1,
+    )
+    assert api.get(ME_URL).status_code == 200
+
+    monkeypatch.setattr(
+        auth_dependencies,
+        "session_clock",
+        lambda: login_time + settings.SESSION_ABSOLUTE_MAX_AGE + 1,
+    )
+    response = api.get(ME_URL)
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Session expired"}
+
+
+@pytest.mark.parametrize(
+    ("environment", "secure"),
+    [("development", False), ("staging", True), ("production", True)],
+)
+def test_cookie_is_secure_unless_in_development(
+    monkeypatch: pytest.MonkeyPatch, environment: str, secure: bool
+) -> None:
+    monkeypatch.setattr(settings, "ENVIRONMENT", environment)
+    monkeypatch.setattr(settings, "SESSION_HTTPS_ONLY", False)
+    probe = FastAPI()
+    add_session_middleware(probe)
+
+    @probe.get("/start")
+    def start(request: Request) -> dict[str, str]:
+        request.session["probe"] = "1"
+        return {}
+
+    with TestClient(probe, base_url="https://testserver") as client:
+        header = client.get("/start").headers["set-cookie"]
+
+    attributes = {part.strip().lower() for part in header.split(";")[1:]}
+    assert "httponly" in attributes
+    assert "samesite=lax" in attributes
+    assert ("secure" in attributes) is secure
+
+
+def test_inactive_account_is_forbidden(
+    api: TestClient, deactivate: Callable[[str], None]
+) -> None:
+    user = register(api)
+    assert log_in(api) == 200
+
+    deactivate(str(user["id"]))
+
+    assert api.get(ME_URL).status_code == 403
+    assert log_in(api) == 403
+
+
+def test_demo_account_is_off_by_default(api: TestClient) -> None:
+    assert settings.ENABLE_DEMO_USERS is False
+    assert log_in(api, DEMO_USER_EMAIL, DEMO_USER_PASSWORD) == 401
+
+
+def test_demo_account_works_when_enabled(
+    api: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "ENABLE_DEMO_USERS", True)
+
+    assert log_in(api, DEMO_USER_EMAIL, "wrong-password") == 401
+    assert log_in(api, DEMO_USER_EMAIL, DEMO_USER_PASSWORD) == 200
+    assert api.get(ME_URL).json()["email"] == DEMO_USER_EMAIL
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_the_demo_address_cannot_be_registered(
+    api: TestClient, monkeypatch: pytest.MonkeyPatch, enabled: bool
+) -> None:
+    monkeypatch.setattr(settings, "ENABLE_DEMO_USERS", enabled)
+
+    response = api.post(
+        REGISTER_URL,
+        json={"email": DEMO_USER_EMAIL.title(), "password": "attacker-password"},
+    )
+
+    assert response.status_code == 409
+    if enabled:
+        assert log_in(api, DEMO_USER_EMAIL, DEMO_USER_PASSWORD) == 200
+        assert api.get(ME_URL).json()["full_name"] is None
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_outside_development_demo_users_are_refused(environment: str) -> None:
+    with pytest.raises(ValidationError, match=f"ENABLE_DEMO_USERS.*{environment}"):
+        make_settings(
+            ENVIRONMENT=environment,
+            SECRET_KEY=secrets.token_urlsafe(32),
+            ENABLE_DEMO_USERS=True,
+        )
+{% if rate_limit %}
+
+
+def test_login_has_a_stricter_rate_limit(api: TestClient) -> None:
+    attempts = parse(settings.RATE_LIMIT_AUTH).amount
+
+    statuses = [log_in(api, password="wrong-password") for _ in range(attempts)]
+
+    assert set(statuses) == {401}
+    assert log_in(api, password="wrong-password") == 429
+
+
+def test_registration_has_the_stricter_rate_limit(api: TestClient) -> None:
+    attempts = parse(settings.RATE_LIMIT_AUTH).amount
+
+    statuses = [
+        api.post(
+            REGISTER_URL, json={"email": f"user{n}@example.com", "password": PASSWORD}
+        ).status_code
+        for n in range(attempts)
+    ]
+    blocked = api.post(
+        REGISTER_URL, json={"email": "late@example.com", "password": PASSWORD}
+    )
+
+    assert set(statuses) == {201}
+    assert blocked.status_code == 429
+{% endif %}
+{% include "test/_auth_settings_tests.j2" %}

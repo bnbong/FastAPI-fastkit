@@ -5,7 +5,6 @@
 # --------------------------------------------------------------------------
 import os
 import re
-import tomllib
 import traceback
 from typing import Any, Dict, Optional
 
@@ -18,19 +17,33 @@ from rich.text import Text
 
 from fastapi_fastkit.core.settings import settings
 from fastapi_fastkit.utils.logging import debug_log, get_logger
+from fastapi_fastkit.utils.messages import emit
+
+# Moved to ``utils.project_meta`` (no click/rich); re-exported for callers
+# that import them from here.
+from fastapi_fastkit.utils.project_meta import (
+    FASTKIT_DESCRIPTION_MARKER as FASTKIT_DESCRIPTION_MARKER,
+)
+from fastapi_fastkit.utils.project_meta import (
+    FASTKIT_TOOL_SECTION as FASTKIT_TOOL_SECTION,
+)
+from fastapi_fastkit.utils.project_meta import (
+    _pyproject_marks_fastkit as _pyproject_marks_fastkit,
+)
+from fastapi_fastkit.utils.project_meta import (
+    _pyproject_text_marks_fastkit as _pyproject_text_marks_fastkit,
+)
+from fastapi_fastkit.utils.project_meta import is_fastkit_project as is_fastkit_project
+from fastapi_fastkit.utils.project_meta import (
+    read_fastkit_metadata as read_fastkit_metadata,
+)
+from fastapi_fastkit.utils.project_meta import read_project_name as read_project_name
+from fastapi_fastkit.utils.validation import EMAIL_REGEX
 
 logger = get_logger(__name__)
 
-# Email validation regex pattern
-REGEX = r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,7}\b"
-
-
-# Canonical identity markers used to distinguish FastAPI-fastkit-managed
-# projects from unrelated FastAPI projects in the user workspace. Kept as
-# module-level constants so templates, metadata injection, and detection
-# logic all reference the same strings.
-FASTKIT_DESCRIPTION_MARKER = "[FastAPI-fastkit templated]"
-FASTKIT_TOOL_SECTION = "fastapi-fastkit"  # the [tool.<this>] table key
+# Email validation regex pattern (defined in ``utils.validation``)
+REGEX = EMAIL_REGEX
 
 
 def get_optimal_console_size() -> tuple[int, int]:
@@ -107,6 +120,9 @@ def print_error(
     :param console: Rich console instance
     :param show_traceback: Whether to show stack trace in debug mode
     """
+    # Recorded instead of drawn while generation captures messages.
+    if emit("error", message, title):
+        return
     error_text = Text()
     error_text.append("❌ ", style="bold red")
     error_text.append(message)
@@ -148,6 +164,8 @@ def print_success(
     :param title: Title for the success panel
     :param console: Rich console instance
     """
+    if emit("success", message, title):
+        return
     success_text = Text()
     success_text.append("✨ ", style="bold yellow")
     success_text.append(message, style="bold green")
@@ -168,6 +186,8 @@ def print_warning(
     :param title: Title for the warning panel
     :param console: Rich console instance
     """
+    if emit("warning", message, title):
+        return
     warning_text = Text()
     warning_text.append("⚠️ ", style="bold yellow")
     warning_text.append(message)
@@ -186,6 +206,8 @@ def print_info(message: str, title: str = "Info", console: Console = console) ->
     :param title: Title for the info panel
     :param console: Rich console instance
     """
+    if emit("info", message, title):
+        return
     info_text = Text()
     info_text.append("ℹ ", style="bold blue")
     info_text.append(message)
@@ -226,7 +248,6 @@ def create_info_table(
         title_style="bold magenta",
         expand=False,  # Never expand to terminal width
         width=None,  # Let table size itself based on content
-        pad_edge=False,  # Reduce padding to save space
     )
 
     # Add columns with settings that prevent any truncation
@@ -249,7 +270,9 @@ def create_info_table(
 
     if data:
         for key, value in data.items():
-            table.add_row(str(key), str(value))
+            # Text, not markup: values such as ``uvicorn[standard]`` or a
+            # path with brackets print verbatim.
+            table.add_row(Text(str(key)), Text(str(value)))
 
     return table
 
@@ -272,119 +295,3 @@ def validate_email(ctx: Context, param: Any, value: Any) -> Any:
         print_error(f"Incorrect email address given: {e}")
         value = click.prompt(param.prompt)
         return validate_email(ctx, param, value)
-
-
-def is_fastkit_project(project_dir: str) -> bool:
-    """
-    Check if the project was created/managed by FastAPI-fastkit.
-
-    Detection precedence (any single match is sufficient):
-
-    1. ``pyproject.toml`` with ``[tool.fastapi-fastkit].managed = true``
-       (machine-readable marker; set by ``fastkit`` during project generation).
-    2. ``pyproject.toml`` ``[project].description`` contains the
-       ``[FastAPI-fastkit templated]`` marker (case-insensitive).
-    3. ``setup.py`` contains ``fastapi-fastkit`` (case-insensitive) — preserves
-       the legacy detection path for projects generated before the pyproject
-       marker existed.
-
-    :param project_dir: Path to the project directory
-    :return: True if the project was created with fastkit, False otherwise
-    """
-    if _pyproject_marks_fastkit(os.path.join(project_dir, "pyproject.toml")):
-        return True
-
-    setup_py = os.path.join(project_dir, "setup.py")
-    if os.path.exists(setup_py):
-        try:
-            with open(setup_py, "r", encoding="utf-8") as f:
-                content = f.read()
-            if FASTKIT_TOOL_SECTION in content.lower():
-                return True
-        except (OSError, UnicodeDecodeError):
-            pass
-
-    return False
-
-
-def _pyproject_marks_fastkit(pyproject_path: str) -> bool:
-    """Return True if ``pyproject.toml`` carries a FastAPI-fastkit marker.
-
-    Tries structured TOML parsing first (authoritative), falling back to a
-    plain-text scan if the file is malformed so detection still works on
-    hand-edited or partially written pyproject files.
-    """
-    if not os.path.exists(pyproject_path):
-        return False
-
-    try:
-        with open(pyproject_path, "rb") as f:
-            data = tomllib.load(f)
-    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError):
-        return _pyproject_text_marks_fastkit(pyproject_path)
-
-    tool_section = data.get("tool", {}).get(FASTKIT_TOOL_SECTION, {})
-    if isinstance(tool_section, dict) and tool_section.get("managed") is True:
-        return True
-
-    description = data.get("project", {}).get("description", "")
-    if (
-        isinstance(description, str)
-        and FASTKIT_DESCRIPTION_MARKER.lower() in description.lower()
-    ):
-        return True
-
-    return False
-
-
-def _pyproject_text_marks_fastkit(pyproject_path: str) -> bool:
-    """Fallback plain-text scan for malformed pyproject files."""
-    try:
-        with open(pyproject_path, "r", encoding="utf-8") as f:
-            content = f.read().lower()
-    except (OSError, UnicodeDecodeError):
-        return False
-
-    if f"[tool.{FASTKIT_TOOL_SECTION}]" in content:
-        return True
-    if FASTKIT_DESCRIPTION_MARKER.lower() in content:
-        return True
-    return False
-
-
-def read_fastkit_metadata(project_dir: str) -> Dict[str, Any]:
-    """Read the ``[tool.fastapi-fastkit]`` block of a generated project.
-
-    The block is the shared contract between generation (``init`` /
-    ``startdemo``) and the commands that operate on an existing project
-    (``runserver``, ``addroute``): it records the template, preset,
-    package manager, selected features and — most importantly — the
-    ``app_module`` entrypoint, so those commands no longer have to
-    re-derive the layout heuristically.
-
-    :param project_dir: Path to the generated project directory
-    :return: The metadata mapping, or an empty dict when the project has no
-        readable ``pyproject.toml`` / no fastkit block.
-    """
-    pyproject_path = os.path.join(project_dir, "pyproject.toml")
-    if not os.path.exists(pyproject_path):
-        return {}
-
-    try:
-        with open(pyproject_path, "rb") as f:
-            data = tomllib.load(f)
-    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
-        debug_log(
-            f"Could not read fastkit metadata from {pyproject_path}: {e}", "warning"
-        )
-        return {}
-
-    tool_section = data.get("tool", {})
-    if not isinstance(tool_section, dict):
-        return {}
-
-    metadata = tool_section.get(FASTKIT_TOOL_SECTION, {})
-    if not isinstance(metadata, dict):
-        return {}
-
-    return dict(metadata)

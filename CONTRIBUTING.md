@@ -21,17 +21,29 @@ This document will also be a good indicator for you to gain insight into the dir
 FastAPI-fastkit uses following stacks:
 
 - Python 3.12+
-- click 8.1.7+
+- click 8.2.0+
 - rich 13.9.2+
+- Jinja2 3.1+
 - pre-commit
 - pytest for testing
 - black for code formatting
 - isort for import sorting
 - mypy for static type checking
 
-### Current Source Structure (Version 1.X.X+)
+### Current Source Structure (Version 2.X.X+)
 
-![fastkit diagram](docs/img/fastkit_diagram.png)
+```
+src/fastapi_fastkit/
+├── cli.py                     # `fastkit` command group and the smaller commands
+├── commands/                  # init and startdemo
+├── backend/                   # interactive prompts, package managers, addroute, doctor, inspection
+├── catalog/                   # catalog.toml (levels, features, templates) and i18n overlays
+├── generation/                # prompt-free generate() used by the CLI and the web generator
+├── core/                      # settings and exceptions
+├── utils/                     # file I/O, platform and output helpers
+├── fragments/                 # Jinja2 fragments for init features
+└── fastapi_project_template/  # bundled templates; modules/ holds the files addroute writes
+```
 
 ### Quick Setup with Makefile
 
@@ -55,7 +67,8 @@ This single command will:
 - Install the package in development mode with all dev dependencies
 - Install documentation dependencies
 - Set up pre-commit hooks
-- Create a ready-to-use development environment
+
+The tests that start generated applications also need the `test-runtime` dependency group; without it they are skipped. Install it with `pip install --group test-runtime` (pip 25.1 or later). [Development setup](docs/en/contributing/development-setup.md) shows the same setup with pdm or uv.
 
 ### Manual Setup (Alternative)
 
@@ -111,7 +124,7 @@ Key commands for contributors:
 - `make serve-docs` - Serve documentation locally
 
 #### Translation
-- `make translate` - Translate documentation (supports LANG, PROVIDER, MODEL parameters)
+- `make translate` - Translate documentation (supports LANG and MODEL parameters)
 
 ### Development Workflow
 
@@ -234,14 +247,16 @@ When adding a new FastAPI template project, follow these guidelines:
 
 1. Directory Structure:
 
+A template needs at least `README.md-tpl`, `pyproject.toml-tpl` (with `fastapi` in `[project].dependencies`), a `main.py-tpl` that creates the `FastAPI` application (at the template root, in `src/` or in `src/app/`) and a `tests/` folder with a `test_*.py-tpl` module. Most templates also ship the files below (`fastapi-hello` deliberately ships only `main.py-tpl`, its tests, the requirements files, `README.md-tpl` and `.gitignore-tpl`):
+
 ```
 template-name/
 ├── src/
 │ ├── main.py-tpl
-│ ├── config/
-│ ├── models/
-│ ├── routes/
-│ └── utils/
+│ ├── api/
+│ ├── core/            # config.py-tpl, pagination.py-tpl, responses.py-tpl
+│ ├── crud/
+│ └── schemas/
 ├── tests/
 ├── scripts/
 ├── pyproject.toml-tpl
@@ -249,31 +264,41 @@ template-name/
 ├── README.md-tpl
 ├── .env.example-tpl
 ├── .gitattributes-tpl
-└── .gitignore-tpl
+├── .gitignore-tpl
+├── Dockerfile-tpl       # optional
+└── .dockerignore-tpl    # required with a Dockerfile
 ```
 
 2. File Extensions:
    - All Python source files must use `.py-tpl` extension
-   - Template files must include proper configuration files (`.env.example-tpl`, `.gitignore-tpl`, `.gitattributes-tpl`, etc.), never `.env-tpl` (fastkit generates `.env`)
+   - A template that reads settings ships `.env.example-tpl` (and `.gitattributes-tpl`), never `.env-tpl` (fastkit generates `.env`)
    - `.gitignore-tpl` must ignore `.env` and `.env.*` and keep `!.env.example`
 
 3. Dependencies:
-   - Declare dependencies in `pyproject.toml-tpl` (`requires-python = ">=3.12"`); no `setup.py-tpl`, no `FastAPI-fastkit` dependency
+   - Declare dependencies and tool settings in `pyproject.toml-tpl` (`requires-python = ">=3.12"`); no `setup.py-tpl` or `setup.cfg-tpl`, no `FastAPI-fastkit` dependency
    - Specify version numbers in requirements.txt
    - Use latest stable versions of dependencies
 
-See [Template Creation Guide](docs/en/contributing/template-creation-guide.md) for the full rules.
+4. API conventions:
+   - Business routes under `API_V1_PREFIX` (`/api/v1`), `GET /health` returning `{"status": "ok"}` at the root, paginated lists (`limit` / `offset`, `{"items", "total", "limit", "offset"}`), 201 with `Location`, 204 on delete, `XCreate` / `XUpdate` / `XRead` schemas
+   - `core/pagination.py-tpl` and `core/responses.py-tpl` identical to `fastapi_project_template/modules/core/`
+   - Every `ENVIRONMENT` except `development` (`staging`, `production`) refuses a missing, example, or shorter than 32-byte `SECRET_KEY`
+
+5. Catalog registration:
+   - Add a `[[templates]]` entry to `src/fastapi_fastkit/catalog/catalog.toml` and its translations to every `catalog/i18n/<lang>.toml` overlay (see the Template Creation Guide)
+
+See [Template Creation Guide](docs/en/contributing/template-creation-guide.md) for the full rules and the conventions checklist.
 
 ### Security Requirements
 
-1. Implementation Requirements:
+1. Implementation Requirements (for templates with settings, that is every template except `fastapi-hello`):
    - Environment variables management (`.env.example` committed, `.env` git-ignored)
-   - Basic authentication system
-   - CORS configuration
+   - Authentication where the template's purpose needs it
+   - CORS origins only from `BACKEND_CORS_ORIGINS`, with credentials off for `*`
    - Exception handling and logging
 
 2. Security Checks:
-   - All template code must pass `inspector.py` validation
+   - The template must pass the template inspection: `make inspect-template TEMPLATES="your-template-name"`
    - Include security middleware configurations
    - Follow security guidelines in SECURITY.md
 
@@ -313,12 +338,12 @@ Additionally, a **Weekly Template Inspection** runs every Wednesday to validate 
 - ⚡ No manual test file creation needed
 - 🛡️ Consistent quality standards applied
 
-**Comprehensive Test Coverage:**
-- ✅ **Project Creation**: Template copying and metadata injection
-- ✅ **Package Manager Support**: UV, PDM, Poetry, and PIP compatibility
-- ✅ **Virtual Environment**: Creation and dependency installation
-- ✅ **Project Structure**: File and directory validation
-- ✅ **FastAPI Integration**: Project identification and functionality
+**What the tests check:**
+- ✅ **Project Creation**: Every template is generated with `--no-venv`; metadata is injected and no placeholder is left
+- ✅ **Project Structure**: `README.md-tpl` and `pyproject.toml-tpl` exist, no `setup.py-tpl`, and the expected files and folders are generated
+- ✅ **Project Identification**: The generated project is recognised as a fastkit project
+
+These tests do not create a virtual environment or install anything. The template inspection (`make inspect-template`) installs the dependencies and runs the template's own tests.
 
 **Test Execution:**
 ```bash
@@ -385,11 +410,12 @@ $ fastkit startdemo your-template-name --package-manager pip
    ```bash
    make dev-check  # Must pass all checks
    ```
-   - [ ] All files use .py-tpl extension
-   - [ ] FastAPI-fastkit dependency included
+   - [ ] All Python files use the `.py-tpl` extension
+   - [ ] No FastAPI-fastkit dependency
+   - [ ] Template registered in `catalog.toml` and the `i18n/<lang>.toml` overlays
    - [ ] Security requirements met
    - [ ] Documentation complete
-   - [ ] inspector.py validation passes
+   - [ ] `make inspect-template TEMPLATES="your-template-name"` passes
    - [ ] All make dev-check tests pass
    - [ ] **Automatic template tests pass** (new templates tested automatically)
    - [ ] **Package manager compatibility verified** (tested with UV, PDM, Poetry, PIP)
@@ -409,218 +435,17 @@ For more detailed information about security requirements and project guidelines
 
 ## Contributing Translations
 
-FastAPI-fastkit documentation supports multiple languages. Contributing translations helps users worldwide.
+The documentation is published in seven languages: English (`en`), Korean (`ko`), Japanese (`ja`), Chinese (`zh`), Spanish (`es`), French (`fr`) and German (`de`). English in `docs/en/` is the source, and every page exists at the same path under `docs/<lang>/` in each language.
 
-### Supported Languages
+The [Translation Guide](docs/en/contributing/translation-guide.md) describes the whole process: what stays in English, the generated tables, the catalog overlays, the web generator page, the menu labels in `mkdocs.yml`, machine translation with `scripts/translate.py` (`make translate`), and the checks a translation must pass. Follow it rather than this file.
 
-- 🇬🇧 English (en) - Default
-- 🇰🇷 Korean (ko)
-- 🇯🇵 Japanese (ja)
-- 🇨🇳 Chinese (zh)
-- 🇪🇸 Spanish (es)
-- 🇫🇷 French (fr)
-- 🇩🇪 German (de)
-
-### Translation Setup
-
-#### 1. Install Dependencies
+Before opening a translation PR (with the `[DOCS]` tag), run the checks from the guide:
 
 ```bash
-pdm install -G docs -G translation
-# Or: pip install mkdocs mkdocs-material mkdocs-static-i18n openai anthropic
+python scripts/docs_blocks.py --check
+python -m pytest tests/test_docs tests/test_catalog -q
+mkdocs build --strict -d site
 ```
-
-#### 2. Set Up API Key
-
-Get an API key from OpenAI or Anthropic and set it as an environment variable:
-
-```bash
-export TRANSLATION_API_KEY="your-api-key-here"
-```
-
-#### 3. First-Time Setup (Maintainers Only)
-
-If this is the first time setting up the i18n structure:
-
-```bash
-./scripts/setup-i18n-structure.sh
-```
-
-This migrates existing English docs to `docs/en/` and creates language directories.
-
-### Translating Documentation
-
-#### Using Make Commands (Recommended)
-
-```bash
-# Translate all docs to all configured languages
-make translate
-
-# Translate to specific language
-make translate LANG=ko
-
-# Specify API provider and model
-make translate LANG=ko PROVIDER=github MODEL=gpt-4o-mini
-make translate LANG=ko PROVIDER=openai MODEL=gpt-4
-```
-
-#### Using Script Directly
-
-```bash
-# Translate all docs to Korean
-python scripts/translate.py --target-lang ko --api-provider openai
-
-# Translate specific files (paths relative to docs/en/)
-python scripts/translate.py --target-lang ko --files index.md user-guide/installation.md --api-provider openai
-
-# Translate without creating PR (for local testing)
-python scripts/translate.py --target-lang ko --no-pr --api-provider openai
-```
-
-#### Using GitHub Actions
-
-1. Go to repository → Actions → "Translate Documentation"
-2. Click "Run workflow"
-3. Select target language and options
-4. Wait for automated PR to be created
-5. Review and merge the translation
-
-### Translation Workflow
-
-1. **Write English documentation** in `docs/en/`
-2. **Test locally**: `mkdocs serve`
-3. **Commit English version** to main branch
-4. **Run translation script** or trigger GitHub Actions
-5. **Review PR**: Check formatting, technical terms, links
-6. **Merge** and deploy
-
-### Translation Quality Guidelines
-
-When reviewing translations:
-
-- ✅ Markdown formatting is preserved
-- ✅ Code blocks are unchanged
-- ✅ Technical terms are appropriate
-- ✅ Links work correctly
-- ✅ Grammar and spelling are correct
-
-### Manual Translation
-
-You can also translate manually:
-
-1. Copy file from `docs/en/` to `docs/{lang}/`
-2. Translate the content
-3. Create PR with `[DOCS]` tag
-
-### Adding New Languages
-
-To add support for a new language:
-
-1. **Update `scripts/translation_config.json`**:
-```json
-{
-  "code": "pt",
-  "name": "Portuguese",
-  "native_name": "Português",
-  "enabled": true
-}
-```
-
-2. **Update `mkdocs.yml`**:
-```yaml
-- locale: pt
-  name: Português
-  build: true
-```
-
-3. **Run translation**:
-```bash
-python scripts/translate.py --target-lang pt
-```
-
-### Translation System Architecture
-
-**Core Components:**
-
-- **`scripts/translate.py`**: AI-powered translation script
-  - Supports OpenAI GPT-4 and Anthropic Claude
-  - Preserves markdown formatting and code blocks
-  - Creates GitHub PRs automatically
-
-- **`scripts/setup-i18n-structure.sh`**: Migration tool
-  - Moves docs to language-specific directories
-  - Creates symbolic links for shared assets
-
-- **`scripts/translation_config.json`**: Configuration
-  - Language settings
-  - Translation options
-  - Quality check parameters
-
-- **`.github/workflows/translate-docs.yml`**: GitHub Actions workflow
-  - Automated translation on trigger
-  - Manual workflow dispatch
-
-**Directory Structure:**
-
-```
-docs/
-├── en/                    # English (source)
-├── ko/                    # Korean
-├── ja/                    # Japanese
-├── zh/                    # Chinese
-├── es/                    # Spanish
-├── fr/                    # French
-├── de/                    # German
-├── css/                   # Shared assets
-├── js/
-└── img/
-```
-
-### Troubleshooting
-
-**Import Error:**
-```bash
-pip install openai anthropic
-```
-
-**API Key Error:**
-```bash
-export TRANSLATION_API_KEY="your-key"
-```
-
-**Build Fails:**
-```bash
-# Ensure docs are in language directories
-ls -la docs/en/index.md
-```
-
-For detailed translation guidelines, see [Translation Guide](docs/en/contributing/translation-guide.md).
-
-### Updating Navigation Translations
-
-When you add new documentation pages, update navigation translations:
-
-**Option 1: Automatic Update (Recommended)**
-
-```bash
-# Update all language nav translations automatically
-python scripts/update_nav_translations.py
-
-# With AI translation for missing items
-python scripts/update_nav_translations.py --api-key "your-key"
-```
-
-**Option 2: Manual Update**
-
-Edit `mkdocs.yml` and add translations for each language under `nav_translations`:
-
-```yaml
-- locale: ko
-  nav_translations:
-    New Page Title: 새로운 페이지 제목
-```
-
-**Note:** Korean translations should be kept complete. Other languages use basic translations (Home, User Guide, Tutorial, etc.). Native speakers can contribute more detailed translations via PR.
 
 ## Additional note
 

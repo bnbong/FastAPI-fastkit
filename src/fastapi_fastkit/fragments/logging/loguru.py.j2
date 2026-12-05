@@ -1,0 +1,53 @@
+{% include "header.j2" %}
+"""Loguru as the single logging backend.
+
+:func:`setup_loguru` replaces Loguru's default sink with one honouring
+``LOG_LEVEL`` (environment or ``.env``) and routes the standard ``logging``
+module (uvicorn, SQLAlchemy, your own ``logging.getLogger`` calls) into
+Loguru, so every line comes out in one format. Log from application code
+with::
+
+    from loguru import logger
+
+    logger.info("order {} created", order_id)
+"""
+
+import inspect
+import logging
+import sys
+
+from loguru import logger
+
+from {{ settings_module }} import settings
+
+
+class InterceptHandler(logging.Handler):
+    """Forward standard ``logging`` records to Loguru (Loguru's own recipe)."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            level: str | int = logger.level(record.levelname).name
+        except ValueError:
+            level = record.levelno
+
+        # Find the caller that issued the record, so Loguru reports the
+        # original module and line instead of this handler.
+        frame, depth = inspect.currentframe(), 0
+        while frame and (depth == 0 or frame.f_code.co_filename == logging.__file__):
+            frame = frame.f_back
+            depth += 1
+
+        logger.opt(depth=depth, exception=record.exc_info).log(
+            level, record.getMessage()
+        )
+
+
+def setup_loguru() -> None:
+    """Send all logs through Loguru at ``settings.LOG_LEVEL``."""
+    logger.remove()
+    logger.add(sys.stderr, level=settings.LOG_LEVEL.upper(){% if serialize %}, serialize=True{% endif %})
+    logging.basicConfig(handlers=[InterceptHandler()], level=0, force=True)
+    for name in ("uvicorn", "uvicorn.access", "uvicorn.error"):
+        uvicorn_logger = logging.getLogger(name)
+        uvicorn_logger.handlers = []
+        uvicorn_logger.propagate = True

@@ -4,6 +4,8 @@
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 
+import pytest
+
 from fastapi_fastkit.backend.interactive.validators import (
     sanitize_custom_packages,
     validate_email_format,
@@ -81,6 +83,28 @@ class TestValidatePackageName:
 
         # then
         assert result is True
+
+    @pytest.mark.parametrize(
+        "package_name",
+        ["httpx~=0.27", "httpx[http2]~=0.27", "httpx~=0.27,<1", "httpx>=0.27,!=0.27.1"],
+    )
+    def test_valid_package_name_with_compatible_release(
+        self, package_name: str
+    ) -> None:
+        """Test validation of package names with ``~=`` and multiple clauses."""
+        # when
+        result = validate_package_name(package_name)
+
+        # then
+        assert result is True
+
+    def test_invalid_package_name_only_an_operator(self) -> None:
+        """Test validation fails when no name comes before ``~=``."""
+        # when
+        result = validate_package_name("~=0.27")
+
+        # then
+        assert result is False
 
     def test_invalid_package_name_empty_string(self) -> None:
         """Test validation fails for empty string."""
@@ -397,21 +421,38 @@ class TestValidateFeatureCompatibility:
         if warning:
             assert "Redis" in warning
 
-    def test_fastapi_users_without_database_warning(self) -> None:
-        """Test warning when FastAPI-Users selected without database."""
+    @pytest.mark.parametrize(
+        ("database", "selected"),
+        [
+            ("None", "no database"),
+            ("MongoDB", "database 'MongoDB'"),
+            ("Redis", "database 'Redis'"),
+        ],
+    )
+    def test_fastapi_users_without_sql_database_is_incompatible(
+        self, database: str, selected: str
+    ) -> None:
+        """FastAPI-Users is generated on SQLAlchemy only; other databases fail."""
         # given
         config = {
-            "database": {"type": "None"},
+            "database": {"type": database},
             "authentication": "FastAPI-Users",
         }
 
         # when
-        is_valid, warning = validate_feature_compatibility(config)
+        is_valid, message = validate_feature_compatibility(config)
 
         # then
-        assert is_valid is True
-        assert warning is not None
-        assert "FastAPI-Users requires a database" in warning
+        assert is_valid is False
+        assert message is not None
+        assert "'FastAPI-Users' needs a SQL database" in message
+        assert f"but {selected} is selected" in message
+
+    @pytest.mark.parametrize("database", ["PostgreSQL", "MySQL", "SQLite"])
+    def test_fastapi_users_with_sql_database_is_compatible(self, database: str) -> None:
+        config = {"database": {"type": database}, "authentication": "FastAPI-Users"}
+
+        assert validate_feature_compatibility(config) == (True, None)
 
     def test_fastapi_users_with_database_no_warning(self) -> None:
         """Test no warning when FastAPI-Users with database."""

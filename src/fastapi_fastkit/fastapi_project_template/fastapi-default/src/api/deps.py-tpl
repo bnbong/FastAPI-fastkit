@@ -1,0 +1,18 @@
+# --------------------------------------------------------------------------
+# Shared route dependencies
+# --------------------------------------------------------------------------
+from typing import Annotated
+
+from fastapi import Depends
+
+from src.crud.items import ItemStore, item_store
+
+
+def get_item_store() -> ItemStore:
+    """Return the item store (tests override this dependency)."""
+    return item_store
+
+
+# An endpoint that declares `store: ItemStoreDep` gets what get_item_store() returns.
+# https://fastapi.tiangolo.com/tutorial/dependencies/
+ItemStoreDep = Annotated[ItemStore, Depends(get_item_store)]

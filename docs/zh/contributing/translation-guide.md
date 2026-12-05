@@ -1,367 +1,153 @@
 # 翻译指南
 
-本指南说明如何为 FastAPI-fastkit 文档贡献翻译。
+本文档以七种语言发布：英语（`en`）、韩语（`ko`）、日语（`ja`）、中文（`zh`）、西班牙语（`es`）、法语（`fr`）和德语（`de`）。本页说明哪些内容需要翻译、哪些内容保留英文，如何翻译生成的表格、catalog 文本和网页生成器页面，以及测试如何检查译文。
 
-## 权威来源与翻译政策
+## 英文是源文本
 
-> **英文(`en`)是 FastAPI-fastkit 文档的权威来源。** 其他所有语言都是翻译目标,可能在某个版本或单个页面上落后于英文。
->
-> 当翻译页面与英文页面不一致时,**请以英文页面为准**,直到翻译跟上为止。翻译以贡献者达到的进度发布 —— 部分覆盖是正常且符合预期的。
+每个页面都先用英文写在 `docs/en/` 中。每种语言在 `docs/<lang>/` 下的相同路径都有对应的同一页面，例如 `docs/en/learn/generate.md` 对应 `docs/ko/learn/generate.md`。每个页面都要有全部七种语言的版本；添加或修改英文页面时，六种译文要在同一个拉取请求或紧接着的下一个拉取请求中跟进。
 
-与该政策相对应的用户视角说明是 [翻译状态](../reference/translation-status.md) 页面,它会列出每个语言的实际完成度,以及尚未翻译时 MkDocs 的呈现方式(简而言之:回退到英文)。
+如果某种语言缺少某个页面的文件，站点会在该语言的菜单中显示英文页面。请把这种情况视为有待填补的空缺，而不是正常状态。
 
-仓库根目录的 `CHANGELOG.md` 也保持英文,作为权威发布历史。如果某个语言提供了 `changelog.md` 页面,该页面应当链接或包含规范的英文 changelog,而不要单独维护一份翻译过的 changelog —— 除非将来项目政策做出明确调整。
+`CHANGELOG.md` 保持英文。每个 `docs/<lang>/changelog.md` 只包含 `\{!CHANGELOG.md!}`，用来引入英文文件。
 
-每次贡献翻译时,也请同步更新状态页中的表格,这样用户无需从语言切换器中猜测就能知道有哪些可用内容。
+## 保留英文的内容
 
-## 总览
+- 命令行打印或询问的所有内容：提问、消息、表格、帮助文本和其他输出。读者会拿页面与自己的终端进行对照。
+- 命令、选项、文件名、路径、代码、配置键和包名，无论是否位于代码块中。
+- 代码块。每个围栏代码块都与英文完全相同，包括其中的注释和示例输出。
+- `cli` 生成块（CLI 参考页面上的 `--help` 文本）和 `doctor-checks` 表格中的检查标题。脚本在每种语言中都以英文渲染它们。
+- 图片中的文字。图片是 `docs/img/` 中的共享文件，每种语言都使用同一张图片，因此请直接链接它，不要制作翻译版本的副本。
+- 链接目标和标题 id。有些标题以 `{#features}` 这样的 id 结尾，因为其他页面和重定向会链接到它。翻译标题文本，保留 id。示例项目页面上以模板 id 为标题的那些标题（`## fastapi-auth-jwt {#fastapi-auth-jwt}` 等）保持原样。
 
-FastAPI-fastkit 使用一套基于 AI 的自动化翻译系统,把文档翻译成多种语言。该系统会:
+需要翻译的是它们周围的正文、标题、提示框文本、链接文本以及每张图片的替代文本。相对链接保持原样：所有语言中的路径都相同。
 
-- 读取英文源文档
-- 使用 AI API(OpenAI 或 Anthropic)翻译内容
-- 将翻译结果保存到对应语言目录
-- 创建 GitHub Pull Request 以供评审
+## 生成块
 
-自动化只提供起点,合并前**仍需人工评审**。AI 生成的翻译在 PR 中应标记为「draft」,并由该语言的熟练使用者评审后再合入。
+有些表格由 catalog 和 CLI 生成。它们在页面中位于两行注释之间：
 
-## 支持的语言
-
-以下是文档站当前**会构建**的语言。仅仅配置了构建目标**并不**意味着该语言已被翻译 —— 真实完成度请参阅 [翻译状态](../reference/translation-status.md)。
-
-- 🇰🇷 韩文(ko)
-- 🇯🇵 日文(ja)
-- 🇨🇳 中文(zh)
-- 🇪🇸 西班牙文(es)
-- 🇫🇷 法文(fr)
-- 🇩🇪 德文(de)
-
-## 前置条件
-
-### 1. 安装翻译相关依赖
-
-```bash
-# Install using pip
-pip install openai anthropic
-
-# Or using pdm
-pdm install -G translation
+```markdown
+<!-- fastkit:generated levels -->
+...
+<!-- /fastkit:generated -->
 ```
 
-### 2. 配置 API key
+从英文页面复制这两行注释，并且绝不要翻译或编辑两行之间的内容。然后渲染你所翻译语言的块：
 
-您需要 OpenAI 或 Anthropic 任一家的 API key:
-
-```bash
-# For OpenAI
-export TRANSLATION_API_KEY="sk-..."
-
-# Or for Anthropic
-export TRANSLATION_API_KEY="sk-ant-..."
+```console
+$ python scripts/docs_blocks.py --lang ko
+$ python scripts/docs_blocks.py --check
 ```
 
-### 3. 安装 GitHub CLI(可选)
+catalog 块（`levels`、`features`、`rules`、`package-managers`、`examples`、`concepts`）从页面所属语言的 catalog 覆盖文件中获取文本，覆盖文件见下文。表格中固定的词语来自 `scripts/docs_blocks.py` 开头的 `HEADINGS` 表：列标题、`{when} needs {require}.` 这样的短句，以及列表的标点和连接方式（`separator`、`join_or`、`join_and`），这样日语等语言就可以去掉其两侧的空格。已翻译的语言需要一个条目，包含 `en` 的每个键和相同的 `{placeholders}`；没有条目的语言使用英文词语。`cli` 块和 `doctor-checks` 表格中的检查标题保持英文，因为它们是命令行自身的文本。
 
-用于自动创建 PR:
+## Catalog 覆盖文件 {#catalog-overlays}
 
-```bash
-# macOS
-brew install gh
+级别说明、功能的标签和简介、规则消息、概念标题以及 Next steps 的文本都来自 catalog。英文文本位于 `src/fastapi_fastkit/catalog/catalog.toml`；每种语言在 `src/fastapi_fastkit/catalog/i18n/<lang>.toml` 都有一个键相同的覆盖文件：
 
-# Linux
-curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
-sudo apt update
-sudo apt install gh
-
-# Authenticate
-gh auth login
+```toml title="src/fastapi_fastkit/catalog/i18n/ko.toml"
+[levels."hello"]
+label = "Hello"
+description = "main.py 하나에 엔드포인트 3개와 메모리 데이터가 들어 있고, 테스트도 함께 제공됩니다."
 ```
 
-## 使用方式
+覆盖文件为生成块和网页生成器页面提供文本。要查看所有需要翻译的键，请打印英文骨架：
 
-### 使用 Make 命令(推荐)
-
-运行翻译最便捷的方式:
-
-```bash
-# Translate all docs to all languages
-make translate
-
-# Translate to specific language
-make translate LANG=ko
-
-# Specify API provider and model
-make translate LANG=ko PROVIDER=openai MODEL=gpt-4
-make translate LANG=ko PROVIDER=github MODEL=gpt-4o-mini
+```console
+$ python -m fastapi_fastkit.catalog strings
+[levels."hello"]
+label = "Hello"
+description = "One main.py: 3 endpoints, in-memory data, tests."
+...
 ```
 
-### 直接使用脚本
+`tests/test_catalog` 检查的规则：
 
-#### 翻译全部文档
+- 覆盖文件要翻译骨架中的每一条文本，并且不能包含 catalog 中没有的键。
+- id、包名和 URL 绝不翻译，反引号中的代码片段与英文完全相同。
+- `{services}` 这样的占位符保留，名称不变。
+- 只有 `tests/test_catalog/test_overlays.py` 中列出的少数名称（例如 `Hello` 级别的标签）可以与英文相同。
 
-把全部文档翻译为所有支持的语言:
+## 网页生成器页面
 
-```bash
-python scripts/translate.py --api-provider openai
+`docs/<lang>/start/web-generator.md` 是英文页面的副本，其中只翻译以下内容：
+
+- H1 和介绍段落（保留 Pyodide 链接和 `fastkit init ... --no-venv` 代码片段）；
+- `<noscript>` 文本，保留 `<code>fastkit init</code>` 和链接的 `href`，并翻译链接文本；
+- `fkg-static` 段落的文本；
+- 隐藏的 `fkg-static-failed` 段落中的句子和链接文本，保留 `hidden`、class、`<code>fastkit init</code>` 和 `href`。
+
+front matter、`<div id="fastkit-generator" class="fkg" data-fkg-schema="1">` 这一行、每个标签以及 `<script>` 这一行都要逐字节保持不变，并且 `<div>` 内部不能有空行。
+
+页面自身的字符串位于 `docs/js/web-generator-strings/<lang>.json`：这是一个扁平的 `{"key": "text"}` 文件，使用 UTF-8 编码、LF 换行符和两个空格的缩进。每种语言的文件都与 `en.json` 拥有完全相同的键，顺序也相同，并且每条文本都保留英文文本中的 `{placeholder}` 名称（`{name}`、`{package}`、`{max}`、`{count}`、`{filename}`、`{version}`、`{commit}`）。文本中不包含 HTML。不要翻译 `fastkit`、`fastkit init`、`--author`、`--author-email`、`git config`、`Pyodide`、`MPL-2.0`、`PyPI`、`PowerShell`、`Ctrl+C` / `⌘C`、示例 `orjson, httpx>=0.28` 以及 `(_)` / `(-)`。`tests/test_docs/test_web_generator_page.py` 会检查键和占位符。
+
+## 导航标签
+
+菜单标签来自 `mkdocs.yml` 中的 `nav`。每种语言都在 `nav_translations` 下列出翻译后的标签：
+
+```yaml title="mkdocs.yml"
+        - locale: ko
+          name: 한국어
+          build: true
+          nav_translations:
+            Home: 홈
+            Web Generator: 웹 생성기
+            Start: 시작하기
 ```
 
-### 翻译为指定语言
+没有列出的标签会保持英文，因此已翻译的语言要列出 `nav` 中的每个栏目和页面标签；`tests/test_docs/test_locale_parity.py` 会检查这一点。英文 `nav` 新增标签时，要把它添加到每种已翻译的语言中。保持 `mkdocs.yml` 原有的换行符。
 
-仅翻译为韩文:
+## 机器翻译
 
-```bash
-python scripts/translate.py --target-lang ko --api-provider openai
+`scripts/translate.py` 把英文页面发送给 OpenAI API，并把结果写入 `docs/<lang>/` 下的相同路径。其他兼容 OpenAI 的 API 也可以使用：用 `--api-base-url` 传入它的地址。该脚本需要 `translation` 依赖组（`pdm install -G translation`），以及通过 `--api-key` 或 `TRANSLATION_API_KEY` 提供的 API 密钥。
+
+```console
+$ python scripts/translate.py --help
+usage: translate.py [-h] [--target-lang TARGET_LANG] [--api-provider {openai}]
+                    [--api-key API_KEY] [--api-base-url API_BASE_URL]
+                    [--model MODEL] [--no-pr] [--files FILES [FILES ...]]
+                    [--docs-dir DOCS_DIR] [--max-retries MAX_RETRIES]
+                    [--retry-delay RETRY_DELAY]
+                    [--request-delay REQUEST_DELAY]
+...
 ```
 
-### 翻译指定文件
+使用时请注意：
 
-只翻译特定的文档文件:
+- 不指定 `--files` 时，它会翻译 `docs/en/` 下的每个 `.md` 文件，并覆盖已有的译文。请用 `--files` 传入你要翻译的页面（相对于 `docs/en/` 的路径）。
+- 它从不翻译 `start/web-generator.md`（其规则见上文）和 `changelog.md`。
+- 代码块、生成块和 front matter 不会发送给 API，并以原样返回，保留文件原有的换行符。之后请运行 `python scripts/docs_blocks.py --lang <lang>`，以你的语言渲染生成块。
+- 如果某个页面无法翻译，例如返回结果丢失了代表代码的某一行占位符，脚本会先写入其他页面，然后以状态码 1 退出。
+- 不指定 `--no-pr` 时，它会用 `gh` 创建分支、提交、推送并打开拉取请求，然后切换到 `main`。要先在本地审阅文件，请传入 `--no-pr`。
+- 每一份机器翻译在合并之前都要由熟练掌握该语言的人审阅。
 
-```bash
-python scripts/translate.py \
-  --target-lang ko \
-  --files user-guide/installation.md user-guide/quick-start.md \
-  --api-provider openai
+`make translate LANG=ko MODEL=gpt-4o-mini` 运行同一个脚本。GitHub 上的“Translate Documentation”工作流会运行该脚本，渲染生成块，并打开拉取请求。
+
+## 翻译一种语言
+
+一种语言要么处于待翻译状态，仍保留旧的 1.x 页面，要么已经翻译完成。待翻译的语言列在 `tests/test_docs/docs_support.py` 的 `PENDING_LOCALES` 中。翻译一种语言的拉取请求要：
+
+1. 把 `docs/en/` 中的每个页面翻译到 `docs/<lang>/` 下的相同路径，包括每张图片的替代文本。
+2. 删除 `docs/<lang>/` 中没有对应英文页面的页面。它们的旧地址会重定向到新页面。
+3. 在 `scripts/docs_blocks.py` 的 `HEADINGS` 中添加该语言的条目，包含 `en` 的每个键。
+4. 用 `python scripts/docs_blocks.py --lang <lang>` 渲染生成块。
+5. 把该语言从 `PENDING_LOCALES` 中移除，让下面的检查对它生效。
+
+## 检查译文
+
+```console
+$ python scripts/docs_blocks.py --check
+$ python -m pytest tests/test_docs tests/test_catalog -q
+$ mkdocs build --strict -d site
 ```
 
-### 跳过 PR 创建
+对于每种不处于待翻译状态的语言，`tests/test_docs/test_locale_parity.py` 会把每个页面与英文页面进行比较，并指出出问题的页面和问题所在：
 
-翻译但不创建 GitHub PR:
+- 页面与 `docs/en/` 中的页面一一对应，不多也不少，并且 `changelog.md` 与英文文件完全一致；
+- 生成块相同且顺序相同，并且按该语言渲染，front matter 也相同；
+- 代码块相同，内容完全一致；
+- 标题层级相同且顺序相同，标题 id 相同，提示框和选项卡（`!!!`、`???`、`===`）及其类型也相同；
+- 图片相同且顺序相同，每张图片都有替代文本，链接目标也相同；
+- 每个指向 `#fragment` 的链接都能到达该语言页面中的某个标题；
+- 正文已翻译：与英文文本相同的页面无法通过检查，留有四个或更多单词的英文句子（表格之外）也无法通过。
 
-```bash
-python scripts/translate.py --target-lang ko --no-pr --api-provider openai
-```
-
-### 使用 Anthropic Claude
-
-使用 Anthropic 的 Claude 代替 OpenAI:
-
-```bash
-python scripts/translate.py \
-  --target-lang ko \
-  --api-provider anthropic \
-  --api-key "sk-ant-..."
-```
-
-## 目录结构
-
-完成翻译后,文档结构形如:
-
-```
-docs/
-├── en/                    # English (original)
-│   ├── index.md
-│   ├── user-guide/
-│   │   ├── installation.md
-│   │   ├── quick-start.md
-│   │   └── ...
-│   ├── tutorial/
-│   └── ...
-├── ko/                    # Korean
-│   ├── index.md
-│   ├── user-guide/
-│   └── ...
-├── ja/                    # Japanese
-├── zh/                    # Chinese
-├── es/                    # Spanish
-├── fr/                    # French
-├── de/                    # German
-├── css/                   # Shared assets
-├── js/                    # Shared assets
-└── img/                   # Shared assets
-```
-
-## 翻译工作流
-
-### 1. 用英文撰写文档
-
-所有文档都应先用英文写在 `docs/` 目录:
-
-```bash
-# Create new documentation
-vim docs/user-guide/new-feature.md
-```
-
-### 2. 运行翻译
-
-英文文档完成后,运行翻译脚本:
-
-```bash
-python scripts/translate.py --target-lang ko
-```
-
-### 3. 评审 Pull Request
-
-脚本会创建包含翻译结果的 Pull Request。评审时请:
-
-1. 检查 markdown 格式是否保留
-2. 核对技术术语是否处理得当
-3. 确认代码示例未被改动
-4. 检查与目标语言相关的具体问题
-
-### Changelog 政策
-
-- 仓库根目录的 `CHANGELOG.md` 保持英文。
-- 不要开启「把根 changelog 中的发布历史改写成其他语言」的翻译 PR。
-- 如果某个语言需要 changelog 页面,请把 `docs/<locale>/changelog.md` 视为规范英文 changelog 的包装页或入口页。
-
-### 4. 批准并合并(面向维护者)
-
-翻译核对完毕后:
-
-```bash
-gh pr review <pr-number> --approve
-gh pr merge <pr-number>
-```
-
-### 5. 部署文档
-
-文档站会自动重建,新增的翻译会随之上线。
-
-## 翻译配置
-
-编辑 `scripts/translation_config.json` 进行定制:
-
-```json
-{
-  "source_language": "en",
-  "target_languages": [
-    {
-      "code": "ko",
-      "name": "Korean",
-      "native_name": "한국어",
-      "enabled": true
-    }
-  ],
-  "translation_settings": {
-    "default_api_provider": "openai",
-    "batch_size": 5,
-    "preserve_formatting": true
-  },
-  "github_settings": {
-    "create_pr_by_default": true,
-    "branch_prefix": "translation"
-  }
-}
-```
-
-## 最佳实践
-
-### 源文档相关
-
-1. **使用清晰的语言**:让英文表达清楚、简洁,便于翻译
-2. **术语一致**:对技术术语保持一致
-3. **正确使用代码块**:始终在代码块上标明语言
-4. **链接核对**:内部链接都使用相对路径
-
-### 翻译评审相关
-
-1. **技术术语**:确认这些术语在目标语言下是否恰当
-2. **文化语境**:判断示例是否需要本地化
-3. **格式**:保留全部 markdown 格式
-4. **代码完整性**:确认代码块未被改动
-
-## 故障排查
-
-### 触发 API 限流
-
-如果触发 API 限流,可按更小的批次翻译:
-
-```bash
-# Translate only user guide
-python scripts/translate.py \
-  --target-lang ko \
-  --files user-guide/*.md
-```
-
-### 翻译质量问题
-
-若翻译质量不佳:
-
-1. 检查 API key 是否有效
-2. 换一家 AI provider 试试
-3. 把复杂文档拆成更小的章节
-4. 手动评审并修订翻译
-
-### GitHub PR 创建失败
-
-如果 PR 创建失败:
-
-```bash
-# Translate without PR
-python scripts/translate.py --target-lang ko --no-pr
-
-# Manually create PR
-git checkout -b translation/ko
-git add docs/ko/
-git commit -m "Add Korean translations"
-git push -u origin translation/ko
-gh pr create --title "Add Korean translations"
-```
-
-## 手动翻译
-
-也可以完全手动翻译:
-
-1. 把英文文件复制到目标语言目录:
-```bash
-mkdir -p docs/ko/user-guide
-cp docs/en/user-guide/installation.md docs/ko/user-guide/installation.md
-```
-
-2. 用您喜欢的编辑器编辑该文件
-3. 提交并创建 PR
-
-## 语言切换
-
-文档站顶部导航中包含语言切换器,用户可以:
-
-1. 点击语言选择器
-2. 选择心仪的语言
-3. 在翻译过的文档间浏览
-
-## 贡献新语言
-
-要新增一种语言:
-
-1. 编辑 `scripts/translation_config.json`:
-```json
-{
-  "code": "pt",
-  "name": "Portuguese",
-  "native_name": "Português",
-  "enabled": true
-}
-```
-
-2. 更新 `mkdocs.yml`:
-```yaml
-- locale: pt
-  name: Português
-  build: true
-```
-
-3. 运行翻译:
-```bash
-python scripts/translate.py --target-lang pt
-```
-
-## 需要帮助?
-
-- **Issues**:在 [GitHub Issues](https://github.com/bnbong/FastAPI-fastkit/issues) 反馈翻译问题
-- **Discussions**:在 [GitHub Discussions](https://github.com/bnbong/FastAPI-fastkit/discussions) 提问
-- **Contributing**:参见 [CONTRIBUTING.md](https://github.com/bnbong/FastAPI-fastkit/blob/main/CONTRIBUTING.md)
-
-## 翻译质量标准
-
-所有翻译都必须达到以下标准:
-
-- ✅ 保留全部 markdown 格式
-- ✅ 保持代码块原样不动
-- ✅ 妥善处理技术术语
-- ✅ 语法与拼写正确
-- ✅ 遵循目标语言的约定
-- ✅ 验证所有链接可用
-
-感谢您为 FastAPI-fastkit 的翻译工作贡献力量!🌍
+如果某个链接指向的页面既不存在于你的语言中，也不存在于英文中，严格模式的构建就会失败。请打开所构建的你的语言的页面，检查菜单标签、生成的表格和网页生成器页面。

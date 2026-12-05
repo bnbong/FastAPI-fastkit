@@ -1,0 +1,317 @@
+# --------------------------------------------------------------------------
+# DATABASE_URL selects the database: URL normalisation, engine options per
+# backend, the message for a missing driver, and the TEST_DATABASE_URL
+# guard. No server is contacted.
+# --------------------------------------------------------------------------
+import os
+import subprocess
+import sys
+import traceback
+from pathlib import Path
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.engine import Dialect, make_url
+from sqlalchemy.schema import CreateTable
+
+from src.app.core.config import settings
+from src.app.db import session as db_session
+from src.app.db.session import (
+    CONNECT_TIMEOUT_SECONDS,
+    POOL_RECYCLE_SECONDS,
+    create_engine,
+    engine_options,
+)
+from src.app.db.url import async_database_url
+from src.app.domains.items.models import Item
+from tests.conftest import is_disposable_test_database
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+POSTGRES = "postgresql+asyncpg://app:secret@db:5432/app"
+MYSQL = "mysql+asyncmy://app:secret@db:3306/app"
+#: Pieces of a password that no error message or traceback may contain.
+PASSWORD_PIECES = ("Pw1", "S3cr3t")
+
+
+@pytest.mark.parametrize(
+    ("raw", "drivername"),
+    [
+        ("sqlite+aiosqlite:///./app.db", "sqlite+aiosqlite"),
+        ("sqlite:///./app.db", "sqlite+aiosqlite"),
+        ("postgresql://app:secret@db/app", "postgresql+asyncpg"),
+        ("postgres://app:secret@db/app", "postgresql+asyncpg"),
+        ("postgresql+psycopg://app:secret@db/app", "postgresql+psycopg"),
+        ("mysql://app:secret@db/app", "mysql+asyncmy"),
+        ("mysql+aiomysql://app:secret@db/app", "mysql+aiomysql"),
+        ("mariadb://app:secret@db/app", "mariadb+asyncmy"),
+    ],
+)
+def test_url_gets_an_async_driver(raw: str, drivername: str) -> None:
+    url = async_database_url(raw)
+
+    assert url.drivername == drivername
+
+
+def test_url_keeps_credentials_host_and_database() -> None:
+    url = async_database_url("postgres://app:p%40ss@db:6543/shop?ssl=require")
+
+    assert (url.username, url.password, url.host, url.port, url.database) == (
+        "app",
+        "p@ss",
+        "db",
+        6543,
+        "shop",
+    )
+    assert url.query == {"ssl": "require"}
+
+
+@pytest.mark.parametrize(
+    ("raw", "suggestion"),
+    [
+        ("postgresql+psycopg2://app:secret@db/app", "postgresql+asyncpg"),
+        ("mysql+pymysql://app:secret@db/app", "mysql+asyncmy"),
+        ("sqlite+pysqlite:///./app.db", "sqlite+aiosqlite"),
+    ],
+)
+def test_sync_drivers_are_refused_with_the_async_alternative(
+    raw: str, suggestion: str
+) -> None:
+    with pytest.raises(ValueError, match="not an async driver") as excinfo:
+        async_database_url(raw)
+
+    assert suggestion in str(excinfo.value)
+    assert "secret" not in str(excinfo.value)
+
+
+@pytest.mark.parametrize(
+    "raw", ["oracle+oracledb://app:secret@db/app", "not a url with secret"]
+)
+def test_unsupported_or_malformed_urls_are_refused(raw: str) -> None:
+    with pytest.raises(ValueError, match="DATABASE_URL") as excinfo:
+        async_database_url(raw)
+
+    assert "secret" not in str(excinfo.value)
+
+
+@pytest.mark.parametrize(
+    ("raw", "password"),
+    [
+        ("postgresql://app:Pw1%40S3%3Acr%2Fe%25t@db:5432/app", "Pw1@S3:cr/e%t"),
+        # Without an "@" after them, ":" and "/" need no encoding.
+        ("mysql://app:Pw1:S3/cr3t@db:3306/app", "Pw1:S3/cr3t"),
+    ],
+)
+def test_special_characters_in_the_password_survive(raw: str, password: str) -> None:
+    url = async_database_url(raw)
+
+    assert (url.password, url.host, url.database) == (password, "db", "app")
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        # An unencoded "@" ends the password; the rest becomes the host...
+        "postgresql://app:Pw1@S3cr3t@db:5432/app",
+        # ... or, with a ":" after it, a port that is not a number...
+        "postgresql://app:Pw1@x:S3cr3t@db/app",
+        "mysql://app:Pw1/x@S3cr3t@db/app",
+        "postgresql://app:Pw1%@S3cr3t@db/app",
+        # ... or the host and the database name.
+        "postgresql://app:Pw1:x@S3cr3t/y@db:5432/app",
+    ],
+)
+def test_unencoded_at_signs_in_the_password_are_refused_quietly(raw: str) -> None:
+    with pytest.raises(ValueError, match="%40") as excinfo:
+        async_database_url(raw)
+
+    printed = "".join(traceback.format_exception(excinfo.value))
+    assert excinfo.value.__cause__ is None
+    for piece in PASSWORD_PIECES:
+        assert piece not in printed
+
+
+def test_sqlite_paths_may_contain_at_signs() -> None:
+    url = async_database_url("sqlite:////srv/me@host/app.db")
+
+    assert url.database == "/srv/me@host/app.db"
+
+
+def _run(env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
+    """Run ``python *args`` in the project with ``env`` added."""
+    return subprocess.run(
+        [sys.executable, *args],
+        cwd=PROJECT_ROOT,
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize(
+    "command",
+    [("-c", "import src.app.main"), ("-m", "alembic", "upgrade", "head")],
+)
+def test_a_malformed_database_url_never_reaches_the_output(
+    command: tuple[str, ...],
+) -> None:
+    result = _run({"DATABASE_URL": "postgresql://app:Pw1@x:S3cr3t@db/app"}, *command)
+
+    assert result.returncode != 0
+    assert "DATABASE_URL is not a valid database URL" in result.stderr
+    for piece in PASSWORD_PIECES:
+        assert piece not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("raw", "allowed"),
+    [
+        ("sqlite+aiosqlite://", True),
+        ("sqlite+aiosqlite:///:memory:", True),
+        ("sqlite+aiosqlite:///file:shop?mode=memory&cache=shared&uri=true", True),
+        ("sqlite+aiosqlite:///./app_test.db", True),
+        ("sqlite+aiosqlite:///./app.db", False),
+        ("sqlite+aiosqlite:///./app_test/app.db", False),
+        ("postgresql+asyncpg://app:secret@db/app_test", True),
+        ("postgresql+asyncpg://app:secret@db/app", False),
+        ("mysql+asyncmy://app:secret@db/test_app", False),
+    ],
+)
+def test_only_disposable_databases_can_be_test_databases(
+    raw: str, allowed: bool
+) -> None:
+    assert is_disposable_test_database(async_database_url(raw)) is allowed
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["sqlite+aiosqlite:///./app.db", "postgresql+asyncpg://app:S3cr3t@db/app"],
+)
+def test_the_application_database_is_refused_as_test_database(raw: str) -> None:
+    result = _run(
+        {"TEST_DATABASE_URL": raw},
+        *("-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"),
+    )
+
+    assert result.returncode == pytest.ExitCode.USAGE_ERROR
+    assert "must be in-memory SQLite or name a database ending in '_test'" in (
+        result.stderr
+    )
+    assert "S3cr3t" not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("raw", ["sqlite+aiosqlite:///./app.db", "sqlite+aiosqlite://"])
+def test_sqlite_gets_no_pool_or_server_options(raw: str) -> None:
+    assert engine_options(raw) == {"echo": settings.DB_ECHO}
+
+
+@pytest.mark.parametrize(
+    ("raw", "connect_args"),
+    [
+        (POSTGRES, {"timeout": CONNECT_TIMEOUT_SECONDS}),
+        (
+            "postgresql+psycopg://app:secret@db/app",
+            {"connect_timeout": CONNECT_TIMEOUT_SECONDS},
+        ),
+        (MYSQL, {"connect_timeout": CONNECT_TIMEOUT_SECONDS}),
+        (
+            "mysql+aiomysql://app:secret@db/app",
+            {"connect_timeout": CONNECT_TIMEOUT_SECONDS},
+        ),
+    ],
+)
+def test_server_databases_get_a_checked_sized_pool(
+    raw: str, connect_args: dict[str, int]
+) -> None:
+    assert engine_options(raw) == {
+        "echo": settings.DB_ECHO,
+        "pool_pre_ping": True,
+        "pool_size": settings.DB_POOL_SIZE,
+        "max_overflow": settings.DB_MAX_OVERFLOW,
+        "pool_recycle": POOL_RECYCLE_SECONDS,
+        "connect_args": connect_args,
+    }
+
+
+def test_pool_sizes_come_from_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "DB_POOL_SIZE", 20)
+    monkeypatch.setattr(settings, "DB_MAX_OVERFLOW", 0)
+
+    options = engine_options(MYSQL)
+
+    assert (options["pool_size"], options["max_overflow"]) == (20, 0)
+
+
+async def test_sqlite_engine_enforces_foreign_keys() -> None:
+    engine = create_engine("sqlite+aiosqlite://")
+    try:
+        async with engine.connect() as connection:
+            enabled = (await connection.execute(text("PRAGMA foreign_keys"))).scalar()
+    finally:
+        await engine.dispose()
+
+    assert enabled == 1
+
+
+@pytest.mark.parametrize(
+    ("raw", "module", "extra"),
+    [(POSTGRES, "asyncpg", "postgresql"), (MYSQL, "asyncmy", "mysql")],
+)
+def test_missing_driver_names_the_install_command(
+    monkeypatch: pytest.MonkeyPatch, raw: str, module: str, extra: str
+) -> None:
+    # A None entry makes ``import <module>`` fail as if it were not installed.
+    monkeypatch.setitem(sys.modules, module, None)
+
+    with pytest.raises(RuntimeError, match=f"uv sync --extra {extra}") as excinfo:
+        create_engine(raw)
+
+    assert "secret" not in str(excinfo.value)
+
+
+def test_other_import_errors_are_not_disguised(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _broken(*_: object, **__: object) -> None:
+        raise ModuleNotFoundError("No module named 'ssl'", name="ssl")
+
+    monkeypatch.setattr(db_session, "create_async_engine", _broken)
+
+    with pytest.raises(ModuleNotFoundError, match="ssl"):
+        create_engine(POSTGRES)
+
+
+def server_dialect(url: str) -> Dialect:
+    """The SQLAlchemy dialect of ``url``; its driver need not be installed."""
+    return make_url(url).get_dialect()()
+
+
+@pytest.mark.parametrize(
+    ("dialect", "expected"),
+    [
+        (
+            server_dialect(MYSQL),
+            ["VARCHAR(128)", "VARCHAR(512)", "DOUBLE", "DATETIME(6)"],
+        ),
+        (
+            server_dialect(POSTGRES),
+            [
+                "VARCHAR(128)",
+                "VARCHAR(512)",
+                "DOUBLE PRECISION",
+                "TIMESTAMP WITH TIME ZONE",
+            ],
+        ),
+    ],
+)
+def test_items_table_compiles_for_server_databases(
+    dialect: Dialect, expected: list[str]
+) -> None:
+    # MySQL refuses VARCHAR without a length and FLOAT is single precision.
+    ddl = str(CreateTable(Item.__table__).compile(dialect=dialect))  # type: ignore[attr-defined]
+
+    for column_type in expected:
+        assert column_type in ddl

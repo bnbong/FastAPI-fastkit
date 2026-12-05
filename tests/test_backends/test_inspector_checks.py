@@ -403,6 +403,24 @@ class TestDependencyFreshnessCheck:
         # then
         assert ctx.warnings == []
 
+    def test_dev_requirements_pins_are_checked(self, tmp_path: Path) -> None:
+        # given: a template whose dev pins live in requirements-dev.txt-tpl
+        ctx = make_context(tmp_path, requirements="fastapi==0.115.8\n", pyproject=None)
+        (ctx.template_path / "requirements-dev.txt-tpl").write_text(
+            "-r requirements.txt\n# tools\npytest==8.0.0\n"
+        )
+
+        # when
+        with patch.object(
+            freshness, "fetch_latest_version", return_value="9.1.0"
+        ) as mock_fetch:
+            freshness.check_dependency_freshness(ctx)
+
+        # then
+        looked_up = sorted(call.args[0] for call in mock_fetch.call_args_list)
+        assert looked_up == ["fastapi", "pytest"]
+        assert any(warning.startswith("pytest is 1 major") for warning in ctx.warnings)
+
     def test_network_failure_is_skipped(self, tmp_path: Path) -> None:
         # given
         ctx = make_context(tmp_path, requirements="fastapi==0.115.8\n", pyproject=None)

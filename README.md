@@ -1,5 +1,5 @@
 <p align="center">
-    <img align="top" width="70%" src=".github/fastkit_general_logo.png" alt="FastAPI-fastkit"/>
+    <img align="top" width="70%" src="https://raw.githubusercontent.com/bnbong/FastAPI-fastkit/main/.github/fastkit_general_logo.png" alt="FastAPI-fastkit"/>
 </p>
 <p align="center">
 <em><b>FastAPI-fastkit</b>: Fast, easy-to-use starter kit for new users of Python and FastAPI</em>
@@ -12,7 +12,7 @@
     <img src="https://img.shields.io/github/v/release/bnbong/FastAPI-fastkit" alt="GitHub Release">
 </a>
 <a href="https://codecov.io/gh/bnbong/FastAPI-fastkit" >
-    <img src="https://codecov.io/gh/bnbong/FastAPI-fastkit/graph/badge.svg?token=WS0B6WWD8K"/>
+    <img src="https://codecov.io/gh/bnbong/FastAPI-fastkit/graph/badge.svg?token=WS0B6WWD8K" alt="Code coverage"/>
 </a>
 <a href="https://pepy.tech/project/fastapi-fastkit">
     <img src="https://static.pepy.tech/personalized-badge/fastapi-fastkit?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads" alt="PyPI Downloads">
@@ -21,197 +21,121 @@
 
 ---
 
-This project was created to speed up the configuration of the development environment needed to develop Python-based web apps for new users of Python and [FastAPI](https://github.com/fastapi/fastapi).
+FastAPI-fastkit creates [FastAPI](https://github.com/fastapi/fastapi) projects with working code and tests. Five levels lead from a single `main.py` of three endpoints to a production layout with a database, authentication, CI and Docker, each building on the one before. The code of every level explains itself: comments link the FastAPI documentation page behind each concept, and every project ends with a list of next steps.
 
-This project was inspired by the `SpringBoot initializer` & Python Django's `django-admin` CLI operation.
+**Documentation:** <https://bnbong.github.io/FastAPI-fastkit/> (English, 한국어, 日本語, 中文, Español, Français, Deutsch)
 
-## Key Features
+## Try it in your browser
 
-- **⚡ Immediate FastAPI project creation** : Super-fast FastAPI workspace & project creation via CLI, inspired by `django-admin` feature of [Python Django](https://github.com/django/django)
-- **✨ Interactive project builder**: Guided step-by-step feature selection for databases, authentication, caching, monitoring, and more with auto-generated code
-- **🎨 Prettier CLI output** : Beautiful CLI experience powered by [rich library](https://github.com/Textualize/rich)
-- **📋 Standards-based FastAPI project templates** : Templates follow Python standards and common FastAPI patterns.
-- **🔍 Automated template quality assurance** : Weekly automated testing ensures all templates remain functional and up-to-date
-- **🚀 Multiple project templates** : Choose from various pre-configured templates for different use cases (async CRUD, Docker, PostgreSQL, etc.)
-- **📦 Multiple package manager support** : Choose your preferred Python package manager (pip, uv, pdm, poetry) for dependency management
-- **🧾 Reproducible project configs** : Save an interactive session to a `.json` / `.toml` / `.yaml` file and replay it with `fastkit init --config`
-- **🏷️ Self-describing projects** : Every generated project records its template, preset, package manager, entrypoint and selected features in a `[tool.fastapi-fastkit]` block that `runserver` and `addroute` read back
+The [web generator](https://bnbong.github.io/FastAPI-fastkit/start/web-generator/) works like Spring Initializr: choose a level, a database and features, watch the file list change, and download the project as a zip file. It runs the fastkit generator itself in your browser through [Pyodide](https://pyodide.org/), so nothing you enter is sent anywhere. The zip holds the same files as the `fastkit init ... --no-venv` command that the page shows next to the form.
 
-## Installation
+![The web generator with the domain level, SQLite and JWT authentication chosen: the customise form on the left; on the right the file list of 52 files with the auth package open, the matching fastkit init command and the Generate and download button](https://raw.githubusercontent.com/bnbong/FastAPI-fastkit/main/docs/img/2.0/web-generator-customise.png)
 
-Install `FastAPI-fastkit` in your Python environment.
+After the download, the page lists the next steps for this project and what each selected feature added: its files, its settings and a link to the documentation.
+
+![The web generator after the download: shop.zip downloaded with 52 files, the numbered Next steps from cd shop to fastkit init --level production, and the Selected features section for the SQLite database](https://raw.githubusercontent.com/bnbong/FastAPI-fastkit/main/docs/img/2.0/web-generator-result.png)
+
+You still need Python on your machine to run the project. [Web generator](https://bnbong.github.io/FastAPI-fastkit/start/web-generator/) in the documentation describes every choice on the page.
+
+## Install
+
+fastkit needs Python 3.12 or later. Install it with pip into a virtual environment, or with uv as a tool of its own:
 
 ```console
-$ pip install FastAPI-fastkit
+$ pip install fastapi-fastkit
+$ uv tool install fastapi-fastkit
 ```
 
+When uv is installed, fastkit uses it for the projects it creates; otherwise it uses pip. pdm and Poetry are also supported. [Installation](https://bnbong.github.io/FastAPI-fastkit/start/installation/) covers each option.
 
-## Usage
+## Create a project
 
-- Global options
-  - `--help`: Show help
-  - `--version`: Show version
-  - `--debug/--no-debug`: Toggle debug mode
+`fastkit init` asks for a project name and a level, shows a summary, creates the project and installs its dependencies. Type a project name and press Enter at every other question to get the `hello` level: one `main.py` with three endpoints and a test for each. The run ends with a Next steps panel, and the project's `README.md` lists the steps for a fresh checkout.
 
-### Create a new FastAPI project
+![Terminal running fastkit init: the project name shop, the Levels table, the Project summary and the Next steps panel](https://raw.githubusercontent.com/bnbong/FastAPI-fastkit/main/docs/img/2.0/generate-init-dialogue.svg)
+
+In scripts and CI, pass every choice as an option and nothing is asked:
+
 ```console
-fastkit init [OPTIONS]
-```
-> [!TIP]
-> Scaffolds an empty FastAPI project, creates a virtual environment, installs dependencies
-
-- Key options:
-  - `--project-name`, `--author`, `--author-email`, `--description`
-  - `--package-manager` [pip|uv|pdm|poetry]
-  - `--config <path>`: create the project from a saved config file (`.json` / `.toml`, and `.yaml` when PyYAML is installed) with no prompts
-  - `--save-config <path>`: with `--interactive`, record the answers for later reuse
-  - `--dry-run`: print the files and packages that would be created, write nothing
-  - `--no-venv`: skip virtual environment creation (implies `--no-install`)
-  - `--no-install`: skip dependency installation
-  - `--yes` / `-y`: skip the "Overwrite these files?" confirmation when deploying in place
-  - Stack selection: `minimal` | `standard` | `full` (interactive)
-
-### Create a project with interactive mode
-```console
-fastkit init --interactive
-```
-> [!TIP]
-> Guided step-by-step project setup with intelligent feature selection
-
-- Features:
-  - **Architecture preset**: `minimal` | `single-module` | `classic-layered` | `domain-starter` (default)
-  - **Database selection**: PostgreSQL, MySQL, MongoDB, Redis, SQLite
-  - **Authentication**: JWT, OAuth2, FastAPI-Users, Session-based
-  - **Background tasks**: Celery, Dramatiq
-  - **Caching**: Redis, fastapi-cache2
-  - **Monitoring**: Loguru, OpenTelemetry, Prometheus
-  - **Testing**: Basic (pytest), Coverage, Advanced (with faker, factory-boy)
-  - **Utilities**: CORS, Rate-Limiting, Pagination, WebSocket
-  - **Logging**: structured JSON logging with a request-id middleware
-  - **Migrations**: Alembic (async env, baseline revision)
-  - **Tooling**: ruff, pre-commit, GitHub Actions, devcontainer, Makefile (multi-select)
-  - **Deployment**: Docker, docker-compose with auto-generated configs
-  - **Package manager**: pip, uv, pdm, poetry
-  - **Custom packages**: Add your own dependencies
-- Auto-generates (varies by preset - see [the matrix](https://bnbong.github.io/FastAPI-fastkit/reference/preset-feature-matrix/) for details):
-  - `main.py` regenerated from selected features for `minimal` / `single-module`; preserved as-shipped for `classic-layered` / `domain-starter`
-  - Database and authentication configuration files at preset-specific paths
-  - Docker deployment files (`Dockerfile`, `docker-compose.yml`) with the preset's correct uvicorn entrypoint
-  - Test configuration (pytest with coverage)
-  - `/health` and `/ready` endpoints on every generated project
-  - Real working code — not just installed packages — for background tasks, caching, WebSocket, pagination, OpenTelemetry, OAuth2 and session-based auth
-  - `--dry-run` previews the exact file tree a run would create, including logging/migrations/tooling artifacts
-
-### Create a project from a template
-```console
-fastkit startdemo [TEMPLATE] [OPTIONS]
-```
-> [!TIP]
-> Creates a project from a template (e.g., `fastapi-default`) and installs dependencies
-
-- Key options:
-  - `--project-name`, `--author`, `--author-email`, `--description`
-  - `--package-manager` [pip|uv|pdm|poetry]
-  - `--dry-run`, `--no-venv`, `--no-install`, `--yes`/`-y` — same meaning as on `init`
-  - Refuses to run if the target project directory already exists (`--dry-run` excepted)
-- Tip: List available templates with `fastkit list-templates`
-
-### Add a new route
-```console
-fastkit addroute <project_name> <route_name>
-```
-- What it does: Adds a new API route to the specified project
-
-### Run the development server
-```console
-fastkit runserver [OPTIONS]
-```
-- What it does: Starts the uvicorn development server
-- Key options:
-  - `--host`, `--port`, `--reload/--no-reload`, `--workers`
-
-### List templates
-```console
-fastkit list-templates
+$ fastkit init --project-name shop --level domain --database SQLite --feature authentication=JWT -y
 ```
 
-Available templates:
+In the project folder, `fastkit runserver` starts the app, and FastAPI's interactive documentation opens at <http://127.0.0.1:8000/docs>. For the `hello` project from the guided run above:
 
-| Template | Description | Notes |
-|---|---|---|
-| [`fastapi-default`](src/fastapi_fastkit/fastapi_project_template/fastapi-default/README.md-tpl) | Simple FastAPI project with a classic layered layout | Good first choice |
-| [`fastapi-empty`](src/fastapi_fastkit/fastapi_project_template/fastapi-empty/README.md-tpl) | Minimal FastAPI template | Base for `minimal` preset |
-| [`fastapi-single-module`](src/fastapi_fastkit/fastapi_project_template/fastapi-single-module/README.md-tpl) | Single-file FastAPI app | Base for `single-module` preset |
-| [`fastapi-domain-starter`](src/fastapi_fastkit/fastapi_project_template/fastapi-domain-starter/README.md-tpl) | Domain-oriented, pyproject-first starter for medium-sized APIs | Base for `domain-starter` preset |
-| [`fastapi-auth-jwt`](src/fastapi_fastkit/fastapi_project_template/fastapi-auth-jwt/README.md-tpl) | JWT authentication with refresh-token rotation, argon2 hashing and scopes | New in v1.4.0 |
-| [`fastapi-sqlmodel`](src/fastapi_fastkit/fastapi_project_template/fastapi-sqlmodel/README.md-tpl) | Async SQLModel + Alembic migrations + generic CRUD with pagination | New in v1.4.0 |
-| [`fastapi-llm-agent`](src/fastapi_fastkit/fastapi_project_template/fastapi-llm-agent/README.md-tpl) | Streaming Claude chat agent (SSE) with a tool-call loop | New in v1.4.0 |
-| [`fastapi-mcp`](src/fastapi_fastkit/fastapi_project_template/fastapi-mcp/README.md-tpl) | FastAPI app exposed as an MCP server | |
-| [`fastapi-psql-orm`](src/fastapi_fastkit/fastapi_project_template/fastapi-psql-orm/README.md-tpl) | Item management API with PostgreSQL, SQLModel, Alembic and docker-compose | Requires Docker |
-| [`fastapi-custom-response`](src/fastapi_fastkit/fastapi_project_template/fastapi-custom-response/README.md-tpl) | Item management API with a custom response envelope, error handling and pagination | |
-| [`fastapi-async-crud`](src/fastapi_fastkit/fastapi_project_template/fastapi-async-crud/README.md-tpl) | Async item management API | **Deprecated** — use `fastapi-sqlmodel` |
-| [`fastapi-dockerized`](src/fastapi_fastkit/fastapi_project_template/fastapi-dockerized/README.md-tpl) | Dockerized item management API | **Deprecated** — use `fastapi-default` with the Docker option in `init --interactive` |
+![Swagger UI at /docs of the shop app listing GET /, POST /items and GET /items/{item_id}, with the Schemas section below](https://raw.githubusercontent.com/bnbong/FastAPI-fastkit/main/docs/img/2.0/generate-swagger-ui.png)
 
-Deprecated templates still work but are no longer recommended starting points. See [Which starter should I choose?](https://bnbong.github.io/FastAPI-fastkit/user-guide/choosing-a-starter/) for a decision guide.
+## Learn FastAPI from the generated code
 
-### Delete a project
-```console
-fastkit deleteproject <project_name>
+At every level, each FastAPI concept is explained where it first appears in the project, in a comment of at most two lines that ends with the link to the official tutorial page. The start of `main.py` at the `hello` level:
+
+```python
+# `app` is the application object that uvicorn serves.
+# https://fastapi.tiangolo.com/tutorial/first-steps/
+app = FastAPI(title="shop")
+
+
+# An argument typed with a pydantic model (`item: Item`) is the validated JSON body.
+# https://fastapi.tiangolo.com/tutorial/body/
+class Item(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    price: float = Field(gt=0)
+    description: str | None = None
 ```
 
-## Documentation
+The [Learn track](https://bnbong.github.io/FastAPI-fastkit/learn/generate/) follows one project, `shop`, through six pages: generate it, understand the code, extend it with routers and dependencies, test it, move it to a domain layout with a SQL database, and deploy it at the production level with Docker.
 
-For comprehensive guides and detailed usage instructions, visit our documentation:
+## Levels
 
-- 🧭 **[Which starter should I choose?](https://bnbong.github.io/FastAPI-fastkit/user-guide/choosing-a-starter/)** - Beginner decision guide for `startdemo` templates and interactive presets
-- 📚 **[User Guide](https://bnbong.github.io/FastAPI-fastkit/user-guide/quick-start/)** - Detailed installation and usage guides
-- 🎯 **[Tutorial](https://bnbong.github.io/FastAPI-fastkit/tutorial/getting-started/)** - Step-by-step tutorials for beginners
-- 📖 **[CLI Reference](https://bnbong.github.io/FastAPI-fastkit/user-guide/cli-reference/)** - Complete command reference
-- 🧱 **[Architecture Preset Matrix](https://bnbong.github.io/FastAPI-fastkit/reference/preset-feature-matrix/)** - Per-preset / per-feature contract for interactive generation
-- 🔍 **[Template Quality Assurance](https://bnbong.github.io/FastAPI-fastkit/reference/template-quality-assurance/)** - Automated testing and quality standards
+Each level adds structure to the one above it. fastkit does not convert a project to another level; the Learn track shows how to move your code to the next one:
+
+| Level | What you get |
+|---|---|
+| `hello` | One `main.py`: three endpoints, data in memory, tests. |
+| `single-file` | The whole app in one module, with settings and tests. |
+| `layered` | Separate layers: routes, CRUD, schemas, core config. |
+| `domain` | One package per domain: router, service, repository. |
+| `production` | `domain` plus PostgreSQL, Alembic migrations, JWT authentication, coverage, structured logging, ruff, GitHub Actions, Docker and Docker Compose. |
+
+At every level after `hello` you can choose a database (PostgreSQL, MySQL or SQLite through async SQLAlchemy, MongoDB or Redis) and features: authentication, background tasks, caching, monitoring, rate limiting, WebSocket, migrations, logging, developer tooling and container deployment. fastkit writes the code and configuration for each choice, with tests where they apply, and the generated README gets one section per selected feature. [Choose a level or an example](https://bnbong.github.io/FastAPI-fastkit/how-to/choose-a-level/) compares the levels, and [Levels and features](https://bnbong.github.io/FastAPI-fastkit/reference/levels-and-features/) lists every option with its packages.
+
+## Example projects
+
+`fastkit init --template <name>` copies a complete example project as it is:
+
+| Template | Shows |
+|---|---|
+| `fastapi-custom-response` | One response envelope for every answer, errors included |
+| `fastapi-auth-jwt` | Accounts with access and refresh tokens |
+| `fastapi-sqlmodel` | SQLModel and Alembic, with SQLite, PostgreSQL or MySQL |
+| `fastapi-mcp` | Your API exposed to AI clients as MCP tools |
+| `fastapi-llm-agent` | A streamed Claude chat reply with a tool-call loop |
+
+[Start from an example project](https://bnbong.github.io/FastAPI-fastkit/how-to/example-projects/) describes what each one needs.
+
+## Keep working on the project
+
+- `fastkit addroute orders` adds a resource to a generated project at any level except `hello`: its routes, schemas, data layer and tests, in the project's own layout, with the router registered. `--diff` previews the change.
+- `fastkit runserver` starts the development server.
+- `fastkit doctor` checks a project for problems that newer templates fix, such as a committed `.env`, an example secret still in use or shell scripts with CRLF line endings, and `fastkit doctor --fix` repairs the safe ones. [Check and fix a project](https://bnbong.github.io/FastAPI-fastkit/how-to/doctor/) explains the checks.
+
+[CLI reference](https://bnbong.github.io/FastAPI-fastkit/reference/cli/) describes every command and option.
+
+## Upgrading from fastkit 1.x
+
+Projects you already have keep working. `fastkit startdemo` is now `fastkit init --template` (the old command still works), the stack question is gone, and the templates `fastapi-async-crud`, `fastapi-dockerized`, `fastapi-psql-orm` and `fastapi-empty` were removed. [Upgrade from fastkit 1.x](https://bnbong.github.io/FastAPI-fastkit/how-to/upgrade-from-1x/) lists what to change in your commands and scripts.
 
 ## Contributing
 
-We welcome contributions from the community! FastAPI-fastkit is designed to help newcomers to Python and FastAPI, and your contributions can make a significant impact.
+Contributions are welcome: templates, bug fixes, documentation, translations and tests.
 
-<details>
-<summary><b>Contributing Guide</b></summary>
+```console
+$ git clone https://github.com/bnbong/FastAPI-fastkit.git
+$ cd FastAPI-fastkit
+$ make dev-setup
+$ make dev-check
+```
 
-### Quick Start for Contributors
-
-1. **Fork and clone the repository:**
-   ```bash
-   git clone https://github.com/bnbong/FastAPI-fastkit.git
-   cd FastAPI-fastkit
-   ```
-
-2. **Set up development environment:**
-   ```bash
-   make dev-setup  # Sets up everything you need
-   ```
-
-3. **Run development checks:**
-   ```bash
-   make dev-check  # Format, lint, and test
-   ```
-
-### What You Can Contribute
-
-- 🚀 **New FastAPI templates** - Add templates for different use cases
-- 🐛 **Bug fixes** - Help us improve stability and reliability
-- 📚 **Documentation** - Improve guides, examples, and translations
-- 🧪 **Tests** - Increase test coverage and add integration tests
-- 💡 **Features** - Suggest and implement new CLI features
-
-### Contribution Guidelines
-
-For detailed contribution guidelines, development setup, and project standards, please refer to:
-
-- **[CONTRIBUTING.md](CONTRIBUTING.md)** - Comprehensive contribution guide
-- **[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)** - Project principles and community standards
-- **[SECURITY.md](SECURITY.md)** - Security guidelines and reporting
-
-</details>
+Read [CONTRIBUTING.md](https://github.com/bnbong/FastAPI-fastkit/blob/main/CONTRIBUTING.md), the [Code of Conduct](https://github.com/bnbong/FastAPI-fastkit/blob/main/CODE_OF_CONDUCT.md) and the [security policy](https://github.com/bnbong/FastAPI-fastkit/blob/main/SECURITY.md) before you open a pull request. [Development setup](https://bnbong.github.io/FastAPI-fastkit/contributing/development-setup/) explains the tests and checks.
 
 ## Significance of FastAPI-fastkit
 

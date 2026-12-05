@@ -1,12 +1,19 @@
 # --------------------------------------------------------------------------
 # User business logic.
+#
+# Every public write method is one database transaction (``atomic()``).
 # --------------------------------------------------------------------------
-from typing import List, Optional
 
-from src.app.core.security import hash_password, verify_password
+from sqlalchemy.exc import IntegrityError
+
+from src.app.core.security import (
+    hash_password,
+    verify_dummy_password,
+    verify_password,
+)
 from src.app.domains.users.models import User
 from src.app.domains.users.repository import UserRepository
-from src.app.domains.users.schemas import UserCreate
+from src.app.domains.users.schemas import UserCreate, UserUpdate
 
 
 class EmailAlreadyRegisteredError(Exception):
@@ -17,12 +24,20 @@ class UserService:
     def __init__(self, repository: UserRepository) -> None:
         self.repository = repository
 
+    def get(self, user_id: int) -> User | None:
+        return self.repository.get(user_id)
+
+    def list_page(self, *, offset: int, limit: int) -> tuple[list[User], int]:
+        """Return one page of users and the total number of users."""
+        users = self.repository.list_page(offset=offset, limit=limit)
+        return users, self.repository.count()
+
     def register(
         self,
         payload: UserCreate,
         *,
         is_superuser: bool = False,
-        scopes: Optional[List[str]] = None,
+        scopes: list[str] | None = None,
     ) -> User:
         email = payload.email.lower()
         if self.repository.get_by_email(email) is not None:
@@ -39,16 +54,30 @@ class UserService:
             is_superuser=is_superuser,
             scopes=",".join(granted),
         )
-        return self.repository.add(user)
+        try:
+            with self.repository.atomic():
+                self.repository.add(user)
+        except IntegrityError as exc:
+            # A concurrent registration won the unique index on ``email``.
+            raise EmailAlreadyRegisteredError(email) from exc
+        return user
 
-    def authenticate(self, email: str, password: str) -> Optional[User]:
+    def update(self, user: User, payload: UserUpdate) -> User:
+        """Apply only the fields present in the request body (PATCH)."""
+        with self.repository.atomic():
+            user.sqlmodel_update(payload.model_dump(exclude_unset=True))
+            self.repository.session.add(user)
+        return user
+
+    def authenticate(self, email: str, password: str) -> User | None:
         """Return the user when the credentials match, otherwise ``None``.
 
-        The hash of a non-existent user is never verified, so this leaks a
-        small timing difference; add a dummy verify if that matters to you.
+        An unknown email is still checked against a dummy hash, so both
+        failures cost one argon2 verification and take the same time.
         """
         user = self.repository.get_by_email(email.lower())
         if user is None:
+            verify_dummy_password(password)
             return None
         if not verify_password(password, user.hashed_password):
             return None

@@ -4,18 +4,22 @@
 # Every domain gets create / read / list / update / delete for free by
 # instantiating ``CRUDBase`` with its table model and its I/O schemas. Add
 # domain-specific queries by subclassing.
+#
+# Write methods commit their own transaction: the request-scoped session
+# dependency only rolls back when a request fails.
 # --------------------------------------------------------------------------
-from typing import Any, Generic, Sequence, TypeVar
+from collections.abc import Sequence
+from typing import Any
 
 from sqlmodel import SQLModel, func, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-ModelType = TypeVar("ModelType", bound=SQLModel)
-CreateSchemaType = TypeVar("CreateSchemaType", bound=SQLModel)
-UpdateSchemaType = TypeVar("UpdateSchemaType", bound=SQLModel)
 
-
-class CRUDBase(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
+class CRUDBase[
+    ModelType: SQLModel,
+    CreateSchemaType: SQLModel,
+    UpdateSchemaType: SQLModel,
+]:
     """Reusable data-access layer for a single SQLModel table."""
 
     def __init__(self, model: type[ModelType]) -> None:
@@ -24,16 +28,20 @@ class CRUDBase(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
     async def get(self, session: AsyncSession, obj_id: int) -> ModelType | None:
         return await session.get(self.model, obj_id)
 
-    async def list(
-        self, session: AsyncSession, *, offset: int = 0, limit: int = 20
+    async def list_page(
+        self, session: AsyncSession, *, offset: int, limit: int
     ) -> Sequence[ModelType]:
-        statement = select(self.model).offset(offset).limit(limit)
+        """One page of rows ordered by primary key, so pages never overlap."""
+        primary_key = self.model.__table__.primary_key.columns  # type: ignore[attr-defined]
+        statement = (
+            select(self.model).order_by(*primary_key).offset(offset).limit(limit)
+        )
         result = await session.exec(statement)
         return result.all()
 
     async def count(self, session: AsyncSession) -> int:
         statement = select(func.count()).select_from(self.model)
-        result = await session.exec(statement)  # type: ignore[call-overload]
+        result = await session.exec(statement)
         return int(result.one())
 
     async def create(
@@ -45,18 +53,27 @@ class CRUDBase(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         await session.refresh(db_obj)
         return db_obj
 
+    async def replace(
+        self, session: AsyncSession, db_obj: ModelType, obj_in: CreateSchemaType
+    ) -> ModelType:
+        """PUT: overwrite every writable field; omitted optional ones reset."""
+        return await self._apply(session, db_obj, obj_in.model_dump())
+
     async def update(
         self, session: AsyncSession, db_obj: ModelType, obj_in: UpdateSchemaType
     ) -> ModelType:
-        # ``exclude_unset`` keeps a PATCH from clobbering untouched columns.
-        changes: dict[str, Any] = obj_in.model_dump(exclude_unset=True)
-        for field, value in changes.items():
-            setattr(db_obj, field, value)
-        session.add(db_obj)
-        await session.commit()
-        await session.refresh(db_obj)
-        return db_obj
+        """PATCH: ``exclude_unset`` keeps untouched columns as they are."""
+        return await self._apply(session, db_obj, obj_in.model_dump(exclude_unset=True))
 
     async def delete(self, session: AsyncSession, db_obj: ModelType) -> None:
         await session.delete(db_obj)
         await session.commit()
+
+    async def _apply(
+        self, session: AsyncSession, db_obj: ModelType, changes: dict[str, Any]
+    ) -> ModelType:
+        db_obj.sqlmodel_update(changes)
+        session.add(db_obj)
+        await session.commit()
+        await session.refresh(db_obj)
+        return db_obj

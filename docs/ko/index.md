@@ -16,541 +16,89 @@
 </a>
 </p>
 
----
+FastAPI-fastkit은 동작하는 코드와 테스트를 갖춘 [FastAPI](https://github.com/fastapi/fastapi) 프로젝트를 생성합니다. 다섯 가지 레벨이 엔드포인트 3개로 된 `main.py` 파일 하나부터 데이터베이스, 인증, CI, Docker를 갖춘 프로덕션 구조까지 이어지며, 각 레벨은 바로 앞 레벨을 바탕으로 만들어집니다. 모든 레벨의 코드에는 코드를 이해하는 데 필요한 설명이 함께 들어 있습니다. 주석마다 해당 개념을 설명하는 FastAPI 문서 페이지의 링크가 있고, 어떤 프로젝트를 만들든 마지막에는 다음 단계를 정리한 목록이 제공됩니다.
 
-이 프로젝트는 Python과 [FastAPI](https://github.com/fastapi/fastapi)를 처음 접하는 사용자가 Python 기반 웹 앱 개발에 필요한 환경을 더 빠르게 갖출 수 있도록 만들어졌습니다.
+## 어디서 시작할까요 {#where-to-start}
 
-이 프로젝트는 `SpringBoot initializer`와 Python Django의 `django-admin` CLI에서 영감을 받았습니다.
+- **브라우저에서 사용해 보기**: [웹 생성기](start/web-generator.md)는 아무것도 설치하지 않은 상태에서 프로젝트를 만들어 zip 파일로 내려받게 해 줍니다.
+- **fastkit을 설치하고 프로젝트 만들기**: [설치](start/installation.md) 페이지를 따라 설치한 다음 `fastkit init`을 실행하세요.
+- **FastAPI를 단계별로 배우기**: 배우기 과정은 [첫 FastAPI 앱 생성하기](learn/generate.md)에서 시작하며, 프로젝트 하나가 프로덕션에 이르기까지의 과정을 따라가며 설명합니다.
+- **필요한 내용 찾아보기**: [실전 가이드](how-to/choose-a-level.md)의 각 페이지는 작업 하나를 해결하는 방법을 다루고, [레퍼런스](reference/cli.md)는 모든 명령, 옵션, 레벨, 기능을 설명합니다.
+- **fastkit 1.x에서 업그레이드하기**: [fastkit 1.x에서 업그레이드하기](how-to/upgrade-from-1x.md) 페이지에는 명령과 스크립트에서 바꿔야 할 내용이 정리되어 있습니다. 이미 만든 프로젝트는 그대로 계속 동작합니다.
 
-!!! info "번역 상태"
-    이 문서의 **원본은 영어 (`en`)**입니다. 언어 선택기에 표시되는 다른 언어는 부분 번역 상태이거나 페이지별로 영어 원문이 대신 표시될 수 있습니다. 각 언어의 실제 번역 진행 상황은 [번역 현황](reference/translation-status.md) 페이지를 참고하세요.
+## 브라우저에서 {#in-your-browser}
 
-## 주요 기능
+[웹 생성기](start/web-generator.md)는 Spring Initializr처럼 동작합니다. 레벨, 데이터베이스, 기능을 고르면 파일 목록이 바뀌는 모습을 바로 확인할 수 있고, 완성된 프로젝트를 zip 파일로 내려받을 수 있습니다. 웹 생성기는 [Pyodide](https://pyodide.org/)를 이용해 fastkit 생성기 자체를 브라우저 안에서 실행하므로, 입력한 내용은 어디에도 전송되지 않습니다. zip 파일에는 페이지가 입력 양식 옆에 보여 주는 `fastkit init ... --no-venv` 명령을 실행했을 때와 같은 파일이 들어 있습니다.
 
-- **⚡ 즉시 FastAPI 프로젝트 생성**: [Python Django](https://github.com/django/django)의 `django-admin` 기능에서 영감을 받아 FastAPI 워크스페이스와 프로젝트를 빠르게 생성
-- **✨ 대화형 프로젝트 빌더**: 데이터베이스, 인증, 캐싱, 모니터링 등을 단계별로 안내하고, 선택한 구성을 바탕으로 코드를 자동 생성
-- **🎨 보기 좋은 CLI 출력**: [rich library](https://github.com/Textualize/rich) 기반의 깔끔한 CLI 경험
-- **📋 표준 기반 FastAPI 프로젝트 템플릿**: 모든 FastAPI-fastkit 템플릿은 Python 표준과 FastAPI의 일반적인 사용 패턴을 바탕으로 구성
-- **🔍 자동화된 템플릿 품질 보증**: 주간 자동 테스트로 모든 템플릿이 정상 동작하고 최신 상태를 유지하도록 보장
-- **🚀 다양한 프로젝트 템플릿**: async CRUD, Docker, PostgreSQL 등 다양한 사용 사례에 맞춘 사전 구성 템플릿 제공
-- **📦 다중 패키지 매니저 지원**: 선호하는 Python 패키지 매니저(pip, uv, pdm, poetry)를 선택 가능
-- **🧾 재현 가능한 프로젝트 설정**: 대화형 세션의 선택을 `--save-config` 로 저장해 두었다가 `fastkit init --config` 로 프롬프트 없이 그대로 다시 생성
-- **🏷️ 스스로를 설명하는 프로젝트**: 생성된 프로젝트마다 템플릿, 프리셋, 패키지 매니저, 진입점, 선택한 기능을 `[tool.fastapi-fastkit]` 블록에 기록하며 `runserver` 와 `addroute` 가 이를 다시 읽어 사용
+![layered 레벨과 SQLite를 선택한 웹 생성기 페이지: 입력 양식, 파일 목록, 선택에 맞는 fastkit init 명령, Generate and download 버튼이 보입니다](img/2.0/index-web-generator.png)
 
-## 설치
+내려받기가 끝나면 페이지에 이 프로젝트에서 이어서 할 다음 단계가 표시되고, 선택한 기능마다 그 기능이 추가한 파일과 설정, 관련 문서의 링크가 표시됩니다.
 
-Python 환경에 `FastAPI-fastkit`을 설치하세요.
+![내려받기를 마친 뒤의 웹 생성기: 파일 52개가 담긴 shop.zip을 내려받았다는 안내, cd shop부터 fastkit init --level production까지 번호를 매긴 Next steps, SQLite 데이터베이스에 대한 Selected features 섹션이 보입니다](img/2.0/web-generator-result.png)
 
-<div class="termy">
+## 터미널에서 {#in-your-terminal}
 
-```console
-$ pip install FastAPI-fastkit
----> 100%
-```
+`fastkit init`은 프로젝트 이름과 레벨을 묻고, 요약을 보여 준 다음, 프로젝트를 만들고 의존성을 설치합니다. 프로젝트 이름을 입력하고 나머지 모든 질문에서 Enter 키를 누르면 `hello` 레벨의 프로젝트가 만들어집니다. 실행이 끝나면 Next steps 패널이 표시되며, 프로젝트의 `README.md`에는 프로젝트를 새로 클론했을 때 따라야 할 단계가 정리되어 있습니다.
 
-</div>
+![fastkit init을 실행한 터미널: 프로젝트 이름 shop, Levels 표, Project summary, Next steps 패널](img/2.0/generate-init-dialogue.svg)
 
-
-## 사용법
-
-### 새 FastAPI 프로젝트 워크스페이스 환경을 즉시 생성
-
-이제 FastAPI-fastkit으로 새 FastAPI 프로젝트를 아주 빠르게 시작할 수 있습니다.
-
-다음 명령으로 새 FastAPI 프로젝트 워크스페이스를 즉시 생성하세요:
-
-<div class="termy">
+스크립트나 CI에서는 모든 선택 사항을 옵션으로 지정하면 fastkit이 아무것도 묻지 않습니다:
 
 ```console
-$ fastkit init
-Enter the project name: my-awesome-project
-Enter the author name: John Doe
-Enter the author email: john@example.com
-Enter the project description: My awesome FastAPI project
-
-           Project Information
-┌──────────────┬────────────────────────────┐
-│ Project Name │ my-awesome-project         │
-│ Author       │ John Doe                   │
-│ Author Email │ john@example.com           │
-│ Description  │ My awesome FastAPI project │
-└──────────────┴────────────────────────────┘
-
-Available Stacks and Dependencies:
-           MINIMAL Stack
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ pydantic          │
-│ Dependency 4 │ pydantic-settings │
-└──────────────┴───────────────────┘
-
-           STANDARD Stack
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ sqlalchemy        │
-│ Dependency 4 │ alembic           │
-│ Dependency 5 │ pytest            │
-│ Dependency 6 │ pydantic          │
-│ Dependency 7 │ pydantic-settings │
-└──────────────┴───────────────────┘
-
-             FULL Stack
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ sqlalchemy        │
-│ Dependency 4 │ alembic           │
-│ Dependency 5 │ pytest            │
-│ Dependency 6 │ redis             │
-│ Dependency 7 │ celery            │
-│ Dependency 8 │ pydantic          │
-│ Dependency 9 │ pydantic-settings │
-└──────────────┴───────────────────┘
-
-Select stack (minimal, standard, full): minimal
-
-Available Package Managers:
-                   Package Managers
-┌────────┬────────────────────────────────────────────┐
-│ PIP    │ Standard Python package manager            │
-│ UV     │ Fast Python package manager                │
-│ PDM    │ Modern Python dependency management        │
-│ POETRY │ Python dependency management and packaging │
-└────────┴────────────────────────────────────────────┘
-
-Select package manager (pip, uv, pdm, poetry) [uv]: uv
-Do you want to proceed with project creation? [y/N]: y
-FastAPI project will deploy at '~your-project-path~'
-
-╭──────────────────────── Info ────────────────────────╮
-│ ℹ Injected metadata into setup.py                    │
-╰──────────────────────────────────────────────────────╯
-╭──────────────────────── Info ────────────────────────╮
-│ ℹ Injected metadata into config file                 │
-╰──────────────────────────────────────────────────────╯
-
-        Creating Project:
-       my-awesome-project
-┌───────────────────┬───────────┐
-│ Component         │ Collected │
-│ fastapi           │ ✓         │
-│ uvicorn           │ ✓         │
-│ pydantic          │ ✓         │
-│ pydantic-settings │ ✓         │
-└───────────────────┴───────────┘
-
-Creating virtual environment...
-
-╭──────────────────────── Info ────────────────────────╮
-│ ℹ venv created at                                    │
-│ ~your-project-path~/my-awesome-project/.venv         │
-│ To activate the virtual environment, run:            │
-│                                                      │
-│     source                                           │
-│ ~your-project-path~/my-awesome-project/.venv/bin/act │
-│ ivate                                                │
-╰──────────────────────────────────────────────────────╯
-
-Installing dependencies...
-⠙ Setting up project environment...Collecting <packages~>
-
----> 100%
-
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ Dependencies installed successfully                │
-╰───────────────────────────────────────────────────────╯
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ FastAPI project 'my-awesome-project' has been      │
-│ created successfully and saved to                     │
-│ ~your-project-path~!                                  │
-╰───────────────────────────────────────────────────────╯
-╭──────────────────────── Info ────────────────────────╮
-│ ℹ To start your project, run 'fastkit runserver' at  │
-│ newly created FastAPI project directory              │
-╰──────────────────────────────────────────────────────╯
+$ fastkit init --project-name shop --level domain --database SQLite --feature authentication=JWT -y
 ```
 
-</div>
+프로젝트 안에서는 `fastkit runserver`로 앱을 실행하고, `fastkit addroute`로 리소스 하나를 그 리소스의 라우트, 스키마, 데이터 계층, 테스트와 함께 추가하고(`hello`를 제외한 모든 레벨에서 사용할 수 있습니다), `fastkit doctor`로 프로젝트에 알려진 문제가 있는지 검사합니다. fastkit을 사용하려면 Python 3.12 이상이 필요하며, uv, pip, pdm, Poetry와 함께 사용할 수 있습니다.
 
-이 명령은 Python 가상 환경까지 포함된 새 FastAPI 프로젝트 작업 공간을 만들어 줍니다.
+## 레벨 {#levels}
 
-### 대화형 모드로 프로젝트 생성 ✨ NEW!
+각 레벨은 바로 앞 레벨에 구조를 더한 형태입니다. fastkit은 프로젝트를 다른 레벨로 변환하지 않으며, 코드를 다음 레벨의 구조로 옮기는 방법은 배우기 과정에서 설명합니다. `hello` 다음의 모든 레벨에서는 데이터베이스를 고를 수 있고, 인증, 백그라운드 작업, 캐싱, 마이그레이션, 개발자 도구, Docker 같은 기능도 선택할 수 있습니다. 자세한 내용은 [기능 커스터마이즈하기](how-to/customise-features.md)를 참고하세요.
 
-보다 복잡한 프로젝트의 경우, **대화형 모드**를 사용해 지능형 기능 선택과 함께 단계별로 FastAPI 애플리케이션을 구성하세요:
+<!-- fastkit:generated levels -->
 
-<div class="termy">
+| 레벨 | 설명 | 템플릿 | 데이터베이스 질문 | 먼저 읽을 파일 |
+| --- | --- | --- | --- | --- |
+| `hello` | main.py 하나에 엔드포인트 3개와 메모리 데이터가 들어 있고, 테스트도 함께 제공됩니다. | `fastapi-hello` | 아니요 | `main.py`를 위에서 아래로 읽어 보세요. 각 주석에는 해당 코드를 설명하는 FastAPI 튜토리얼 페이지의 링크가 있습니다. |
+| `single-file` | 앱 전체를 모듈 하나에 담은 구조이며, 설정과 테스트도 함께 제공됩니다. | `fastapi-single-module`(프리셋 `single-module`) | 예(기본값: None) | `src/main.py`를 읽어 보세요. 설정, 앱, 라우트가 모듈 하나에 모여 있습니다. |
+| `layered` | 라우트, CRUD, 스키마, 코어 설정이 계층별로 나뉘어 있습니다. | `fastapi-default`(프리셋 `classic-layered`) | 예(기본값: None) | `src/main.py`를 읽은 다음 `src/api/routes/items.py`, `src/crud/items.py`, `src/schemas/items.py`를 읽어 보세요. |
+| `domain` | 도메인마다 라우터, 서비스, 리포지토리를 담은 패키지가 하나씩 있습니다. | `fastapi-domain-starter`(프리셋 `domain-starter`) | 예(기본값: None) | `src/app/main.py`를 읽은 다음 `src/app/domains/items/`의 `router.py`, `service.py`, `repository.py`를 읽어 보세요. |
+| `production` | 도메인형에 PostgreSQL, Alembic, JWT, CI, Docker를 더한 구성입니다. | `fastapi-domain-starter`(프리셋 `domain-starter`) | 예(기본값: PostgreSQL) | `src/app/main.py`를 읽은 다음 `src/app/domains/items/`를 읽어 보세요. README.md에 선택한 기능이 하나씩 설명되어 있습니다. |
 
-```console
-$ fastkit init --interactive
+<!-- /fastkit:generated -->
 
-⚡ FastAPI-fastkit Interactive Project Setup ⚡
+## 프로젝트 하나로 FastAPI 배우기 {#learn-fastapi}
 
-📋 Basic Project Information
-Enter the project name: my-fullstack-project
-Enter the author name: John Doe
-Enter the author email: john@example.com
-Enter the project description: Full-stack FastAPI project with PostgreSQL and JWT
+모든 레벨에서 FastAPI의 각 개념은 생성된 코드에서 그 개념이 처음 등장하는 자리에 짧은 주석으로 설명되어 있으며, 주석 끝에는 공식 튜토리얼 페이지의 링크가 있습니다. 배우기 과정은 `shop`이라는 프로젝트 하나를 `hello` 레벨부터 `production` 레벨까지 따라갑니다:
 
-🧱 Architecture Preset
-Pick a project layout. Press Enter to accept the recommended default.
-  1. minimal           - Smallest viable FastAPI app
-  2. single-module     - Everything in one module (prototypes / scripts)
-  3. classic-layered   - api/routes + crud + schemas + core (à la fastapi-default)
-  4. domain-starter    - Domain-oriented src/app/domains/<concept>/ (recommended)
+1. [첫 FastAPI 앱 생성하기](learn/generate.md)
+2. [코드 이해하기](learn/understand.md)
+3. [앱 확장하기](learn/extend.md)
+4. [앱 테스트하기](learn/test.md)
+5. [도메인 구조와 데이터베이스로 옮기기](learn/migrate.md)
+6. [프로덕션에 배포하기](learn/deploy.md)
 
-Select architecture preset: [4]
+## 예제 프로젝트 {#example-projects}
 
-🗄️ Database Selection
-Select database (PostgreSQL, MySQL, MongoDB, Redis, SQLite, None):
-  1. PostgreSQL - PostgreSQL database with SQLAlchemy
-  2. MySQL - MySQL database with SQLAlchemy
-  3. MongoDB - MongoDB with motor async driver
-  4. Redis - Redis for caching and session storage
-  5. SQLite - SQLite database for development
-  6. None - No database
+`fastkit init --template <name>`은 레벨 대신 완성된 예제 프로젝트를 복사합니다. 각 예제는 [예제 프로젝트로 시작하기](how-to/example-projects.md)에서 설명합니다.
 
-Select database: 1
+<!-- fastkit:generated examples -->
 
-🔐 Authentication Selection
-Select authentication (JWT, OAuth2, FastAPI-Users, Session-based, None):
-  1. JWT - JSON Web Token authentication
-  2. OAuth2 - OAuth2 with password flow
-  3. FastAPI-Users - Full featured user management
-  4. Session-based - Cookie-based sessions
-  5. None - No authentication
+| 템플릿 | 설명 | 먼저 읽을 파일 |
+| --- | --- | --- |
+| `fastapi-custom-response` | 커스텀 응답 시스템을 갖춘 비동기 아이템 관리 API입니다. | `src/main.py`를 읽은 다음 `src/helper/responses.py`와 `src/api/routes/items.py`를 읽으면 응답 envelope의 구조를 볼 수 있습니다. |
+| `fastapi-auth-jwt` | JWT 인증을 갖춘 FastAPI 프로젝트입니다. | `src/app/main.py`를 읽은 다음 `src/app/domains/auth/`와 `src/app/core/security.py`를 읽어 보세요. |
+| `fastapi-sqlmodel` | SQLModel을 사용하는 FastAPI 프로젝트입니다. | `src/app/main.py`를 읽은 다음 `src/app/domains/items/`와 `src/app/db/session.py`를 읽어 보세요. PostgreSQL이나 MySQL로 바꾸는 방법은 README에 설명되어 있습니다. |
+| `fastapi-mcp` | MCP를 사용하는 FastAPI 프로젝트입니다. | `src/main.py`를 읽은 다음 `src/mcp_server/router.py`와 `src/auth/`를 읽어 보세요. |
+| `fastapi-llm-agent` | LLM 에이전트를 사용하는 FastAPI 프로젝트입니다. | `src/app/main.py`를 읽은 다음 `src/app/api/chat.py`와 `src/app/llm/agent.py`를 읽어 보세요. |
 
-Select authentication: 1
+<!-- /fastkit:generated -->
 
-⚙️ Background Tasks Selection
-Select background tasks (Celery, Dramatiq, None):
-  1. Celery - Distributed task queue
-  2. Dramatiq - Fast and reliable task processing
-  3. None - No background tasks
+## 문서 안내 {#documentation-map}
 
-Select background tasks: 1
-
-💾 Caching Selection
-Select caching (Redis, fastapi-cache2, None):
-  1. Redis - Redis caching
-  2. fastapi-cache2 - Simple caching for FastAPI
-  3. None - No caching
-
-Select caching: 1
-
-📊 Monitoring Selection
-Select monitoring (Loguru, OpenTelemetry, Prometheus, None):
-  1. Loguru - Simple and powerful logging
-  2. OpenTelemetry - Observability framework
-  3. Prometheus - Metrics and monitoring
-  4. None - No monitoring
-
-Select monitoring: 3
-
-🧪 Testing Framework Selection
-Select testing framework (Basic, Coverage, Advanced, None):
-  1. Basic - pytest + httpx for API testing
-  2. Coverage - Basic + code coverage
-  3. Advanced - Coverage + faker + factory-boy for fixtures
-  4. None - No testing framework
-
-Select testing framework: 2
-
-🛠️ Additional Utilities
-Select utilities (comma-separated numbers, e.g., 1,3,4):
-  1. CORS - Cross-Origin Resource Sharing
-  2. Rate-Limiting - Request rate limiting
-  3. Pagination - Pagination support
-  4. WebSocket - WebSocket support
-
-Select utilities: 1
-
-🚀 Deployment Configuration
-Select deployment option:
-  1. Docker - Generate Dockerfile
-  2. docker-compose - Generate docker-compose.yml (includes Docker)
-  3. None - No deployment configuration
-
-Select deployment option: 2
-
-📦 Package Manager Selection
-Select package manager (pip, uv, pdm, poetry): uv
-
-📝 Custom Packages (optional)
-Enter custom package names (comma-separated, press Enter to skip):
-
-📋 Project Configuration Summary
-┌─────────────────────┬───────────────────────────────────────────────────────────────────────────┐
-│ Setting             │ Value                                                                     │
-├─────────────────────┼───────────────────────────────────────────────────────────────────────────┤
-│ Project Name        │ my-fullstack-project                                                      │
-│ Author              │ John Doe                                                                  │
-│ Email               │ john@example.com                                                          │
-│ Description         │ Full-stack FastAPI project with PostgreSQL and JWT                        │
-│ Architecture Preset │ domain-starter — Domain-oriented: src/app/domains/<concept>/ (recommended)│
-│ Database            │ PostgreSQL                                                                │
-│ Authentication      │ JWT                                                                       │
-│ Async Tasks         │ Celery                                                                    │
-│ Caching             │ Redis                                                                     │
-│ Monitoring          │ Prometheus                                                                │
-│ Testing             │ Coverage                                                                  │
-│ Utilities           │ CORS                                                                      │
-│ Package Manager     │ uv                                                                        │
-└─────────────────────┴───────────────────────────────────────────────────────────────────────────┘
-
-Total dependencies to install: 18
-
-Proceed with project creation? [Y/n]: y
-
-╭──────────────────────── Info ────────────────────────╮
-│ ℹ Injected metadata into pyproject.toml              │
-╰──────────────────────────────────────────────────────╯
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ Generated dependency file with 18 packages         │
-╰───────────────────────────────────────────────────────╯
-╭──────────────────────── Info ────────────────────────╮
-│ ℹ Preserving template-shipped main.py for preset     │
-│ 'domain-starter'.                                    │
-╰──────────────────────────────────────────────────────╯
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ Generated Docker deployment files                  │
-╰───────────────────────────────────────────────────────╯
-╭────────────────────── Warning ────────────────────────╮
-│ ⚠ Preset compatibility                               │
-│ fastapi-domain-starter's shipped src/app/main.py is  │
-│ preserved. The selections below need manual wiring   │
-│ there (CORS is already wired — set                   │
-│ BACKEND_CORS_ORIGINS in .env to activate it).        │
-│ Affected selections (packages installed, but no      │
-│ dynamic main.py edits applied for the                │
-│ 'domain-starter' preset): Prometheus                 │
-╰───────────────────────────────────────────────────────╯
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ Generated configuration files for selected stack   │
-╰───────────────────────────────────────────────────────╯
-
-Creating virtual environment...
-Installing dependencies...
-
-----> 100%
-
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ FastAPI project 'my-fullstack-project' from        │
-│ 'fastapi-domain-starter' has been created!            │
-╰───────────────────────────────────────────────────────╯
-```
-
-</div>
-
-대화형 모드가 제공하는 기능:
-
-- **아키텍처 프리셋 선택** (`minimal` / `single-module` / `classic-layered` / `domain-starter`) — 적절한 베이스 템플릿과 프로젝트 레이아웃을 결정  
-- 데이터베이스, 인증, 백그라운드 작업, 캐싱, 모니터링 등에 대한 **가이드형 선택**  
-- 선택한 기능에 대한 **자동 코드 생성** — 프리셋에 따라 동작 방식이 다름 (`minimal` / `single-module` 은 `main.py` 재생성, `classic-layered` / `domain-starter` 는 템플릿 제공 `main.py` 보존하며 설정 모듈만 추가)  
-- **프리셋 인지형 Docker 생성** — 생성된 `Dockerfile` 의 `CMD` 가 해당 프리셋의 실제 진입점 (`src.main:app` 또는 `src.app.main:app`) 을 가리킴  
-- 자동 pip 호환성을 갖춘 **스마트 의존성 관리**  
-- 프리셋이 자동 연결할 수 없는 선택에 대해 수동 연결 안내를 출력하는 **기능 검증**  
-- 생성된 `pyproject.toml` 에 **식별 마커** 주입 (description 마커 + `[tool.fastapi-fastkit]` 테이블) — 이후 `is_fastkit_project()` 가 생성된 프로젝트를 식별 가능  
-- **프로젝트 메타데이터** 를 `[tool.fastapi-fastkit]` 에 기록 — 템플릿, 프리셋, 패키지 매니저, `app_module`, 선택한 `features` 가 담기며 `fastkit runserver` 와 `fastkit addroute` 가 이 값을 읽어 동작  
-- **재현 가능한 실행**: `--save-config <경로>` 로 답변을 저장하고, `--config <경로>` 로 프롬프트 없이 그대로 재생성하며, `--dry-run` 으로 아무것도 쓰지 않고 결과만 미리 확인  
-
-이제 카탈로그의 모든 선택지가 패키지 설치에 그치지 않고 실제로 동작하는
-코드를 생성합니다 — 백그라운드 작업(Celery/Dramatiq), Redis 캐싱,
-WebSocket, Pagination, OpenTelemetry 트레이싱, OAuth2 / 세션 기반 인증
-모두 대응하는 모듈과 `main.py` 연결 코드를 함께 생성합니다. 신규 축 3개가
-추가되었습니다.
-
-- **로깅(logging)**: `structured` 선택 시 별도 의존성 없이 표준 라이브러리 `logging` + `json` 기반 구조화 로깅과 request-id 미들웨어를 생성  
-- **마이그레이션(migrations)**: `Alembic` 선택 시 SQL 데이터베이스를 고른 경우 비동기 마이그레이션 환경 전체(`alembic.ini`, `alembic/env.py`, 베이스라인 리비전, `scripts/migrate.sh`)를 생성  
-- **툴링(tooling, 다중 선택)**: `ruff`, `pre-commit`, `github-actions`, `devcontainer`, `makefile` — 각각 해당 설정 파일을 생성하며 `ruff` 는 `pyproject.toml` 에 `[tool.ruff]` 블록도 함께 병합  
-
-모든 생성 프로젝트에는 `/health`, `/ready` 엔드포인트가 기본으로
-포함되며, `--dry-run` 은 이 신규 산출물을 포함해 실제 실행과 동일한 파일
-목록을 미리 보여줍니다. `classic-layered` / `domain-starter` 는 템플릿이
-제공하는 `main.py` 를 그대로 보존하므로, 위 축을 포함한 일부 선택은 수동
-연결이 필요하다는 경고가 기능 검증 단계에서 출력됩니다 — 자세한 내용은
-[프리셋 / 기능 매트릭스](reference/preset-feature-matrix.md) 문서를
-참고하세요.
-
-### FastAPI 프로젝트에 새 라우트 추가
-
-`FastAPI-fastkit` 은 FastAPI 프로젝트 확장을 쉽게 만들어 줍니다.
-
-다음 명령으로 FastAPI 프로젝트에 새 라우트 엔드포인트를 추가하세요:
-
-<div class="termy">
-
-```console
-$ fastkit addroute user my-awesome-project
-                       Adding New Route
-┌──────────────────┬──────────────────────────────────────────┐
-│ Project          │ my-awesome-project                       │
-│ Route Name       │ user                                     │
-│ Target Directory │ ~your-project-path~                      │
-└──────────────────┴──────────────────────────────────────────┘
-
-Do you want to add route 'user' to project 'my-awesome-project'? [Y/n]: y
-
-╭──────────────────────── Info ────────────────────────╮
-│ ℹ Updated main.py to include the API router          │
-╰──────────────────────────────────────────────────────╯
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ Successfully added new route 'user' to project     │
-│ `my-awesome-project`                                  │
-╰───────────────────────────────────────────────────────╯
-```
-
-</div>
-
-### 구조화된 FastAPI 데모 프로젝트를 즉시 배치
-
-구조화된 FastAPI 데모 프로젝트로 시작할 수도 있습니다.
-
-데모 프로젝트는 다양한 기술 스택과 함께 간단한 item CRUD 엔드포인트가 구현된 형태로 제공됩니다.
-
-다음 명령으로 구조화된 FastAPI 데모 프로젝트를 즉시 배치하세요:
-
-<div class="termy">
-
-```console
-$ fastkit startdemo
-Enter the project name: my-awesome-demo
-Enter the author name: John Doe
-Enter the author email: john@example.com
-Enter the project description: My awesome FastAPI demo
-Deploying FastAPI project using 'fastapi-default' template
-Template path:
-/~fastapi_fastkit-package-path~/fastapi_project_template/fastapi-default
-
-           Project Information
-┌──────────────┬─────────────────────────┐
-│ Project Name │ my-awesome-demo         │
-│ Author       │ John Doe                │
-│ Author Email │ john@example.com        │
-│ Description  │ My awesome FastAPI demo │
-└──────────────┴─────────────────────────┘
-
-       Template Dependencies
-┌──────────────┬───────────────────┐
-│ Dependency 1 │ fastapi           │
-│ Dependency 2 │ uvicorn           │
-│ Dependency 3 │ pydantic          │
-│ Dependency 4 │ pydantic-settings │
-│ Dependency 5 │ python-dotenv     │
-└──────────────┴───────────────────┘
-
-Available Package Managers:
-                   Package Managers
-┌────────┬────────────────────────────────────────────┐
-│ PIP    │ Standard Python package manager            │
-│ UV     │ Fast Python package manager                │
-│ PDM    │ Modern Python dependency management        │
-│ POETRY │ Python dependency management and packaging │
-└────────┴────────────────────────────────────────────┘
-
-Select package manager (pip, uv, pdm, poetry) [uv]: uv
-Do you want to proceed with project creation? [y/N]: y
-FastAPI template project will deploy at '~your-project-path~'
-
----> 100%
-
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ Dependencies installed successfully                │
-╰───────────────────────────────────────────────────────╯
-╭─────────────────────── Success ───────────────────────╮
-│ ✨ FastAPI project 'my-awesome-demo' from             │
-│ 'fastapi-default' has been created and saved to       │
-│ ~your-project-path~!                                  │
-╰───────────────────────────────────────────────────────╯
-```
-
-</div>
-
-사용 가능한 FastAPI 데모 목록을 보려면 다음 명령을 실행하세요:
-
-<div class="termy">
-
-```console
-$ fastkit list-templates
-                              Available Templates
-┌────────────────────────┬───────────────────────────────────────────────────────┐
-│ fastapi-custom-response│ Async Item Management API with Custom Response System │
-│ fastapi-mcp            │ FastAPI MCP Project                                   │
-│ fastapi-domain-starter │ FastAPI Domain Starter                                │
-│ fastapi-dockerized     │ Dockerized FastAPI Item Management API                │
-│ fastapi-empty          │ Minimal FastAPI Template                              │
-│ fastapi-async-crud     │ Async Item Management API Server                      │
-│ fastapi-psql-orm       │ Dockerized FastAPI Item Management API with           │
-│                        │ PostgreSQL                                            │
-│ fastapi-default        │ Simple FastAPI Project                                │
-│ fastapi-single-module  │ FastAPI Single Module Template                        │
-└────────────────────────┴───────────────────────────────────────────────────────┘
-```
-
-</div>
-
-## 문서
-
-종합적인 가이드와 자세한 사용법은 문서를 참고하세요:
-
-- 📚 **[사용자 가이드](user-guide/quick-start.md)** - 자세한 설치 및 사용 가이드
-- 🎯 **[튜토리얼](tutorial/getting-started.md)** - 초보자를 위한 단계별 튜토리얼
-- 🧭 **[어떤 스타터를 고를까?](user-guide/choosing-a-starter.md)** - 템플릿과 대화형 프리셋 선택을 돕는 가이드
-- 📖 **[CLI 레퍼런스](user-guide/cli-reference.md)** - 전체 명령어 레퍼런스
-- 🔍 **[템플릿 품질 보증](reference/template-quality-assurance.md)** - 자동화된 테스트 및 품질 기준
-
-## 🚀 템플릿 기반 튜토리얼
-
-사전 구축된 템플릿으로 실전 사용 사례를 통해 FastAPI 개발을 학습하세요:
-
-### 📖 핵심 튜토리얼
-
-- **[기본 API 서버 만들기](tutorial/basic-api-server.md)** - `fastapi-default` 템플릿으로 첫 FastAPI 서버 만들기
-- **[비동기 CRUD API 만들기](tutorial/async-crud-api.md)** - `fastapi-async-crud` 템플릿으로 고성능 비동기 API 개발
-- **[도메인 지향 프로젝트](tutorial/domain-starter.md)** - 현재 권장 기본값인 `fastapi-domain-starter` 템플릿으로 중간 규모 API 구축
-- **[JWT 인증](https://bnbong.github.io/FastAPI-fastkit/tutorial/auth-jwt/)** - `fastapi-auth-jwt` 템플릿으로 실제 계정 도입: 회전하는 리프레시 토큰, argon2id 해싱, 역할·스코프 가드 (영문 페이지)
-
-### 🗄️ 데이터베이스 및 인프라
-
-- **[데이터베이스 통합](tutorial/database-integration.md)** - `fastapi-psql-orm` 템플릿으로 PostgreSQL + SQLAlchemy 활용
-- **[SQLModel 비동기 영속성](https://bnbong.github.io/FastAPI-fastkit/tutorial/sqlmodel/)** - `fastapi-sqlmodel` 템플릿으로 비동기 SQLModel, Alembic 마이그레이션, 제네릭 CRUD, 페이지네이션 구성 (영문 페이지)
-- **[Docker 기반 배포](tutorial/docker-deployment.md)** - `fastapi-dockerized` 템플릿으로 프로덕션 배포 환경 구성 *(해당 템플릿은 deprecated — 기존 사용자를 위해 유지)*
-
-### ⚡ 고급 기능
-
-- **[커스텀 응답 처리 및 고급 API 설계](tutorial/custom-response-handling.md)** - `fastapi-custom-response` 템플릿으로 엔터프라이즈급 API 구축
-- **[MCP 통합](tutorial/mcp-integration.md)** - `fastapi-mcp` 템플릿으로 AI 모델과 통합된 API 서버 만들기
-- **[스트리밍 LLM 에이전트](https://bnbong.github.io/FastAPI-fastkit/tutorial/llm-agent/)** - `fastapi-llm-agent` 템플릿으로 도구 호출 루프를 갖춘 스트리밍 Claude 챗 백엔드 구축 (영문 페이지)
-
-각 튜토리얼은 다음을 제공합니다:
-
-- ✅ **실용적인 예제** - 실제 프로젝트에서 바로 사용할 수 있는 코드
-- ✅ **단계별 가이드** - 초보자도 따라가기 쉬운 자세한 설명
-- ✅ **모범 사례** - 업계 표준 패턴과 보안 고려 사항
-- ✅ **확장 방법** - 프로젝트를 한 단계 더 발전시키는 가이드
-
-## 기여
-
-커뮤니티의 기여를 환영합니다! FastAPI-fastkit은 Python과 FastAPI 입문자를 돕기 위해 설계되었으며, 여러분의 기여는 큰 변화를 만들 수 있습니다.
-
-### 기여할 수 있는 항목
-
-- 🚀 **새로운 FastAPI 템플릿** - 다양한 사용 사례를 위한 템플릿 추가
-- 🐛 **버그 수정** - 안정성과 신뢰성 개선
-- 📚 **문서화** - 가이드, 예제, 번역 개선
-- 🧪 **테스트** - 테스트 커버리지 확장 및 통합 테스트 추가
-- 💡 **기능** - 새로운 CLI 기능 제안 및 구현
-
-### 기여 시작하기
-
-FastAPI-fastkit에 기여를 시작하려면 다음 가이드를 참고하세요:
-
-- **[개발 환경 설정](contributing/development-setup.md)** - 개발 환경 설정에 대한 완전한 가이드
-- **[코드 가이드라인](contributing/code-guidelines.md)** - 코딩 표준 및 모범 사례
-- **[CONTRIBUTING.md](https://github.com/bnbong/FastAPI-fastkit/blob/main/CONTRIBUTING.md)** - 종합 기여 가이드
-- **[CODE_OF_CONDUCT.md](https://github.com/bnbong/FastAPI-fastkit/blob/main/CODE_OF_CONDUCT.md)** - 프로젝트 원칙과 커뮤니티 기준
-- **[SECURITY.md](https://github.com/bnbong/FastAPI-fastkit/blob/main/SECURITY.md)** - 보안 지침 및 신고 방법
+- [실전 가이드](how-to/choose-a-level.md): 레벨 고르기, 기능 커스터마이즈하기, 스크립트에서 `fastkit init` 실행하기, 프로젝트 검사하기, fastkit 1.x에서 업그레이드하기처럼 작업 단위로 정리한 페이지가 있습니다.
+- [레퍼런스](reference/cli.md): 모든 명령과 옵션, 레벨과 기능, 생성된 프로젝트에 들어 있는 내용을 설명합니다.
+- [기여하기](contributing/development-setup.md): 저장소를 설정하는 방법, 템플릿을 작성하는 방법, 문서를 번역하는 방법을 안내합니다.
+- 이 문서는 English, 한국어, 日本語, 中文, Español, Français, Deutsch로 제공됩니다. 페이지 상단의 언어 메뉴에서 원하는 언어를 고르세요.
 
 ## FastAPI-fastkit이 지향하는 것
 
@@ -567,37 +115,6 @@ FastAPI-fastkit은 다음과 같은 가치를 제공해 "첫 시작"과 "실전�
 - **확장 가능한 기반** — 초보자에서 전문가로 성장함에 따라 함께 확장되는 기반
 - **커뮤니티 주도 템플릿** — 실제 FastAPI 사용 패턴을 반영한 커뮤니티 중심 템플릿
 
-## 다음 단계
-
-FastAPI-fastkit을 시작할 준비가 되셨다면, 아래 순서대로 진행해 보세요:
-
-### 🚀 빠른 시작
-
-1. **[설치](user-guide/installation.md)**: FastAPI-fastkit 설치
-2. **[퀵 스타트](user-guide/quick-start.md)**: 5분 안에 첫 프로젝트 만들기
-3. **[입문 튜토리얼](tutorial/getting-started.md)**: 단계별 상세 튜토리얼
-
-### 📚 심화 학습
-
-- **[프로젝트 생성](user-guide/creating-projects.md)**: 다양한 스택으로 프로젝트 생성
-- **[라우트 추가](user-guide/adding-routes.md)**: 프로젝트에 API 엔드포인트 추가
-- **[템플릿 사용](user-guide/using-templates.md)**: 사전 구축된 프로젝트 템플릿 사용
-
-### 🛠️ 기여
-
-FastAPI-fastkit에 기여하고 싶으신가요?
-
-- **[개발 환경 설정](contributing/development-setup.md)**: 개발 환경 설정
-- **[코드 가이드라인](contributing/code-guidelines.md)**: 코딩 표준 및 모범 사례 준수
-- **[기여 가이드라인](https://github.com/bnbong/FastAPI-fastkit/blob/main/CONTRIBUTING.md)**: 종합 기여 가이드
-
-### 🔍 레퍼런스
-
-- **[CLI 레퍼런스](user-guide/cli-reference.md)**: 전체 CLI 명령 레퍼런스
-- **[템플릿 품질 보증](reference/template-quality-assurance.md)**: 자동화된 테스트 및 품질 기준
-- **[FAQ](reference/faq.md)**: 자주 묻는 질문
-- **[GitHub 저장소](https://github.com/bnbong/FastAPI-fastkit)**: 소스 코드 및 이슈 트래킹
-
 ## 라이선스
 
-이 프로젝트는 MIT 라이선스 하에 제공됩니다 — 자세한 내용은 [LICENSE](https://github.com/bnbong/FastAPI-fastkit/blob/main/LICENSE) 파일을 참고하세요.
+이 프로젝트는 MIT 라이선스로 배포됩니다. 자세한 내용은 [LICENSE](https://github.com/bnbong/FastAPI-fastkit/blob/main/LICENSE) 파일을 참고하세요.

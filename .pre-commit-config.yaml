@@ -17,7 +17,7 @@ repos:
         entry: black --config pyproject.toml --check .
         language: python
         types: [python]
-        additional_dependencies: ['black>=24.10.0']
+        additional_dependencies: ['black==26.10.1']
         pass_filenames: false
 
     -   id: isort-check
@@ -25,7 +25,7 @@ repos:
         entry: isort --sp pyproject.toml --check-only --diff .
         language: python
         types: [python]
-        additional_dependencies: ['isort>=5.13.2']
+        additional_dependencies: ['isort==9.0.1']
         pass_filenames: false
 
     -   id: isort-fix
@@ -33,7 +33,7 @@ repos:
         entry: isort --sp pyproject.toml .
         language: python
         types: [python]
-        additional_dependencies: ['isort>=5.13.2']
+        additional_dependencies: ['isort==9.0.1']
         pass_filenames: false
 
     -   id: black-fix
@@ -41,7 +41,7 @@ repos:
         entry: black --config pyproject.toml .
         language: python
         types: [python]
-        additional_dependencies: ['black>=24.10.0']
+        additional_dependencies: ['black==26.10.1']
         pass_filenames: false
 
     -   id: mypy
@@ -50,12 +50,12 @@ repos:
         language: python
         types: [python]
         additional_dependencies:
-          - mypy>=1.12.0
-          - rich>=13.9.2
-          - click>=8.1.7
-          - pyyaml>=6.0.0
-          - jinja2>=3.1
-          - types-PyYAML>=6.0.12
+          - mypy==2.3.1
+          - rich==15.0.0
+          - click==8.3.2
+          - pyyaml==6.0.3
+          - jinja2==3.1.6
+          - types-PyYAML==6.0.12.20260408
         pass_filenames: false
 
 ci:

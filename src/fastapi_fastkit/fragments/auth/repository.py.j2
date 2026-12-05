@@ -1,0 +1,254 @@
+{% include "header.j2" %}
+{% if backend == "sql" %}
+"""Data access for the ``users`` table.
+
+Each write method is one transaction: it commits on its own, so a request
+never reports success for a change that was not stored. Emails are unique
+(enforced by the database), compared and stored lower-cased.
+"""
+
+from sqlalchemy import select{% if auth_kind == "session" %}, update{% endif %}
+
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from {{ auth_module }}.models import User
+
+
+class EmailAlreadyRegisteredError(Exception):
+    """Raised when the email address already belongs to an account."""
+
+
+class UserRepository:
+    """Every SQL statement touching ``users`` lives here."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def get(self, user_id: str) -> User | None:
+        """The account with this id (as found in a token or session)."""
+        try:
+            key = int(user_id)
+        except ValueError:
+            return None
+        return await self.session.get(User, key)
+
+    async def get_by_email(self, email: str) -> User | None:
+        result = await self.session.execute(
+            select(User).where(User.email == email.lower())
+        )
+        return result.scalar_one_or_none()
+
+    async def add(
+        self, *, email: str, hashed_password: str, full_name: str | None = None
+    ) -> User:
+        """Store a new account and commit."""
+        user = User(
+            email=email.lower(),
+            hashed_password=hashed_password,
+            full_name=full_name,
+            is_active=True,
+        )
+        self.session.add(user)
+        try:
+            await self.session.commit()
+        except IntegrityError as exc:
+            await self.session.rollback()
+            raise EmailAlreadyRegisteredError(email) from exc
+        return user
+
+    async def set_active(self, user_id: str, active: bool) -> bool:
+        """Activate or deactivate an account and commit; False when it is unknown."""
+        user = await self.get(user_id)
+        if user is None:
+            return False
+        user.is_active = active
+        await self.session.commit()
+        return True
+{% if auth_kind == "session" %}
+
+    async def revoke_sessions(self, user_id: str) -> None:
+        """End every session of an account (one atomic increment) and commit."""
+        try:
+            key = int(user_id)
+        except ValueError:
+            return
+        await self.session.execute(
+            update(User)
+            .where(User.id == key)
+            .values(session_version=User.session_version + 1)
+        )
+        await self.session.commit()
+{% endif %}
+{% elif backend == "mongo" %}
+"""Data access for the ``users`` collection.
+
+A unique index on ``email`` makes registration atomic: two concurrent
+requests for the same address cannot both succeed. Emails are stored
+lower-cased.
+"""
+
+from bson import ObjectId
+from pymongo.asynchronous.collection import AsyncCollection
+from pymongo.asynchronous.database import AsyncDatabase
+from pymongo.errors import DuplicateKeyError
+
+{{ format_imports(["from " ~ auth_module ~ ".models import User", "from " ~ db_module ~ " import Document"]) }}
+
+
+class EmailAlreadyRegisteredError(Exception):
+    """Raised when the email address already belongs to an account."""
+
+
+def _to_user(document: Document) -> User:
+    return User(
+        id=str(document["_id"]),
+        email=document["email"],
+        hashed_password=document["hashed_password"],
+        full_name=document.get("full_name"),
+        is_active=document.get("is_active", True),
+{% if auth_kind == "session" %}
+        session_version=document.get("session_version", 0),
+{% endif %}
+    )
+
+
+class UserRepository:
+    """Every query touching ``users`` lives here."""
+
+    def __init__(self, database: AsyncDatabase[Document]) -> None:
+        self.collection: AsyncCollection[Document] = database["users"]
+
+    async def get(self, user_id: str) -> User | None:
+        """The account with this id (as found in a token or session)."""
+        if not ObjectId.is_valid(user_id):
+            return None
+        document = await self.collection.find_one({"_id": ObjectId(user_id)})
+        return None if document is None else _to_user(document)
+
+    async def get_by_email(self, email: str) -> User | None:
+        document = await self.collection.find_one({"email": email.lower()})
+        return None if document is None else _to_user(document)
+
+    async def add(
+        self, *, email: str, hashed_password: str, full_name: str | None = None
+    ) -> User:
+        """Store a new account."""
+        # Creating an index that already exists is a no-op.
+        await self.collection.create_index("email", unique=True)
+        document: Document = {
+            "email": email.lower(),
+            "hashed_password": hashed_password,
+            "full_name": full_name,
+            "is_active": True,
+{% if auth_kind == "session" %}
+            "session_version": 0,
+{% endif %}
+        }
+        try:
+            result = await self.collection.insert_one(document)
+        except DuplicateKeyError as exc:
+            raise EmailAlreadyRegisteredError(email) from exc
+        return _to_user({**document, "_id": result.inserted_id})
+
+    async def set_active(self, user_id: str, active: bool) -> bool:
+        """Activate or deactivate an account; False when it is unknown."""
+        if not ObjectId.is_valid(user_id):
+            return False
+        result = await self.collection.update_one(
+            {"_id": ObjectId(user_id)}, {"$set": {"is_active": active}}
+        )
+        return result.matched_count == 1
+{% if auth_kind == "session" %}
+
+    async def revoke_sessions(self, user_id: str) -> None:
+        """End every session of an account (one atomic ``$inc``)."""
+        if not ObjectId.is_valid(user_id):
+            return
+        await self.collection.update_one(
+            {"_id": ObjectId(user_id)}, {"$inc": {"session_version": 1}}
+        )
+{% endif %}
+{% else %}
+"""In-memory account store. NOT PERSISTENT.
+
+Accounts are kept in a dictionary of this process: every restart forgets
+them, and each worker process (``uvicorn --workers``, several replicas) has
+its own copy. Good for trying the API out; select a database (or replace
+:class:`UserRepository` with your own) before relying on it. Access is
+serialised with a lock, so concurrent requests cannot register the same
+email twice.
+"""
+
+import threading
+from itertools import count
+
+from {{ auth_module }}.models import User
+
+
+class EmailAlreadyRegisteredError(Exception):
+    """Raised when the email address already belongs to an account."""
+
+
+class UserRepository:
+    """Accounts in a dictionary, protected by a lock."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._users: dict[int, User] = {}
+        self._ids = count(1)
+
+    async def get(self, user_id: str) -> User | None:
+        """The account with this id (as found in a token or session)."""
+        try:
+            key = int(user_id)
+        except ValueError:
+            return None
+        with self._lock:
+            return self._users.get(key)
+
+    async def get_by_email(self, email: str) -> User | None:
+        email = email.lower()
+        with self._lock:
+            return next((u for u in self._users.values() if u.email == email), None)
+
+    async def add(
+        self, *, email: str, hashed_password: str, full_name: str | None = None
+    ) -> User:
+        """Store a new account."""
+        email = email.lower()
+        with self._lock:
+            if any(user.email == email for user in self._users.values()):
+                raise EmailAlreadyRegisteredError(email)
+            user = User(
+                id=next(self._ids),
+                email=email,
+                hashed_password=hashed_password,
+                full_name=full_name,
+            )
+            self._users[user.id] = user
+        return user
+
+    async def set_active(self, user_id: str, active: bool) -> bool:
+        """Activate or deactivate an account; False when it is unknown."""
+        user = await self.get(user_id)
+        if user is None:
+            return False
+        with self._lock:
+            user.is_active = active
+        return True
+{% if auth_kind == "session" %}
+
+    async def revoke_sessions(self, user_id: str) -> None:
+        """End every session of an account."""
+        user = await self.get(user_id)
+        if user is None:
+            return
+        with self._lock:
+            user.session_version += 1
+{% endif %}
+
+
+#: The store the API uses (see ``get_user_repository`` in ``dependencies.py``).
+user_store = UserRepository()
+{% endif %}

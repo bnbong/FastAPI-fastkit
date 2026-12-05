@@ -2,17 +2,20 @@
 
 A FastAPI application with Model Context Protocol (MCP) integration, providing authenticated API endpoints exposed as MCP tools.
 
+<!-- fastkit:next-steps -->
+
 ## Features
 
 - **FastAPI Integration**: Modern, fast web framework for building APIs
 - **MCP Support**: Expose API endpoints as Model Context Protocol tools
-- **Authentication**: JWT-based authentication with OAuth2 support
+- **Authentication**: OAuth2 password flow (`POST /api/v1/auth/token`) issuing JWTs
 - **Protected MCP endpoint**: API key or JWT required on the MCP transport
-- **Authorization**: Role-based access control for API endpoints
+- **Authorization**: public item reads, owner-only item writes, superuser-only user list
+- **Pagination**: every list endpoint returns `{"items", "total", "limit", "offset"}`
 - **Auto-generated Documentation**: Swagger UI and ReDoc integration
 - **Type Safety**: Full type hints and Pydantic models
 - **Testing**: Comprehensive test suite with pytest
-- **Code Quality**: Black, isort, and mypy integration
+- **Code Quality**: Black, isort, mypy and ruff integration
 
 ## Project Structure
 
@@ -22,13 +25,15 @@ A FastAPI application with Model Context Protocol (MCP) integration, providing a
 │   │   ├── routes/          # Route handlers
 │   │   └── api.py          # Main API router
 │   ├── auth/               # Authentication logic
-│   ├── core/               # Core settings and config
+│   ├── core/               # Settings, pagination, OpenAPI error helpers
+│   ├── crud/               # In-memory item store (swap for a database)
 │   ├── mcp_server/         # MCP integration
 │   ├── schemas/            # Pydantic models
 │   └── main.py             # FastAPI application
 ├── tests/                  # Test files
 ├── scripts/                # Development scripts
-├── requirements.txt        # Dependencies
+├── requirements.txt        # Runtime dependencies
+├── requirements-dev.txt    # requirements.txt plus the test and lint tools
 └── README.md              # This file
 ```
 
@@ -40,9 +45,9 @@ python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 ```
 
-2. Install dependencies:
+2. Install dependencies (requirements-dev.txt adds the test and lint tools):
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
 
 3. Set up environment variables:
@@ -63,7 +68,7 @@ cp .env.example .env
 # Application Settings
 PROJECT_NAME=FastAPI MCP Project
 VERSION=0.1.0
-API_V1_STR=/api/v1
+API_V1_PREFIX=/api/v1
 # development | staging | production
 ENVIRONMENT=development
 
@@ -96,21 +101,24 @@ ENABLE_DEMO_USERS=false
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ENVIRONMENT` | `development` | `development`, `staging` or `production`. Production turns on the startup safety checks below. |
-| `SECRET_KEY` | random per process | JWT signing key. When unset, a new random key is generated on every start, so tokens stop working after a restart and differ between workers. |
+| `ENVIRONMENT` | `development` | `development`, `staging` or `production`. Every value except `development` turns on the startup safety checks below. |
+| `SECRET_KEY` | random per process | JWT signing key. When unset, a new random key is generated on every start, so tokens stop working after a restart and differ between workers. Staging and production require an explicit key of at least 32 bytes. |
 | `ENABLE_DEMO_USERS` | `false` | Enables the built-in demo accounts (see [Authentication](#authentication)). |
 | `MCP_API_KEY` | unset | Static API key for the MCP endpoint. When unset, the MCP endpoint requires a JWT. See [MCP Authentication](#mcp-authentication). |
-| `MCP_MOUNT_PATH` | `/mcp` | Path where the MCP server is mounted. |
+| `MCP_MOUNT_PATH` | `/mcp` | Path where the MCP server is mounted (at the application root). |
+| `API_V1_PREFIX` | `/api/v1` | Prefix of every API router. Renamed from `API_V1_STR`. |
 
-### Production Safety Checks
+### Startup Safety Checks
 
-When `ENVIRONMENT=production`, the application refuses to start (a settings
-validation error is raised at import time) if:
+With any `ENVIRONMENT` other than `development` (`staging` or `production`),
+the application refuses to start (a settings validation error naming the
+environment is raised at import time) if:
 
 - `SECRET_KEY` is not set explicitly;
-- `SECRET_KEY` is one of the public example values
-  (`changethis-please-use-openssl-rand-hex-32`,
+- `SECRET_KEY` is one of the public example values fastkit has shipped (for
+  example `changethis-please-use-openssl-rand-hex-32` or
   `your-secret-key-here-change-in-production`);
+- `SECRET_KEY` is shorter than 32 bytes;
 - `ENABLE_DEMO_USERS=true`.
 
 The error message explains how to generate a key:
@@ -124,11 +132,13 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 ### Important Security Notes
 
 - **Always set your own `SECRET_KEY`** outside local development
-- Use a strong, random secret key (minimum 32 characters)
+- Use a strong, random secret key (at least 32 bytes; staging and production
+  enforce it)
 - Set `DEBUG=false` in production
 - Keep `ENABLE_DEMO_USERS=false` anywhere other than your own machine
 - Set `MCP_API_KEY` (or keep JWT auth) before exposing the MCP endpoint
-- Configure `BACKEND_CORS_ORIGINS` appropriately for your frontend domains
+- Configure `BACKEND_CORS_ORIGINS` appropriately for your frontend domains (`*`
+  allows any origin, but then the app sends no credentials)
 
 ## Usage
 
@@ -148,13 +158,16 @@ uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
 
 ### Authentication
 
-The application provides several authentication endpoints:
+One login endpoint follows the OAuth2 password flow:
 
-1. **Login**: `POST /api/v1/auth/login`
-2. **OAuth2 Token**: `POST /api/v1/auth/token`
-3. **Current User**: `GET /api/v1/auth/me`
+1. **Token**: `POST /api/v1/auth/token` with a form body
+   (`username=...&password=...`) returns `{"access_token": "...", "token_type": "bearer"}`.
+2. Send the token as `Authorization: Bearer <token>`. Swagger UI's
+   **Authorize** button uses the same endpoint.
+3. **Current user**: `GET /api/v1/users/me`. A disabled account gets `403`.
+4. **User list**: `GET /api/v1/users` (paginated, superusers only; others get `403`).
 
-The user store is empty by default; `src/api/routes/auth.py` has a
+The user store is empty by default; `src/auth/users.py` has a
 `get_users_db()` hook where you plug in a real database.
 
 For local experiments you can enable three demo accounts by setting
@@ -162,29 +175,43 @@ For local experiments you can enable three demo accounts by setting
 
 - Username: `user1`, Password: `password123`
 - Username: `user2`, Password: `password456`
-- Username: `admin`, Password: `admin123`
+- Username: `admin`, Password: `admin123` (superuser)
 
 These passwords are public, so the demo accounts are **disabled by default**:
 with `ENABLE_DEMO_USERS=false` logging in as them fails with the normal `401`.
-The application refuses to start with `ENABLE_DEMO_USERS=true` when
-`ENVIRONMENT=production`.
+The application refuses to start with `ENABLE_DEMO_USERS=true` unless
+`ENVIRONMENT=development`.
 
 ### API Endpoints
 
-- **Items**: CRUD operations for items (`/api/v1/items/`)
-- **Authentication**: User authentication (`/api/v1/auth/`)
-- **Health Check**: Application health (`/health`)
-- **Documentation**: Swagger UI (`/docs`) and ReDoc (`/redoc`)
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | `/health` | - | `{"status": "ok"}` |
+| POST | `/api/v1/auth/token` | - | OAuth2 password flow (form body) |
+| GET | `/api/v1/users/me` | user | |
+| GET | `/api/v1/users` | superuser | paginated |
+| GET | `/api/v1/items` | - | paginated (`?limit=1..100&offset=0`), ordered by id |
+| GET | `/api/v1/items/{item_id}` | - | 404 `{"detail": "Item not found"}` |
+| POST | `/api/v1/items` | user | 201 + `Location` header |
+| PUT | `/api/v1/items/{item_id}` | owner | full replacement (omitted optional fields reset) |
+| PATCH | `/api/v1/items/{item_id}` | owner | only the fields sent; `null` rejected for `name`/`price` |
+| DELETE | `/api/v1/items/{item_id}` | owner | 204 |
+| GET | `/api/v1/mcp-server` | - | where the MCP endpoint lives and what it exposes |
+
+Item reads are public: they take no credentials, so a token (valid or not)
+never changes what a read returns. Endpoints that need a user answer `401`
+(with `WWW-Authenticate: Bearer`) for a missing or invalid token.
+Swagger UI is at `/docs`, ReDoc at `/redoc`, the schema at `/openapi.json`.
 
 ### MCP Integration
 
-The application exposes API endpoints as MCP tools at `/mcp` and provides additional MCP-specific endpoints.
-
-#### MCP Endpoints
-
-- **Hello World**: `GET /mcp-routes/hello` - Simple MCP hello world endpoint
-- **MCP Status**: `GET /mcp-routes/status` - MCP configuration status
-- **MCP Tools**: `/mcp` - Main MCP protocol endpoint (via fastapi-mcp)
+The MCP server is mounted at `MCP_MOUNT_PATH` (`/mcp`). Only the item
+operations become MCP tools, named after their `operation_id`:
+`list_items`, `get_item`, `create_item`, `replace_item`, `update_item`,
+`delete_item`. `src/mcp_server/router.py` selects them with
+`include_tags=["items"]` (`MCP_TOOL_TAGS`); `/auth/token` (it takes a
+password), the user endpoints, `/` and `/health` are never tools.
+`GET /api/v1/mcp-server` describes the server.
 
 #### MCP Authentication
 
@@ -193,20 +220,21 @@ is attached to the transport routes that fastapi-mcp registers
 (`GET {MCP_MOUNT_PATH}` for the SSE connection and
 `POST {MCP_MOUNT_PATH}/messages/` for messages) through
 `AuthConfig(dependencies=[Depends(verify_mcp_access)])` in
-`src/mcp_server/router.py`. The `/mcp-routes/*` helper endpoints stay public.
+`src/mcp_server/router.py`.
 
 | `MCP_API_KEY` | What the MCP endpoint requires |
 |---|---|
-| unset (default) | `Authorization: Bearer <JWT access token>` obtained from `/api/v1/auth/login` or `/api/v1/auth/token` |
-| set | `Authorization: Bearer <MCP_API_KEY>` (compared in constant time); JWTs are no longer accepted |
+| unset (default) | `Authorization: Bearer <JWT access token>` of an existing, active user (from `POST /api/v1/auth/token`) |
+| set | the key as `X-MCP-API-Key: <MCP_API_KEY>` or `Authorization: Bearer <MCP_API_KEY>` (compared in constant time); a JWT alone is no longer accepted |
 
 Requests with a missing or wrong credential get `401 Unauthorized`.
 
-Note: fastapi-mcp forwards the client's `Authorization` header to the API
-endpoints it calls as tools. In JWT mode, tools for JWT-protected endpoints
-(create/update/delete items, current user) work with the caller's token. In
-`MCP_API_KEY` mode the forwarded header is the MCP key, which is not a JWT, so
-those tools return `401`; only public endpoints work as tools.
+fastapi-mcp forwards only the client's `Authorization` header to the API
+endpoints it calls as tools. Read tools are public, so they work in both
+modes. Write tools act as the user whose JWT is in `Authorization`: in JWT
+mode that is the token that opened the connection; in `MCP_API_KEY` mode,
+send the key in `X-MCP-API-Key` and a user's JWT in `Authorization`. If the
+key itself is sent in `Authorization`, write tools return `401`.
 
 The quickest way to try MCP locally is to set an API key in `.env`:
 
@@ -216,21 +244,22 @@ MCP_API_KEY=some-long-random-string
 
 Example MCP usage:
 ```bash
-# Test MCP hello endpoint (public)
-curl http://localhost:8000/mcp-routes/hello
-
-# Check MCP status (public)
-curl http://localhost:8000/mcp-routes/status
+# Describe the MCP server (public)
+curl http://localhost:8000/api/v1/mcp-server
 
 # Open the MCP SSE stream with the API key (MCP_API_KEY set)
-curl -N -H "Authorization: Bearer $MCP_API_KEY" http://localhost:8000/mcp
+curl -N -H "X-MCP-API-Key: $MCP_API_KEY" http://localhost:8000/mcp
 
-# Or, with MCP_API_KEY unset, use a JWT (e.g. from a demo login when
-# ENABLE_DEMO_USERS=true)
-TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"username": "user1", "password": "password123"}' | jq -r .access_token)
+# Get a JWT (e.g. from a demo login when ENABLE_DEMO_USERS=true)
+TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/auth/token \
+  -d "username=user1&password=password123" | jq -r .access_token)
+
+# MCP_API_KEY unset: the JWT opens the stream
 curl -N -H "Authorization: Bearer $TOKEN" http://localhost:8000/mcp
+
+# MCP_API_KEY set: key plus JWT, so write tools act as user1
+curl -N -H "X-MCP-API-Key: $MCP_API_KEY" -H "Authorization: Bearer $TOKEN" \
+  http://localhost:8000/mcp
 ```
 
 ## Development
@@ -256,7 +285,7 @@ Run tests:
 
 Run specific test:
 ```bash
-pytest tests/test_items.py::test_get_items -v
+pytest tests/test_items.py::test_list_items_envelope -v
 ```
 
 ### Type Checking
@@ -271,26 +300,22 @@ Once the server is running, visit:
 
 - **Swagger UI**: http://localhost:8000/docs
 - **ReDoc**: http://localhost:8000/redoc
-- **OpenAPI JSON**: http://localhost:8000/api/v1/openapi.json
+- **OpenAPI JSON**: http://localhost:8000/openapi.json
 
 ## MCP Tools
 
-The application exposes the following tools and endpoints via MCP:
+| Tool | Endpoint | Needs a user JWT |
+|---|---|---|
+| `list_items` | `GET /api/v1/items` | no |
+| `get_item` | `GET /api/v1/items/{item_id}` | no |
+| `create_item` | `POST /api/v1/items` | yes |
+| `replace_item` | `PUT /api/v1/items/{item_id}` | yes (owner) |
+| `update_item` | `PATCH /api/v1/items/{item_id}` | yes (owner) |
+| `delete_item` | `DELETE /api/v1/items/{item_id}` | yes (owner) |
 
-### MCP-Specific Endpoints
-
-- **mcp_hello**: Simple hello world endpoint (`/mcp-routes/hello`)
-- **mcp_status**: MCP configuration status (`/mcp-routes/status`)
-
-### API Endpoints via MCP
-
-- **get_items**: List items with pagination
-- **get_item**: Get specific item by ID
-- **create_item**: Create new item (requires auth)
-- **update_item**: Update existing item (requires auth)
-- **delete_item**: Delete item (requires auth)
-- **login**: Authenticate user
-- **get_current_user**: Get current user info
+To expose another resource, tag its router and add the tag to
+`MCP_TOOL_TAGS` in `src/mcp_server/router.py`. Give every exposed route an
+explicit `operation_id`; it becomes the tool name.
 
 ## Deployment
 
@@ -298,10 +323,11 @@ The application exposes the following tools and endpoints via MCP:
 
 For production deployment:
 
-1. Set `ENVIRONMENT=production` (enables the startup safety checks)
+1. Set `ENVIRONMENT=production` (enables the startup safety checks, as does
+   `staging`)
 2. Set `DEBUG=False` in environment
 3. Use a secure, explicit `SECRET_KEY`
-4. Keep `ENABLE_DEMO_USERS=false` (required in production)
+4. Keep `ENABLE_DEMO_USERS=false` (required outside development)
 5. Set `MCP_API_KEY` or rely on JWT auth for the MCP endpoint
 6. Configure proper CORS origins
 7. Set up SSL/TLS certificates

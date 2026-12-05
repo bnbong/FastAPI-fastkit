@@ -2,33 +2,61 @@
 """Structured (JSON) logging plus a request-id correlation middleware.
 
 Every log record emitted while handling a request carries the same
-``request_id``; the value is echoed back in the ``X-Request-ID`` response
-header so a client can quote it in a bug report.
+``request_id``, and so does the access line :class:`RequestIDMiddleware`
+writes for it (method, path, status, duration); uvicorn's own access log is
+switched off because it is written outside the request and could not carry
+the id. Records outside a request (startup, shutdown) have
+``"request_id": "-"``. The id comes from the client's ``X-Request-ID``
+header when it is a short token (1-64 letters, digits, ``.``, ``_``, ``-``),
+else it is generated, and is echoed back in the response header so a client
+can quote it in a bug report.
+
+Limits of the access line: it is written when the response starts, so the
+time spent sending a streamed body is not in ``duration_ms``; and requests
+answered by middleware added after :func:`setup_logging` (a CORS preflight,
+a rate-limit 429) never reach this middleware and have no access line.
 
 Implemented on the standard library alone — no logging dependency needed.
+:func:`setup_logging` applies both to the app at ``LOG_LEVEL`` (environment
+or ``.env``).
 """
 
 import contextvars
 import json
 import logging
+import re
 import sys
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from fastapi import FastAPI
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
+from {{ settings_module }} import settings
+
 REQUEST_ID_HEADER = "X-Request-ID"
+
+#: A client-supplied id is used only when it is a short, plain token, so a
+#: client cannot write arbitrary text into every log line.
+_VALID_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 #: Set per request by :class:`RequestIDMiddleware`, read by :class:`JsonFormatter`.
 request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar(
     "request_id", default="-"
 )
 
-#: ``LogRecord`` attributes that are metadata rather than user-supplied extras.
-_RESERVED_ATTRS = frozenset(logging.LogRecord("", 0, "", 0, "", None, None).__dict__)
+#: ``LogRecord`` attributes that are metadata rather than user-supplied extras,
+#: plus uvicorn's ``color_message`` (the message again, with terminal colours).
+_RESERVED_ATTRS = frozenset(
+    [*logging.LogRecord("", 0, "", 0, "", None, None).__dict__, "color_message"]
+)
+
+#: One line per request, written by :class:`RequestIDMiddleware`.
+access_logger = logging.getLogger("app.access")
 
 
 class JsonFormatter(logging.Formatter):
@@ -53,17 +81,38 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, default=str)
 
 
+# A middleware runs around every request: this one tags it and its logs with an id.
+# https://fastapi.tiangolo.com/tutorial/middleware/
 class RequestIDMiddleware(BaseHTTPMiddleware):
     """Attach an id to every request and expose it on the response."""
 
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        request_id = request.headers.get(REQUEST_ID_HEADER) or uuid.uuid4().hex
+        supplied = request.headers.get(REQUEST_ID_HEADER, "")
+        request_id = (
+            supplied if _VALID_REQUEST_ID.fullmatch(supplied) else uuid.uuid4().hex
+        )
         token = request_id_var.set(request_id)
+        start = time.perf_counter()
+        status_code = 500  # stays 500 when the app raises
         try:
             response = await call_next(request)
+            status_code = response.status_code
         finally:
+            access_logger.info(
+                "%s %s %d",
+                request.method,
+                request.url.path,
+                status_code,
+                extra={
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status_code": status_code,
+                    "duration_ms": round((time.perf_counter() - start) * 1000, 2),
+                    "client": request.client.host if request.client else None,
+                },
+            )
             request_id_var.reset(token)
         response.headers[REQUEST_ID_HEADER] = request_id
         return response
@@ -72,8 +121,11 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
 def configure_logging(level: str = "INFO") -> None:
     """Install :class:`JsonFormatter` as the only root handler.
 
-    Uvicorn's own loggers are re-pointed at the same handler so access logs
-    come out in the same JSON shape as application logs.
+    Uvicorn's own loggers are re-pointed at the same handler so its startup
+    and error lines come out in the same JSON shape as application logs.
+    Its access logger is disabled: :class:`RequestIDMiddleware` writes the
+    access line instead, with the request id, at INFO whatever ``level``
+    is (uvicorn's access log did not follow the application level either).
     """
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter())
@@ -86,3 +138,11 @@ def configure_logging(level: str = "INFO") -> None:
         uvicorn_logger = logging.getLogger(name)
         uvicorn_logger.handlers = [handler]
         uvicorn_logger.propagate = False
+    logging.getLogger("uvicorn.access").disabled = True
+    access_logger.setLevel(logging.INFO)
+
+
+def setup_logging(app: FastAPI) -> None:
+    """JSON logs at ``settings.LOG_LEVEL`` plus the request-id middleware."""
+    configure_logging(settings.LOG_LEVEL.upper())
+    app.add_middleware(RequestIDMiddleware)

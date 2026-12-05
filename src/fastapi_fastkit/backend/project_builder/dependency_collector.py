@@ -9,21 +9,25 @@
 # - Custom packages
 #
 # Handles deduplication, including folding ``pkg`` and ``pkg[extra]`` into a
-# single requirement so a package never appears twice.
+# single requirement so a package never appears twice, and splits the result
+# into runtime and development dependencies (``DependencySet``) using the
+# catalog's ``runtime`` / ``dev`` lists.
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
 import re
+from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Set, Tuple
 
 from fastapi_fastkit.backend.package_managers.poetry_manager import (
     _parse_pip_requirement,
 )
+from fastapi_fastkit.catalog import evaluate, load_catalog, selection_from_config
 from fastapi_fastkit.core.settings import (
-    MULTI_SELECT_AXES,
     NONE_CHOICE,
     FeatureAxis,
 )
+from fastapi_fastkit.utils.validation import sanitize_custom_packages
 
 _SIMPLE_NAME_PATTERN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$")
 
@@ -95,6 +99,72 @@ def _format_requirement(name: str, extras: List[str], spec: str, marker: str) ->
     return text
 
 
+def _requirement_key(requirement: str) -> str:
+    """Canonical distribution name of a requirement string."""
+    return canonical_package_name(_parse_pip_requirement(requirement.strip())[0])
+
+
+def unconditional_names(requirements: Iterable[str]) -> Set[str]:
+    """
+    Canonical names of the requirements that apply on every platform.
+
+    An entry with an environment marker (``httpx; sys_platform == "win32"``)
+    installs the package only where the marker holds, so it does not make
+    another entry for that name redundant.
+    """
+    names: Set[str] = set()
+    for requirement in requirements:
+        name, _extras, _spec, marker = _parse_pip_requirement(requirement.strip())
+        if not marker:
+            names.add(canonical_package_name(name))
+    return names
+
+
+@dataclass(frozen=True)
+class DependencySet:
+    """
+    A project's dependencies, split into runtime and development packages.
+
+    Runtime packages go to ``[project].dependencies`` / ``requirements.txt``;
+    development packages (test runners, linters) to the dev group /
+    ``requirements-dev.txt``. Both tuples are sorted and merged (see
+    :func:`merge_requirements`), and a package never sits in both: an entry
+    of ``dev`` whose name ``runtime`` already installs unconditionally (no
+    environment marker) is dropped.
+    """
+
+    runtime: Tuple[str, ...] = ()
+    dev: Tuple[str, ...] = ()
+
+    @classmethod
+    def from_lists(
+        cls, runtime: Iterable[str], dev: Iterable[str] = ()
+    ) -> "DependencySet":
+        """
+        Merge two requirement lists into a :class:`DependencySet`.
+
+        Args:
+            runtime: Runtime requirement strings (any order, duplicates allowed)
+            dev: Development requirement strings
+
+        Returns:
+            Sorted, merged sets with unconditional runtime names removed
+            from ``dev``
+        """
+        merged_runtime = merge_requirements(runtime)
+        runtime_names = unconditional_names(merged_runtime)
+        merged_dev = [
+            item
+            for item in merge_requirements(dev)
+            if _requirement_key(item) not in runtime_names
+        ]
+        return cls(runtime=tuple(merged_runtime), dev=tuple(merged_dev))
+
+    def all(self) -> List[str]:
+        """Runtime and development dependencies as one merged, sorted list."""
+        return merge_requirements([*self.runtime, *self.dev])
+
+
 class DependencyCollector:
     """
     Collects and manages project dependencies.
@@ -113,14 +183,86 @@ class DependencyCollector:
         self.settings = settings
         self.dependencies: Set[str] = set()
 
+    def collect(self, config: Dict[str, Any]) -> DependencySet:
+        """
+        Collect the runtime and development dependencies of a configuration.
+
+        Runtime: the catalog's base dependencies, the ``runtime`` packages of
+        every selected option and of every matching ``adds`` rule, and the
+        (sanitised) ``custom_packages``. Development: the ``dev`` packages of
+        the selected options and matching ``adds`` rules. Every axis of the
+        catalog is walked generically, so a new axis only has to be added to
+        ``catalog.toml``.
+
+        ``all_dependencies`` is not read: packages a saved configuration
+        lists beyond its selections are the caller's to classify (see
+        :meth:`classify`).
+
+        Args:
+            config: Project configuration (canonical or interactive shape)
+
+        Returns:
+            The split, merged dependency set
+        """
+        catalog = load_catalog()
+        selection = selection_from_config(config, catalog)
+        runtime: List[str] = list(catalog.defaults.base_dependencies)
+        dev: List[str] = []
+        for axis in catalog.feature_axes():
+            value = selection[axis.id]
+            for choice in value if isinstance(value, tuple) else (value,):
+                try:
+                    option = axis.option(choice)
+                except KeyError:
+                    continue  # unknown choice: nothing to install (as before)
+                runtime.extend(option.runtime)
+                dev.extend(option.dev)
+
+        outcome = evaluate(selection, catalog)
+        runtime.extend(outcome.runtime)
+        dev.extend(outcome.dev)
+
+        custom = config.get("custom_packages") or []
+        if isinstance(custom, (list, tuple)):
+            runtime.extend(sanitize_custom_packages([str(item) for item in custom]))
+
+        result = DependencySet.from_lists(runtime, dev)
+        self.dependencies = set(result.all())
+        return result
+
+    def classify(self, requirements: Iterable[str]) -> DependencySet:
+        """
+        Split free-form requirements into runtime and development packages.
+
+        An entry is a development dependency when its name appears in the
+        catalog only as a ``dev`` package (``pytest``, ``ruff``, ...). Names
+        the catalog lists both ways (``httpx2``, ``aiosqlite``) and names it
+        does not know are runtime dependencies.
+
+        Args:
+            requirements: Requirement strings (a stack list, legacy entries)
+
+        Returns:
+            The split, merged dependency set
+        """
+        dev_only = load_catalog().dev_only_names()
+        runtime: List[str] = []
+        dev: List[str] = []
+        for requirement in requirements:
+            if not requirement.strip():
+                continue
+            if _requirement_key(requirement) in dev_only:
+                dev.append(requirement)
+            else:
+                runtime.append(requirement)
+        return DependencySet.from_lists(runtime, dev)
+
     def collect_from_config(self, config: Dict[str, Any]) -> List[str]:
         """
-        Collect all dependencies from configuration.
+        Collect all dependencies from configuration as one flat list.
 
-        Every axis in ``PACKAGE_CATALOG`` is walked generically through
-        :class:`~fastapi_fastkit.core.settings.FeatureAxis`, so a new axis
-        only has to be added to the catalog — there is no per-axis branch
-        here to forget to update.
+        Equals ``self.collect(config).all()``: runtime and development
+        dependencies merged, for callers that do not need the split.
 
         Args:
             config: Project configuration dictionary
@@ -128,52 +270,7 @@ class DependencyCollector:
         Returns:
             Sorted list of all dependencies
         """
-        # Reset dependencies
-        self.dependencies = set()
-
-        # Add base dependencies
-        self.add_base_dependencies()
-
-        for axis in FeatureAxis:
-            for choice in self._selected_choices(config, axis):
-                self.add_axis_dependencies(axis, choice)
-
-        # Add custom packages
-        custom = config.get("custom_packages", [])
-        if custom:
-            self.dependencies.update(custom)
-
-        return self.get_final_dependencies()
-
-    @staticmethod
-    def _selected_choices(config: Dict[str, Any], axis: str) -> List[str]:
-        """
-        Normalise one axis' selection into a list of catalog keys.
-
-        Handles the three shapes the interactive config uses: the database
-        axis stores ``{"type": ..., "packages": [...]}``, multi-select axes
-        store a list, and every other axis stores a bare string.
-
-        Args:
-            config: Project configuration dictionary
-            axis: Axis key to read
-
-        Returns:
-            Selected choice names, with the ``None`` sentinel filtered out
-        """
-        raw = config.get(axis)
-
-        if axis == FeatureAxis.DATABASE and isinstance(raw, dict):
-            raw = raw.get("type", NONE_CHOICE)
-
-        if raw is None:
-            return []
-        if axis in MULTI_SELECT_AXES or isinstance(raw, list):
-            selected = [str(item) for item in raw]
-        else:
-            selected = [str(raw)]
-
-        return [choice for choice in selected if choice != NONE_CHOICE]
+        return self.collect(config).all()
 
     def add_axis_dependencies(self, axis: str, choice: str) -> None:
         """
@@ -186,16 +283,27 @@ class DependencyCollector:
         catalog = self.settings.PACKAGE_CATALOG.get(axis, {})
         self.dependencies.update(catalog.get(choice, []))
 
+    def add_combination_dependencies(self, config: Dict[str, Any]) -> None:
+        """
+        Add packages one selection needs only together with another.
+
+        These come from the catalog's ``adds`` rules (runtime and dev
+        packages alike). Generated tests run against an in-memory SQLite
+        database (``sqlite+aiosqlite://``, set by the root ``conftest.py``),
+        so a project on PostgreSQL or MySQL with testing selected also gets
+        ``aiosqlite``.
+
+        Args:
+            config: Project configuration dictionary
+        """
+        catalog = load_catalog()
+        outcome = evaluate(selection_from_config(config, catalog), catalog)
+        self.dependencies.update(outcome.runtime)
+        self.dependencies.update(outcome.dev)
+
     def add_base_dependencies(self) -> None:
-        """Add core FastAPI dependencies."""
-        self.dependencies.update(
-            [
-                "fastapi",
-                "uvicorn",
-                "pydantic",
-                "pydantic-settings",
-            ]
-        )
+        """Add core FastAPI dependencies (the catalog's ``base_dependencies``)."""
+        self.dependencies.update(load_catalog().defaults.base_dependencies)
 
     def add_database_dependencies(self, db_type: str) -> None:
         """

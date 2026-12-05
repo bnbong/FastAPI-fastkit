@@ -13,7 +13,7 @@ help:  ## Show this help
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
 
 install:  ## Install project dependencies
-	$(PYTHON) -m pip install -r requirements.txt
+	$(PYTHON) -m pip install -r requirements-dev.txt
 
 test:  ## Run the test suite
 	$(PYTHON) -m pytest

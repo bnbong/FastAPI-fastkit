@@ -1,0 +1,31 @@
+# Pyodide runtime served next to the web generator page (docs site).
+# build_assets.py downloads the npm tarball once (cached in .cache/web-generator),
+# checks it against `integrity` and copies `core_files` from it; the wheels of
+# `packages` (and their dependencies) come from `wheel_base` and are checked
+# against the sha256 values in the tarball's pyodide-lock.json.
+# Changing `version` also needs the matching `tarball` and `integrity`
+# (`npm view pyodide@<version> dist.tarball dist.integrity`).
+version = "314.0.8"
+tarball = "https://registry.npmjs.org/pyodide/-/pyodide-314.0.8.tgz"
+integrity = "sha512-74Wq1kXOC+CCEzAfxuRAO701nAcCMLjf8NrwvWpu8S41dVMXwXmLQ05dYB+F4e46AdnGo0oq7YHSVUpHsoarLQ=="
+wheel_base = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/"
+packages = ["jinja2"]
+core_files = [
+    "pyodide.mjs",
+    "pyodide.asm.mjs",
+    "pyodide.asm.wasm",
+    "python_stdlib.zip",
+    "pyodide-lock.json",
+]
+license = "MPL-2.0"
+source = "https://github.com/pyodide/pyodide"
+
+# Written to NOTICE.md next to the assets. Every package that `packages`
+# resolves to (dependencies included) needs an entry.
+[notices.jinja2]
+license = "BSD-3-Clause"
+source = "https://github.com/pallets/jinja"
+
+[notices.markupsafe]
+license = "BSD-3-Clause"
+source = "https://github.com/pallets/markupsafe"

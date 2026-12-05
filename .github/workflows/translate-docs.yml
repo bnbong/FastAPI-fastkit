@@ -8,15 +8,14 @@ on:
         required: false
         type: string
       api_provider:
-        description: 'AI API provider for translation'
+        description: 'AI API provider for translation (OpenAI-compatible)'
         required: true
         type: choice
         options:
           - openai
-          - anthropic
         default: openai
       specific_files:
-        description: 'Specific files to translate (space-separated, relative to docs/en/). Example: index.md user-guide/installation.md'
+        description: 'Specific files to translate (space-separated, relative to docs/en/). Example: index.md start/installation.md'
         required: false
         type: string
       create_pr:
@@ -51,35 +50,47 @@ jobs:
         with:
           python-version: '3.12'
 
+      # The package itself renders the generated blocks after translating.
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install openai anthropic
+          pip install . openai
 
       - name: Configure Git
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
 
+      # The next step opens the pull request, so the script never does (--no-pr).
       - name: Run translation
         env:
           TRANSLATION_API_KEY: ${{ secrets.TRANSLATION_API_KEY }}
+          API_PROVIDER: ${{ inputs.api_provider }}
+          TARGET_LANGUAGE: ${{ inputs.target_language }}
+          SPECIFIC_FILES: ${{ inputs.specific_files }}
         run: |
-          ARGS="--api-provider ${{ inputs.api_provider }}"
+          ARGS=(--api-provider "$API_PROVIDER" --no-pr)
 
-          if [ -n "${{ inputs.target_language }}" ]; then
-            ARGS="$ARGS --target-lang ${{ inputs.target_language }}"
+          if [ -n "$TARGET_LANGUAGE" ]; then
+            ARGS+=(--target-lang "$TARGET_LANGUAGE")
           fi
 
-          if [ -n "${{ inputs.specific_files }}" ]; then
-            ARGS="$ARGS --files ${{ inputs.specific_files }}"
+          if [ -n "$SPECIFIC_FILES" ]; then
+            read -r -a FILES <<< "$SPECIFIC_FILES"
+            ARGS+=(--files "${FILES[@]}")
           fi
 
-          if [ "${{ inputs.create_pr }}" = "false" ]; then
-            ARGS="$ARGS --no-pr"
-          fi
+          python scripts/translate.py "${ARGS[@]}"
 
-          python scripts/translate.py $ARGS
+      - name: Render generated blocks
+        env:
+          TARGET_LANGUAGE: ${{ inputs.target_language }}
+        run: |
+          if [ -n "$TARGET_LANGUAGE" ]; then
+            python scripts/docs_blocks.py --lang "$TARGET_LANGUAGE"
+          else
+            python scripts/docs_blocks.py
+          fi
 
       - name: Create Pull Request
         if: inputs.create_pr == true

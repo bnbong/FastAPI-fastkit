@@ -1,0 +1,23 @@
+{% include "header.j2" %}
+"""The ``Item`` entity: one row of the ``items`` table.
+
+Kept separate from the API schemas in ``schemas.py`` so the wire format can
+evolve without touching the table, and vice versa.
+"""
+
+from sqlalchemy import Double, String, true
+from sqlalchemy.orm import Mapped, mapped_column
+
+from {{ db_module }} import Base
+
+
+class Item(Base):
+    """Domain entity: an item tracked by the application."""
+
+    __tablename__ = "items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    # Double precision: a plain Float is single precision on MySQL.
+    price: Mapped[float] = mapped_column(Double)
+    in_stock: Mapped[bool] = mapped_column(default=True, server_default=true())

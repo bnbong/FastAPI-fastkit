@@ -1,47 +1,136 @@
 {% include "header.j2" %}
+# Settings are read at run time, never baked into the image: from .env
+# (fastkit writes one with a unique SECRET_KEY; copy .env.example to .env if
+# it is missing, or delete the env_file entries to pass everything through
+# the environment) and from the environment entries below, which win over
+# .env: they point the containers at the services of this file, so URLs in
+# .env (for running the app on your machine) do not apply here. Database
+# credentials default to development values; override them in the shell or
+# in .env (POSTGRES_PASSWORD=..., MYSQL_PASSWORD=...) before deploying.
+# The app service builds the image {{ image }} from the Dockerfile; the
+# other services run the same image (`docker compose down --rmi local`
+# removes it).
+{% if env_development %}
+# .env sets ENVIRONMENT=development, and env_file values win over the image's
+# ENVIRONMENT=production: `docker compose up` runs the app in development
+# mode. For production mode add ENVIRONMENT=production under the app
+# service's environment: key (entries there win over .env).
+{% endif %}
 services:
   app:
     build: .
+    image: {{ image }}
+    pull_policy: never
     ports:
       - "8000:8000"
+    env_file:
+      - .env
+{% if environment %}
     environment:
-      - DATABASE_URL=${DATABASE_URL}
-{% if redis_service %}
-      - REDIS_URL=redis://redis:6379/0
-      - CELERY_BROKER_URL=redis://redis:6379/0
-      - DRAMATIQ_BROKER_URL=redis://redis:6379/0
+{% for line in environment %}
+      - {{ line }}
+{% endfor %}
 {% endif %}
-{% if depends_on %}
+{% if mounts %}
+    volumes:
+{% for mount in mounts %}
+      - {{ mount }}
+{% endfor %}
+{% endif %}
+{% if depends_on or migrate %}
     depends_on:
 {% for service in depends_on %}
-      - {{ service }}
+      {{ service }}:
+        condition: service_healthy
 {% endfor %}
+{% if migrate %}
+      migrate:
+        condition: service_completed_successfully
+{% endif %}
 {% else %}
     # Add a database service here if needed
+{% endif %}
+{% if migrate %}
+
+  # One-shot job: applies the Alembic migrations with the app image, then
+  # exits; the app starts only after it succeeded. Not part of the app's
+  # start command, where several replicas would run them at the same time.
+  migrate:
+    image: {{ image }}
+    pull_policy: never
+    command: ["alembic", "upgrade", "head"]
+    env_file:
+      - .env
+{% if environment %}
+    environment:
+{% for line in environment %}
+      - {{ line }}
+{% endfor %}
+{% endif %}
+{% if mounts %}
+    volumes:
+{% for mount in mounts %}
+      - {{ mount }}
+{% endfor %}
+{% endif %}
+{% if migrate_depends_on %}
+    depends_on:
+{% for service in migrate_depends_on %}
+      {{ service }}:
+        condition: service_healthy
+{% endfor %}
+{% endif %}
+    # The image's HEALTHCHECK probes the API, which this job does not serve.
+    healthcheck:
+      disable: true
 {% endif %}
 {% if worker_command %}
 
   worker:
-    build: .
+    image: {{ image }}
+    pull_policy: never
     command: {{ worker_command | tojson }}
+    env_file:
+      - .env
+{% if environment %}
     environment:
-      - DATABASE_URL=${DATABASE_URL}
-      - REDIS_URL=redis://redis:6379/0
-      - CELERY_BROKER_URL=redis://redis:6379/0
-      - DRAMATIQ_BROKER_URL=redis://redis:6379/0
+{% for line in environment %}
+      - {{ line }}
+{% endfor %}
+{% endif %}
+{% if mounts %}
+    volumes:
+{% for mount in mounts %}
+      - {{ mount }}
+{% endfor %}
+{% endif %}
     depends_on:
-      - redis
+{% for service in depends_on %}
+      {{ service }}:
+        condition: service_healthy
+{% endfor %}
+{% if migrate %}
+      migrate:
+        condition: service_completed_successfully
+{% endif %}
+    # The image's HEALTHCHECK probes the API, which the worker does not serve.
+    healthcheck:
+      disable: true
 {% endif %}
 {% if db_service == "postgres" %}
 
   postgres:
     image: postgres:16
     environment:
-      - POSTGRES_USER=user
-      - POSTGRES_PASSWORD=password
-      - POSTGRES_DB=dbname
-    ports:
-      - "5432:5432"
+      - POSTGRES_USER=${POSTGRES_USER:-user}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-password}
+      - POSTGRES_DB=${POSTGRES_DB:-dbname}
+    # Reachable from the app as postgres:5432; not published on the host.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     volumes:
       - postgres_data:/var/lib/postgresql/data
 {% elif db_service == "mysql" %}
@@ -49,20 +138,28 @@ services:
   mysql:
     image: mysql:8
     environment:
-      - MYSQL_ROOT_PASSWORD=password
-      - MYSQL_USER=user
-      - MYSQL_PASSWORD=password
-      - MYSQL_DATABASE=dbname
-    ports:
-      - "3306:3306"
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD:-password}
+      - MYSQL_USER=${MYSQL_USER:-user}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-password}
+      - MYSQL_DATABASE=${MYSQL_DATABASE:-dbname}
+    # Reachable from the app as mysql:3306; not published on the host.
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     volumes:
       - mysql_data:/var/lib/mysql
 {% elif db_service == "mongodb" %}
 
   mongodb:
     image: mongo:7
-    ports:
-      - "27017:27017"
+    # Reachable from the app as mongodb:27017; not published on the host.
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     volumes:
       - mongo_data:/data/db
 {% endif %}
@@ -70,8 +167,12 @@ services:
 
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
+    # Reachable from the app as redis:6379; not published on the host.
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     volumes:
       - redis_data:/data
 {% endif %}

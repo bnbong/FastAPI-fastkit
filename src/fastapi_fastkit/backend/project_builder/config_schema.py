@@ -32,8 +32,10 @@
 #
 # @author bnbong bbbong9@gmail.com
 # --------------------------------------------------------------------------
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from fastapi_fastkit.catalog import evaluate, load_catalog, selection_from_config
 from fastapi_fastkit.core.settings import (
     MULTI_SELECT_AXES,
     NONE_CHOICE,
@@ -41,8 +43,11 @@ from fastapi_fastkit.core.settings import (
     FeatureAxis,
 )
 
+#: Rules, deployment targets and option lists come from the catalog.
+_CATALOG = load_catalog()
+
 #: Deployment targets ``prompt_deployment_options`` can produce.
-DEPLOYMENT_CHOICES: Tuple[str, ...] = ("Docker", "docker-compose", NONE_CHOICE)
+DEPLOYMENT_CHOICES: Tuple[str, ...] = _CATALOG.axis("deployment").choice_ids
 
 #: Non-axis keys the interactive builder writes. Anything outside this set
 #: (and outside :class:`FeatureAxis`) is a typo rather than a feature block.
@@ -60,12 +65,37 @@ KNOWN_METADATA_KEYS: Tuple[str, ...] = (
     "deployment",
     "custom_packages",
     "all_dependencies",
+    # fastkit 2.0 configs name a level or a template; their values are
+    # checked by ``generation.levels.choice_from_config``.
+    "level",
+    "template",
 )
 
 #: Alias accepted for ``architecture_preset`` — it is the key the generated
 #: project's own ``[tool.fastapi-fastkit]`` metadata uses, so a config
 #: written from a previous project's metadata still loads.
 _PRESET_ALIAS = "preset"
+
+
+#: Databases FastAPI-Users' SQLAlchemy backend (the generated one) supports.
+FASTAPI_USERS_DATABASES: Tuple[str, ...] = _CATALOG.rule(
+    "fastapi-users-needs-sql"
+).require[str(FeatureAxis.DATABASE)]
+
+
+def combination_errors(config: Dict[str, Any]) -> List[str]:
+    """
+    Report feature selections that cannot be generated together.
+
+    Expects the canonical shape (see :func:`normalize_project_config`), but
+    also accepts the interactive builder's. The checks are the catalog's
+    ``requires`` rules.
+
+    :param config: Configuration mapping
+    :return: Human-readable error messages, empty when every pair works
+    """
+    selection = selection_from_config(config, _CATALOG)
+    return list(evaluate(selection, _CATALOG).errors)
 
 
 class ConfigSchemaError(Exception):
@@ -95,21 +125,56 @@ def normalize_project_config(
 
 
 def validate_project_config_schema(
-    config: Dict[str, Any], settings: Optional[Any] = None
+    config: Dict[str, Any],
+    settings: Optional[Any] = None,
+    *,
+    check_combinations: bool = True,
 ) -> List[str]:
     """
     Collect the schema problems of ``config`` without raising.
 
     :param config: Configuration mapping
     :param settings: ``FastkitConfig`` instance (optional)
+    :param check_combinations: Also apply the catalog's ``requires`` rules.
+        A 2.0 config passes False: its rules are judged on the selection
+        its level generates (``generation.levels.choice_from_config``),
+        not on the axes the file happens to set.
     :return: Human-readable error messages, empty when the config is valid
     """
-    _, errors = _normalize(config, settings)
+    _, errors = _normalize(config, settings, check_combinations=check_combinations)
+    return errors
+
+
+def _choice_key_errors(config: Dict[str, Any]) -> List[str]:
+    """
+    Check the fastkit 2.0 ``level`` / ``template`` keys.
+
+    ``null`` and empty strings mean "not set" and pass; anything else must be
+    a known level id or bundled template id (the catalog lists both).
+    """
+    errors: List[str] = []
+    allowed = {
+        "level": [level.id for level in _CATALOG.levels],
+        "template": [template.id for template in _CATALOG.templates],
+    }
+    for key, ids in allowed.items():
+        value = config.get(key)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            continue
+        if not isinstance(value, str):
+            errors.append(
+                f"Config key '{key}' must be a string, got {type(value).__name__}"
+            )
+        elif value not in ids:
+            errors.append(f"Unknown {key} '{value}'. Allowed values: {', '.join(ids)}")
     return errors
 
 
 def _normalize(
-    config: Dict[str, Any], settings: Optional[Any]
+    config: Dict[str, Any],
+    settings: Optional[Any],
+    *,
+    check_combinations: bool = True,
 ) -> Tuple[Dict[str, Any], List[str]]:
     """Normalise ``config`` and report every problem found along the way."""
     if not isinstance(config, dict):
@@ -129,6 +194,8 @@ def _normalize(
                 f"Unknown config key '{key}'. Allowed keys: "
                 f"{', '.join(sorted(known_keys))}"
             )
+
+    errors.extend(_choice_key_errors(config))
 
     # Pass through everything that is not an axis; the axis keys below
     # overwrite their raw counterparts with the canonical form.
@@ -154,6 +221,9 @@ def _normalize(
     errors.extend(_normalize_deployment(config, normalized))
     errors.extend(_normalize_string_list(config, normalized, "custom_packages"))
     errors.extend(_normalize_string_list(config, normalized, "all_dependencies"))
+    errors.extend(_normalize_version(config, normalized))
+    if check_combinations:
+        errors.extend(combination_errors(normalized))
 
     return normalized, errors
 
@@ -274,18 +344,30 @@ def _normalize_database(
     return {"type": choice, "packages": list(choices[choice])}, []
 
 
+def _canonical_preset(preset: Any) -> Any:
+    """A retired preset id (``minimal``) as the preset it now means."""
+    if isinstance(preset, str):
+        return _CATALOG.preset_aliases.get(preset, preset)
+    return preset
+
+
 def _normalize_preset(
     config: Dict[str, Any], normalized: Dict[str, Any], settings: Any
 ) -> List[str]:
-    """Fold the ``preset`` alias into ``architecture_preset`` and validate it."""
+    """Fold the ``preset`` alias into ``architecture_preset`` and validate it.
+
+    Catalog preset aliases (``minimal`` -> ``single-module``) are resolved
+    first, so the stored id is always a canonical one.
+    """
     presets: Dict[str, str] = settings.ARCHITECTURE_PRESETS
-    canonical = config.get("architecture_preset")
-    alias = config.get(_PRESET_ALIAS)
+    canonical = _canonical_preset(config.get("architecture_preset"))
+    alias = _canonical_preset(config.get(_PRESET_ALIAS))
 
     if canonical is not None and alias is not None and canonical != alias:
         return [
-            f"Conflicting presets: 'architecture_preset' is '{canonical}' but "
-            f"'preset' is '{alias}'. Use one of them."
+            "Conflicting presets: 'architecture_preset' is "
+            f"'{config.get('architecture_preset')}' but 'preset' is "
+            f"'{config.get(_PRESET_ALIAS)}'. Use one of them."
         ]
 
     preset = canonical if canonical is not None else alias
@@ -326,6 +408,56 @@ def _normalize_package_manager(
     return []
 
 
+#: A PEP 440 version (the pattern of the ``packaging`` library, which
+#: fastkit does not depend on), matched case-insensitively.
+_PEP440_VERSION = re.compile(
+    r"""
+    v?
+    (?:(?P<epoch>[0-9]+)!)?
+    (?P<release>[0-9]+(?:\.[0-9]+)*)
+    (?P<pre>[-_\.]?(?:a|b|c|rc|alpha|beta|pre|preview)[-_\.]?[0-9]*)?
+    (?P<post>(?:-[0-9]+)|(?:[-_\.]?(?:post|rev|r)[-_\.]?[0-9]*))?
+    (?P<dev>[-_\.]?dev[-_\.]?[0-9]*)?
+    (?:\+(?P<local>[a-z0-9]+(?:[-_\.][a-z0-9]+)*))?
+    """,
+    re.VERBOSE | re.IGNORECASE,
+)
+
+
+def version_error(value: Any) -> Optional[str]:
+    """
+    Why ``value`` is not a usable project version, or ``None`` when it is.
+
+    A version is a PEP 440 string (an integer is read as one); it becomes
+    ``[project].version`` of the generated ``pyproject.toml``.
+    """
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        hint = ' (quote it: version: "1.10")' if isinstance(value, float) else ""
+        return (
+            f"Config key 'version' must be a string{hint}, got "
+            f"{type(value).__name__}"
+        )
+    if not _PEP440_VERSION.fullmatch(str(value).strip()):
+        return (
+            f"Config key 'version' must be a PEP 440 version such as 1.0.0, "
+            f"got '{value}'"
+        )
+    return None
+
+
+def _normalize_version(config: Dict[str, Any], normalized: Dict[str, Any]) -> List[str]:
+    """Validate ``version``; ``null`` and ``""`` mean "not set"."""
+    raw = config.get("version")
+    if raw is None or raw == "":
+        return []
+    error = version_error(raw)
+    if error:
+        normalized.pop("version", None)
+        return [error]
+    normalized["version"] = str(raw).strip()
+    return []
+
+
 def _normalize_deployment(
     config: Dict[str, Any], normalized: Dict[str, Any]
 ) -> List[str]:
@@ -358,9 +490,11 @@ def _normalize_deployment(
             selected.append(item)
 
     # ``docker-compose.yml`` builds the image the Dockerfile describes, so
-    # picking compose implies Docker — the interactive prompt does the same.
-    if "docker-compose" in selected and "Docker" not in selected:
-        selected.insert(0, "Docker")
+    # picking compose implies Docker (a catalog ``implies`` rule) — the
+    # interactive prompt does the same. Implied targets go first.
+    outcome = evaluate({"deployment": tuple(selected)}, _CATALOG)
+    for offset, target in enumerate(outcome.implied.get("deployment", ())):
+        selected.insert(offset, target)
 
     normalized["deployment"] = selected
     return errors
