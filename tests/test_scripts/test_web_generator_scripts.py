@@ -43,8 +43,10 @@ compare = _load("compare")
 compare_with_cli = _load("compare_with_cli")
 check_site = _load("check_site")
 
-SECRET_A = "A" * 40 + "_-9"
-SECRET_B = "b" * 43
+# Two well-formed SECRET_KEY values (43 base64url characters) standing in
+# for the key the web page and the CLI each generate.
+FAKE_KEY_A = "A" * 40 + "_-9"
+FAKE_KEY_B = "b" * 43
 CORE = [
     "pyodide.mjs",
     "pyodide.asm.mjs",
@@ -750,7 +752,7 @@ class TestBuild:
 class TestMaskSecrets:
     def test_masks_valid_values(self) -> None:
         # fastkit writes the key right after "=", also after "export" and spaces.
-        data = f"APP=1\nSECRET_KEY={SECRET_A}\n  export SECRET_KEY ={SECRET_B}\n# SECRET_KEY=x\n".encode()
+        data = f"APP=1\nSECRET_KEY={FAKE_KEY_A}\n  export SECRET_KEY ={FAKE_KEY_B}\n# SECRET_KEY=x\n".encode()
         masked, problems = compare.mask_secrets(data, "web")
         assert problems == []
         assert (
@@ -759,7 +761,7 @@ class TestMaskSecrets:
         )
 
     @pytest.mark.parametrize(
-        "value", ["short", SECRET_A + "x", "A" * 42 + "+", "change-me", ""]
+        "value", ["short", FAKE_KEY_A + "x", "A" * 42 + "+", "change-me", ""]
     )
     def test_wrong_shape(self, value: str) -> None:
         _, problems = compare.mask_secrets(f"SECRET_KEY={value}\n".encode(), "CLI")
@@ -782,30 +784,30 @@ class TestCompareTrees:
         assert compare.compare_trees(_tree(files, modes), _tree(files, modes)) == []
 
     def test_env_secrets_are_masked(self) -> None:
-        web = _tree({".env": f"SECRET_KEY={SECRET_A}\nDEBUG=1\n".encode()})
-        cli = _tree({".env": f"SECRET_KEY={SECRET_B}\nDEBUG=1\n".encode()})
+        web = _tree({".env": f"SECRET_KEY={FAKE_KEY_A}\nDEBUG=1\n".encode()})
+        cli = _tree({".env": f"SECRET_KEY={FAKE_KEY_B}\nDEBUG=1\n".encode()})
         assert compare.compare_trees(web, cli) == []
 
     def test_env_with_bad_secret(self) -> None:
         web = _tree({".env": b"SECRET_KEY=placeholder\n"})
-        cli = _tree({".env": f"SECRET_KEY={SECRET_B}\n".encode()})
+        cli = _tree({".env": f"SECRET_KEY={FAKE_KEY_B}\n".encode()})
         out = compare.compare_trees(web, cli)
         assert out == [
             ".env: web .env: SECRET_KEY value is not 43 base64url characters (length 11)"
         ]
 
     def test_env_other_line_differs(self) -> None:
-        web = _tree({".env": f"SECRET_KEY={SECRET_A}\nDEBUG=1\n".encode()})
-        cli = _tree({".env": f"SECRET_KEY={SECRET_B}\nDEBUG=0\n".encode()})
+        web = _tree({".env": f"SECRET_KEY={FAKE_KEY_A}\nDEBUG=1\n".encode()})
+        cli = _tree({".env": f"SECRET_KEY={FAKE_KEY_B}\nDEBUG=0\n".encode()})
         out = compare.compare_trees(web, cli)
         assert out[0] == ".env: content differs"
         assert "  -DEBUG=0" in out and "  +DEBUG=1" in out
-        assert not any(SECRET_A in line or SECRET_B in line for line in out)
+        assert not any(FAKE_KEY_A in line or FAKE_KEY_B in line for line in out)
 
     @pytest.mark.parametrize("rel", [".env.example", "deploy/.env", "src/.env"])
     def test_secret_outside_root_env_is_not_masked(self, rel: str) -> None:
-        web = _tree({rel: f"SECRET_KEY={SECRET_A}\n".encode()})
-        cli = _tree({rel: f"SECRET_KEY={SECRET_B}\n".encode()})
+        web = _tree({rel: f"SECRET_KEY={FAKE_KEY_A}\n".encode()})
+        cli = _tree({rel: f"SECRET_KEY={FAKE_KEY_B}\n".encode()})
         assert compare.compare_trees(web, cli)[0] == f"{rel}: content differs"
 
     def test_is_env_file(self) -> None:
@@ -1003,11 +1005,11 @@ class TestReadDir:
     def test_compare_zip_with_dir(self, tmp_path: Path) -> None:
         project = tmp_path / "demo"
         project.mkdir()
-        (project / ".env").write_bytes(f"SECRET_KEY={SECRET_B}\n".encode())
+        (project / ".env").write_bytes(f"SECRET_KEY={FAKE_KEY_B}\n".encode())
         (project / "main.py").write_bytes(b"print(1)\n")
         data = _zip(
             [
-                ("demo/.env", f"SECRET_KEY={SECRET_A}\n".encode()),
+                ("demo/.env", f"SECRET_KEY={FAKE_KEY_A}\n".encode()),
                 ("demo/main.py", b"print(1)\n"),
             ]
         )
@@ -1047,7 +1049,7 @@ assert "VIRTUAL_ENV" not in os.environ
 def _web_zip(root: str = "demo") -> bytes:
     return _zip(
         [
-            (f"{root}/.env", f"SECRET_KEY={SECRET_A}\n".encode()),
+            (f"{root}/.env", f"SECRET_KEY={FAKE_KEY_A}\n".encode()),
             (f"{root}/main.py", b"print(1)\n"),
         ]
     )
@@ -1161,7 +1163,7 @@ class TestCompareWithCli:
     ) -> None:
         web = _zip(
             [
-                ("demo/.env", f"SECRET_KEY={SECRET_A}\n".encode()),
+                ("demo/.env", f"SECRET_KEY={FAKE_KEY_A}\n".encode()),
                 ("demo/main.py", b"print(2)\n"),
             ]
         )
@@ -1292,7 +1294,7 @@ class TestCompareWithCli:
             seen["argv"] = argv
             os.makedirs(os.path.join(cwd, "demo"))
             Path(cwd, "demo", "main.py").write_bytes(b"print(1)\n")
-            Path(cwd, "demo", ".env").write_bytes(f"SECRET_KEY={SECRET_B}\n".encode())
+            Path(cwd, "demo", ".env").write_bytes(f"SECRET_KEY={FAKE_KEY_B}\n".encode())
             return []
 
         monkeypatch.setattr(compare_with_cli, "run_cli", fake_run_cli)
@@ -1361,7 +1363,7 @@ class TestCompareWithCli:
         ) -> List[str]:
             os.makedirs(os.path.join(cwd, "demo"))
             Path(cwd, "demo", "main.py").write_bytes(b"print(1)\n")
-            Path(cwd, "demo", ".env").write_bytes(f"SECRET_KEY={SECRET_B}\n".encode())
+            Path(cwd, "demo", ".env").write_bytes(f"SECRET_KEY={FAKE_KEY_B}\n".encode())
             return []
 
         monkeypatch.setattr(compare_with_cli, "run_generate", fake_generate)

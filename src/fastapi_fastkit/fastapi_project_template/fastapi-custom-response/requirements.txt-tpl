@@ -4,6 +4,9 @@ annotated-types==0.8.0
 anyio==4.16.0
 click==8.5.0
 fastapi==0.141.1
+# FastAPI 0.142-0.165.1 fails every request with opentelemetry-api 1.46;
+# remove this line once a FastAPI release supports it.
+opentelemetry-api>=1.44.0,<1.46
 h11==0.16.0
 httptools==0.8.0
 idna==3.19

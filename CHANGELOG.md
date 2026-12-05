@@ -82,6 +82,7 @@ Upgrading fastkit does not change an existing project. Run `fastkit doctor` in i
 - Test and lint tools stay out of runtime dependencies: they go to the dev group and to `requirements-dev.txt`, and Dockerfiles install runtime dependencies only. pytest and coverage settings live in `pyproject.toml`; projects with the ruff option pass their own `ruff check`.
 - Structured logging writes one JSON access line per request with the request id, and Loguru is configured at startup. MySQL projects install `aiomysql[rsa]`, which MySQL 8's default authentication needs.
 - A project generated from a feature selection keeps the minimum versions its template sets; a version you pin for the same package wins.
+- Projects keep `opentelemetry-api` below 1.46: with 1.46.0, current FastAPI releases answer every request with a 500 error. Remove the bound once a FastAPI release supports it.
 
 ### Templates
 

@@ -163,6 +163,7 @@ Packages
 ├── httpx>=0.28.1
 ├── isort>=9.0.1
 ├── mypy>=2.3.1
+├── opentelemetry-api>=1.44.0,<1.46
 ├── pydantic-settings>=2.15.0
 ├── pydantic>=2.13.5
 ├── pytest-cov>=7.1.0

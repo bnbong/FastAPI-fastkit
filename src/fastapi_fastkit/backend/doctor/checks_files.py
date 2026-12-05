@@ -230,7 +230,7 @@ TEMPLATE_PYTHON_FLOOR: Tuple[int, int] = tuple(  # type: ignore[assignment]
 )
 
 _CLAUSE = re.compile(
-    r"^\s*(?P<op>~=|===|==|!=|<=|>=|<|>|\^|~)?\s*(?P<version>[0-9][0-9.*]*)"
+    r"^\s*(?:(?P<op>~=|===|==|!=|<=|>=|<|>|\^|~)\s*)?(?P<version>[0-9][0-9.*]*)"
 )
 
 
@@ -312,10 +312,13 @@ _REQUIREMENT = re.compile(
 
 #: A requirement line the sqlalchemy fix may rewrite: a name, optional
 #: extras, version clauses and an environment marker; no options
-#: (``--hash``), direct URLs (``@``) or line continuations.
+#: (``--hash``), direct URLs (``@``) or line continuations. Every run of
+#: whitespace has exactly one place in the pattern (``\s*(?:,\s*)?``, not
+#: ``\s*,?\s*``), so a line that does not match fails in linear time instead
+#: of backtracking exponentially.
 _SIMPLE_REQUIREMENT = re.compile(
-    r"^[A-Za-z0-9][A-Za-z0-9._-]*\s*(?:\[[A-Za-z0-9._,\s-]*\])?"
-    r"\s*(?:(?:~=|===|==|!=|<=|>=|<|>)\s*[A-Za-z0-9.*+!_-]+\s*,?\s*)*"
+    r"^[A-Za-z0-9][A-Za-z0-9._-]*\s*(?:\[[A-Za-z0-9._,\s-]*\]\s*)?"
+    r"(?:(?:~=|===|==|!=|<=|>=|<|>)\s*[A-Za-z0-9.*+!_-]+\s*(?:,\s*)?)*"
     r"(?:;[^\\@]*)?$"
 )
 

@@ -19,6 +19,7 @@
     "asyncpg",
     "email-validator",
     "fastapi>=0.141.1",
+    "opentelemetry-api>=1.44.0,<1.46",
     "pwdlib[argon2]",
     "pydantic-settings>=2.15.0",
     "pydantic>=2.13.5",

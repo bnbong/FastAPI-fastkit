@@ -255,13 +255,13 @@ CLASSIC_README_EDITS: Tuple[Tuple[Tuple[str, ...], Tuple[str, ...]], ...] = (
 
 def _env_example_declares(content: str, variable: str) -> bool:
     """Whether ``.env.example`` already mentions ``variable``, even commented out."""
-    pattern = rf"^[ \t]*#?[ \t]*(?:export[ \t]+)?{re.escape(variable)}[ \t]*="
+    pattern = rf"^[ \t]*(?:#[ \t]*)?(?:export[ \t]+)?{re.escape(variable)}[ \t]*="
     return re.search(pattern, content, re.M) is not None
 
 
 #: A variable assignment in an ``.env.example`` block, also commented out.
 _ENV_ASSIGNMENT = re.compile(
-    r"^[ \t]*#?[ \t]*(?:export[ \t]+)?([A-Z][A-Z0-9_]*)[ \t]*="
+    r"^[ \t]*(?:#[ \t]*)?(?:export[ \t]+)?([A-Z][A-Z0-9_]*)[ \t]*="
 )
 
 

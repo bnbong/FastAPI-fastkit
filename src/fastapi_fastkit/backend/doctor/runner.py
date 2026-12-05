@@ -221,14 +221,24 @@ def run_checks(
 # Diffs
 # ----------------------------------------------------------------------
 
-#: A URL scheme followed by the rest of its whitespace-delimited token.
-_URL_TOKEN = re.compile(r"(?P<scheme>[A-Za-z][A-Za-z0-9+.-]*://)(?P<rest>\S*)")
+#: A URL scheme followed by the rest of its whitespace-delimited token. A
+#: match starts only where a run of scheme characters starts (``lead`` holds
+#: the digits, ``+``, ``.`` and ``-`` before its first letter), so a long run
+#: without ``://`` is scanned once instead of once per character.
+_URL_TOKEN = re.compile(
+    r"(?<![A-Za-z0-9+.-])(?P<lead>[0-9+.-]*)"
+    r"(?P<scheme>[A-Za-z][A-Za-z0-9+.-]*://)(?P<rest>\S*)"
+)
 
 
 def _redact_url(match: "re.Match[str]") -> str:
+    return match.group("lead") + _redacted_url(match)
+
+
+def _redacted_url(match: "re.Match[str]") -> str:
     scheme, rest = match.group("scheme"), match.group("rest")
     if "@" not in rest:
-        return match.group(0)
+        return scheme + rest
     # User info ends at the *last* ``@`` before the host: passwords may
     # contain ``@`` and ``/``. Keep the host only when what follows the
     # last ``@`` looks like one; otherwise hide the whole value.

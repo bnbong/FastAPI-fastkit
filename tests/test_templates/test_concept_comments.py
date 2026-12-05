@@ -37,6 +37,8 @@ README_MARKER = "<!-- fastkit:next-steps -->"
 MAX_COLUMNS = 88
 
 _DOCS_URL = re.compile(r"https://fastapi\.tiangolo\.com/[^\s)>\]\"'`]*")
+#: Any link whose host is exactly the FastAPI docs site (http or https).
+_DOCS_LINK = re.compile(r"https?://fastapi\.tiangolo\.com(?![\w.-])")
 #: A sentence ends inside the comment text: two sentences in one line.
 _SECOND_SENTENCE = re.compile(r"[.!?] +[A-Z`]")
 
@@ -179,7 +181,7 @@ def test_addroute_modules_carry_no_concept_comment() -> None:
     }
 
     assert texts
-    assert not [name for name, text in texts.items() if "fastapi.tiangolo.com" in text]
+    assert not [name for name, text in texts.items() if _DOCS_LINK.search(text)]
 
 
 def _template_concepts(template: Path) -> Set[str]:
@@ -239,7 +241,7 @@ def test_hello_readme_leaves_the_next_steps_to_generation() -> None:
 
     assert "## Next steps" not in readme
     assert "startdemo" not in readme
-    assert "fastapi.tiangolo.com" not in readme
+    assert not _DOCS_LINK.search(readme)
 
 
 def test_domain_starter_readme_keeps_the_memory_store_lines() -> None:

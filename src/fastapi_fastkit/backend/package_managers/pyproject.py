@@ -37,9 +37,12 @@ from fastapi_fastkit.utils.textio import (
     write_text_preserving_newlines,
 )
 
-#: Fallback for a header line ``tomllib`` cannot parse on its own.
+#: Fallback for a header line ``tomllib`` cannot parse on its own. The name
+#: starts and ends with a non-blank character, so the blanks around it
+#: belong to exactly one ``[ \t]*`` and a broken line fails in linear time.
 _TABLE_HEADER_PATTERN = re.compile(
-    r"^[ \t]*\[\[?[ \t]*(?P<name>[^\[\]]+?)[ \t]*\]\]?[ \t]*(?:#.*)?$"
+    r"^[ \t]*\[\[?[ \t]*(?P<name>[^\[\] \t](?:[^\[\]]*[^\[\] \t])?)"
+    r"[ \t]*\]\]?[ \t]*(?:#.*)?$"
 )
 
 #: A key that needs no quoting in a table header.

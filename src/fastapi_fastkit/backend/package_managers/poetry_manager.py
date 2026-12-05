@@ -129,7 +129,8 @@ def _parse_pip_requirement(
 #: A PEP 508 direct reference: ``name[extras] @ url ; marker``.
 _DIRECT_REFERENCE = re.compile(
     r"^\s*(?P<name>[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*"
-    r"(?:\[(?P<extras>[^\]]*)\])?\s*@\s*(?P<url>\S+)\s*(?:;\s*(?P<marker>.*\S))?\s*$"
+    r"(?:\[(?P<extras>[^\]]*)\]\s*)?@\s*(?P<url>\S+)\s*"
+    r"(?:;\s*(?P<marker>\S(?:.*\S)?)\s*)?$"
 )
 
 

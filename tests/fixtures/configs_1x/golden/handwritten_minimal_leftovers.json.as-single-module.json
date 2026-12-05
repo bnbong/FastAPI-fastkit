@@ -9,6 +9,7 @@
   "runtime": [
     "fastapi==0.115.0",
     "httpx",
+    "opentelemetry-api>=1.44.0,<1.46",
     "pydantic",
     "pydantic-settings>=2.15.0",
     "redis",
