@@ -50,7 +50,7 @@ dev = [
     #                          seed wheels, pyvenv.cfg injection (GHSA-8rjx-v5ww-45pp,
     #                          GHSA-c947-3pg5-gm8q, GHSA-5vjq-rrrf-7h2q, GHSA-vxj4-q4g9-crj7
     #                          and 12 related advisories; transitive via pre-commit)
-    #   filelock < 4.2.1   — GHSA-v4x8-3wr5-3wq8 plus two related advisories;
+    #   filelock < 4.3.0   — GHSA-fmp2-7mgr-gp5h and 29 related advisories;
     #                          transitive via virtualenv
     "pytest>=9.0.3",
     "pytest-cov>=6.2.1",
@@ -61,7 +61,7 @@ dev = [
     "ruff>=0.17.6",
     "pygments>=2.20.0",
     "virtualenv>=21.14.9",
-    "filelock>=4.2.1",
+    "filelock>=4.3.0",
     "types-pyyaml>=6.0.12.20260408",
 ]
 
