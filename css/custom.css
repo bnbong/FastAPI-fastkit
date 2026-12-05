@@ -1,0 +1,71 @@
+a.external-link::after {
+    /* \00A0 is a non-breaking space
+        to make the mark be on the same line as the link
+    */
+    content: "\00A0[↪]";
+}
+
+a.internal-link::after {
+    /* \00A0 is a non-breaking space
+        to make the mark be on the same line as the link
+    */
+    content: "\00A0↪";
+}
+
+.shadow {
+    box-shadow: 5px 5px 10px #999;
+}
+
+.user-list {
+    display: flex;
+    flex-wrap: wrap;
+    margin-bottom: 2rem;
+}
+
+.user-list-center {
+    justify-content: space-evenly;
+}
+
+.user {
+    margin: 1em;
+    min-width: 7em;
+}
+
+.user .avatar-wrapper {
+    width: 80px;
+    height: 80px;
+    margin: 10px auto;
+    overflow: hidden;
+    border-radius: 50%;
+    position: relative;
+}
+
+.user .avatar-wrapper img {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+}
+
+.user .title {
+    text-align: center;
+}
+
+.user .count {
+    font-size: 80%;
+    text-align: center;
+}
+
+/* Copy button of code blocks: copy the commands of a console block, not
+   its "$ " prompts or its output. Material sets data-md-copying on the
+   code element while it reads innerText, which skips hidden elements. */
+.highlight code[data-md-copying] .gp,
+.highlight code[data-md-copying] .go {
+    display: none;
+}
+
+/* An output line also drops its line break (pymdownx line spans); kept as
+   a rule of its own so browsers without :has() still apply the one above. */
+.highlight code[data-md-copying] span[id^="__span-"]:has(> .go) {
+    display: none;
+}

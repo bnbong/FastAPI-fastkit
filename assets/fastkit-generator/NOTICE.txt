@@ -1,0 +1,10 @@
+Third-party software in this directory
+=======================================
+
+The web generator page runs these files unmodified in your browser.
+
+- Pyodide 314.0.8: MPL-2.0. Source: https://github.com/pyodide/pyodide (files from https://registry.npmjs.org/pyodide/-/pyodide-314.0.8.tgz).
+- CPython 3.14.2, inside pyodide/pyodide.asm.wasm and pyodide/python_stdlib.zip: PSF-2.0. Source: https://github.com/python/cpython
+- MarkupSafe 3.0.3 (pyodide/markupsafe-3.0.3-cp314-cp314-pyemscripten_2026_0_wasm32.whl): BSD-3-Clause. Source: https://github.com/pallets/markupsafe
+- Jinja2 3.1.6 (pyodide/jinja2-3.1.6-py3-none-any.whl): BSD-3-Clause. Source: https://github.com/pallets/jinja
+- FastAPI-fastkit 2.0.0: MIT. Source: https://github.com/bnbong/FastAPI-fastkit
