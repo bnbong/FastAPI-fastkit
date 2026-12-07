@@ -1,6 +1,17 @@
 # サンプルプロジェクトから始める
 
-fastkit には、5 つのレベルのほかに 5 つのサンプルプロジェクトが付属しています。各サンプルは、テスト付きの動作する API で 1 つのテーマを示します。`fastkit init --template <name>` はサンプルをそのままコピーするため、機能を追加することはできません。以下の各セクションでは、サンプルが示す内容、作成方法、提供するエンドポイント、実行に必要なものを説明します。詳しい内容はプロジェクトの `README.md` に書かれています。
+fastkit には、5 つのレベルのほかに 5 つのサンプルプロジェクトが付属しています。各サンプルは、テスト付きの動作する API で 1 つのテーマを示します。
+
+`fastkit init --template <name>` はサンプルをそのままコピーするため、機能を追加することはできません。
+
+以下の各セクションでは、次の点を説明します。
+
+- サンプルが示す内容
+- 作成方法
+- 提供するエンドポイント
+- 実行に必要なもの
+
+詳しい内容はプロジェクトの `README.md` に書かれています。
 
 <!-- fastkit:generated examples -->
 
@@ -14,11 +25,25 @@ fastkit には、5 つのレベルのほかに 5 つのサンプルプロジェ�
 
 <!-- /fastkit:generated -->
 
-エンドポイントの一覧は、各プロジェクトを `uv sync` の直後に `uv run uvicorn` で起動し、その `/openapi.json` から取得したものです。どのサンプルも `GET /health` に `{"status":"ok"}` で応答しますが、表には載せていません。
+エンドポイントの一覧は、各プロジェクトを `uv sync` の直後に `uv run uvicorn` で起動し、その `/openapi.json` から取得したものです。
+
+どのサンプルも `GET /health` に `{"status":"ok"}` で応答しますが、表には載せていません。
 
 ## fastapi-custom-response {#fastapi-custom-response}
 
-エラーも含め、すべての JSON の応答を `timestamp`、`status`、`code`、`path`、`message` を持つ 1 つのレスポンスのエンベロープで返します。例外ハンドラーが、`HTTPException`、検証エラー、処理されなかった例外を同じエンベロープで包みます。アイテムは JSON ファイル(`src/mocks/mock_items.json`)に保存され、非同期で読み書きされます。`uv sync` 以外の準備は必要ありません。表のあとのリクエストは、エンベロープで返される 404 の例です。
+エラーも含め、すべての JSON の応答を、次のフィールドを持つ 1 つのレスポンスのエンベロープで返します。
+
+- `timestamp`
+- `status`
+- `code`
+- `path`
+- `message`
+
+例外ハンドラーが、`HTTPException`、検証エラー、処理されなかった例外を同じエンベロープで包みます。アイテムは JSON ファイル(`src/mocks/mock_items.json`)に保存され、非同期で読み書きされます。
+
+`uv sync` 以外の準備は必要ありません。
+
+表のあとのリクエストは、エンベロープで返される 404 の例です。
 
 ```console
 $ fastkit init --template fastapi-custom-response --project-name items_api
@@ -48,7 +73,13 @@ $ curl -s http://127.0.0.1:8000/api/v1/items/999
 
 ## fastapi-auth-jwt {#fastapi-auth-jwt}
 
-アクセストークンとリフレッシュトークンを使うアカウント機能です。リフレッシュトークンは使うたびにローテーションされ、パスワードは Argon2id でハッシュ化されます。依存関係が、ロールとスコープに応じてルートを保護します。ユーザーは SQLModel で保存され、ログイン、登録、トークン更新のエンドポイントにはレート制限がかかっています。
+アクセストークンとリフレッシュトークンを使うアカウント機能です。
+
+- リフレッシュトークンは使うたびにローテーションされます。
+- パスワードは Argon2id でハッシュ化されます。
+- 依存関係が、ロールとスコープに応じてルートを保護します。
+- ユーザーは SQLModel で保存されます。
+- ログイン、登録、トークン更新のエンドポイントにはレート制限がかかっています。
 
 ```console
 $ fastkit init --template fastapi-auth-jwt --project-name accounts
@@ -68,7 +99,11 @@ $ fastkit init --template fastapi-auth-jwt --project-name accounts
 | GET | `/api/v1/users` | List Users |
 | GET | `/api/v1/users/{user_id}` | Read User |
 
-最初に実行するときは、特別な準備は必要ありません。アプリはローカルの SQLite ファイルを使い(`.env` の `DATABASE_URL=sqlite:///./app.db`)、fastkit は固有の `SECRET_KEY` を入れた `.env` を書き出しています。Next steps パネルの手順には、最初に起動する前に `uv run alembic upgrade head` を実行する手順が含まれています。PostgreSQL へ移行するには `DATABASE_URL` を、スーパーユーザーを初期登録するには `FIRST_SUPERUSER_EMAIL` と `FIRST_SUPERUSER_PASSWORD` を使います。その方法は README に書かれています。
+最初に実行するときは、特別な準備は必要ありません。アプリはローカルの SQLite ファイルを使い(`.env` の `DATABASE_URL=sqlite:///./app.db`)、fastkit は固有の `SECRET_KEY` を入れた `.env` を書き出しています。
+
+Next steps パネルの手順には、最初に起動する前に `uv run alembic upgrade head` を実行する手順が含まれています。
+
+PostgreSQL へ移行するには `DATABASE_URL` を、スーパーユーザーを初期登録するには `FIRST_SUPERUSER_EMAIL` と `FIRST_SUPERUSER_PASSWORD` を使います。その方法は README に書かれています。
 
 <!-- fastkit:generated concepts security-jwt,dependencies,sql-databases -->
 
@@ -96,7 +131,9 @@ $ fastkit init --template fastapi-sqlmodel --project-name notes
 | PATCH | `/api/v1/items/{item_id}` | Update Item |
 | DELETE | `/api/v1/items/{item_id}` | Delete Item |
 
-準備として、SQLite を使う場合はサーバーが必要ありません。スキーマは Alembic が管理する(`.env` で `CREATE_TABLES_ON_STARTUP=false`)ため、`uv sync` のあと、最初に起動する前にテーブルを作成してください。
+準備として、SQLite を使う場合はサーバーが必要ありません。
+
+スキーマは Alembic が管理する(`.env` で `CREATE_TABLES_ON_STARTUP=false`)ため、`uv sync` のあと、最初に起動する前にテーブルを作成してください。
 
 ```console
 $ uv run alembic upgrade head
@@ -105,7 +142,11 @@ INFO  [alembic.runtime.migration] Running upgrade  -> 0001, create items table
 INFO  [alembic.runtime.migration] Running upgrade 0001 -> 0002, store items.created_at with a time zone
 ```
 
-PostgreSQL や MySQL を使う場合は、README の "Use PostgreSQL or MySQL" セクションに従います。同梱の `docker-compose.yml` でローカルのサーバーを起動し(`docker compose --profile postgres up -d --wait`)、ドライバーをインストールして(`uv sync --extra postgresql` または `--extra mysql`)、`.env` に `DATABASE_URL` を設定します。
+PostgreSQL や MySQL を使う場合は、README の "Use PostgreSQL or MySQL" セクションに従います。このセクションでは次の手順を説明しています。
+
+1. 同梱の `docker-compose.yml` でローカルのサーバーを起動します(`docker compose --profile postgres up -d --wait`)。
+2. ドライバーをインストールします(`uv sync --extra postgresql` または `--extra mysql`)。
+3. `.env` に `DATABASE_URL` を設定します。
 
 <!-- fastkit:generated concepts sql-databases,dependencies-with-yield,lifespan -->
 
@@ -117,7 +158,16 @@ PostgreSQL や MySQL を使う場合は、README の "Use PostgreSQL or MySQL" �
 
 ## fastapi-mcp {#fastapi-mcp}
 
-アイテムのエンドポイントが MCP(Model Context Protocol)のツールにもなっている FastAPI アプリです。ツールは `list_items`、`get_item`、`create_item`、`replace_item`、`update_item`、`delete_item` です。ユーザーは OAuth2 のパスワードフローでログインします。アイテムの読み取りは誰でもでき、書き込みには所有者のトークンが必要です。
+アイテムのエンドポイントが MCP(Model Context Protocol)のツールにもなっている FastAPI アプリです。ツールは次のとおりです。
+
+- `list_items`
+- `get_item`
+- `create_item`
+- `replace_item`
+- `update_item`
+- `delete_item`
+
+ユーザーは OAuth2 のパスワードフローでログインします。アイテムの読み取りは誰でもでき、書き込みには所有者のトークンが必要です。
 
 ```console
 $ fastkit init --template fastapi-mcp --project-name mcp_api
@@ -146,7 +196,11 @@ $ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/mcp
 401
 ```
 
-準備として、ユーザーストアは独自のものを組み込むまで(`src/auth/users.py` の `get_users_db()`)空のままです。ローカルで試す場合は、`.env` で `ENABLE_DEMO_USERS=true` にすると、パスワードが公開されている 3 つのデモアカウントが有効になります(`development` 以外の環境では、デモアカウントの有効化は拒否されます)。MCP のエンドポイントは、ユーザーの JWT か、`.env` の `MCP_API_KEY` に設定したキーを受け付けます。両方の使い方は README の "MCP Authentication" セクションにあります。
+準備として、ユーザーストアは独自のものを組み込むまで(`src/auth/users.py` の `get_users_db()`)空のままです。
+
+ローカルで試す場合は、`.env` で `ENABLE_DEMO_USERS=true` にすると、パスワードが公開されている 3 つのデモアカウントが有効になります(`development` 以外の環境では、デモアカウントの有効化は拒否されます)。
+
+MCP のエンドポイントは、ユーザーの JWT か、`.env` の `MCP_API_KEY` に設定したキーを受け付けます。両方の使い方は README の "MCP Authentication" セクションにあります。
 
 <!-- fastkit:generated concepts security-jwt,dependencies -->
 
@@ -157,7 +211,9 @@ $ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/mcp
 
 ## fastapi-llm-agent {#fastapi-llm-agent}
 
-Server-Sent Events で応答をストリーミングし、同梱の 2 つのツール(`calculator`、`current_time`)を使ってツール呼び出しループを実行する Claude のチャットエージェントです。会話は、差し替え可能なインターフェースの裏でメモリ上に保持されます。テストでは Anthropic のクライアントを、あらかじめ応答を決めたフェイクに差し替えるため、API キーもネットワークも必要ありません。
+Server-Sent Events で応答をストリーミングし、同梱の 2 つのツール(`calculator`、`current_time`)を使ってツール呼び出しループを実行する Claude のチャットエージェントです。会話は、差し替え可能なインターフェースの裏でメモリ上に保持されます。
+
+テストでは Anthropic のクライアントを、あらかじめ応答を決めたフェイクに差し替えるため、API キーもネットワークも必要ありません。
 
 ```console
 $ fastkit init --template fastapi-llm-agent --project-name chat_agent
@@ -169,7 +225,14 @@ $ fastkit init --template fastapi-llm-agent --project-name chat_agent
 | GET | `/api/v1/conversations/{conversation_id}` | Read Conversation |
 | DELETE | `/api/v1/conversations/{conversation_id}` | Delete Conversation |
 
-テストの実行とエンドポイントの利用には、特別な準備は必要ありません。アプリは API キーなしで起動し、88 件のテストは `uv run pytest` で合格します。実際にチャットするには Anthropic の API キーが必要です。`.env` に `ANTHROPIC_API_KEY` を設定し(fastkit は空のままにしています)、`bash scripts/chat.sh "What is 12 * 34?"` でメッセージを送ってください。代わりに Anthropic 互換のゲートウェイを使う場合は、`LLM_BASE_URL` を設定し、ゲートウェイが Bearer 認証を使うなら `LLM_AUTH_TOKEN` も設定します。
+テストの実行とエンドポイントの利用には、特別な準備は必要ありません。アプリは API キーなしで起動し、88 件のテストは `uv run pytest` で合格します。
+
+実際にチャットするには Anthropic の API キーが必要です。
+
+1. `.env` に `ANTHROPIC_API_KEY` を設定します(fastkit は空のままにしています)。
+2. `bash scripts/chat.sh "What is 12 * 34?"` でメッセージを送ります。
+
+代わりに Anthropic 互換のゲートウェイを使う場合は、`LLM_BASE_URL` を設定し、ゲートウェイが Bearer 認証を使うなら `LLM_AUTH_TOKEN` も設定します。
 
 <!-- fastkit:generated concepts async,settings -->
 

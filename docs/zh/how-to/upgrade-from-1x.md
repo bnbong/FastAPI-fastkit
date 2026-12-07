@@ -1,10 +1,14 @@
 # 从 fastkit 1.x 升级
 
-fastkit 2.0 改变了创建项目的方式，也改变了模板生成的内容。你已有的项目仍然可以正常使用。本页列出你需要在命令、脚本和已保存的配置中修改的地方。完整的变更列表请参阅[更新日志](../changelog.md)。
+fastkit 2.0 改变了创建项目的方式，也改变了模板生成的内容。你已有的项目仍然可以正常使用。
+
+本页列出你需要在命令、脚本和已保存的配置中修改的地方。完整的变更列表请参阅[更新日志](../changelog.md)。
 
 ## 已有的项目
 
-升级 fastkit 不会改动它以前生成的项目。基于已删除模板的项目仍然可以使用 `addroute`、`doctor` 和 `runserver`。请在每个项目中运行 `fastkit doctor`，查看 2.0 模板已修复的问题中哪些仍存在于该项目里，以及其中哪些可以由 fastkit 替你修复：请参阅[检查并修复项目](doctor.md)。
+升级 fastkit 不会改动它以前生成的项目。基于已删除模板的项目仍然可以使用 `addroute`、`doctor` 和 `runserver`。
+
+请在每个项目中运行 `fastkit doctor`，查看 2.0 模板已修复的问题中哪些仍存在于该项目里，以及其中哪些可以由 fastkit 替你修复。请参阅[检查并修复项目](doctor.md)。
 
 ## `startdemo` 改为 `init --template`
 
@@ -17,7 +21,9 @@ Enter the project name: orders2
 ...
 ```
 
-要改用新命令，请使用 `fastkit init --template <name> --project-name <name>`。`init` 不会询问作者、邮箱和描述：请传入 `--author`、`--author-email` 和 `--description`，或者让 `git config user.name` 和 `user.email` 自动填写前两项。
+要改用新命令，请使用 `fastkit init --template <name> --project-name <name>`。
+
+`init` 不会询问作者、邮箱和描述。请传入 `--author`、`--author-email` 和 `--description`，或者让 `git config user.name` 和 `user.email` 自动填写前两项。
 
 ## 已删除的模板
 
@@ -39,7 +45,9 @@ $ fastkit init --template fastapi-async-crud --project-name x --no-venv -y
 
 ## 不再询问技术栈
 
-`init` 不再询问使用 `minimal`、`standard` 还是 `full` 技术栈。这些技术栈只添加包，不添加代码；而级别和功能会为它们添加的内容生成代码。最接近的替代方案是：用 `--level single-file` 替代 `minimal`；用某个级别加上 `--database` 和 `--feature migrations=Alembic` 或 `--feature async_tasks=Celery` 替代 `standard` 和 `full`。[选择级别或示例](choose-a-level.md)对各个级别做了比较。
+`init` 不再询问使用 `minimal`、`standard` 还是 `full` 技术栈。这些技术栈只添加包，不添加代码；而级别和功能会为它们添加的内容生成代码。
+
+最接近的替代方案是：用 `--level single-file` 替代 `minimal`；用某个级别加上 `--database` 和 `--feature migrations=Alembic` 或 `--feature async_tasks=Celery` 替代 `standard` 和 `full`。[选择级别或示例](choose-a-level.md)对各个级别做了比较。
 
 ## 通过管道传入回答的脚本
 
@@ -63,11 +71,15 @@ $ fastkit init --project-name api --level layered --database SQLite -y
 ...
 ```
 
-`--interactive` 仍然可以使用，但不再有任何效果。fastkit 1.x 保存的配置文件仍然可以加载，但有一个结果发生了变化：`minimal` 预设（或者没有预设）现在会创建 `single-file` 项目（模板 `fastapi-single-module`）。请参阅 [fastkit 1.x 保存的配置](scripts-and-config.md#configurations-saved-by-fastkit-1x)。
+`--interactive` 仍然可以使用，但不再有任何效果。
+
+fastkit 1.x 保存的配置文件仍然可以加载，但有一个结果发生了变化：`minimal` 预设（或者没有预设）现在会创建 `single-file` 项目（模板 `fastapi-single-module`）。请参阅 [fastkit 1.x 保存的配置](scripts-and-config.md#configurations-saved-by-fastkit-1x)。
 
 ## 生成的代码有哪些变化
 
-这些差异涉及你用 fastkit 2.0 生成的项目，以及你从这些项目中移植的代码；用 1.x 生成的项目保持原样。除 `fastapi-hello` 之外的所有模板、`init` 根据选项生成的代码，以及 `addroute` 写入的代码，都遵循同一套 HTTP 约定：
+这些差异涉及你用 fastkit 2.0 生成的项目，以及你从这些项目中移植的代码；用 1.x 生成的项目保持原样。
+
+除 `fastapi-hello` 之外的所有模板、`init` 根据选项生成的代码，以及 `addroute` 写入的代码，都遵循同一套 HTTP 约定：
 
 - 业务路由位于 `API_V1_PREFIX`（默认为 `/api/v1`）之下，`GET /health` 位于根路径，存在数据库或缓存时提供 `GET /ready`；
 - 列表端点接受 `limit` 和 `offset`，并返回 `{"items", "total", "limit", "offset"}`；
@@ -86,7 +98,11 @@ $ fastkit init --project-name api --level layered --database SQLite -y
 
 ## Docker 镜像
 
-用 2.0 的 Dockerfile 构建的镜像会设置 `ENVIRONMENT=production`，并且不包含 `.env`。请在运行时传入设置，其中包括长度至少为 32 字节的 `SECRET_KEY`，否则应用会拒绝启动。`production` 项目生成的 `Dockerfile` 中给出了这条命令：
+用 2.0 的 Dockerfile 构建的镜像会设置 `ENVIRONMENT=production`，并且不包含 `.env`。
+
+请在运行时传入设置，其中包括长度至少为 32 字节的 `SECRET_KEY`，否则应用会拒绝启动。
+
+`production` 项目生成的 `Dockerfile` 中给出了这条命令：
 
 ```text
 docker run -p 8000:8000 --env-file .env -e ENVIRONMENT=production <image>

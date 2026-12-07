@@ -1,10 +1,19 @@
 # 번역 가이드
 
-이 문서는 영어(`en`), 한국어(`ko`), 일본어(`ja`), 중국어(`zh`), 스페인어(`es`), 프랑스어(`fr`), 독일어(`de`)의 일곱 개 언어로 게시됩니다. 이 페이지에서는 무엇을 번역하고 무엇을 영어로 남기는지, 생성된 표와 카탈로그 텍스트와 웹 생성기 페이지는 어떻게 번역하는지, 그리고 테스트가 번역을 어떻게 검사하는지 설명합니다.
+이 문서는 영어(`en`), 한국어(`ko`), 일본어(`ja`), 중국어(`zh`), 스페인어(`es`), 프랑스어(`fr`), 독일어(`de`)의 일곱 개 언어로 게시됩니다.
+
+이 페이지에서는 다음 내용을 설명합니다.
+
+- 무엇을 번역하는지
+- 무엇을 영어로 남기는지
+- 생성된 표와 카탈로그 텍스트와 웹 생성기 페이지는 어떻게 번역하는지
+- 테스트가 번역을 어떻게 검사하는지
 
 ## 원본은 영어입니다
 
-모든 페이지는 `docs/en/`에 영어로 먼저 작성합니다. 각 언어에는 `docs/<lang>/` 아래의 같은 경로에 같은 페이지가 있습니다. 예를 들어 `docs/en/learn/generate.md`에 대응하는 페이지는 `docs/ko/learn/generate.md`입니다. 모든 페이지는 일곱 개 언어로 모두 존재해야 합니다. 영어 페이지를 추가하거나 수정하면, 같은 풀 리퀘스트나 바로 다음 풀 리퀘스트에서 여섯 개 번역도 함께 맞춥니다.
+모든 페이지는 `docs/en/`에 영어로 먼저 작성합니다. 각 언어에는 `docs/<lang>/` 아래의 같은 경로에 같은 페이지가 있습니다. 예를 들어 `docs/en/learn/generate.md`에 대응하는 페이지는 `docs/ko/learn/generate.md`입니다.
+
+모든 페이지는 일곱 개 언어로 모두 존재해야 합니다. 영어 페이지를 추가하거나 수정하면, 같은 풀 리퀘스트나 바로 다음 풀 리퀘스트에서 여섯 개 번역도 함께 맞춥니다.
 
 어떤 언어에 특정 페이지의 파일이 없으면, 사이트는 그 언어의 메뉴에 영어 페이지를 보여 줍니다. 이 상태를 정상으로 여기지 말고, 번역을 채워야 할 부분으로 보세요.
 
@@ -31,18 +40,37 @@
 <!-- /fastkit:generated -->
 ```
 
-두 주석 줄은 영어 페이지에서 그대로 복사하고, 그 사이의 내용은 절대 번역하거나 수정하지 마세요. 그런 다음 해당 언어의 블록을 렌더링합니다.
+1. 두 주석 줄은 영어 페이지에서 그대로 복사하고, 그 사이의 내용은 절대 번역하거나 수정하지 마세요.
+2. 해당 언어의 블록을 렌더링합니다.
 
-```console
-$ python scripts/docs_blocks.py --lang ko
-$ python scripts/docs_blocks.py --check
-```
+    ```console
+    $ python scripts/docs_blocks.py --lang ko
+    $ python scripts/docs_blocks.py --check
+    ```
 
-카탈로그 블록(`levels`, `features`, `rules`, `package-managers`, `examples`, `concepts`)은 페이지 언어의 카탈로그 오버레이에서 텍스트를 가져옵니다. 오버레이는 아래에서 설명합니다. 표에 들어가는 고정 문구는 `scripts/docs_blocks.py` 맨 위에 있는 `HEADINGS` 표에서 가져옵니다. 열 제목, `{when} needs {require}.` 같은 짧은 문장, 목록의 구두점과 연결 방식(`separator`, `join_or`, `join_and`)이 여기에 들어 있으므로, 일본어처럼 연결어 앞뒤의 공백을 없애야 하는 언어도 자연스럽게 표현할 수 있습니다. 번역된 언어에는 `en`의 모든 키와 같은 `{placeholders}`를 갖춘 항목이 있어야 합니다. 항목이 없는 언어에는 영어 문구가 사용됩니다. `cli` 블록과 `doctor-checks` 표의 검사 제목은 명령줄 자체의 텍스트이므로 영어로 남습니다.
+카탈로그 블록(`levels`, `features`, `rules`, `package-managers`, `examples`, `concepts`)은 페이지 언어의 카탈로그 오버레이에서 텍스트를 가져옵니다. 오버레이는 아래에서 설명합니다.
+
+표에 들어가는 고정 문구는 `scripts/docs_blocks.py` 맨 위에 있는 `HEADINGS` 표에서 가져옵니다. 이 표에는 다음 내용이 들어 있습니다.
+
+- 열 제목
+- `{when} needs {require}.` 같은 짧은 문장
+- 일본어처럼 연결어 앞뒤의 공백을 없애야 하는 언어도 자연스럽게 표현할 수 있도록 따로 정의한 목록의 구두점과 연결 방식(`separator`, `join_or`, `join_and`)
+
+번역된 언어에는 `en`의 모든 키와 같은 `{placeholders}`를 갖춘 항목이 있어야 합니다. 항목이 없는 언어에는 영어 문구가 사용됩니다.
+
+`cli` 블록과 `doctor-checks` 표의 검사 제목은 명령줄 자체의 텍스트이므로 영어로 남습니다.
 
 ## 카탈로그 오버레이 {#catalog-overlays}
 
-레벨 설명, 기능 레이블과 요약, 규칙 메시지, 개념 제목, 다음 단계(Next steps) 텍스트는 카탈로그에서 가져옵니다. 영어 텍스트는 `src/fastapi_fastkit/catalog/catalog.toml`에 있고, 각 언어에는 같은 키를 갖춘 오버레이가 `src/fastapi_fastkit/catalog/i18n/<lang>.toml`에 있습니다.
+다음 텍스트는 카탈로그에서 가져옵니다.
+
+- 레벨 설명
+- 기능 레이블과 요약
+- 규칙 메시지
+- 개념 제목
+- 다음 단계(Next steps) 텍스트
+
+영어 텍스트는 `src/fastapi_fastkit/catalog/catalog.toml`에 있습니다. 각 언어에는 같은 키를 갖춘 오버레이가 `src/fastapi_fastkit/catalog/i18n/<lang>.toml`에 있습니다.
 
 ```toml title="src/fastapi_fastkit/catalog/i18n/ko.toml"
 [levels."hello"]
@@ -50,7 +78,9 @@ label = "Hello"
 description = "main.py 하나에 엔드포인트 3개와 메모리 데이터가 들어 있고, 테스트도 함께 제공됩니다."
 ```
 
-오버레이는 생성 블록과 웹 생성기 페이지에 텍스트를 제공합니다. 번역해야 할 모든 키를 보려면 영어 골격(skeleton)을 출력하세요.
+오버레이는 생성 블록과 웹 생성기 페이지에 텍스트를 제공합니다.
+
+번역해야 할 모든 키를 보려면 영어 골격(skeleton)을 출력하세요.
 
 ```console
 $ python -m fastapi_fastkit.catalog strings
@@ -78,7 +108,21 @@ description = "One main.py: 3 endpoints, in-memory data, tests."
 
 front matter, `<div id="fastkit-generator" class="fkg" data-fkg-schema="1">` 줄, 모든 태그, `<script>` 줄은 바이트 단위까지 그대로 두고, `<div>` 안에는 빈 줄을 남기지 마세요.
 
-페이지 자체의 문자열은 `docs/js/web-generator-strings/<lang>.json`에 있습니다. 이 파일은 UTF-8과 LF 줄 끝 문자, 두 칸 들여쓰기를 사용하며, 중첩 없이 `{"key": "text"}` 쌍만 담습니다. 각 언어 파일에는 `en.json`과 정확히 같은 키가 같은 순서로 들어 있어야 하고, 각 텍스트는 영어 텍스트의 `{placeholder}` 이름(`{name}`, `{package}`, `{max}`, `{count}`, `{filename}`, `{version}`, `{commit}`)을 그대로 유지해야 합니다. 텍스트에는 HTML을 넣지 않습니다. `fastkit`, `fastkit init`, `--author`, `--author-email`, `git config`, `Pyodide`, `MPL-2.0`, `PyPI`, `PowerShell`, `Ctrl+C` / `⌘C`, 예시 `orjson, httpx>=0.28`, `(_)` / `(-)`는 번역하지 마세요. 키와 플레이스홀더는 `tests/test_docs/test_web_generator_page.py`가 검사합니다.
+페이지 자체의 문자열은 `docs/js/web-generator-strings/<lang>.json`에 있습니다. 이 파일은 UTF-8과 LF 줄 끝 문자, 두 칸 들여쓰기를 사용하며, 중첩 없이 `{"key": "text"}` 쌍만 담습니다. 각 언어 파일은 다음 규칙을 따릅니다.
+
+- `en.json`과 정확히 같은 키가 같은 순서로 들어 있어야 합니다.
+- 각 텍스트는 영어 텍스트의 `{placeholder}` 이름(`{name}`, `{package}`, `{max}`, `{count}`, `{filename}`, `{version}`, `{commit}`)을 그대로 유지해야 합니다.
+- 텍스트에는 HTML을 넣지 않습니다.
+
+다음 항목은 번역하지 마세요.
+
+- `fastkit`, `fastkit init`, `--author`, `--author-email`, `git config`
+- `Pyodide`, `MPL-2.0`, `PyPI`, `PowerShell`
+- `Ctrl+C` / `⌘C`
+- 예시 `orjson, httpx>=0.28`
+- `(_)` / `(-)`
+
+키와 플레이스홀더는 `tests/test_docs/test_web_generator_page.py`가 검사합니다.
 
 ## 메뉴 레이블
 
@@ -94,11 +138,15 @@ front matter, `<div id="fastkit-generator" class="fkg" data-fkg-schema="1">` 줄
             Start: 시작하기
 ```
 
-여기에 나열하지 않은 레이블은 영어로 표시되므로, 번역된 언어는 `nav`에 있는 모든 섹션 레이블과 페이지 레이블을 나열합니다. 이 내용은 `tests/test_docs/test_locale_parity.py`가 검사합니다. 영어 `nav`에 새 레이블이 생기면 번역된 모든 언어에 추가하세요. `mkdocs.yml`의 줄 끝 문자는 바꾸지 말고 그대로 유지하세요.
+여기에 나열하지 않은 레이블은 영어로 표시되므로, 번역된 언어는 `nav`에 있는 모든 섹션 레이블과 페이지 레이블을 나열합니다. 이 내용은 `tests/test_docs/test_locale_parity.py`가 검사합니다.
+
+영어 `nav`에 새 레이블이 생기면 번역된 모든 언어에 추가하세요. `mkdocs.yml`의 줄 끝 문자는 바꾸지 말고 그대로 유지하세요.
 
 ## 기계 번역
 
-`scripts/translate.py`는 영어 페이지를 OpenAI API로 보내고, 그 결과를 `docs/<lang>/`의 같은 경로에 씁니다. OpenAI와 호환되는 다른 API도 사용할 수 있으며, 그 주소는 `--api-base-url`로 전달합니다. 이 스크립트에는 `translation` 의존성 그룹(`pdm install -G translation`)과, `--api-key` 또는 `TRANSLATION_API_KEY`로 전달하는 API 키가 필요합니다.
+`scripts/translate.py`는 영어 페이지를 OpenAI API로 보내고, 그 결과를 `docs/<lang>/`의 같은 경로에 씁니다. OpenAI와 호환되는 다른 API도 사용할 수 있으며, 그 주소는 `--api-base-url`로 전달합니다.
+
+이 스크립트에는 `translation` 의존성 그룹(`pdm install -G translation`)과, `--api-key` 또는 `TRANSLATION_API_KEY`로 전달하는 API 키가 필요합니다.
 
 ```console
 $ python scripts/translate.py --help
@@ -124,7 +172,9 @@ usage: translate.py [-h] [--target-lang TARGET_LANG] [--api-provider {openai}]
 
 ## 언어 하나 번역하기
 
-각 언어는 이전 1.x 페이지가 남아 있는 번역 대기 상태이거나, 번역이 끝난 상태입니다. 번역 대기 중인 언어는 `tests/test_docs/docs_support.py`의 `PENDING_LOCALES`에 나열되어 있습니다. 언어 하나를 번역하는 풀 리퀘스트는 다음 작업을 합니다.
+각 언어는 이전 1.x 페이지가 남아 있는 번역 대기 상태이거나, 번역이 끝난 상태입니다. 번역 대기 중인 언어는 `tests/test_docs/docs_support.py`의 `PENDING_LOCALES`에 나열되어 있습니다.
+
+언어 하나를 번역하는 풀 리퀘스트는 다음 작업을 합니다.
 
 1. `docs/en/`의 모든 페이지를 `docs/<lang>/`의 같은 경로로 번역합니다. 모든 이미지의 대체 텍스트도 번역합니다.
 2. `docs/<lang>/`에서 대응하는 영어 페이지가 없는 페이지를 삭제합니다. 이 페이지들의 이전 주소는 새 페이지로 리디렉션됩니다.
@@ -146,8 +196,15 @@ $ mkdocs build --strict -d site
 - 같은 생성 블록이 같은 순서로 있어야 하고, 각 블록은 해당 언어로 렌더링되어 있어야 합니다. front matter도 같아야 합니다.
 - 같은 코드 블록이 있어야 하고, 내용도 같아야 합니다.
 - 같은 수준의 제목이 같은 순서로 있어야 하고, 제목 id가 같아야 합니다. 안내 상자와 탭(`!!!`, `???`, `===`)도 종류까지 같아야 합니다.
+- 페이지의 문단 수와 목록 항목 수가 같아야 하고, 표는 행이 같고 각 행의 셀 수도 같아야 합니다.
 - 같은 이미지가 같은 순서로 있어야 하고, 이미지마다 대체 텍스트가 있어야 합니다. 링크 대상도 같아야 합니다.
 - `#fragment`로 가는 모든 링크는 해당 언어 페이지에 있는 제목으로 연결되어야 합니다.
 - 본문이 번역되어 있어야 합니다. 영어 텍스트를 그대로 둔 페이지는 실패하며, 네 단어 이상의 영어 문장이 남아 있어도 실패합니다(표 안의 문장은 제외).
 
-strict 빌드는 해당 언어에도 영어에도 없는 페이지로 가는 링크가 있으면 실패합니다. 빌드한 해당 언어의 페이지를 열어 메뉴 레이블, 생성된 표, 웹 생성기 페이지를 확인하세요.
+strict 빌드는 해당 언어에도 영어에도 없는 페이지로 가는 링크가 있으면 실패합니다.
+
+빌드한 해당 언어의 페이지를 열어 다음 항목을 확인하세요.
+
+- 메뉴 레이블
+- 생성된 표
+- 웹 생성기 페이지

@@ -1,12 +1,30 @@
 # 템플릿 가이드
 
-이 페이지에서는 번들 템플릿의 구성, 카탈로그에 템플릿을 등록하는 방법, 모든 템플릿이 따르는 규칙, 템플릿에 대해 실행되는 검사를 설명합니다. 먼저 [개발 환경 설정](development-setup.md)을 따라 저장소를 설정하세요.
+이 페이지에서는 다음 내용을 설명합니다.
+
+- 번들 템플릿의 구성
+- 카탈로그에 템플릿을 등록하는 방법
+- 모든 템플릿이 따르는 규칙
+- 템플릿에 대해 실행되는 검사
+
+먼저 [개발 환경 설정](development-setup.md)을 따라 저장소를 설정하세요.
 
 ## 템플릿 구성
 
-각 템플릿은 `src/fastapi_fastkit/fastapi_project_template/` 아래의 폴더 하나이며, 폴더 이름은 템플릿 id(`fastapi-<purpose>` 형식, 예: `fastapi-auth-jwt`)와 같습니다. 같은 폴더에 있는 `modules/`는 템플릿이 아닙니다. 이 폴더에는 `fastkit addroute`가 쓰는 파일이 들어 있습니다.
+각 템플릿은 `src/fastapi_fastkit/fastapi_project_template/` 아래의 폴더 하나이며, 폴더 이름은 템플릿 id(`fastapi-<purpose>` 형식, 예: `fastapi-auth-jwt`)와 같습니다.
 
-이름이 `-tpl`로 끝나는 파일은 fastkit이 템플릿을 복사할 때 이 접미사가 빠집니다. 예를 들어 `src/main.py-tpl`은 `src/main.py`가 되고, `.env.example-tpl`은 `.env.example`이 됩니다. 모든 Python 파일은 이름이 `.py-tpl`로 끝나야 하며, `-tpl` 접미사가 없는 `.py` 파일이 있으면 템플릿 검사가 실패합니다. 프로젝트를 생성할 때는 복사된 파일에서 `<project_name>`, `<author>`, `<author_email>`, `<description>` 플레이스홀더 네 개를 실제 값으로 바꿉니다.
+같은 폴더에 있는 `modules/`는 템플릿이 아닙니다. 이 폴더에는 `fastkit addroute`가 쓰는 파일이 들어 있습니다.
+
+이름이 `-tpl`로 끝나는 파일은 fastkit이 템플릿을 복사할 때 이 접미사가 빠집니다. 예를 들어 `src/main.py-tpl`은 `src/main.py`가 되고, `.env.example-tpl`은 `.env.example`이 됩니다.
+
+모든 Python 파일은 이름이 `.py-tpl`로 끝나야 하며, `-tpl` 접미사가 없는 `.py` 파일이 있으면 템플릿 검사가 실패합니다.
+
+프로젝트를 생성할 때는 복사된 파일에서 다음 플레이스홀더 네 개를 실제 값으로 바꿉니다.
+
+- `<project_name>`
+- `<author>`
+- `<author_email>`
+- `<description>`
 
 템플릿에는 최소한 다음 파일이 있어야 합니다.
 
@@ -61,13 +79,26 @@ addroute = false
 | `concepts` | 템플릿에 개념 주석으로 들어 있는 `[[concepts]]` 항목의 id 목록입니다. 해당하는 개념이 없으면 생략합니다. |
 | `addroute` | Next steps 목록에서 `fastkit addroute`를 제안하지 않아야 할 때 `false`로 지정합니다. 기본값은 `true`입니다. |
 
-카탈로그 로더는 알 수 없는 키와 알 수 없는 개념 id를 거부합니다. 항목이 폴더나 README 제목과 일치하지 않으면 `tests/test_catalog/test_agreement.py`가 실패합니다. 번역한 `description`, `read_first`, `extend`도 각 `src/fastapi_fastkit/catalog/i18n/<lang>.toml` 오버레이에 추가하세요. 모든 언어에 이 텍스트가 들어갈 때까지 오버레이 테스트가 실패합니다([번역 가이드](translation-guide.md#catalog-overlays) 참고).
+카탈로그 로더는 알 수 없는 키와 알 수 없는 개념 id를 거부합니다. 항목이 폴더나 README 제목과 일치하지 않으면 `tests/test_catalog/test_agreement.py`가 실패합니다.
+
+번역한 `description`, `read_first`, `extend`도 각 `src/fastapi_fastkit/catalog/i18n/<lang>.toml` 오버레이에 추가하세요. 모든 언어에 이 텍스트가 들어갈 때까지 오버레이 테스트가 실패합니다([번역 가이드](translation-guide.md#catalog-overlays) 참고).
 
 ## 규칙
 
 ### HTTP API
 
-비즈니스 라우트가 있는 템플릿은 [생성된 프로젝트](../reference/generated-projects.md#http-api)에서 설명하는 API를 따릅니다. 라우트는 `settings.API_V1_PREFIX` 아래에 두고, 루트의 `GET /health`는 `{"status": "ok"}`를 반환합니다. 목록 조회는 `limit`과 `offset`을 받아 `Page[XRead]`를 반환하고, 생성은 201과 `Location`을, 삭제는 204를 반환합니다. `PUT`은 리소스를 교체하고 `PATCH`는 리소스를 수정하며, 리소스가 없으면 404와 `{"detail": "<Resource> not found"}`를 반환합니다. 스키마 이름은 `XCreate`, `XUpdate`, `XRead`를 사용합니다. 라우터에는 자신의 리소스 접두사만 지정합니다(`APIRouter(prefix="/items", tags=["items"])`).
+비즈니스 라우트가 있는 템플릿은 [생성된 프로젝트](../reference/generated-projects.md#http-api)에서 설명하는 API를 따르며, 그 내용은 다음과 같습니다.
+
+- 라우트는 `settings.API_V1_PREFIX` 아래에 둡니다.
+- 루트의 `GET /health`는 `{"status": "ok"}`를 반환합니다.
+- 목록 조회는 `limit`과 `offset`을 받아 `Page[XRead]`를 반환합니다.
+- 생성은 201과 `Location`을 반환합니다.
+- 삭제는 204를 반환합니다.
+- `PUT`은 리소스를 교체하고 `PATCH`는 리소스를 수정합니다.
+- 리소스가 없으면 404와 `{"detail": "<Resource> not found"}`를 반환합니다.
+- 스키마 이름은 `XCreate`, `XUpdate`, `XRead`를 사용합니다.
+
+라우터에는 자신의 리소스 접두사만 지정합니다(`APIRouter(prefix="/items", tags=["items"])`).
 
 템플릿에 `core/pagination.py-tpl`과 `core/responses.py-tpl`이 있다면, 이 파일들은 `fastapi_project_template/modules/core/`에 있는 파일과 완전히 같아야 합니다. 저장소의 테스트가 모든 사본을 비교합니다.
 
@@ -85,7 +116,9 @@ addroute = false
 - 런타임 패키지는 `[project].dependencies`와 `requirements.txt-tpl`에 넣습니다. 테스트 도구와 린트 도구는 `dev` 의존성 그룹과 `requirements-dev.txt-tpl`에 넣으며, `requirements-dev.txt-tpl`은 `-r requirements.txt`로 시작합니다. `Dockerfile-tpl`은 `requirements.txt`만 설치합니다. `[project].dependencies`의 패키지가 `requirements.txt-tpl`에 빠져 있으면 템플릿 검사가 실패합니다.
 - 생성된 프로젝트의 의존성에 `FastAPI-fastkit`을 넣지 마세요.
 - `managed = true`가 들어 있는 `[tool.fastapi-fastkit]` 테이블과 `description`의 `[FastAPI-fastkit templated]` 접두사를 그대로 두세요. 이 블록의 나머지 내용은 프로젝트를 생성할 때 fastkit이 채웁니다.
-- 모든 도구 설정은 `pyproject.toml-tpl`에 넣습니다(`[tool.pytest.ini_options]`, `[tool.coverage.*]`, `[tool.black]`, `[tool.isort]`, `[tool.mypy]`, `[tool.ruff]`). `setup.cfg-tpl`이나 `pytest.ini-tpl`을 제공하는 템플릿은 없습니다. `fastapi-hello`를 제외한 모든 템플릿에는 `fastkit init --feature tooling=ruff`가 쓰는 것과 같은 `[tool.ruff]` 블록이 들어 있으며, 생성된 프로젝트는 black, isort, `ruff check`, `ruff format --check`를 통과해야 합니다. `fastapi-hello` 다음 레벨의 템플릿들은 `dev` 그룹에 pytest-cov, black, isort, mypy, ruff도 넣고 커버리지 설정도 갖추고 있으므로, 이 템플릿들로 만든 모든 프로젝트에서 `pytest --cov`가 동작합니다.
+- 모든 도구 설정은 `pyproject.toml-tpl`에 넣습니다(`[tool.pytest.ini_options]`, `[tool.coverage.*]`, `[tool.black]`, `[tool.isort]`, `[tool.mypy]`, `[tool.ruff]`). `setup.cfg-tpl`이나 `pytest.ini-tpl`을 제공하는 템플릿은 없습니다.
+- `fastapi-hello`를 제외한 모든 템플릿에는 `fastkit init --feature tooling=ruff`가 쓰는 것과 같은 `[tool.ruff]` 블록이 들어 있으며, 생성된 프로젝트는 black, isort, `ruff check`, `ruff format --check`를 통과해야 합니다.
+- `fastapi-hello` 다음 레벨의 템플릿들은 `dev` 그룹에 pytest-cov, black, isort, mypy, ruff도 넣고 커버리지 설정도 갖추고 있으므로, 이 템플릿들로 만든 모든 프로젝트에서 `pytest --cov`가 동작합니다.
 
 ### 주석 줄과 README 마커
 
@@ -151,7 +184,9 @@ options:
   --mypy                Type check the generated project with mypy (slow)
 ```
 
-템플릿 테스트를 실행하려면 `PATH`에 uv가 있어야 합니다. `--output`을 지정하지 않으면 결과는 `template_inspection_results.json`에 저장됩니다. 템플릿 하나를 검사한 예는 다음과 같습니다.
+템플릿 테스트를 실행하려면 `PATH`에 uv가 있어야 합니다. `--output`을 지정하지 않으면 결과는 `template_inspection_results.json`에 저장됩니다.
+
+템플릿 하나를 검사한 예는 다음과 같습니다.
 
 ```console
 $ python scripts/inspect-templates.py --templates fastapi-hello --offline --output results.json
@@ -170,11 +205,27 @@ $ python scripts/inspect-templates.py --templates fastapi-hello --offline --outp
 📄 Results saved to: results.json
 ```
 
-`make inspect-templates`는 모든 템플릿을 검사하고, `make inspect-templates-verbose`는 여기에 `--verbose`를 더합니다. `make inspect-template TEMPLATES="fastapi-default,fastapi-hello"`는 지정한 템플릿만 검사합니다. 코드를 고치면서 반복해서 검사할 때는 `--offline --no-smoke`를 지정하면 네트워크 조회와 가장 느린 단계를 건너뜁니다. `--mypy`는 생성된 프로젝트가 스스로 실행하는 검사보다 엄격합니다. 생성된 프로젝트의 `scripts/lint.sh`는 `mypy src`만 검사하지만, `--mypy`는 테스트의 타입도 검사합니다. `fastapi-domain-starter`는 다른 단계를 모두 통과하지만, 테스트에 타입 어노테이션이 없어서 `--mypy`에서는 실패합니다.
+`make`로는 다음 명령을 사용할 수 있습니다.
+
+- `make inspect-templates`는 모든 템플릿을 검사합니다.
+- `make inspect-templates-verbose`는 여기에 `--verbose`를 더합니다.
+- `make inspect-template TEMPLATES="fastapi-default,fastapi-hello"`는 지정한 템플릿만 검사합니다.
+
+코드를 고치면서 반복해서 검사할 때는 `--offline --no-smoke`를 지정하면 네트워크 조회와 가장 느린 단계를 건너뜁니다.
+
+!!! note "--mypy는 생성된 프로젝트의 자체 검사보다 엄격합니다"
+    `--mypy`는 생성된 프로젝트가 스스로 실행하는 검사보다 엄격합니다. 생성된 프로젝트의 `scripts/lint.sh`는 `mypy src`만 검사하지만, `--mypy`는 테스트의 타입도 검사합니다. `fastapi-domain-starter`는 다른 단계를 모두 통과하지만, 테스트에 타입 어노테이션이 없어서 `--mypy`에서는 실패합니다.
 
 ### 저장소 테스트
 
-`pytest`는 템플릿도 검사합니다. `tests/test_templates/`는 모든 템플릿으로 프로젝트를 만들고, 생성된 프로젝트에 린터를 실행하고, requirements 파일을 `pyproject.toml-tpl`과 비교하고, 개념 주석과 README 마커를 검사합니다. 새 템플릿 폴더는 대부분의 테스트가 자동으로 찾아냅니다. 다만 `tests/test_templates/test_template_requirements_split.py`는 모든 템플릿을 이름으로 나열하므로, 새 템플릿의 이름을 이 파일에 직접 추가하세요.
+`pytest`는 템플릿도 검사합니다. `tests/test_templates/`의 테스트가 하는 일은 다음과 같습니다.
+
+- 모든 템플릿으로 프로젝트를 만듭니다.
+- 생성된 프로젝트에 린터를 실행합니다.
+- requirements 파일을 `pyproject.toml-tpl`과 비교합니다.
+- 개념 주석과 README 마커를 검사합니다.
+
+새 템플릿 폴더는 대부분의 테스트가 자동으로 찾아냅니다. 다만 `tests/test_templates/test_template_requirements_split.py`는 모든 템플릿을 이름으로 나열하므로, 새 템플릿의 이름을 이 파일에 직접 추가하세요.
 
 ### CI
 

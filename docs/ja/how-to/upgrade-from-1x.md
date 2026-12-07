@@ -1,10 +1,14 @@
 # fastkit 1.x からアップグレードする
 
-fastkit 2.0 では、プロジェクトの作成方法と、テンプレートが生成する内容が変わりました。既存のプロジェクトはそのまま動きます。このページでは、コマンド、スクリプト、保存した設定ファイルで変更が必要な点をまとめます。変更点の完全な一覧は[変更履歴](../changelog.md)にあります。
+fastkit 2.0 では、プロジェクトの作成方法と、テンプレートが生成する内容が変わりました。既存のプロジェクトはそのまま動きます。
+
+このページでは、コマンド、スクリプト、保存した設定ファイルで変更が必要な点をまとめます。変更点の完全な一覧は[変更履歴](../changelog.md)にあります。
 
 ## 既存のプロジェクト
 
-fastkit をアップグレードしても、以前に生成したプロジェクトは変わりません。削除されたテンプレートから作成したプロジェクトも、`addroute`、`doctor`、`runserver` で引き続き使えます。各プロジェクトで `fastkit doctor` を実行すると、2.0 のテンプレートで修正された問題のうちどれがまだ残っているか、そしてそのうちどれを fastkit が修正できるかが分かります。詳しくは[プロジェクトを検査して修正する](doctor.md)を参照してください。
+fastkit をアップグレードしても、以前に生成したプロジェクトは変わりません。削除されたテンプレートから作成したプロジェクトも、`addroute`、`doctor`、`runserver` で引き続き使えます。
+
+各プロジェクトで `fastkit doctor` を実行すると、2.0 のテンプレートで修正された問題のうちどれがまだ残っているか、そしてそのうちどれを fastkit が修正できるかが分かります。詳しくは[プロジェクトを検査して修正する](doctor.md)を参照してください。
 
 ## `startdemo` は `init --template` になりました
 
@@ -17,7 +21,9 @@ Enter the project name: orders2
 ...
 ```
 
-移行するには、`fastkit init --template <name> --project-name <name>` を使います。`init` は作成者、メールアドレス、説明を尋ねません。`--author`、`--author-email`、`--description` を渡すか、`git config user.name` と `user.email` の値で最初の 2 つが自動的に入るようにしてください。
+移行するには、`fastkit init --template <name> --project-name <name>` を使います。
+
+`init` は作成者、メールアドレス、説明を尋ねません。`--author`、`--author-email`、`--description` を渡すか、`git config user.name` と `user.email` の値で最初の 2 つが自動的に入るようにしてください。
 
 ## 削除されたテンプレート
 
@@ -39,7 +45,9 @@ $ fastkit init --template fastapi-async-crud --project-name x --no-venv -y
 
 ## スタックの質問はなくなりました
 
-`init` は、`minimal`、`standard`、`full` のどのスタックにするかを尋ねなくなりました。これらのスタックはパッケージを追加するだけで、コードは追加しませんでした。レベルと機能は、追加するものに対応するコードを生成します。最も近い代替は、`minimal` には `--level single-file`、`standard` と `full` には `--database` と `--feature migrations=Alembic` または `--feature async_tasks=Celery` を指定したレベルです。レベルどうしの比較は[レベルまたはサンプルを選ぶ](choose-a-level.md)にあります。
+`init` は、`minimal`、`standard`、`full` のどのスタックにするかを尋ねなくなりました。これらのスタックはパッケージを追加するだけで、コードは追加しませんでした。レベルと機能は、追加するものに対応するコードを生成します。
+
+最も近い代替は、`minimal` には `--level single-file`、`standard` と `full` には `--database` と `--feature migrations=Alembic` または `--feature async_tasks=Celery` を指定したレベルです。レベルどうしの比較は[レベルまたはサンプルを選ぶ](choose-a-level.md)にあります。
 
 ## 答えをパイプで渡すスクリプト
 
@@ -63,11 +71,15 @@ $ fastkit init --project-name api --level layered --database SQLite -y
 ...
 ```
 
-`--interactive` は今も受け付けますが、効果はありません。fastkit 1.x で保存した設定ファイルも引き続き読み込めますが、1 つだけ結果が変わります。`minimal` プリセット、またはプリセットの指定がない場合は、`single-file` のプロジェクト(テンプレート `fastapi-single-module`)が作成されるようになりました。[fastkit 1.x で保存した設定ファイル](scripts-and-config.md#configurations-saved-by-fastkit-1x)を参照してください。
+`--interactive` は今も受け付けますが、効果はありません。
+
+fastkit 1.x で保存した設定ファイルも引き続き読み込めますが、1 つだけ結果が変わります。`minimal` プリセット、またはプリセットの指定がない場合は、`single-file` のプロジェクト(テンプレート `fastapi-single-module`)が作成されるようになりました。[fastkit 1.x で保存した設定ファイル](scripts-and-config.md#configurations-saved-by-fastkit-1x)を参照してください。
 
 ## 生成されるコードの変更点
 
-ここで説明する違いは、fastkit 2.0 で生成するプロジェクトと、そこから移植するコードに関するものです。1.x で生成したプロジェクトはそのまま変わりません。`fastapi-hello` 以外のすべてのテンプレート、`init` がオプションに応じて生成するコード、`addroute` が書き出すコードは、どれも共通の HTTP の取り決めに従います。
+ここで説明する違いは、fastkit 2.0 で生成するプロジェクトと、そこから移植するコードに関するものです。1.x で生成したプロジェクトはそのまま変わりません。
+
+`fastapi-hello` 以外のすべてのテンプレート、`init` がオプションに応じて生成するコード、`addroute` が書き出すコードは、どれも共通の HTTP の取り決めに従います。
 
 - 業務用のルートは `API_V1_PREFIX`(既定値は `/api/v1`)の下に置き、`GET /health` はルートパスに置きます。`GET /ready` は、データベースやキャッシュがある場合に置きます。
 - 一覧のエンドポイントは `limit` と `offset` を受け取り、`{"items", "total", "limit", "offset"}` を返します。
@@ -86,7 +98,11 @@ $ fastkit init --project-name api --level layered --database SQLite -y
 
 ## Docker イメージ
 
-2.0 の Dockerfile からビルドしたイメージは `ENVIRONMENT=production` を設定し、`.env` を含みません。少なくとも 32 バイトの `SECRET_KEY` を含め、設定は実行時に渡してください。渡さないと、アプリは起動を拒否します。生成された `production` プロジェクトの `Dockerfile` に、そのコマンドが書かれています。
+2.0 の Dockerfile からビルドしたイメージは `ENVIRONMENT=production` を設定し、`.env` を含みません。
+
+少なくとも 32 バイトの `SECRET_KEY` を含め、設定は実行時に渡してください。渡さないと、アプリは起動を拒否します。
+
+生成された `production` プロジェクトの `Dockerfile` に、そのコマンドが書かれています。
 
 ```text
 docker run -p 8000:8000 --env-file .env -e ENVIRONMENT=production <image>

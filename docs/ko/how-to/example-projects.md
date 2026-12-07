@@ -1,6 +1,17 @@
 # 예제 프로젝트로 시작하기
 
-fastkit은 다섯 가지 레벨 외에 다섯 가지 예제 프로젝트도 제공합니다. 각 예제는 동작하는 API와 테스트를 통해 주제 하나를 보여 줍니다. `fastkit init --template <name>`은 예제를 있는 그대로 복사하며, 예제에는 기능을 추가할 수 없습니다. 아래 각 섹션에서는 예제가 보여 주는 내용, 예제를 만드는 방법, 예제가 제공하는 엔드포인트, 실행에 필요한 준비를 설명합니다. 자세한 내용은 프로젝트의 `README.md`에서 다룹니다.
+fastkit은 다섯 가지 레벨 외에 다섯 가지 예제 프로젝트도 제공합니다. 각 예제는 동작하는 API와 테스트를 통해 주제 하나를 보여 줍니다.
+
+`fastkit init --template <name>`은 예제를 있는 그대로 복사하며, 예제에는 기능을 추가할 수 없습니다.
+
+아래 각 섹션에서는 다음 내용을 설명합니다.
+
+- 예제가 보여 주는 내용
+- 예제를 만드는 방법
+- 예제가 제공하는 엔드포인트
+- 실행에 필요한 준비
+
+자세한 내용은 프로젝트의 `README.md`에서 다룹니다.
 
 <!-- fastkit:generated examples -->
 
@@ -14,11 +25,25 @@ fastkit은 다섯 가지 레벨 외에 다섯 가지 예제 프로젝트도 제�
 
 <!-- /fastkit:generated -->
 
-엔드포인트 목록은 각 프로젝트에서 `uv sync`를 실행한 직후 `uv run uvicorn`으로 서버를 띄우고 `/openapi.json`을 읽어서 만들었습니다. 모든 예제는 `GET /health` 요청에도 `{"status":"ok"}`로 응답하지만, 표에서는 이 엔드포인트를 생략했습니다.
+엔드포인트 목록은 각 프로젝트에서 `uv sync`를 실행한 직후 `uv run uvicorn`으로 서버를 띄우고 `/openapi.json`을 읽어서 만들었습니다.
+
+모든 예제는 `GET /health` 요청에도 `{"status":"ok"}`로 응답하지만, 표에서는 이 엔드포인트를 생략했습니다.
 
 ## fastapi-custom-response {#fastapi-custom-response}
 
-이 예제는 오류를 포함한 모든 JSON 응답을 하나의 응답 envelope로 감쌉니다. envelope에는 `timestamp`, `status`, `code`, `path`, `message`가 들어 있습니다. 예외 핸들러가 `HTTPException`, 검증 오류, 처리되지 않은 예외를 모두 같은 envelope로 감쌉니다. 아이템 데이터는 JSON 파일(`src/mocks/mock_items.json`)에 저장되며, 비동기로 읽고 씁니다. `uv sync` 외에는 따로 준비할 것이 없습니다. 표 아래의 요청은 envelope에 담긴 404 응답을 보여 줍니다.
+이 예제는 오류를 포함한 모든 JSON 응답을 하나의 응답 envelope로 감쌉니다. envelope에는 다음 필드가 들어 있습니다.
+
+- `timestamp`
+- `status`
+- `code`
+- `path`
+- `message`
+
+예외 핸들러가 `HTTPException`, 검증 오류, 처리되지 않은 예외를 모두 같은 envelope로 감쌉니다. 아이템 데이터는 JSON 파일(`src/mocks/mock_items.json`)에 저장되며, 비동기로 읽고 씁니다.
+
+`uv sync` 외에는 따로 준비할 것이 없습니다.
+
+표 아래의 요청은 envelope에 담긴 404 응답을 보여 줍니다.
 
 ```console
 $ fastkit init --template fastapi-custom-response --project-name items_api
@@ -48,7 +73,13 @@ $ curl -s http://127.0.0.1:8000/api/v1/items/999
 
 ## fastapi-auth-jwt {#fastapi-auth-jwt}
 
-이 예제는 액세스 토큰과 리프레시 토큰을 사용하는 계정 기능을 제공합니다. 리프레시 토큰은 사용할 때마다 새 토큰으로 교체되고, 비밀번호는 Argon2id로 해시되며, 의존성이 역할과 스코프에 따라 라우트를 보호합니다. 사용자 정보는 SQLModel로 저장하고, 로그인, 회원 가입, 토큰 갱신 엔드포인트에는 요청 횟수 제한이 걸려 있습니다.
+이 예제는 액세스 토큰과 리프레시 토큰을 사용하는 계정 기능을 제공합니다. 주요 특징은 다음과 같습니다.
+
+- 리프레시 토큰은 사용할 때마다 새 토큰으로 교체됩니다.
+- 비밀번호는 Argon2id로 해시됩니다.
+- 의존성이 역할과 스코프에 따라 라우트를 보호합니다.
+- 사용자 정보는 SQLModel로 저장합니다.
+- 로그인, 회원 가입, 토큰 갱신 엔드포인트에는 요청 횟수 제한이 걸려 있습니다.
 
 ```console
 $ fastkit init --template fastapi-auth-jwt --project-name accounts
@@ -68,7 +99,11 @@ $ fastkit init --template fastapi-auth-jwt --project-name accounts
 | GET | `/api/v1/users` | List Users |
 | GET | `/api/v1/users/{user_id}` | Read User |
 
-준비 사항: 처음 실행할 때는 준비할 것이 없습니다. 앱은 로컬 SQLite 파일을 사용하며(`.env`의 `DATABASE_URL=sqlite:///./app.db`), fastkit이 고유한 `SECRET_KEY`를 넣어 `.env`를 작성해 두었습니다. Next steps 패널의 단계에는 처음 시작하기 전에 `uv run alembic upgrade head`를 실행하는 과정이 들어 있습니다. README에서는 `DATABASE_URL`로 PostgreSQL로 옮기는 방법과, `FIRST_SUPERUSER_EMAIL`과 `FIRST_SUPERUSER_PASSWORD`로 슈퍼유저를 미리 만드는 방법을 설명합니다.
+준비 사항: 처음 실행할 때는 준비할 것이 없습니다. 앱은 로컬 SQLite 파일을 사용하며(`.env`의 `DATABASE_URL=sqlite:///./app.db`), fastkit이 고유한 `SECRET_KEY`를 넣어 `.env`를 작성해 두었습니다.
+
+Next steps 패널의 단계에는 처음 시작하기 전에 `uv run alembic upgrade head`를 실행하는 과정이 들어 있습니다.
+
+README에서는 `DATABASE_URL`로 PostgreSQL로 옮기는 방법과, `FIRST_SUPERUSER_EMAIL`과 `FIRST_SUPERUSER_PASSWORD`로 슈퍼유저를 미리 만드는 방법을 설명합니다.
 
 <!-- fastkit:generated concepts security-jwt,dependencies,sql-databases -->
 
@@ -96,7 +131,9 @@ $ fastkit init --template fastapi-sqlmodel --project-name notes
 | PATCH | `/api/v1/items/{item_id}` | Update Item |
 | DELETE | `/api/v1/items/{item_id}` | Delete Item |
 
-준비 사항: SQLite는 서버가 필요 없습니다. 스키마는 Alembic이 관리하므로(`.env`의 `CREATE_TABLES_ON_STARTUP=false`), `uv sync`를 실행한 뒤 처음 시작하기 전에 테이블을 만드세요.
+준비 사항: SQLite는 서버가 필요 없습니다.
+
+스키마는 Alembic이 관리하므로(`.env`의 `CREATE_TABLES_ON_STARTUP=false`), `uv sync`를 실행한 뒤 처음 시작하기 전에 테이블을 만드세요.
 
 ```console
 $ uv run alembic upgrade head
@@ -105,7 +142,11 @@ INFO  [alembic.runtime.migration] Running upgrade  -> 0001, create items table
 INFO  [alembic.runtime.migration] Running upgrade 0001 -> 0002, store items.created_at with a time zone
 ```
 
-PostgreSQL이나 MySQL을 사용하려면 README의 "Use PostgreSQL or MySQL" 섹션을 따르세요. 이 섹션은 함께 제공되는 `docker-compose.yml`로 로컬 서버를 띄우고(`docker compose --profile postgres up -d --wait`), 드라이버를 설치하고(`uv sync --extra postgresql` 또는 `--extra mysql`), `.env`에 `DATABASE_URL`을 설정하는 과정을 안내합니다.
+PostgreSQL이나 MySQL을 사용하려면 README의 "Use PostgreSQL or MySQL" 섹션을 따르세요. 이 섹션은 다음 과정을 안내합니다.
+
+1. 함께 제공되는 `docker-compose.yml`로 로컬 서버를 띄웁니다(`docker compose --profile postgres up -d --wait`).
+2. 드라이버를 설치합니다(`uv sync --extra postgresql` 또는 `--extra mysql`).
+3. `.env`에 `DATABASE_URL`을 설정합니다.
 
 <!-- fastkit:generated concepts sql-databases,dependencies-with-yield,lifespan -->
 
@@ -117,7 +158,16 @@ PostgreSQL이나 MySQL을 사용하려면 README의 "Use PostgreSQL or MySQL" �
 
 ## fastapi-mcp {#fastapi-mcp}
 
-이 예제는 아이템 엔드포인트가 MCP(Model Context Protocol) 도구로도 제공되는 FastAPI 앱입니다. 도구는 `list_items`, `get_item`, `create_item`, `replace_item`, `update_item`, `delete_item`입니다. 사용자는 OAuth2 패스워드 플로우로 로그인합니다. 아이템 조회는 누구나 할 수 있지만, 아이템을 변경하려면 소유자의 토큰이 필요합니다.
+이 예제는 아이템 엔드포인트가 MCP(Model Context Protocol) 도구로도 제공되는 FastAPI 앱입니다. 제공되는 도구는 다음과 같습니다.
+
+- `list_items`
+- `get_item`
+- `create_item`
+- `replace_item`
+- `update_item`
+- `delete_item`
+
+사용자는 OAuth2 패스워드 플로우로 로그인합니다. 아이템 조회는 누구나 할 수 있지만, 아이템을 변경하려면 소유자의 토큰이 필요합니다.
 
 ```console
 $ fastkit init --template fastapi-mcp --project-name mcp_api
@@ -146,7 +196,11 @@ $ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/mcp
 401
 ```
 
-준비 사항: 직접 사용자 저장소를 연결하기 전까지(`src/auth/users.py`의 `get_users_db()`) 사용자 저장소는 비어 있습니다. 로컬에서 실험할 때는 `.env`에 `ENABLE_DEMO_USERS=true`를 설정하면, 비밀번호가 공개된 데모 계정 세 개가 활성화됩니다(`development` 이외의 환경에서는 데모 계정 활성화가 거부됩니다). MCP 엔드포인트는 사용자의 JWT를 받거나, `.env`의 `MCP_API_KEY`에 설정한 키를 받습니다. 두 방법 모두 README의 "MCP Authentication" 섹션에서 설명합니다.
+준비 사항: 직접 사용자 저장소를 연결하기 전까지(`src/auth/users.py`의 `get_users_db()`) 사용자 저장소는 비어 있습니다.
+
+로컬에서 실험할 때는 `.env`에 `ENABLE_DEMO_USERS=true`를 설정하면, 비밀번호가 공개된 데모 계정 세 개가 활성화됩니다(`development` 이외의 환경에서는 데모 계정 활성화가 거부됩니다).
+
+MCP 엔드포인트는 사용자의 JWT를 받거나, `.env`의 `MCP_API_KEY`에 설정한 키를 받습니다. 두 방법 모두 README의 "MCP Authentication" 섹션에서 설명합니다.
 
 <!-- fastkit:generated concepts security-jwt,dependencies -->
 
@@ -157,7 +211,9 @@ $ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/mcp
 
 ## fastapi-llm-agent {#fastapi-llm-agent}
 
-이 예제는 서버 전송 이벤트(SSE)로 응답을 스트리밍하고, 함께 제공되는 도구 두 개(`calculator`, `current_time`)로 도구 호출 루프를 실행하는 Claude 채팅 에이전트입니다. 대화 내용은 교체할 수 있는 인터페이스를 거쳐 메모리에 보관됩니다. 테스트에서는 Anthropic 클라이언트를 미리 정해 둔 응답을 돌려주는 가짜 클라이언트로 바꾸므로, API 키나 네트워크 없이 테스트를 실행할 수 있습니다.
+이 예제는 서버 전송 이벤트(SSE)로 응답을 스트리밍하고, 함께 제공되는 도구 두 개(`calculator`, `current_time`)로 도구 호출 루프를 실행하는 Claude 채팅 에이전트입니다. 대화 내용은 교체할 수 있는 인터페이스를 거쳐 메모리에 보관됩니다.
+
+테스트에서는 Anthropic 클라이언트를 미리 정해 둔 응답을 돌려주는 가짜 클라이언트로 바꾸므로, API 키나 네트워크 없이 테스트를 실행할 수 있습니다.
 
 ```console
 $ fastkit init --template fastapi-llm-agent --project-name chat_agent
@@ -169,7 +225,14 @@ $ fastkit init --template fastapi-llm-agent --project-name chat_agent
 | GET | `/api/v1/conversations/{conversation_id}` | Read Conversation |
 | DELETE | `/api/v1/conversations/{conversation_id}` | Delete Conversation |
 
-준비 사항: 테스트를 실행하거나 엔드포인트를 확인할 때는 준비할 것이 없습니다. 앱은 API 키 없이도 시작되며, `uv run pytest`로 88개 테스트가 모두 통과합니다. 실제로 채팅하려면 Anthropic API 키가 필요합니다. `.env`에 `ANTHROPIC_API_KEY`를 설정한 다음(fastkit은 이 값을 비워 둡니다) `bash scripts/chat.sh "What is 12 * 34?"`로 메시지를 보내세요. Anthropic 호환 게이트웨이를 대신 사용하려면 `LLM_BASE_URL`을 설정하고, 게이트웨이가 bearer 인증을 사용한다면 `LLM_AUTH_TOKEN`도 설정하세요.
+준비 사항: 테스트를 실행하거나 엔드포인트를 확인할 때는 준비할 것이 없습니다. 앱은 API 키 없이도 시작되며, `uv run pytest`로 88개 테스트가 모두 통과합니다.
+
+실제로 채팅하려면 Anthropic API 키가 필요합니다.
+
+1. `.env`에 `ANTHROPIC_API_KEY`를 설정합니다(fastkit은 이 값을 비워 둡니다).
+2. `bash scripts/chat.sh "What is 12 * 34?"`로 메시지를 보냅니다.
+
+Anthropic 호환 게이트웨이를 대신 사용하려면 `LLM_BASE_URL`을 설정하고, 게이트웨이가 bearer 인증을 사용한다면 `LLM_AUTH_TOKEN`도 설정하세요.
 
 <!-- fastkit:generated concepts async,settings -->
 

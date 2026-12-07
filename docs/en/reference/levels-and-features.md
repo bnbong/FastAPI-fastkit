@@ -1,6 +1,15 @@
 # Levels and features
 
-This page lists what `fastkit init` can create: the five levels, the feature options and the rules between them, the package managers and the example projects. The tables come from the catalog that the command line and the web generator also read. [Choose a level](../how-to/choose-a-level.md) and [Customise features](../how-to/customise-features.md) show how to pick them.
+This page lists what `fastkit init` can create:
+
+- the five levels;
+- the feature options and the rules between them;
+- the package managers;
+- the example projects.
+
+The tables come from the catalog that the command line and the web generator also read.
+
+[Choose a level](../how-to/choose-a-level.md) and [Customise features](../how-to/customise-features.md) show how to pick them.
 
 ## Levels
 
@@ -16,7 +25,23 @@ This page lists what `fastkit init` can create: the five levels, the feature opt
 
 <!-- /fastkit:generated -->
 
-`hello` copies `fastapi-hello` as it is and takes no feature options. The other levels each name a preset, and the preset names the template the project starts from. `production` is the `domain-starter` preset with a fixed selection on top: PostgreSQL, Alembic, JWT, Coverage, structured logging, ruff, GitHub Actions, Docker and docker-compose. You can change that selection in the customise step or with `--feature`. Configuration files from fastkit 1.x that name the `minimal` preset still load: `minimal` now means `single-module`.
+`hello` copies `fastapi-hello` as it is and takes no feature options. The other levels each name a preset, and the preset names the template the project starts from.
+
+`production` is the `domain-starter` preset with a fixed selection on top:
+
+- PostgreSQL;
+- Alembic;
+- JWT;
+- Coverage;
+- structured logging;
+- ruff;
+- GitHub Actions;
+- Docker;
+- docker-compose.
+
+You can change that selection in the customise step or with `--feature`.
+
+Configuration files from fastkit 1.x that name the `minimal` preset still load: `minimal` now means `single-module`.
 
 ## Where generated files go
 
@@ -30,7 +55,9 @@ Each preset puts the modules that features generate next to the template's own c
 | Readiness probe (with a database or a Redis cache) | `src/features/readiness.py` | `src/features/readiness.py` | `src/app/features/readiness.py` |
 | Pagination | `src/core/pagination.py` when features are selected | `src/core/pagination.py` | `src/app/core/pagination.py` |
 
-Generated modules read their configuration from the settings module, which loads `.env`. With `layered`, `domain` or `production` and PostgreSQL, MySQL or SQLite, the example `/items` API stores its items in that database. With MongoDB or Redis it keeps its own store, and fastkit says so in a note and in `README.md`.
+Generated modules read their configuration from the settings module, which loads `.env`.
+
+With `layered`, `domain` or `production` and PostgreSQL, MySQL or SQLite, the example `/items` API stores its items in that database. With MongoDB or Redis it keeps its own store, and fastkit says so in a note and in `README.md`.
 
 ## Test and lint tools
 
@@ -41,7 +68,9 @@ Generated modules read their configuration from the settings module, which loads
 | `layered`, `domain` | the same | the same, plus `scripts/lint.sh` (black, isort, `mypy src`, `ruff check`) |
 | `production` | the same, plus aiosqlite, httpx2 and pytest-asyncio | the same |
 
-`uv run pytest --cov` reports coverage at every level after `hello`. When you select features, fastkit also writes a `conftest.py` at the project root that sets test-only settings before the tests import the application.
+`uv run pytest --cov` reports coverage at every level after `hello`.
+
+When you select features, fastkit also writes a `conftest.py` at the project root that sets test-only settings before the tests import the application.
 
 ## How features are wired into main.py
 
@@ -50,11 +79,15 @@ Every level keeps the template's `main.py`. fastkit adds each feature at two com
 - `# fastkit:imports`: the import lines of the generated modules.
 - `# fastkit:routes`: one statement per feature. Business routers such as the authentication routes are mounted under `settings.API_V1_PREFIX` (`/api/v1` by default); the database lifespan router and the `/ready` probe are mounted at the root.
 
-Middleware setup, such as `setup_logging(app)` for structured logging, goes above the CORS block, so CORS stays the outermost middleware. `fastkit --debug init` prints a line `Wired generated features into src/app/main.py: ...` that lists what fastkit added.
+Middleware setup, such as `setup_logging(app)` for structured logging, goes above the CORS block, so CORS stays the outermost middleware.
+
+`fastkit --debug init` prints a line `Wired generated features into src/app/main.py: ...` that lists what fastkit added.
 
 ## What fastkit does not change
 
-fastkit changes a template's `main.py` only by adding import lines and single statements at the two comment lines. It does not rewrite template code or the template's lifespan: a feature that needs startup or shutdown work brings it in its own router. The one exception is `single-file`: when a generated module needs the settings, fastkit moves them from `src/main.py` to `src/core/config.py` and prints a note, because the module would otherwise import `src.main`.
+fastkit changes a template's `main.py` only by adding import lines and single statements at the two comment lines. It does not rewrite template code or the template's lifespan: a feature that needs startup or shutdown work brings it in its own router.
+
+The one exception is `single-file`: when a generated module needs the settings, fastkit moves them from `src/main.py` to `src/core/config.py` and prints a note, because the module would otherwise import `src.main`.
 
 ## Features {#features}
 

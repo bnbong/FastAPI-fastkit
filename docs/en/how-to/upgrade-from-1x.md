@@ -1,10 +1,14 @@
 # Upgrade from fastkit 1.x
 
-fastkit 2.0 changes how you create projects and what the templates generate. Projects you already have keep working. This page lists what to change in your commands, scripts and saved configurations. The [changelog](../changelog.md) has the complete list.
+fastkit 2.0 changes how you create projects and what the templates generate. Projects you already have keep working.
+
+This page lists what to change in your commands, scripts and saved configurations. The [changelog](../changelog.md) has the complete list.
 
 ## Existing projects
 
-Upgrading fastkit does not change a project it generated earlier. Projects from the removed templates keep working with `addroute`, `doctor` and `runserver`. Run `fastkit doctor` in each project to see which of the problems fixed in the 2.0 templates it still has, and which of them fastkit can fix for you: see [Check and fix a project](doctor.md).
+Upgrading fastkit does not change a project it generated earlier. Projects from the removed templates keep working with `addroute`, `doctor` and `runserver`.
+
+Run `fastkit doctor` in each project to see which of the problems fixed in the 2.0 templates it still has, and which of them fastkit can fix for you. See [Check and fix a project](doctor.md).
 
 ## `startdemo` becomes `init --template`
 
@@ -17,7 +21,9 @@ Enter the project name: orders2
 ...
 ```
 
-To switch, use `fastkit init --template <name> --project-name <name>`. `init` does not ask for the author, email or description: pass `--author`, `--author-email` and `--description`, or let `git config user.name` and `user.email` fill the first two.
+To switch, use `fastkit init --template <name> --project-name <name>`.
+
+`init` does not ask for the author, email or description. Pass `--author`, `--author-email` and `--description`, or let `git config user.name` and `user.email` fill the first two.
 
 ## Removed templates
 
@@ -39,7 +45,9 @@ $ fastkit init --template fastapi-async-crud --project-name x --no-venv -y
 
 ## The stack question is gone
 
-`init` no longer asks for a `minimal`, `standard` or `full` stack. Those stacks added packages without code; levels and features generate the code for what they add. The closest replacements are `--level single-file` for `minimal`, and a level with `--database` and `--feature migrations=Alembic` or `--feature async_tasks=Celery` for `standard` and `full`. [Choose a level or an example](choose-a-level.md) compares the levels.
+`init` no longer asks for a `minimal`, `standard` or `full` stack. Those stacks added packages without code; levels and features generate the code for what they add.
+
+The closest replacements are `--level single-file` for `minimal`, and a level with `--database` and `--feature migrations=Alembic` or `--feature async_tasks=Celery` for `standard` and `full`. [Choose a level or an example](choose-a-level.md) compares the levels.
 
 ## Scripts that pipe answers
 
@@ -63,11 +71,15 @@ $ fastkit init --project-name api --level layered --database SQLite -y
 ...
 ```
 
-`--interactive` is still accepted and has no effect. Configuration files saved by fastkit 1.x still load, but one result changes: a `minimal` preset, or no preset, now creates a `single-file` project (template `fastapi-single-module`). See [Configurations saved by fastkit 1.x](scripts-and-config.md#configurations-saved-by-fastkit-1x).
+`--interactive` is still accepted and has no effect.
+
+Configuration files saved by fastkit 1.x still load, but one result changes: a `minimal` preset, or no preset, now creates a `single-file` project (template `fastapi-single-module`). See [Configurations saved by fastkit 1.x](scripts-and-config.md#configurations-saved-by-fastkit-1x).
 
 ## What changed in the generated code
 
-These differences concern projects you generate with fastkit 2.0 and code you port from them; a project generated with 1.x stays as it was. Every template except `fastapi-hello`, the code `init` generates for its options and the code `addroute` writes follow one HTTP contract:
+These differences concern projects you generate with fastkit 2.0 and code you port from them; a project generated with 1.x stays as it was.
+
+Every template except `fastapi-hello`, the code `init` generates for its options and the code `addroute` writes follow one HTTP contract:
 
 - business routes under `API_V1_PREFIX` (default `/api/v1`), `GET /health` at the root, `GET /ready` where a database or cache exists;
 - list endpoints take `limit` and `offset` and return `{"items", "total", "limit", "offset"}`;
@@ -86,7 +98,11 @@ The "Breaking changes" section of the [changelog](../changelog.md) lists the res
 
 ## Docker images
 
-Images built from the 2.0 Dockerfiles set `ENVIRONMENT=production` and do not contain `.env`. Pass the settings at run time, including a `SECRET_KEY` of at least 32 bytes, or the app refuses to start. The generated `Dockerfile` of a `production` project shows the command:
+Images built from the 2.0 Dockerfiles set `ENVIRONMENT=production` and do not contain `.env`.
+
+Pass the settings at run time, including a `SECRET_KEY` of at least 32 bytes, or the app refuses to start.
+
+The generated `Dockerfile` of a `production` project shows the command:
 
 ```text
 docker run -p 8000:8000 --env-file .env -e ENVIRONMENT=production <image>

@@ -1,10 +1,20 @@
 # Ein Projekt prüfen und Probleme beheben
 
-`fastkit doctor` prüft ein erzeugtes Projekt auf Probleme, die neuere fastkit-Templates beheben, etwa eine committete `.env`, ein noch verwendetes Beispiel-Secret oder Shell-Skripte mit CRLF-Zeilenenden. Auf Wunsch behebt es die Probleme, für die es eine sichere Korrektur gibt, und gibt nie Secret-Werte aus. Wenn du fastkit aktualisierst, ändert das nie ein bestehendes Projekt; führe deshalb nach dem Aktualisieren `doctor` in deinen Projekten aus.
+`fastkit doctor` prüft ein erzeugtes Projekt auf Probleme, die neuere fastkit-Templates beheben, etwa:
+
+- eine committete `.env`
+- ein noch verwendetes Beispiel-Secret
+- Shell-Skripte mit CRLF-Zeilenenden
+
+Auf Wunsch behebt es die Probleme, für die es eine sichere Korrektur gibt, und gibt nie Secret-Werte aus.
+
+Wenn du fastkit aktualisierst, ändert das nie ein bestehendes Projekt; führe deshalb nach dem Aktualisieren `doctor` in deinen Projekten aus.
 
 ## Ausführen
 
-Führe `fastkit doctor` im Projektordner aus oder übergib den Ordner als Argument. Der Befehl gibt eine Tabelle seiner Prüfungen aus; bei einem frisch erstellten Projekt ist jede Prüfung bestanden oder übersprungen:
+Führe `fastkit doctor` im Projektordner aus oder übergib den Ordner als Argument.
+
+Der Befehl gibt eine Tabelle seiner Prüfungen aus; bei einem frisch erstellten Projekt ist jede Prüfung bestanden oder übersprungen:
 
 ```console
 $ fastkit init --level layered --name shop --no-venv -y
@@ -23,7 +33,9 @@ Eine Prüfung wird übersprungen, wenn sie nicht zutrifft, zum Beispiel die MCP-
 
 ## Die Befunde lesen
 
-Das folgende Projekt wurde in ein Git-Repository gelegt, wobei seine `.env` versehentlich mit committet wurde (`git add -f .env`), und `scripts/test.sh` wurde mit CRLF-Zeilenenden gespeichert. `doctor` meldet jedes Problem mit den betroffenen Dateien und dem Weg zur Behebung; danach folgen die Tabelle der Prüfungen und eine Zusammenfassung:
+Das folgende Projekt wurde in ein Git-Repository gelegt, wobei seine `.env` versehentlich mit committet wurde (`git add -f .env`), und `scripts/test.sh` wurde mit CRLF-Zeilenenden gespeichert.
+
+`doctor` meldet jedes Problem mit den betroffenen Dateien und dem Weg zur Behebung; danach folgen die Tabelle der Prüfungen und eine Zusammenfassung:
 
 ![Terminal mit fastkit doctor und zwei Befunden: env-tracked unter HIGH, crlf-scripts unter MEDIUM und das Warnungspanel, das fastkit doctor --fix anbietet](../img/2.0/doctor-findings.svg)
 
@@ -58,7 +70,9 @@ MEDIUM (1) ───────────────────────
 
 ## Die sicher behebbaren Probleme beheben
 
-`--fix` listet die geplanten Änderungen auf und fragt einmal nach; `--dry-run` (oder `--diff`) listet sie nur auf und schreibt nichts. Nach der Korrektur prüft `doctor` erneut und listet auf, was übrig bleibt. Probleme, zu denen es nur eine Empfehlung gibt, wie die committete `.env`, werden nie automatisch geändert:
+`--fix` listet die geplanten Änderungen auf und fragt einmal nach. `--dry-run` (oder `--diff`) listet sie nur auf und schreibt nichts.
+
+Nach der Korrektur prüft `doctor` erneut und listet auf, was übrig bleibt. Probleme, zu denen es nur eine Empfehlung gibt, wie die committete `.env`, werden nie automatisch geändert:
 
 ```console
 $ fastkit doctor --fix
@@ -75,11 +89,19 @@ updated scripts/test.sh
 ╰──────────────────────────────────────╯
 ```
 
-Führe die Behebungsschritte von Hand aus (`git rm --cached .env`, committen, die Secrets rotieren). Danach endet der nächste Aufruf von `fastkit doctor` mit `No problems found.`
+Führe die Behebungsschritte von Hand aus:
+
+1. Führe `git rm --cached .env` aus.
+2. Committe.
+3. Rotiere die Secrets.
+
+Danach endet der nächste Aufruf von `fastkit doctor` mit `No problems found.`
 
 ## In CI verwenden
 
-Ohne Terminal braucht `--fix` die Option `--yes`, um zu schreiben, oder `--dry-run` für eine Vorschau; andernfalls ändert es nichts und beendet sich mit Exit-Status 2. `--format json` gibt für Skripte ein einzelnes JSON-Dokument aus; `fastkit doctor --help` beschreibt dessen Felder. Hier ist der Teil mit der Zusammenfassung für das Projekt mit der committeten `.env`:
+Ohne Terminal braucht `--fix` die Option `--yes`, um zu schreiben, oder `--dry-run` für eine Vorschau. Andernfalls ändert es nichts und beendet sich mit Exit-Status 2.
+
+`--format json` gibt für Skripte ein einzelnes JSON-Dokument aus; `fastkit doctor --help` beschreibt dessen Felder. Hier ist der Teil mit der Zusammenfassung für das Projekt mit der committeten `.env`:
 
 ```console
 $ fastkit doctor --format json
@@ -93,8 +115,14 @@ $ fastkit doctor --format json
 ...
 ```
 
-Am Exit-Status erkennt ein CI-Job, was passiert ist: 0, wenn kein Problem gefunden wurde (oder alle behoben wurden), 1, wenn Probleme übrig bleiben, und 2, wenn `doctor` nicht laufen konnte.
+Am Exit-Status erkennt ein CI-Job, was passiert ist:
+
+- 0, wenn kein Problem gefunden wurde (oder alle behoben wurden)
+- 1, wenn Probleme übrig bleiben
+- 2, wenn `doctor` nicht laufen konnte
 
 ## Projekte ohne fastkit-Metadaten
 
-`doctor` liest die Tabelle `[tool.fastapi-fastkit]`, die fastkit in `pyproject.toml` schreibt. In einem Projekt, das vor fastkit 1.4.0 oder gar nicht von fastkit erzeugt wurde, bricht `doctor` mit Exit-Status 2 ab und schlägt `--force` vor. `fastkit doctor --force` prüft ein solches Projekt und überspringt die Prüfungen, die die Metadaten brauchen.
+`doctor` liest die Tabelle `[tool.fastapi-fastkit]`, die fastkit in `pyproject.toml` schreibt.
+
+In einem Projekt, das vor fastkit 1.4.0 oder gar nicht von fastkit erzeugt wurde, bricht `doctor` mit Exit-Status 2 ab und schlägt `--force` vor. `fastkit doctor --force` prüft ein solches Projekt und überspringt die Prüfungen, die die Metadaten brauchen.

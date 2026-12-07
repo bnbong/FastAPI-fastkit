@@ -1,12 +1,33 @@
 # 自定义功能
 
-在 `hello` 之后的每个级别，fastkit 都可以为项目添加功能：认证、后台任务、缓存、监控、日志、测试、迁移、实用工具、开发工具和部署文件。每个功能都附带对应的代码、设置和测试。你可以在引导式问答中选择功能，也可以用 `--feature` 选项选择。
+在 `hello` 之后的每个级别，fastkit 都可以为项目添加功能：
+
+- 认证
+- 后台任务
+- 缓存
+- 监控
+- 日志
+- 测试
+- 迁移
+- 实用工具
+- 开发工具
+- 部署文件
+
+每个功能都附带对应的代码、设置和测试。你可以在引导式问答中选择功能，也可以用 `--feature` 选项选择。
 
 ## 自定义步骤
 
 选好级别和数据库之后，`fastkit init` 会询问 `Customise features?`。回答 `y` 后，它会针对每个功能类别各问一个问题，然后询问包管理器和项目详情。直接按 Enter 键即可保留方括号中显示的默认值。
 
-下面的会话选择了 `layered` 级别、SQLite、JWT 认证、Alembic 迁移和 ruff。`--dry-run` 只显示结果，不写入任何文件。
+下面的会话选择了：
+
+- `layered` 级别
+- SQLite
+- JWT 认证
+- Alembic 迁移
+- ruff
+
+`--dry-run` 只显示结果，不写入任何文件。
 
 ![运行 fastkit init --no-venv --dry-run 的终端：在“Authentication Options”表格中选择了选项 1（JWT），“Project summary”中显示了“Features”一行](../img/2.0/customise-features-dialogue.svg)
 
@@ -58,11 +79,17 @@ Create the project in a new folder 'shop'? [Y/n]:
 ...
 ```
 
-Coverage 是测试问题的默认答案，因此除非你选择其他测试选项，否则每次选择功能时都会包含它。在 `hello` 级别，这个问题会变成 `Customise package manager and project details?`，因为 `hello` 不接受任何功能。
+Coverage 是测试问题的默认答案，因此除非你选择其他测试选项，否则每次选择功能时都会包含它。
+
+在 `hello` 级别，这个问题会变成 `Customise package manager and project details?`，因为 `hello` 不接受任何功能。
 
 ## 用选项完成同样的选择
 
-每个回答都有对应的选项。`--feature AXIS=VALUE` 选择一个功能，可以重复使用；接受多个值的功能类别用逗号分隔这些值（`--feature tooling=ruff,pre-commit`）。当选项已经回答了所有问题时，`init` 只会请你确认。下面的命令与上面的会话做出了相同的选择。加上 `--dry-run` 后，它还会列出将要添加的文件和包（这里是认证包），但不写入任何文件：
+每个回答都有对应的选项。`--feature AXIS=VALUE` 选择一个功能，可以重复使用。接受多个值的功能类别用逗号分隔这些值（`--feature tooling=ruff,pre-commit`）。
+
+当选项已经回答了所有问题时，`init` 只会请你确认。
+
+下面的命令与上面的会话做出了相同的选择。加上 `--dry-run` 后，它还会列出将要添加的文件和包（这里是认证包），但不写入任何文件：
 
 ```console
 $ fastkit init --level layered --name shop --database SQLite --feature authentication=JWT --feature migrations=Alembic --feature tooling=ruff --dry-run
@@ -84,7 +111,11 @@ Packages that would be installed (via uv):
 ╰─────────────────────────────────────────────────╯
 ```
 
-[级别和功能](../reference/levels-and-features.md#features)列出了各功能类别的名称（即 AXIS）及其取值。`--extra-package` 用于添加你自己指定的包，可以重复使用。`--package-manager` 用于选择 pip、uv、pdm 或 poetry；不指定时，如果已安装 uv，fastkit 就使用 uv，否则使用 pip。`-y` 会对选项没有回答的每个问题都保留默认值：
+[级别和功能](../reference/levels-and-features.md#features)列出了各功能类别的名称（即 AXIS）及其取值。
+
+`--extra-package` 用于添加你自己指定的包，可以重复使用。`--package-manager` 用于选择 pip、uv、pdm 或 poetry。不指定时，如果已安装 uv，fastkit 就使用 uv，否则使用 pip。
+
+`-y` 会对选项没有回答的每个问题都保留默认值：
 
 ```console
 $ fastkit init --level layered --name shop --database None --feature deployment=docker-compose --extra-package httpx --package-manager pdm --dry-run -y

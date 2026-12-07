@@ -9,7 +9,13 @@ $ fastkit --version
 bash: fastkit: command not found
 ```
 
-シェルが `fastkit` コマンドを見つけられません。fastkit をインストールした仮想環境が有効化されていないか、`uv tool install` がコマンドを置くフォルダーが `PATH` に含まれていないかのどちらかです(`uv tool update-shell` で追加できます)。仮想環境を有効化すると(`source .venv/bin/activate`、Windows では `.venv\Scripts\activate`)、`fastkit --version` が `fastapi-fastkit, version 2.0.0` を表示するようになります。`python -m fastapi_fastkit` を使うと、有効な仮想環境の Python で同じコマンドを実行できます。[インストール](../start/installation.md)も参照してください。
+シェルが `fastkit` コマンドを見つけられません。fastkit をインストールした仮想環境が有効化されていないか、`uv tool install` がコマンドを置くフォルダーが `PATH` に含まれていないかのどちらかです(`uv tool update-shell` で追加できます)。
+
+仮想環境を有効化してください(`source .venv/bin/activate`、Windows では `.venv\Scripts\activate`)。すると、`fastkit --version` が `fastapi-fastkit, version 2.0.0` を表示するようになります。
+
+`python -m fastapi_fastkit` を使うと、有効な仮想環境の Python で同じコマンドを実行できます。
+
+[インストール](../start/installation.md)も参照してください。
 
 ## プロジェクトがすでに存在する
 
@@ -20,7 +26,9 @@ $ fastkit init --name hello --no-venv -y
 ╰───────────────────────────────────────╯
 ```
 
-`init` は、指示がない限り既存のフォルダーには書き込みません。たいていは、別の名前にすれば解決します。ほかの 2 つの方法を試す前に、作業内容をコミットするかバックアップしてください。
+`init` は、指示がない限り既存のフォルダーには書き込みません。たいていは、別の名前にすれば解決します。
+
+ほかの 2 つの方法を試す前に、作業内容をコミットするかバックアップしてください。
 
 - `fastkit deleteproject hello` は、確認のあと `hello` フォルダー全体を削除します。
 - `--in-place` は、現在のフォルダーにプロジェクトを書き込みます。テンプレートに含まれないファイルはそのまま残し、テンプレートに含まれるファイル(`README.md` など)は上書きします。ターミナルでは、上書きするファイルを一覧表示して先に確認を求めます。`-y` を付けると、確認せずに上書きします。
@@ -40,7 +48,9 @@ fastkit 2.0 で削除されたテンプレートも、同じように報告さ�
 
 ## `runserver` が仮想環境を見つけられない
 
-`--no-venv` で作成したプロジェクトや、クローンしたばかりのプロジェクトには `.venv` がありません。`fastkit runserver` は、プロジェクトのパッケージマネージャーで仮想環境を作成するコマンドを表示します。そのコマンドを実行してから、もう一度 `fastkit runserver` を実行してください。
+`--no-venv` で作成したプロジェクトや、クローンしたばかりのプロジェクトには `.venv` がありません。
+
+`fastkit runserver` は、プロジェクトのパッケージマネージャーで仮想環境を作成するコマンドを表示します。そのコマンドを実行してから、もう一度 `fastkit runserver` を実行してください。
 
 ```console
 $ fastkit runserver
@@ -56,7 +66,9 @@ Do you want to continue with the current Python instead? [y/N]: n
 
 ## uv がインストールされていない
 
-fastkit は、uv がインストールされていれば uv を、そうでなければ pip を使います。pip を使う場合、まとめの表の Package manager 行は `pip (uv is not installed)` となり、Next steps パネルと `README.md` には pip のコマンドが表示されます。プロジェクトは pip でも動きます。uv を使うには、[uv をインストール](https://docs.astral.sh/uv/)してからプロジェクトを作成し直すか、`--package-manager` を指定してください。
+fastkit は、uv がインストールされていれば uv を、そうでなければ pip を使います。pip を使う場合、まとめの表の Package manager 行は `pip (uv is not installed)` となり、Next steps パネルと `README.md` には pip のコマンドが表示されます。プロジェクトは pip でも動きます。
+
+uv を使うには、[uv をインストール](https://docs.astral.sh/uv/)してからプロジェクトを作成し直すか、`--package-manager` を指定してください。
 
 ## Poetry が 2.0 より古い
 
@@ -91,7 +103,9 @@ ERROR:    [Errno 48] Address already in use
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
 
-ほかのサーバーを停止するか、`--port` で空いているポートを指定してください。エラー番号はシステムによって異なります。
+ほかのサーバーを停止するか、`--port` で空いているポートを指定してください。
+
+エラー番号はシステムによって異なります。
 
 ## プロジェクト名が依存パッケージの名前と同じ
 

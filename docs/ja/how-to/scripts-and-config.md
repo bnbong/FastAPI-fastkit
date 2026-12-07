@@ -14,7 +14,9 @@ $ fastkit init
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
 
-`--project-name` と必要なオプションを渡してください。それ以外の選択はすべて既定値になります。標準入力にパイプで渡した答えは読み込まれません。ターミナルがある場合は、`-y` で同じ動作になります。オプションで答えていない質問はすべて既定値のままにし、何も尋ねずにプロジェクトを作成します。
+`--project-name` と必要なオプションを渡してください。それ以外の選択はすべて既定値になります。標準入力にパイプで渡した答えは読み込まれません。
+
+ターミナルがある場合は、`-y` で同じ動作になります。オプションで答えていない質問はすべて既定値のままにし、何も尋ねずにプロジェクトを作成します。
 
 ## 設定を保存する
 
@@ -70,7 +72,9 @@ $ fastkit init --config shop.toml --project-name shop2 --no-venv
 
 ## プロジェクトのバージョンを設定する
 
-設定ファイルでは、`1.2.0` のような PEP 440 形式のバージョンを `version` に指定できます(YAML では引用符で囲んでください)。生成されるプロジェクトは、`0.1.0` ではなくそのバージョンから始まります。次の例の `release.toml` は、`shop.toml` に `version = "1.2.0"` の行を加えたものです。
+設定ファイルでは、`1.2.0` のような PEP 440 形式のバージョンを `version` に指定できます(YAML では引用符で囲んでください)。生成されるプロジェクトは、`0.1.0` ではなくそのバージョンから始まります。
+
+次の例の `release.toml` は、`shop.toml` に `version = "1.2.0"` の行を加えたものです。
 
 ```console
 $ fastkit init --config release.toml --project-name shop3 --no-venv
@@ -86,7 +90,9 @@ description = "[FastAPI-fastkit templated]"
 
 ## fastkit 1.x で保存した設定ファイル {#configurations-saved-by-fastkit-1x}
 
-fastkit 1.x で書き出したファイルも引き続き使えます。`minimal` プリセット(またはプリセットの指定なし)からは `fastapi-single-module` のプロジェクトが作成されます。また、現在はすべてのプロジェクトに含まれている CORS と Pagination のユーティリティを指定しても受け付けられます。`"architecture_preset": "minimal"` と `"utilities": ["CORS", "Pagination"]` を含む 1.x のファイル `old.json` の場合は、次のようになります。
+fastkit 1.x で書き出したファイルも引き続き使えます。`minimal` プリセット(またはプリセットの指定なし)からは `fastapi-single-module` のプロジェクトが作成されます。また、現在はすべてのプロジェクトに含まれている CORS と Pagination のユーティリティを指定しても受け付けられます。
+
+`"architecture_preset": "minimal"` と `"utilities": ["CORS", "Pagination"]` を含む 1.x のファイル `old.json` の場合は、次のようになります。
 
 ```console
 $ fastkit init --config old.json --no-venv --dry-run

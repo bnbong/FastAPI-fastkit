@@ -9,7 +9,13 @@ $ fastkit --version
 bash: fastkit: command not found
 ```
 
-Die Shell findet den Befehl `fastkit` nicht. Entweder ist die virtuelle Umgebung, in der du fastkit installiert hast, nicht aktiv, oder der Ordner, in dem `uv tool install` Befehle ablegt, liegt nicht auf deinem `PATH` (`uv tool update-shell` fügt ihn hinzu). Aktiviere die Umgebung (`source .venv/bin/activate`; Windows: `.venv\Scripts\activate`); danach gibt `fastkit --version` die Zeile `fastapi-fastkit, version 2.0.0` aus. `python -m fastapi_fastkit` führt denselben Befehl mit dem Python der aktiven Umgebung aus. Siehe [Installation](../start/installation.md).
+Die Shell findet den Befehl `fastkit` nicht. Entweder ist die virtuelle Umgebung, in der du fastkit installiert hast, nicht aktiv, oder der Ordner, in dem `uv tool install` Befehle ablegt, liegt nicht auf deinem `PATH` (`uv tool update-shell` fügt ihn hinzu).
+
+Aktiviere die Umgebung (`source .venv/bin/activate`; Windows: `.venv\Scripts\activate`). Danach gibt `fastkit --version` die Zeile `fastapi-fastkit, version 2.0.0` aus.
+
+`python -m fastapi_fastkit` führt denselben Befehl mit dem Python der aktiven Umgebung aus.
+
+Siehe [Installation](../start/installation.md).
 
 ## Das Projekt existiert bereits
 
@@ -20,7 +26,9 @@ $ fastkit init --name hello --no-venv -y
 ╰───────────────────────────────────────╯
 ```
 
-`init` schreibt nie in einen bestehenden Ordner, außer du verlangst es ausdrücklich. Meist hilft schon ein anderer Name. Committe oder sichere deine Arbeit, bevor du einen der beiden anderen Wege ausprobierst:
+`init` schreibt nie in einen bestehenden Ordner, außer du verlangst es ausdrücklich. Meist hilft schon ein anderer Name.
+
+Committe oder sichere deine Arbeit, bevor du einen der beiden anderen Wege ausprobierst:
 
 - `fastkit deleteproject hello` löscht nach deiner Bestätigung den gesamten Ordner `hello`.
 - `--in-place` schreibt das Projekt in den aktuellen Ordner. Dateien, die das Template nicht mitbringt, bleiben erhalten; Dateien, die es mitbringt (etwa `README.md`), werden überschrieben. In einem Terminal listet `init` diese Dateien auf und fragt vorher nach; mit `-y` überschreibt es sie ohne Rückfrage.
@@ -40,7 +48,9 @@ Templates, die in fastkit 2.0 entfernt wurden, meldet fastkit auf dieselbe Weise
 
 ## `runserver` findet keine virtuelle Umgebung
 
-Ein Projekt, das mit `--no-venv` erstellt oder frisch geklont wurde, hat keine `.venv`. `fastkit runserver` gibt die Befehle aus, die sie mit dem Paketmanager des Projekts erstellen. Führe diese Befehle aus und danach erneut `fastkit runserver`:
+Ein Projekt, das mit `--no-venv` erstellt oder frisch geklont wurde, hat keine `.venv`.
+
+`fastkit runserver` gibt die Befehle aus, die sie mit dem Paketmanager des Projekts erstellen. Führe diese Befehle aus und danach erneut `fastkit runserver`:
 
 ```console
 $ fastkit runserver
@@ -56,7 +66,9 @@ Do you want to continue with the current Python instead? [y/N]: n
 
 ## uv ist nicht installiert
 
-fastkit verwendet uv, wenn es installiert ist, und sonst pip. In der Zeile „Package manager“ der Zusammenfassung steht dann `pip (uv is not installed)`, und das Panel „Next steps“ sowie die `README.md` zeigen pip-Befehle. Das Projekt funktioniert mit pip. Wenn du uv verwenden möchtest, [installiere uv](https://docs.astral.sh/uv/) und erstelle das Projekt erneut, oder übergib `--package-manager`.
+fastkit verwendet uv, wenn es installiert ist, und sonst pip. In der Zeile „Package manager“ der Zusammenfassung steht dann `pip (uv is not installed)`, und das Panel „Next steps“ sowie die `README.md` zeigen pip-Befehle. Das Projekt funktioniert mit pip.
+
+Wenn du uv verwenden möchtest, [installiere uv](https://docs.astral.sh/uv/) und erstelle das Projekt erneut, oder übergib `--package-manager`.
 
 ## Poetry ist älter als 2.0
 
@@ -91,7 +103,9 @@ ERROR:    [Errno 48] Address already in use
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
 
-Beende den anderen Server oder wähle mit `--port` einen freien Port. Die Fehlernummer unterscheidet sich von System zu System.
+Beende den anderen Server oder wähle mit `--port` einen freien Port.
+
+Die Fehlernummer unterscheidet sich von System zu System.
 
 ## Der Projektname ist auch eine Abhängigkeit
 

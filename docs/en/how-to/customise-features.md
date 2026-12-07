@@ -1,12 +1,33 @@
 # Customise features
 
-At every level after `hello`, fastkit can add features to the project: authentication, background tasks, caching, monitoring, logging, testing, migrations, utilities, developer tooling and deployment files. Each feature comes with its code, its settings and its tests. You choose them in the guided dialogue or with `--feature` options.
+At every level after `hello`, fastkit can add features to the project:
+
+- authentication
+- background tasks
+- caching
+- monitoring
+- logging
+- testing
+- migrations
+- utilities
+- developer tooling
+- deployment files
+
+Each feature comes with its code, its settings and its tests. You choose them in the guided dialogue or with `--feature` options.
 
 ## The customise step
 
 After the level and the database, `fastkit init` asks `Customise features?`. Answer `y` and it asks one question per feature group, then the package manager and the project details. Press Enter to keep the default shown in brackets.
 
-The session below selects the `layered` level, SQLite, JWT authentication, Alembic migrations and ruff. `--dry-run` shows the result without writing anything.
+The session below selects:
+
+- the `layered` level
+- SQLite
+- JWT authentication
+- Alembic migrations
+- ruff
+
+`--dry-run` shows the result without writing anything.
 
 ![Terminal running fastkit init --no-venv --dry-run: the Authentication Options table with option 1 (JWT) chosen, and the Project summary with its Features row](../img/2.0/customise-features-dialogue.svg)
 
@@ -58,11 +79,17 @@ Create the project in a new folder 'shop'? [Y/n]:
 ...
 ```
 
-Coverage is the default answer of the testing question, so it is part of every feature selection unless you choose another testing option. At the `hello` level the question reads `Customise package manager and project details?` instead, because `hello` takes no features.
+Coverage is the default answer of the testing question, so it is part of every feature selection unless you choose another testing option.
+
+At the `hello` level the question reads `Customise package manager and project details?` instead, because `hello` takes no features.
 
 ## The same with options
 
-Every answer has an option. `--feature AXIS=VALUE` selects one feature and can be repeated; a group that takes several values separates them with commas (`--feature tooling=ruff,pre-commit`). When the options answer every question, `init` asks only for confirmation. This command makes the same selection as the session above. With `--dry-run` it also lists the files and packages it would add, here the authentication package, and writes nothing:
+Every answer has an option. `--feature AXIS=VALUE` selects one feature and can be repeated. A group that takes several values separates them with commas (`--feature tooling=ruff,pre-commit`).
+
+When the options answer every question, `init` asks only for confirmation.
+
+This command makes the same selection as the session above. With `--dry-run` it also lists the files and packages it would add, here the authentication package, and writes nothing:
 
 ```console
 $ fastkit init --level layered --name shop --database SQLite --feature authentication=JWT --feature migrations=Alembic --feature tooling=ruff --dry-run
@@ -84,7 +111,11 @@ Packages that would be installed (via uv):
 ╰─────────────────────────────────────────────────╯
 ```
 
-[Levels and features](../reference/levels-and-features.md#features) lists the axis names and their values. `--extra-package` adds a package of your own and can be repeated. `--package-manager` picks pip, uv, pdm or poetry; without it, fastkit uses uv when it is installed and pip otherwise. `-y` keeps the default of every question the options leave open:
+[Levels and features](../reference/levels-and-features.md#features) lists the axis names and their values.
+
+`--extra-package` adds a package of your own and can be repeated. `--package-manager` picks pip, uv, pdm or poetry. Without it, fastkit uses uv when it is installed and pip otherwise.
+
+`-y` keeps the default of every question the options leave open:
 
 ```console
 $ fastkit init --level layered --name shop --database None --feature deployment=docker-compose --extra-package httpx --package-manager pdm --dry-run -y

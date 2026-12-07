@@ -14,7 +14,9 @@ $ fastkit init
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
 
-请传入 `--project-name` 和你需要的选项，其余每项选择都使用默认值。通过管道传给标准输入的回答不会被读取。在终端中，`-y` 的效果相同：它对选项没有回答的每个问题都保留默认值，并且不经询问直接创建项目。
+请传入 `--project-name` 和你需要的选项，其余每项选择都使用默认值。通过管道传给标准输入的回答不会被读取。
+
+在终端中，`-y` 的效果相同：它对选项没有回答的每个问题都保留默认值，并且不经询问直接创建项目。
 
 ## 保存配置
 
@@ -70,7 +72,9 @@ $ fastkit init --config shop.toml --project-name shop2 --no-venv
 
 ## 设置项目版本
 
-配置中可以设置 `version`，取值为符合 PEP 440 的版本号，例如 `1.2.0`（在 YAML 中要加引号）。这样，生成的项目就从这个版本开始，而不是从 `0.1.0` 开始。下面的 `release.toml` 就是在 `shop.toml` 中加上了 `version = "1.2.0"` 这一行：
+配置中可以设置 `version`，取值为符合 PEP 440 的版本号，例如 `1.2.0`（在 YAML 中要加引号）。这样，生成的项目就从这个版本开始，而不是从 `0.1.0` 开始。
+
+下面的 `release.toml` 就是在 `shop.toml` 中加上了 `version = "1.2.0"` 这一行：
 
 ```console
 $ fastkit init --config release.toml --project-name shop3 --no-venv
@@ -86,7 +90,9 @@ description = "[FastAPI-fastkit templated]"
 
 ## fastkit 1.x 保存的配置 {#configurations-saved-by-fastkit-1x}
 
-fastkit 1.x 写入的文件仍然可以使用。`minimal` 预设（或者没有预设）会创建 `fastapi-single-module` 项目；CORS 和 Pagination 这两个实用工具现在每个项目都已包含，配置中出现它们也会被接受。例如，对于一个包含 `"architecture_preset": "minimal"` 和 `"utilities": ["CORS", "Pagination"]` 的 1.x 文件 `old.json`：
+fastkit 1.x 写入的文件仍然可以使用。`minimal` 预设（或者没有预设）会创建 `fastapi-single-module` 项目；CORS 和 Pagination 这两个实用工具现在每个项目都已包含，配置中出现它们也会被接受。
+
+例如，对于一个包含 `"architecture_preset": "minimal"` 和 `"utilities": ["CORS", "Pagination"]` 的 1.x 文件 `old.json`：
 
 ```console
 $ fastkit init --config old.json --no-venv --dry-run

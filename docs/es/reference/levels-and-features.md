@@ -1,6 +1,15 @@
 # Niveles y funcionalidades
 
-Esta página recoge lo que puede crear `fastkit init`: los cinco niveles, las opciones de funcionalidades y las reglas que las relacionan, los gestores de paquetes y los proyectos de ejemplo. Las tablas salen del catálogo, el mismo que leen la línea de comandos y el generador web. [Elige un nivel](../how-to/choose-a-level.md) y [Personaliza las funcionalidades](../how-to/customise-features.md) explican cómo elegirlos.
+Esta página recoge lo que puede crear `fastkit init`:
+
+- los cinco niveles;
+- las opciones de funcionalidades y las reglas que las relacionan;
+- los gestores de paquetes;
+- los proyectos de ejemplo.
+
+Las tablas salen del catálogo, el mismo que leen la línea de comandos y el generador web.
+
+[Elige un nivel](../how-to/choose-a-level.md) y [Personaliza las funcionalidades](../how-to/customise-features.md) explican cómo elegirlos.
 
 ## Niveles
 
@@ -16,7 +25,23 @@ Esta página recoge lo que puede crear `fastkit init`: los cinco niveles, las op
 
 <!-- /fastkit:generated -->
 
-`hello` copia `fastapi-hello` tal cual y no admite opciones de funcionalidades. Cada uno de los demás niveles indica un preset, y el preset indica la plantilla de la que parte el proyecto. `production` es el preset `domain-starter` con una selección fija adicional: PostgreSQL, Alembic, JWT, Coverage, logs estructurados, ruff, GitHub Actions, Docker y docker-compose. Puedes cambiar esa selección en el paso de personalización o con `--feature`. Los archivos de configuración de fastkit 1.x que indican el preset `minimal` se siguen cargando: ahora `minimal` significa `single-module`.
+`hello` copia `fastapi-hello` tal cual y no admite opciones de funcionalidades. Cada uno de los demás niveles indica un preset, y el preset indica la plantilla de la que parte el proyecto.
+
+`production` es el preset `domain-starter` con una selección fija adicional:
+
+- PostgreSQL;
+- Alembic;
+- JWT;
+- Coverage;
+- logs estructurados;
+- ruff;
+- GitHub Actions;
+- Docker;
+- docker-compose.
+
+Puedes cambiar esa selección en el paso de personalización o con `--feature`.
+
+Los archivos de configuración de fastkit 1.x que indican el preset `minimal` se siguen cargando: ahora `minimal` significa `single-module`.
 
 ## Dónde van los archivos generados
 
@@ -30,7 +55,9 @@ Cada preset coloca los módulos que generan las funcionalidades junto al código
 | Sonda de preparación (readiness), con una base de datos o una caché Redis | `src/features/readiness.py` | `src/features/readiness.py` | `src/app/features/readiness.py` |
 | Paginación | `src/core/pagination.py` cuando se seleccionan funcionalidades | `src/core/pagination.py` | `src/app/core/pagination.py` |
 
-Los módulos generados leen su configuración del módulo de configuración, que carga `.env`. Con `layered`, `domain` o `production` y PostgreSQL, MySQL o SQLite, la API de ejemplo `/items` guarda sus ítems en esa base de datos. Con MongoDB o Redis, la API mantiene su propio almacén, y fastkit lo indica en una nota y en `README.md`.
+Los módulos generados leen su configuración del módulo de configuración, que carga `.env`.
+
+Con `layered`, `domain` o `production` y PostgreSQL, MySQL o SQLite, la API de ejemplo `/items` guarda sus ítems en esa base de datos. Con MongoDB o Redis, la API mantiene su propio almacén, y fastkit lo indica en una nota y en `README.md`.
 
 ## Herramientas de pruebas y de lint
 
@@ -41,7 +68,9 @@ Los módulos generados leen su configuración del módulo de configuración, que
 | `layered`, `domain` | las mismas | la misma, más `scripts/lint.sh` (black, isort, `mypy src`, `ruff check`) |
 | `production` | las mismas, más aiosqlite, httpx2 y pytest-asyncio | la misma |
 
-`uv run pytest --cov` informa de la cobertura en todos los niveles posteriores a `hello`. Cuando seleccionas funcionalidades, fastkit también escribe un `conftest.py` en la raíz del proyecto que define una configuración exclusiva para las pruebas antes de que estas importen la aplicación.
+`uv run pytest --cov` informa de la cobertura en todos los niveles posteriores a `hello`.
+
+Cuando seleccionas funcionalidades, fastkit también escribe un `conftest.py` en la raíz del proyecto que define una configuración exclusiva para las pruebas antes de que estas importen la aplicación.
 
 ## Cómo se conectan las funcionalidades en main.py
 
@@ -50,11 +79,15 @@ Todos los niveles conservan el `main.py` de la plantilla. fastkit añade cada fu
 - `# fastkit:imports`: las líneas de importación de los módulos generados.
 - `# fastkit:routes`: una sentencia por funcionalidad. Los routers de negocio, como las rutas de autenticación, se montan bajo `settings.API_V1_PREFIX` (`/api/v1` por defecto); el router de lifespan de la base de datos y la sonda `/ready` se montan en la raíz.
 
-La configuración de los middlewares, como `setup_logging(app)` para los logs estructurados, va encima del bloque de CORS, de modo que CORS sigue siendo el middleware más externo. `fastkit --debug init` imprime una línea `Wired generated features into src/app/main.py: ...` que enumera lo que ha añadido fastkit.
+La configuración de los middlewares, como `setup_logging(app)` para los logs estructurados, va encima del bloque de CORS, de modo que CORS sigue siendo el middleware más externo.
+
+`fastkit --debug init` imprime una línea `Wired generated features into src/app/main.py: ...` que enumera lo que ha añadido fastkit.
 
 ## Lo que fastkit no cambia
 
-fastkit solo cambia el `main.py` de una plantilla para añadir líneas de importación y sentencias sueltas en las dos líneas de comentario. No reescribe el código de la plantilla ni su lifespan: si una funcionalidad necesita hacer algo al arrancar o al apagarse la aplicación, lo aporta en su propio router. La única excepción es `single-file`: cuando un módulo generado necesita la configuración, fastkit la mueve de `src/main.py` a `src/core/config.py` e imprime una nota, porque de lo contrario el módulo tendría que importar `src.main`.
+fastkit solo cambia el `main.py` de una plantilla para añadir líneas de importación y sentencias sueltas en las dos líneas de comentario. No reescribe el código de la plantilla ni su lifespan: si una funcionalidad necesita hacer algo al arrancar o al apagarse la aplicación, lo aporta en su propio router.
+
+La única excepción es `single-file`: cuando un módulo generado necesita la configuración, fastkit la mueve de `src/main.py` a `src/core/config.py` e imprime una nota, porque de lo contrario el módulo tendría que importar `src.main`.
 
 ## Funcionalidades {#features}
 

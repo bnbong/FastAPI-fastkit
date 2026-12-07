@@ -14,7 +14,9 @@ $ fastkit init
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
 
-Pass `--project-name` and the options you need; every other choice takes its default. Answers piped to standard input are not read. In a terminal, `-y` does the same: it keeps the default of every question the options leave open and creates the project without asking.
+Pass `--project-name` and the options you need; every other choice takes its default. Answers piped to standard input are not read.
+
+In a terminal, `-y` does the same: it keeps the default of every question the options leave open and creates the project without asking.
 
 ## Save a configuration
 
@@ -70,7 +72,9 @@ $ fastkit init --config shop.toml --project-name shop2 --no-venv
 
 ## Set the project version
 
-A configuration may set `version`, a PEP 440 version such as `1.2.0` (quote it in YAML). The generated project then starts at that version instead of `0.1.0`. `release.toml` below is `shop.toml` with the line `version = "1.2.0"` added:
+A configuration may set `version`, a PEP 440 version such as `1.2.0` (quote it in YAML). The generated project then starts at that version instead of `0.1.0`.
+
+`release.toml` below is `shop.toml` with the line `version = "1.2.0"` added:
 
 ```console
 $ fastkit init --config release.toml --project-name shop3 --no-venv
@@ -86,7 +90,9 @@ An invalid value is reported (`Config key 'version' must be a PEP 440 version su
 
 ## Configurations saved by fastkit 1.x {#configurations-saved-by-fastkit-1x}
 
-Files written by fastkit 1.x keep working. A `minimal` preset (or no preset) creates a `fastapi-single-module` project, and the CORS and Pagination utilities, which every project now includes, are accepted. For a 1.x file `old.json` with `"architecture_preset": "minimal"` and `"utilities": ["CORS", "Pagination"]`:
+Files written by fastkit 1.x keep working. A `minimal` preset (or no preset) creates a `fastapi-single-module` project, and the CORS and Pagination utilities, which every project now includes, are accepted.
+
+For a 1.x file `old.json` with `"architecture_preset": "minimal"` and `"utilities": ["CORS", "Pagination"]`:
 
 ```console
 $ fastkit init --config old.json --no-venv --dry-run

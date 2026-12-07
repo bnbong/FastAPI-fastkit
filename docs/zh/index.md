@@ -16,7 +16,9 @@
 </a>
 </p>
 
-FastAPI-fastkit 用于创建带有可运行代码和测试的 [FastAPI](https://github.com/fastapi/fastapi) 项目。五个级别从只有一个 `main.py`、包含 3 个端点的项目开始，一直到带有数据库、认证、CI 和 Docker 的生产级结构，每个级别都建立在前一个级别的基础上。每个级别的代码都自带讲解：每个概念旁的注释都链接到介绍该概念的 FastAPI 文档页面，每个项目最后都会给出一份后续步骤列表。
+FastAPI-fastkit 用于创建带有可运行代码和测试的 [FastAPI](https://github.com/fastapi/fastapi) 项目。五个级别从只有一个 `main.py`、包含 3 个端点的项目开始，一直到带有数据库、认证、CI 和 Docker 的生产级结构，每个级别都建立在前一个级别的基础上。
+
+每个级别的代码都自带讲解：每个概念旁的注释都链接到介绍该概念的 FastAPI 文档页面，每个项目最后都会给出一份后续步骤列表。
 
 ## 从哪里开始 {#where-to-start}
 
@@ -28,7 +30,15 @@ FastAPI-fastkit 用于创建带有可运行代码和测试的 [FastAPI](https://
 
 ## 在浏览器中 {#in-your-browser}
 
-[网页生成器](start/web-generator.md)的用法与 Spring Initializr 类似：选择级别、数据库和功能，同时观察文件列表的变化，然后把项目下载为 zip 文件。它通过 [Pyodide](https://pyodide.org/) 在你的浏览器中运行 fastkit 生成器本身，因此你输入的任何内容都不会被发送到别处。zip 中的文件与页面在表单旁显示的 `fastkit init ... --no-venv` 命令生成的文件相同。
+[网页生成器](start/web-generator.md)的用法与 Spring Initializr 类似：
+
+1. 选择级别、数据库和功能。
+2. 观察文件列表的变化。
+3. 把项目下载为 zip 文件。
+
+它通过 [Pyodide](https://pyodide.org/) 在你的浏览器中运行 fastkit 生成器本身，因此你输入的任何内容都不会被发送到别处。
+
+zip 中的文件与页面在表单旁显示的 `fastkit init ... --no-venv` 命令生成的文件相同。
 
 ![选择了 layered 级别和 SQLite 的网页生成器页面：表单、文件列表、与所选内容对应的 fastkit init 命令，以及“Generate and download”按钮](img/2.0/index-web-generator.png)
 
@@ -38,7 +48,16 @@ FastAPI-fastkit 用于创建带有可运行代码和测试的 [FastAPI](https://
 
 ## 在终端中 {#in-your-terminal}
 
-`fastkit init` 会询问项目名称和级别，显示摘要，然后创建项目并安装项目的依赖。只需输入项目名称，其余提问都直接按 Enter，即可得到 `hello` 级别。运行结束时会显示“Next steps”面板，项目的 `README.md` 则列出了在全新检出的项目中要执行的步骤。
+`fastkit init` 会依次执行以下步骤：
+
+1. 询问项目名称和级别。
+2. 显示摘要。
+3. 创建项目。
+4. 安装项目的依赖。
+
+只需输入项目名称，其余提问都直接按 Enter，即可得到 `hello` 级别。
+
+运行结束时会显示“Next steps”面板，项目的 `README.md` 则列出了在全新检出的项目中要执行的步骤。
 
 ![运行 fastkit init 的终端：项目名称 shop、“Levels”表格、“Project summary”和“Next steps”面板](img/2.0/generate-init-dialogue.svg)
 
@@ -48,11 +67,28 @@ FastAPI-fastkit 用于创建带有可运行代码和测试的 [FastAPI](https://
 $ fastkit init --project-name shop --level domain --database SQLite --feature authentication=JWT -y
 ```
 
-在项目中，`fastkit runserver` 用于启动应用，`fastkit addroute` 用于添加一个资源及其路由、schema、数据层和测试（除 `hello` 外的任何级别都可以使用该命令），`fastkit doctor` 用于检查项目中是否存在已知问题。fastkit 需要 Python 3.12 或更高版本，支持 uv、pip、pdm 和 Poetry。
+在项目中：
+
+- `fastkit runserver` 用于启动应用。
+- `fastkit addroute` 用于添加一个资源及其路由、schema、数据层和测试（除 `hello` 外的任何级别都可以使用该命令）。
+- `fastkit doctor` 用于检查项目中是否存在已知问题。
+
+fastkit 需要 Python 3.12 或更高版本，支持 uv、pip、pdm 和 Poetry。
 
 ## 级别 {#levels}
 
-每个级别都在上一个级别的基础上增加结构。fastkit 不会把项目转换为另一个级别；“学习”部分会介绍如何把你的代码迁移到下一个级别。在 `hello` 之后的每个级别，你都可以选择数据库，以及认证、后台任务、缓存、迁移、开发工具和 Docker 等功能，详见[自定义功能](how-to/customise-features.md)。
+每个级别都在上一个级别的基础上增加结构。fastkit 不会把项目转换为另一个级别。“学习”部分会介绍如何把你的代码迁移到下一个级别。
+
+在 `hello` 之后的每个级别，你都可以选择数据库和各种功能，例如：
+
+- 认证
+- 后台任务
+- 缓存
+- 迁移
+- 开发工具
+- Docker
+
+详见[自定义功能](how-to/customise-features.md)。
 
 <!-- fastkit:generated levels -->
 
@@ -68,7 +104,9 @@ $ fastkit init --project-name shop --level domain --database SQLite --feature au
 
 ## 用一个项目学习 FastAPI {#learn-fastapi}
 
-在每个级别生成的代码中，每个 FastAPI 概念在首次出现的地方都有一条简短的注释加以讲解，注释末尾附有对应官方教程页面的链接。“学习”部分跟随同一个项目 `shop`，从 `hello` 级别一直走到 `production` 级别：
+在每个级别生成的代码中，每个 FastAPI 概念在首次出现的地方都有一条简短的注释加以讲解，注释末尾附有对应官方教程页面的链接。
+
+“学习”部分跟随同一个项目 `shop`，从 `hello` 级别一直走到 `production` 级别：
 
 1. [生成你的第一个 FastAPI 应用](learn/generate.md)
 2. [理解代码](learn/understand.md)

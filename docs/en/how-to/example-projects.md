@@ -1,6 +1,17 @@
 # Start from an example project
 
-Besides the five levels, fastkit ships five example projects. Each one shows a single topic in a working API with tests. `fastkit init --template <name>` copies one as it is; you cannot add features to it. Each section below says what the example shows, how to create it, which endpoints it serves and what it needs to run. The project's `README.md` goes into the details.
+Besides the five levels, fastkit ships five example projects. Each one shows a single topic in a working API with tests.
+
+`fastkit init --template <name>` copies one as it is; you cannot add features to it.
+
+Each section below says:
+
+- what the example shows
+- how to create it
+- which endpoints it serves
+- what it needs to run
+
+The project's `README.md` goes into the details.
 
 <!-- fastkit:generated examples -->
 
@@ -14,11 +25,25 @@ Besides the five levels, fastkit ships five example projects. Each one shows a s
 
 <!-- /fastkit:generated -->
 
-The endpoint lists come from the `/openapi.json` of each project, started with `uv run uvicorn` right after `uv sync`. Every example also answers `GET /health` with `{"status":"ok"}`, which the tables leave out.
+The endpoint lists come from the `/openapi.json` of each project, started with `uv run uvicorn` right after `uv sync`.
+
+Every example also answers `GET /health` with `{"status":"ok"}`, which the tables leave out.
 
 ## fastapi-custom-response {#fastapi-custom-response}
 
-One response envelope for every JSON answer, errors included: `timestamp`, `status`, `code`, `path` and `message`. Exception handlers wrap `HTTPException`, validation errors and unhandled exceptions in the same envelope. The items live in a JSON file (`src/mocks/mock_items.json`), read and written asynchronously. It needs no setup beyond `uv sync`. The request after the table shows a 404 in the envelope.
+One response envelope for every JSON answer, errors included:
+
+- `timestamp`
+- `status`
+- `code`
+- `path`
+- `message`
+
+Exception handlers wrap `HTTPException`, validation errors and unhandled exceptions in the same envelope. The items live in a JSON file (`src/mocks/mock_items.json`), read and written asynchronously.
+
+It needs no setup beyond `uv sync`.
+
+The request after the table shows a 404 in the envelope.
 
 ```console
 $ fastkit init --template fastapi-custom-response --project-name items_api
@@ -48,7 +73,13 @@ $ curl -s http://127.0.0.1:8000/api/v1/items/999
 
 ## fastapi-auth-jwt {#fastapi-auth-jwt}
 
-Accounts with access and refresh tokens. Refresh tokens rotate on every use, passwords are hashed with Argon2id, and dependencies guard routes by role and by scope. Users are stored with SQLModel; the login, register and refresh endpoints are rate limited.
+Accounts with access and refresh tokens:
+
+- Refresh tokens rotate on every use.
+- Passwords are hashed with Argon2id.
+- Dependencies guard routes by role and by scope.
+- Users are stored with SQLModel.
+- The login, register and refresh endpoints are rate limited.
 
 ```console
 $ fastkit init --template fastapi-auth-jwt --project-name accounts
@@ -68,7 +99,11 @@ $ fastkit init --template fastapi-auth-jwt --project-name accounts
 | GET | `/api/v1/users` | List Users |
 | GET | `/api/v1/users/{user_id}` | Read User |
 
-Setup: none for a first run. The app uses a local SQLite file (`DATABASE_URL=sqlite:///./app.db` in `.env`), and fastkit wrote `.env` with a unique `SECRET_KEY`. The Next steps panel lists `uv run alembic upgrade head` before the first start. The README shows how to move to PostgreSQL with `DATABASE_URL` and seed a superuser with `FIRST_SUPERUSER_EMAIL` and `FIRST_SUPERUSER_PASSWORD`.
+Setup: none for a first run. The app uses a local SQLite file (`DATABASE_URL=sqlite:///./app.db` in `.env`), and fastkit wrote `.env` with a unique `SECRET_KEY`.
+
+The Next steps panel lists `uv run alembic upgrade head` before the first start.
+
+The README shows how to move to PostgreSQL with `DATABASE_URL` and seed a superuser with `FIRST_SUPERUSER_EMAIL` and `FIRST_SUPERUSER_PASSWORD`.
 
 <!-- fastkit:generated concepts security-jwt,dependencies,sql-databases -->
 
@@ -96,7 +131,9 @@ $ fastkit init --template fastapi-sqlmodel --project-name notes
 | PATCH | `/api/v1/items/{item_id}` | Update Item |
 | DELETE | `/api/v1/items/{item_id}` | Delete Item |
 
-Setup: SQLite needs no server. Alembic owns the schema (`CREATE_TABLES_ON_STARTUP=false` in `.env`), so create the tables after `uv sync` and before the first start:
+Setup: SQLite needs no server.
+
+Alembic owns the schema (`CREATE_TABLES_ON_STARTUP=false` in `.env`), so create the tables after `uv sync` and before the first start:
 
 ```console
 $ uv run alembic upgrade head
@@ -105,7 +142,11 @@ INFO  [alembic.runtime.migration] Running upgrade  -> 0001, create items table
 INFO  [alembic.runtime.migration] Running upgrade 0001 -> 0002, store items.created_at with a time zone
 ```
 
-For PostgreSQL or MySQL, the README section "Use PostgreSQL or MySQL" starts a local server with the shipped `docker-compose.yml` (`docker compose --profile postgres up -d --wait`), installs the driver (`uv sync --extra postgresql` or `--extra mysql`) and sets `DATABASE_URL` in `.env`.
+For PostgreSQL or MySQL, follow the README section "Use PostgreSQL or MySQL". It shows how to:
+
+1. Start a local server with the shipped `docker-compose.yml` (`docker compose --profile postgres up -d --wait`).
+2. Install the driver (`uv sync --extra postgresql` or `--extra mysql`).
+3. Set `DATABASE_URL` in `.env`.
 
 <!-- fastkit:generated concepts sql-databases,dependencies-with-yield,lifespan -->
 
@@ -117,7 +158,16 @@ For PostgreSQL or MySQL, the README section "Use PostgreSQL or MySQL" starts a l
 
 ## fastapi-mcp {#fastapi-mcp}
 
-A FastAPI app whose item endpoints are also MCP (Model Context Protocol) tools: `list_items`, `get_item`, `create_item`, `replace_item`, `update_item` and `delete_item`. Users log in with the OAuth2 password flow. Item reads are public; writes need the owner's token.
+A FastAPI app whose item endpoints are also MCP (Model Context Protocol) tools:
+
+- `list_items`
+- `get_item`
+- `create_item`
+- `replace_item`
+- `update_item`
+- `delete_item`
+
+Users log in with the OAuth2 password flow. Item reads are public; writes need the owner's token.
 
 ```console
 $ fastkit init --template fastapi-mcp --project-name mcp_api
@@ -146,7 +196,11 @@ $ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/mcp
 401
 ```
 
-Setup: the user store is empty until you plug in your own (`get_users_db()` in `src/auth/users.py`). For local experiments, `ENABLE_DEMO_USERS=true` in `.env` turns on three demo accounts with public passwords (refused outside `development`). The MCP endpoint takes a user's JWT, or the key you set as `MCP_API_KEY` in `.env`; the README section "MCP Authentication" shows both.
+Setup: the user store is empty until you plug in your own (`get_users_db()` in `src/auth/users.py`).
+
+For local experiments, `ENABLE_DEMO_USERS=true` in `.env` turns on three demo accounts with public passwords (refused outside `development`).
+
+The MCP endpoint takes a user's JWT, or the key you set as `MCP_API_KEY` in `.env`. The README section "MCP Authentication" shows both.
 
 <!-- fastkit:generated concepts security-jwt,dependencies -->
 
@@ -157,7 +211,9 @@ Setup: the user store is empty until you plug in your own (`get_users_db()` in `
 
 ## fastapi-llm-agent {#fastapi-llm-agent}
 
-A Claude chat agent that streams its reply over server-sent events and runs a tool-call loop with two bundled tools (`calculator`, `current_time`). Conversations are kept in memory behind an interface you can replace. The tests replace the Anthropic client with a scripted fake, so they need no key and no network.
+A Claude chat agent that streams its reply over server-sent events and runs a tool-call loop with two bundled tools (`calculator`, `current_time`). Conversations are kept in memory behind an interface you can replace.
+
+The tests replace the Anthropic client with a scripted fake, so they need no key and no network.
 
 ```console
 $ fastkit init --template fastapi-llm-agent --project-name chat_agent
@@ -169,7 +225,14 @@ $ fastkit init --template fastapi-llm-agent --project-name chat_agent
 | GET | `/api/v1/conversations/{conversation_id}` | Read Conversation |
 | DELETE | `/api/v1/conversations/{conversation_id}` | Delete Conversation |
 
-Setup: none for the tests and the endpoints; the app starts without a key, and its 88 tests pass with `uv run pytest`. A real chat needs an Anthropic API key. Set `ANTHROPIC_API_KEY` in `.env` (fastkit leaves it empty), then send a message with `bash scripts/chat.sh "What is 12 * 34?"`. To use an Anthropic-compatible gateway instead, set `LLM_BASE_URL` and, if it uses bearer auth, `LLM_AUTH_TOKEN`.
+Setup: none for the tests and the endpoints. The app starts without a key, and its 88 tests pass with `uv run pytest`.
+
+A real chat needs an Anthropic API key:
+
+1. Set `ANTHROPIC_API_KEY` in `.env` (fastkit leaves it empty).
+2. Send a message with `bash scripts/chat.sh "What is 12 * 34?"`.
+
+To use an Anthropic-compatible gateway instead, set `LLM_BASE_URL` and, if it uses bearer auth, `LLM_AUTH_TOKEN`.
 
 <!-- fastkit:generated concepts async,settings -->
 

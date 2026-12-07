@@ -1,12 +1,30 @@
 # Guide des templates
 
-Cette page décrit l'organisation d'un template fourni avec fastkit, son enregistrement dans le catalogue, les conventions que suit chaque template et les vérifications qui s'exécutent sur lui. Mettez d'abord le dépôt en place en suivant la page [Configuration de l'environnement de développement](development-setup.md).
+Cette page décrit :
+
+- l'organisation d'un template fourni avec fastkit ;
+- son enregistrement dans le catalogue ;
+- les conventions que suit chaque template ;
+- les vérifications qui s'exécutent sur lui.
+
+Mettez d'abord le dépôt en place en suivant la page [Configuration de l'environnement de développement](development-setup.md).
 
 ## Organisation d'un template
 
-Chaque template est un dossier sous `src/fastapi_fastkit/fastapi_project_template/`, nommé d'après l'identifiant du template (`fastapi-<purpose>`, par exemple `fastapi-auth-jwt`). Le dossier `modules/` situé au même endroit n'est pas un template : il contient les fichiers qu'écrit `fastkit addroute`.
+Chaque template est un dossier sous `src/fastapi_fastkit/fastapi_project_template/`, nommé d'après l'identifiant du template (`fastapi-<purpose>`, par exemple `fastapi-auth-jwt`).
 
-Les fichiers qui se terminent par `-tpl` perdent ce suffixe quand fastkit copie le template : `src/main.py-tpl` devient `src/main.py`, et `.env.example-tpl` devient `.env.example`. Chaque fichier Python doit se terminer par `.py-tpl` ; l'inspection échoue si elle trouve un fichier `.py` sans le suffixe `-tpl`. La génération remplace quatre placeholders dans les fichiers copiés : `<project_name>`, `<author>`, `<author_email>` et `<description>`.
+Le dossier `modules/` situé au même endroit n'est pas un template : il contient les fichiers qu'écrit `fastkit addroute`.
+
+Les fichiers qui se terminent par `-tpl` perdent ce suffixe quand fastkit copie le template : `src/main.py-tpl` devient `src/main.py`, et `.env.example-tpl` devient `.env.example`.
+
+Chaque fichier Python doit se terminer par `.py-tpl` ; l'inspection échoue si elle trouve un fichier `.py` sans le suffixe `-tpl`.
+
+La génération remplace quatre placeholders dans les fichiers copiés :
+
+- `<project_name>` ;
+- `<author>` ;
+- `<author_email>` ;
+- `<description>`.
 
 Un template doit contenir au minimum :
 
@@ -36,7 +54,7 @@ fastapi-default/
 └── tests/
 ```
 
-`template-config.yml-tpl` est facultatif et n'est lu que par l'inspection : par exemple, `requires_docker: true` exécute les tests du template dans sa stack Docker Compose, et `app_module` désigne l'application pour le smoke test. Ce fichier n'est jamais copié dans un projet généré.
+`template-config.yml-tpl` est facultatif et n'est lu que par l'inspection. Par exemple, `requires_docker: true` exécute les tests du template dans sa stack Docker Compose, et `app_module` désigne l'application pour le smoke test. Ce fichier n'est jamais copié dans un projet généré.
 
 ## Enregistrer le template dans le catalogue
 
@@ -61,13 +79,26 @@ addroute = false
 | `concepts` | Les identifiants des entrées `[[concepts]]` dont le template porte les commentaires ; omettez cette clé s'il n'y en a aucun. |
 | `addroute` | `false` lorsque la liste des étapes suivantes ne doit pas suggérer `fastkit addroute` ; la valeur par défaut est `true`. |
 
-Le chargeur du catalogue rejette les clés inconnues et les identifiants de concepts inconnus. `tests/test_catalog/test_agreement.py` échoue quand une entrée ne concorde pas avec son dossier ou avec le titre de son README. Ajoutez aussi les traductions de `description`, `read_first` et `extend` dans chaque overlay `src/fastapi_fastkit/catalog/i18n/<lang>.toml` ; les tests des overlays échouent tant que toutes les langues ne les ont pas (consultez le [Guide de traduction](translation-guide.md#catalog-overlays)).
+Le chargeur du catalogue rejette les clés inconnues et les identifiants de concepts inconnus. `tests/test_catalog/test_agreement.py` échoue quand une entrée ne concorde pas avec son dossier ou avec le titre de son README.
+
+Ajoutez aussi les traductions de `description`, `read_first` et `extend` dans chaque overlay `src/fastapi_fastkit/catalog/i18n/<lang>.toml` ; les tests des overlays échouent tant que toutes les langues ne les ont pas (consultez le [Guide de traduction](translation-guide.md#catalog-overlays)).
 
 ## Conventions
 
 ### API HTTP
 
-Les templates qui ont des routes métier suivent l'API décrite dans [Projets générés](../reference/generated-projects.md#http-api) : des routes sous `settings.API_V1_PREFIX`, `GET /health` à la racine qui renvoie `{"status": "ok"}`, des listes avec `limit` et `offset` qui renvoient `Page[XRead]`, 201 avec `Location`, 204 lors d'une suppression, `PUT` pour remplacer et `PATCH` pour mettre à jour, 404 `{"detail": "<Resource> not found"}`, et les noms de schémas `XCreate`, `XUpdate`, `XRead`. Un routeur ne porte que le préfixe de sa ressource (`APIRouter(prefix="/items", tags=["items"])`).
+Les templates qui ont des routes métier suivent l'API décrite dans [Projets générés](../reference/generated-projects.md#http-api) :
+
+- des routes sous `settings.API_V1_PREFIX` ;
+- `GET /health` à la racine qui renvoie `{"status": "ok"}` ;
+- des listes avec `limit` et `offset` qui renvoient `Page[XRead]` ;
+- 201 avec `Location` ;
+- 204 lors d'une suppression ;
+- `PUT` pour remplacer et `PATCH` pour mettre à jour ;
+- 404 `{"detail": "<Resource> not found"}` ;
+- les noms de schémas `XCreate`, `XUpdate`, `XRead`.
+
+Un routeur ne porte que le préfixe de sa ressource (`APIRouter(prefix="/items", tags=["items"])`).
 
 Lorsqu'un template fournit `core/pagination.py-tpl` et `core/responses.py-tpl`, ces fichiers doivent être identiques à ceux de `fastapi_project_template/modules/core/` ; un test du dépôt compare chaque copie.
 
@@ -85,7 +116,9 @@ Lorsqu'un template fournit `core/pagination.py-tpl` et `core/responses.py-tpl`, 
 - Les paquets d'exécution vont dans `[project].dependencies` et dans `requirements.txt-tpl` ; les outils de test et de lint vont dans le groupe de dépendances `dev` et dans `requirements-dev.txt-tpl`, qui commence par `-r requirements.txt`. Un `Dockerfile-tpl` installe uniquement `requirements.txt`. L'inspection échoue lorsqu'un paquet de `[project].dependencies` manque dans `requirements.txt-tpl`.
 - Ne déclarez jamais `FastAPI-fastkit` comme dépendance du projet généré.
 - Conservez la table `[tool.fastapi-fastkit]` avec `managed = true` et le préfixe `[FastAPI-fastkit templated]` dans `description` ; fastkit remplit le reste du bloc lors de la génération.
-- Placez tous les paramètres des outils dans `pyproject.toml-tpl` (`[tool.pytest.ini_options]`, `[tool.coverage.*]`, `[tool.black]`, `[tool.isort]`, `[tool.mypy]`, `[tool.ruff]`) ; aucun template ne fournit de `setup.cfg-tpl` ni de `pytest.ini-tpl`. Tous les templates sauf `fastapi-hello` fournissent le même bloc `[tool.ruff]` que celui qu'écrit `fastkit init --feature tooling=ruff`, et les projets générés doivent passer black, isort, `ruff check` et `ruff format --check`. Les templates des niveaux qui suivent `fastapi-hello` listent aussi pytest-cov, black, isort, mypy et ruff dans leur groupe `dev` et portent les paramètres de couverture, si bien que `pytest --cov` fonctionne dans chaque projet créé à partir d'eux.
+- Placez tous les paramètres des outils dans `pyproject.toml-tpl` (`[tool.pytest.ini_options]`, `[tool.coverage.*]`, `[tool.black]`, `[tool.isort]`, `[tool.mypy]`, `[tool.ruff]`) ; aucun template ne fournit de `setup.cfg-tpl` ni de `pytest.ini-tpl`.
+- Tous les templates sauf `fastapi-hello` fournissent le même bloc `[tool.ruff]` que celui qu'écrit `fastkit init --feature tooling=ruff`, et les projets générés doivent passer black, isort, `ruff check` et `ruff format --check`.
+- Les templates des niveaux qui suivent `fastapi-hello` listent aussi pytest-cov, black, isort, mypy et ruff dans leur groupe `dev` et portent les paramètres de couverture, si bien que `pytest --cov` fonctionne dans chaque projet créé à partir d'eux.
 
 ### Lignes de commentaire et marqueur du README
 
@@ -151,7 +184,9 @@ options:
   --mypy                Type check the generated project with mypy (slow)
 ```
 
-Les tests des templates ont besoin de uv dans le `PATH`. Sans `--output`, les résultats sont écrits dans `template_inspection_results.json`. Voici une exécution sur un seul template :
+Les tests des templates ont besoin de uv dans le `PATH`. Sans `--output`, les résultats sont écrits dans `template_inspection_results.json`.
+
+Voici une exécution sur un seul template :
 
 ```console
 $ python scripts/inspect-templates.py --templates fastapi-hello --offline --output results.json
@@ -170,11 +205,27 @@ $ python scripts/inspect-templates.py --templates fastapi-hello --offline --outp
 📄 Results saved to: results.json
 ```
 
-`make inspect-templates` inspecte tous les templates, `make inspect-templates-verbose` ajoute `--verbose`, et `make inspect-template TEMPLATES="fastapi-default,fastapi-hello"` inspecte ceux que vous nommez. Pendant que vous itérez, `--offline --no-smoke` évite le réseau et l'étape la plus lente. `--mypy` est plus strict que ce qu'exécutent les projets générés eux-mêmes : leur `scripts/lint.sh` vérifie seulement `mypy src`, alors que `--mypy` vérifie aussi les types des tests. `fastapi-domain-starter` passe toutes les autres étapes, mais échoue avec `--mypy`, car ses tests n'ont pas d'annotations de type.
+Avec `make` :
+
+- `make inspect-templates` inspecte tous les templates.
+- `make inspect-templates-verbose` ajoute `--verbose`.
+- `make inspect-template TEMPLATES="fastapi-default,fastapi-hello"` inspecte ceux que vous nommez.
+
+Pendant que vous itérez, `--offline --no-smoke` évite le réseau et l'étape la plus lente.
+
+!!! note "--mypy est plus strict que les vérifications des projets eux-mêmes"
+    `--mypy` est plus strict que ce qu'exécutent les projets générés eux-mêmes : leur `scripts/lint.sh` vérifie seulement `mypy src`, alors que `--mypy` vérifie aussi les types des tests. `fastapi-domain-starter` passe toutes les autres étapes, mais échoue avec `--mypy`, car ses tests n'ont pas d'annotations de type.
 
 ### Tests du dépôt
 
-`pytest` couvre aussi les templates : `tests/test_templates/` crée un projet à partir de chaque template, lance les linters sur les projets générés, compare les fichiers de dépendances avec `pyproject.toml-tpl` et vérifie les commentaires de concept et le marqueur du README. La plupart de ces tests prennent en compte d'eux-mêmes un nouveau dossier de template ; `tests/test_templates/test_template_requirements_split.py` liste chaque template par son nom, ajoutez-y donc le vôtre.
+`pytest` couvre aussi les templates. Les tests de `tests/test_templates/` :
+
+- créent un projet à partir de chaque template ;
+- lancent les linters sur les projets générés ;
+- comparent les fichiers de dépendances avec `pyproject.toml-tpl` ;
+- vérifient les commentaires de concept et le marqueur du README.
+
+La plupart de ces tests prennent en compte d'eux-mêmes un nouveau dossier de template ; `tests/test_templates/test_template_requirements_split.py` liste chaque template par son nom, ajoutez-y donc le vôtre.
 
 ### En CI
 

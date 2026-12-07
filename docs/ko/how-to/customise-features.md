@@ -1,12 +1,33 @@
 # 기능 커스터마이즈하기
 
-`hello`를 제외한 모든 레벨에서 fastkit은 프로젝트에 기능을 추가할 수 있습니다. 인증, 백그라운드 작업, 캐싱, 모니터링, 로깅, 테스트, 마이그레이션, 유틸리티, 개발자 도구, 배포 파일이 그 대상입니다. 각 기능에는 해당 코드, 설정, 테스트가 함께 들어 있습니다. 기능은 대화형 질문에 답하거나 `--feature` 옵션을 지정해서 고릅니다.
+`hello`를 제외한 모든 레벨에서 fastkit은 프로젝트에 다음 기능을 추가할 수 있습니다.
+
+- 인증
+- 백그라운드 작업
+- 캐싱
+- 모니터링
+- 로깅
+- 테스트
+- 마이그레이션
+- 유틸리티
+- 개발자 도구
+- 배포 파일
+
+각 기능에는 해당 코드, 설정, 테스트가 함께 들어 있습니다. 기능은 대화형 질문에 답하거나 `--feature` 옵션을 지정해서 고릅니다.
 
 ## 기능 커스터마이즈 단계
 
 레벨과 데이터베이스를 고르고 나면 `fastkit init`은 `Customise features?`라고 묻습니다. `y`로 답하면 기능 그룹마다 질문을 하나씩 하고, 이어서 패키지 관리자와 프로젝트 정보를 묻습니다. 대괄호 안에 표시된 기본값을 그대로 쓰려면 Enter 키를 누르세요.
 
-아래 세션에서는 `layered` 레벨, SQLite, JWT 인증, Alembic 마이그레이션, ruff를 선택합니다. `--dry-run`을 붙이면 아무 파일도 쓰지 않고 결과만 보여 줍니다.
+아래 세션에서는 다음 항목을 선택합니다.
+
+- `layered` 레벨
+- SQLite
+- JWT 인증
+- Alembic 마이그레이션
+- ruff
+
+`--dry-run`을 붙이면 아무 파일도 쓰지 않고 결과만 보여 줍니다.
 
 ![fastkit init --no-venv --dry-run을 실행한 터미널: 1번 옵션(JWT)을 고른 Authentication Options 표와, Features 행이 들어 있는 Project summary 표가 보입니다](../img/2.0/customise-features-dialogue.svg)
 
@@ -58,11 +79,17 @@ Create the project in a new folder 'shop'? [Y/n]:
 ...
 ```
 
-테스트 질문의 기본 답은 Coverage입니다. 따라서 다른 테스트 옵션을 고르지 않는 한, 어떤 기능 조합을 선택하든 Coverage가 포함됩니다. `hello` 레벨은 기능을 받지 않으므로, 이 레벨에서는 질문이 `Customise package manager and project details?`로 바뀝니다.
+테스트 질문의 기본 답은 Coverage입니다. 따라서 다른 테스트 옵션을 고르지 않는 한, 어떤 기능 조합을 선택하든 Coverage가 포함됩니다.
+
+`hello` 레벨은 기능을 받지 않으므로, 이 레벨에서는 질문이 `Customise package manager and project details?`로 바뀝니다.
 
 ## 옵션으로 같은 선택하기
 
-모든 답에는 대응하는 옵션이 있습니다. `--feature AXIS=VALUE`는 기능 하나를 선택하며, 여러 번 지정할 수 있습니다. 값을 여러 개 받는 그룹은 값을 쉼표로 구분합니다(`--feature tooling=ruff,pre-commit`). 옵션이 모든 질문에 답하면 `init`은 확인만 요청합니다. 아래 명령은 위 세션과 같은 선택을 합니다. `--dry-run`을 붙였으므로 추가될 파일과 패키지(여기서는 인증 패키지)도 나열하고, 아무 파일도 쓰지 않습니다.
+모든 답에는 대응하는 옵션이 있습니다. `--feature AXIS=VALUE`는 기능 하나를 선택하며, 여러 번 지정할 수 있습니다. 값을 여러 개 받는 그룹은 값을 쉼표로 구분합니다(`--feature tooling=ruff,pre-commit`).
+
+옵션이 모든 질문에 답하면 `init`은 확인만 요청합니다.
+
+아래 명령은 위 세션과 같은 선택을 합니다. `--dry-run`을 붙였으므로 추가될 파일과 패키지(여기서는 인증 패키지)도 나열하고, 아무 파일도 쓰지 않습니다.
 
 ```console
 $ fastkit init --level layered --name shop --database SQLite --feature authentication=JWT --feature migrations=Alembic --feature tooling=ruff --dry-run
@@ -84,7 +111,11 @@ Packages that would be installed (via uv):
 ╰─────────────────────────────────────────────────╯
 ```
 
-축 이름과 각 축에서 쓸 수 있는 값은 [레벨과 기능](../reference/levels-and-features.md#features)에 정리되어 있습니다. `--extra-package`는 원하는 패키지를 추가하며, 여러 번 지정할 수 있습니다. `--package-manager`는 pip, uv, pdm, poetry 중 하나를 고릅니다. 이 옵션이 없으면 fastkit은 uv가 설치되어 있을 때 uv를, 그렇지 않을 때 pip을 사용합니다. `-y`를 지정하면 옵션으로 답하지 않은 질문은 모두 기본값으로 처리합니다.
+축 이름과 각 축에서 쓸 수 있는 값은 [레벨과 기능](../reference/levels-and-features.md#features)에 정리되어 있습니다.
+
+`--extra-package`는 원하는 패키지를 추가하며, 여러 번 지정할 수 있습니다. `--package-manager`는 pip, uv, pdm, poetry 중 하나를 고릅니다. 이 옵션이 없으면 fastkit은 uv가 설치되어 있을 때 uv를, 그렇지 않을 때 pip을 사용합니다.
+
+`-y`를 지정하면 옵션으로 답하지 않은 질문은 모두 기본값으로 처리합니다.
 
 ```console
 $ fastkit init --level layered --name shop --database None --feature deployment=docker-compose --extra-package httpx --package-manager pdm --dry-run -y

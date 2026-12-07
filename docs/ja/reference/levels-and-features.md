@@ -1,6 +1,15 @@
 # レベルと機能
 
-このページでは、`fastkit init` で作成できるものを一覧にしています。対象は、5 つのレベル、機能のオプションとそれらの間のルール、パッケージマネージャー、サンプルプロジェクトです。表の内容は、コマンドラインと Web ジェネレーターも読み込むカタログから生成しています。どれを選べばよいかは、[レベルを選ぶ](../how-to/choose-a-level.md)と[機能をカスタマイズする](../how-to/customise-features.md)で説明しています。
+このページでは、`fastkit init` で作成できるものを一覧にしています。
+
+- 5 つのレベル
+- 機能のオプションとそれらの間のルール
+- パッケージマネージャー
+- サンプルプロジェクト
+
+表の内容は、コマンドラインと Web ジェネレーターも読み込むカタログから生成しています。
+
+どれを選べばよいかは、[レベルを選ぶ](../how-to/choose-a-level.md)と[機能をカスタマイズする](../how-to/customise-features.md)で説明しています。
 
 ## レベル
 
@@ -16,7 +25,23 @@
 
 <!-- /fastkit:generated -->
 
-`hello` は `fastapi-hello` をそのままコピーし、機能のオプションは受け付けません。それ以外のレベルはそれぞれ 1 つのプリセットを指定し、そのプリセットが、プロジェクトの元になるテンプレートを指定します。`production` は、`domain-starter` プリセットに、PostgreSQL、Alembic、JWT、Coverage、構造化ログ、ruff、GitHub Actions、Docker、docker-compose という決まった選択を加えたものです。この選択は、カスタマイズの手順か `--feature` で変更できます。`minimal` プリセットを指定した fastkit 1.x の設定ファイルも、引き続き読み込めます。現在の `minimal` は `single-module` を意味します。
+`hello` は `fastapi-hello` をそのままコピーし、機能のオプションは受け付けません。それ以外のレベルはそれぞれ 1 つのプリセットを指定し、そのプリセットが、プロジェクトの元になるテンプレートを指定します。
+
+`production` は、`domain-starter` プリセットに次の決まった選択を加えたものです。
+
+- PostgreSQL
+- Alembic
+- JWT
+- Coverage
+- 構造化ログ
+- ruff
+- GitHub Actions
+- Docker
+- docker-compose
+
+この選択は、カスタマイズの手順か `--feature` で変更できます。
+
+`minimal` プリセットを指定した fastkit 1.x の設定ファイルも、引き続き読み込めます。現在の `minimal` は `single-module` を意味します。
 
 ## 生成されたファイルの置き場所
 
@@ -30,7 +55,9 @@
 | レディネスプローブ(データベースまたは Redis キャッシュを使う場合) | `src/features/readiness.py` | `src/features/readiness.py` | `src/app/features/readiness.py` |
 | ページネーション | 機能を選択した場合は `src/core/pagination.py` | `src/core/pagination.py` | `src/app/core/pagination.py` |
 
-生成されたモジュールは、`.env` を読み込む設定モジュールから設定値を読み取ります。`layered`、`domain`、`production` で PostgreSQL、MySQL、SQLite のいずれかを選ぶと、サンプルの `/items` API はアイテムをそのデータベースに保存します。MongoDB や Redis を選んだ場合、サンプルの API は独自のストアを使い続けます。fastkit はそのことをメモとして表示し、`README.md` にも記載します。
+生成されたモジュールは、`.env` を読み込む設定モジュールから設定値を読み取ります。
+
+`layered`、`domain`、`production` で PostgreSQL、MySQL、SQLite のいずれかを選ぶと、サンプルの `/items` API はアイテムをそのデータベースに保存します。MongoDB や Redis を選んだ場合、サンプルの API は独自のストアを使い続けます。fastkit はそのことをメモとして表示し、`README.md` にも記載します。
 
 ## テストツールとリントツール
 
@@ -41,7 +68,9 @@
 | `layered`、`domain` | 同上 | 同上。加えて `scripts/lint.sh`(black、isort、`mypy src`、`ruff check`) |
 | `production` | 同上。加えて aiosqlite、httpx2、pytest-asyncio | 同上 |
 
-`hello` 以外のすべてのレベルで、`uv run pytest --cov` を実行するとカバレッジが報告されます。機能を選択した場合、fastkit はプロジェクトのルートに `conftest.py` も作成します。このファイルは、テストがアプリケーションをインポートする前に、テスト専用の設定を行います。
+`hello` 以外のすべてのレベルで、`uv run pytest --cov` を実行するとカバレッジが報告されます。
+
+機能を選択した場合、fastkit はプロジェクトのルートに `conftest.py` も作成します。このファイルは、テストがアプリケーションをインポートする前に、テスト専用の設定を行います。
 
 ## 機能を main.py に組み込む仕組み
 
@@ -50,11 +79,15 @@
 - `# fastkit:imports` の位置には、生成されたモジュールのインポート行が入ります。
 - `# fastkit:routes` の位置には、機能ごとに 1 つの文が入ります。認証のルートのような業務用のルーターは `settings.API_V1_PREFIX`(既定値は `/api/v1`)の下にマウントされ、データベースの lifespan ルーターと `/ready` プローブはルートパス直下にマウントされます。
 
-構造化ログのための `setup_logging(app)` のようなミドルウェアの設定は、CORS のブロックより上に入ります。そのため、CORS は常に最も外側のミドルウェアになります。`fastkit --debug init` を実行すると、fastkit が追加したものを列挙する `Wired generated features into src/app/main.py: ...` という行が表示されます。
+構造化ログのための `setup_logging(app)` のようなミドルウェアの設定は、CORS のブロックより上に入ります。そのため、CORS は常に最も外側のミドルウェアになります。
+
+`fastkit --debug init` を実行すると、fastkit が追加したものを列挙する `Wired generated features into src/app/main.py: ...` という行が表示されます。
 
 ## fastkit が変更しないもの
 
-fastkit がテンプレートの `main.py` に加える変更は、2 つのコメント行の位置にインポート行と単独の文を追加することだけです。テンプレートのコードやテンプレートの lifespan を書き換えることはありません。起動時や終了時の処理が必要な機能は、その処理を自身のルーターに含めて持ち込みます。唯一の例外は `single-file` です。生成されたモジュールが設定を必要とする場合、fastkit は設定を `src/main.py` から `src/core/config.py` に移し、そのことをメモとして表示します。そうしないと、そのモジュールが `src.main` をインポートすることになるためです。
+fastkit がテンプレートの `main.py` に加える変更は、2 つのコメント行の位置にインポート行と単独の文を追加することだけです。テンプレートのコードやテンプレートの lifespan を書き換えることはありません。起動時や終了時の処理が必要な機能は、その処理を自身のルーターに含めて持ち込みます。
+
+唯一の例外は `single-file` です。生成されたモジュールが設定を必要とする場合、fastkit は設定を `src/main.py` から `src/core/config.py` に移し、そのことをメモとして表示します。そうしないと、そのモジュールが `src.main` をインポートすることになるためです。
 
 ## 機能 {#features}
 

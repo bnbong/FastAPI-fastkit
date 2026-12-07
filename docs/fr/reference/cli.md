@@ -1,13 +1,24 @@
 # Référence de la CLI
 
-Cette page présente toutes les commandes `fastkit` avec leurs options. Les textes d'aide des blocs ci-dessous sont la sortie de `fastkit <command> --help` : ils correspondent donc toujours à la version installée. Pour découvrir les commandes pas à pas, commencez par le parcours [Apprendre](../learn/generate.md).
+Cette page présente toutes les commandes `fastkit` avec leurs options. Les textes d'aide des blocs ci-dessous sont la sortie de `fastkit <command> --help` : ils correspondent donc toujours à la version installée.
+
+Pour découvrir les commandes pas à pas, commencez par le parcours [Apprendre](../learn/generate.md).
 
 ## Options globales
 
 Les options globales se placent avant le nom de la commande, par exemple `fastkit --debug init`.
 
 - `--version` affiche la version installée (`fastapi-fastkit, version 2.0.0`), puis s'arrête.
-- `--debug` montre étape par étape ce que fait fastkit. Avec cette option, fastkit affiche un avertissement, la ligne de commande avec laquelle il a été appelé, ainsi que des lignes `DEBUG` et `INFO`, par exemple une pour chaque fichier du template qu'il copie (`DEBUG    Copied ... to ...`) et une pour chaque modification qu'il apporte aux fichiers copiés (`INFO     Injected metadata into pyproject.toml`), en plus des messages de progression qu'une exécution normale n'affiche pas. Il écrit aussi tout ce qu'il affiche dans `logs/fastkit.log`, à l'intérieur du paquet `fastapi_fastkit` installé (par exemple `.venv/lib/python3.12/site-packages/fastapi_fastkit/logs/fastkit.log`) ; lorsque ce dossier n'est pas accessible en écriture, fastkit utilise `~/.fastapi-fastkit/logs/`, puis le répertoire temporaire du système. `--no-debug` est la valeur par défaut.
+- `--debug` montre étape par étape ce que fait fastkit. Avec cette option, fastkit affiche :
+
+    - un avertissement ;
+    - la ligne de commande avec laquelle il a été appelé ;
+    - des lignes `DEBUG` et `INFO`, par exemple une pour chaque fichier du template qu'il copie (`DEBUG    Copied ... to ...`) et une pour chaque modification qu'il apporte aux fichiers copiés (`INFO     Injected metadata into pyproject.toml`) ;
+    - les messages de progression qu'une exécution normale n'affiche pas.
+
+    Il écrit aussi tout ce qu'il affiche dans `logs/fastkit.log`, à l'intérieur du paquet `fastapi_fastkit` installé (par exemple `.venv/lib/python3.12/site-packages/fastapi_fastkit/logs/fastkit.log`). Lorsque ce dossier n'est pas accessible en écriture, fastkit utilise `~/.fastapi-fastkit/logs/`, puis le répertoire temporaire du système.
+
+    `--no-debug` est la valeur par défaut.
 
 <!-- fastkit:generated cli -->
 
@@ -46,7 +57,11 @@ Commands:
 
 ## fastkit init
 
-Crée un projet à partir d'un niveau, d'un template intégré (`--template`) ou d'une configuration enregistrée (`--config`). La commande refuse un nom de projet qui est aussi le nom de l'une des dépendances du projet, comme `sqlmodel` avec `--template fastapi-sqlmodel`, car le gestionnaire de paquets n'installerait alors pas ce paquet. [Choisir un niveau](../how-to/choose-a-level.md) et [Personnaliser les fonctionnalités](../how-to/customise-features.md) montrent ces options en pratique.
+Crée un projet à partir d'un niveau, d'un template intégré (`--template`) ou d'une configuration enregistrée (`--config`).
+
+La commande refuse un nom de projet qui est aussi le nom de l'une des dépendances du projet, comme `sqlmodel` avec `--template fastapi-sqlmodel`, car le gestionnaire de paquets n'installerait alors pas ce paquet.
+
+[Choisir un niveau](../how-to/choose-a-level.md) et [Personnaliser les fonctionnalités](../how-to/customise-features.md) montrent ces options en pratique.
 
 <!-- fastkit:generated cli init -->
 
@@ -178,7 +193,11 @@ Packages
 
 ## fastkit addroute
 
-Ajoute une ressource (routes, schémas, couche de données et tests) à un projet et enregistre son routeur. Dans un projet `single-file`, la commande crée aussi les paquets `src/api`, `src/crud`, `src/schemas` et `src/core` dont les routes ont besoin. Elle refuse un projet `hello` et vous invite à ajouter l'endpoint vous-même dans `main.py`. [Étendre l'application](../learn/extend.md) présente cette commande pas à pas.
+Ajoute une ressource (routes, schémas, couche de données et tests) à un projet et enregistre son routeur. Dans un projet `single-file`, la commande crée aussi les paquets `src/api`, `src/crud`, `src/schemas` et `src/core` dont les routes ont besoin.
+
+Elle refuse un projet `hello` et vous invite à ajouter l'endpoint vous-même dans `main.py`.
+
+[Étendre l'application](../learn/extend.md) présente cette commande pas à pas.
 
 <!-- fastkit:generated cli addroute -->
 
@@ -274,7 +293,9 @@ Files to modify (2):
 
 ## fastkit runserver
 
-Lance uvicorn pour le projet du répertoire courant, avec le `.venv` du projet. L'application à servir est indiquée par `app_module` dans le bloc `[tool.fastapi-fastkit]` de `pyproject.toml` (voir [Projets générés](generated-projects.md#the-fastapi-fastkit-block)). Lorsque le serveur s'arrête sur une erreur, par exemple parce que l'application ne peut pas être importée, les messages d'uvicorn s'affichent d'abord, puis une ligne de fastkit, et `runserver` se termine avec le code de sortie du serveur :
+Lance uvicorn pour le projet du répertoire courant, avec le `.venv` du projet. L'application à servir est indiquée par `app_module` dans le bloc `[tool.fastapi-fastkit]` de `pyproject.toml` (voir [Projets générés](generated-projects.md#the-fastapi-fastkit-block)).
+
+Lorsque le serveur s'arrête sur une erreur, par exemple parce que l'application ne peut pas être importée, les messages d'uvicorn s'affichent d'abord, puis une ligne de fastkit :
 
 ```console
 $ fastkit runserver
@@ -285,6 +306,8 @@ ModuleNotFoundError: No module named 'not_a_module'
 │ why.                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
+
+`runserver` se termine avec le code de sortie du serveur.
 
 <!-- fastkit:generated cli runserver -->
 
@@ -463,7 +486,9 @@ Deploying FastAPI project using 'fastapi-hello' template
 ...
 ```
 
-Dans un terminal, elle demande le nom du projet lorsque `--project-name` est absent ; sans `-y`, elle demande aussi le nom de l'auteur, son adresse e-mail et la description. [Mettre à niveau depuis fastkit 1.x](../how-to/upgrade-from-1x.md) liste les commandes qui la remplacent.
+Dans un terminal, elle demande le nom du projet lorsque `--project-name` est absent ; sans `-y`, elle demande aussi le nom de l'auteur, son adresse e-mail et la description.
+
+[Mettre à niveau depuis fastkit 1.x](../how-to/upgrade-from-1x.md) liste les commandes qui la remplacent.
 
 <!-- fastkit:generated cli startdemo -->
 

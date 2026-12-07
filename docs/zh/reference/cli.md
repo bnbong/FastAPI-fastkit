@@ -1,13 +1,24 @@
 # CLI 参考
 
-本页列出所有 `fastkit` 命令及其选项。下方代码块中的帮助文本就是 `fastkit <command> --help` 的输出，因此始终与已安装的版本一致。如果想按步骤逐一了解这些命令，请从[学习](../learn/generate.md)部分开始。
+本页列出所有 `fastkit` 命令及其选项。下方代码块中的帮助文本就是 `fastkit <command> --help` 的输出，因此始终与已安装的版本一致。
+
+如果想按步骤逐一了解这些命令，请从[学习](../learn/generate.md)部分开始。
 
 ## 全局选项
 
 全局选项要写在命令名之前，例如 `fastkit --debug init`。
 
 - `--version` 打印已安装的版本（`fastapi-fastkit, version 2.0.0`）后退出。
-- `--debug` 逐步显示 fastkit 正在做什么。它会打印一条警告、调用时使用的命令行，以及 `DEBUG` 和 `INFO` 行，例如复制的每个模板文件（`DEBUG    Copied ... to ...`）和对复制后的文件所做的每处修改（`INFO     Injected metadata into pyproject.toml`），普通运行时省略的进度消息也会一并打印。它还会把打印的所有内容写入已安装的 `fastapi_fastkit` 包中的 `logs/fastkit.log`（例如 `.venv/lib/python3.12/site-packages/fastapi_fastkit/logs/fastkit.log`）；如果该文件夹不可写，fastkit 会改用 `~/.fastapi-fastkit/logs/`，仍不可写时再使用系统临时目录。默认值为 `--no-debug`。
+- `--debug` 逐步显示 fastkit 正在做什么。它会打印：
+
+    - 一条警告；
+    - 调用时使用的命令行；
+    - `DEBUG` 和 `INFO` 行，例如复制的每个模板文件（`DEBUG    Copied ... to ...`）和对复制后的文件所做的每处修改（`INFO     Injected metadata into pyproject.toml`）；
+    - 普通运行时省略的进度消息。
+
+    它还会把打印的所有内容写入已安装的 `fastapi_fastkit` 包中的 `logs/fastkit.log`（例如 `.venv/lib/python3.12/site-packages/fastapi_fastkit/logs/fastkit.log`）。如果该文件夹不可写，fastkit 会改用 `~/.fastapi-fastkit/logs/`，仍不可写时再使用系统临时目录。
+
+    默认值为 `--no-debug`。
 
 <!-- fastkit:generated cli -->
 
@@ -46,7 +57,11 @@ Commands:
 
 ## fastkit init
 
-根据级别、内置模板（`--template`）或已保存的配置（`--config`）创建项目。如果项目名称与项目的某个依赖同名，例如搭配 `--template fastapi-sqlmodel` 时使用 `sqlmodel`，它会拒绝这个名称，因为这样包管理器就不会安装那个包。[选择级别](../how-to/choose-a-level.md)和[自定义功能](../how-to/customise-features.md)演示了这些选项的实际用法。
+根据级别、内置模板（`--template`）或已保存的配置（`--config`）创建项目。
+
+如果项目名称与项目的某个依赖同名，例如搭配 `--template fastapi-sqlmodel` 时使用 `sqlmodel`，它会拒绝这个名称，因为这样包管理器就不会安装那个包。
+
+[选择级别](../how-to/choose-a-level.md)和[自定义功能](../how-to/customise-features.md)演示了这些选项的实际用法。
 
 <!-- fastkit:generated cli init -->
 
@@ -178,7 +193,11 @@ Packages
 
 ## fastkit addroute
 
-向项目添加一个资源（路由、schema、数据层和测试），并注册它的路由器。在 `single-file` 项目中，它还会创建路由所需的 `src/api`、`src/crud`、`src/schemas` 和 `src/core` 包。对于 `hello` 项目，它会拒绝执行，并提示你手动把端点添加到 `main.py` 中。[扩展应用](../learn/extend.md)会一步步演示这个命令。
+向项目添加一个资源（路由、schema、数据层和测试），并注册它的路由器。在 `single-file` 项目中，它还会创建路由所需的 `src/api`、`src/crud`、`src/schemas` 和 `src/core` 包。
+
+对于 `hello` 项目，它会拒绝执行，并提示你手动把端点添加到 `main.py` 中。
+
+[扩展应用](../learn/extend.md)会一步步演示这个命令。
 
 <!-- fastkit:generated cli addroute -->
 
@@ -274,7 +293,9 @@ Files to modify (2):
 
 ## fastkit runserver
 
-使用项目的 `.venv`，为当前目录中的项目启动 uvicorn。要运行的应用由 `pyproject.toml` 中 `[tool.fastapi-fastkit]` 块的 `app_module` 指定（参见[生成的项目](generated-projects.md#the-fastapi-fastkit-block)）。如果服务器因错误而停止，例如无法导入应用，会先显示 uvicorn 自己的消息，接着是 fastkit 输出的一行信息，然后 `runserver` 以服务器的退出状态码退出：
+使用项目的 `.venv`，为当前目录中的项目启动 uvicorn。要运行的应用由 `pyproject.toml` 中 `[tool.fastapi-fastkit]` 块的 `app_module` 指定（参见[生成的项目](generated-projects.md#the-fastapi-fastkit-block)）。
+
+如果服务器因错误而停止，例如无法导入应用，会先显示 uvicorn 自己的消息，接着是 fastkit 输出的一行信息：
 
 ```console
 $ fastkit runserver
@@ -285,6 +306,8 @@ ModuleNotFoundError: No module named 'not_a_module'
 │ why.                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
+
+`runserver` 会以服务器的退出状态码退出。
 
 <!-- fastkit:generated cli runserver -->
 
@@ -463,7 +486,9 @@ Deploying FastAPI project using 'fastapi-hello' template
 ...
 ```
 
-在终端中，如果缺少 `--project-name`，它会询问项目名称；如果没有指定 `-y`，它还会询问作者名称、作者邮箱和描述。[从 fastkit 1.x 升级](../how-to/upgrade-from-1x.md)列出了各项的替代方式。
+在终端中，如果缺少 `--project-name`，它会询问项目名称；如果没有指定 `-y`，它还会询问作者名称、作者邮箱和描述。
+
+[从 fastkit 1.x 升级](../how-to/upgrade-from-1x.md)列出了各项的替代方式。
 
 <!-- fastkit:generated cli startdemo -->
 

@@ -1,10 +1,19 @@
 # Guide de traduction
 
-La documentation est publiée en sept langues : anglais (`en`), coréen (`ko`), japonais (`ja`), chinois (`zh`), espagnol (`es`), français (`fr`) et allemand (`de`). Cette page explique ce qu'il faut traduire, ce qui reste en anglais, comment se traduisent les tableaux générés, les textes du catalogue et la page du générateur web, et comment les tests vérifient une traduction.
+La documentation est publiée en sept langues : anglais (`en`), coréen (`ko`), japonais (`ja`), chinois (`zh`), espagnol (`es`), français (`fr`) et allemand (`de`).
+
+Cette page explique :
+
+- ce qu'il faut traduire ;
+- ce qui reste en anglais ;
+- comment se traduisent les tableaux générés, les textes du catalogue et la page du générateur web ;
+- comment les tests vérifient une traduction.
 
 ## L'anglais est la source
 
-Chaque page est d'abord écrite en anglais, dans `docs/en/`. Chaque langue a la même page au même chemin sous `docs/<lang>/`, par exemple `docs/en/learn/generate.md` et `docs/ko/learn/generate.md`. Chaque page existe dans les sept langues ; quand vous ajoutez ou modifiez une page anglaise, les six traductions suivent dans la même pull request ou dans la suivante.
+Chaque page est d'abord écrite en anglais, dans `docs/en/`. Chaque langue a la même page au même chemin sous `docs/<lang>/`, par exemple `docs/en/learn/generate.md` et `docs/ko/learn/generate.md`.
+
+Chaque page existe dans les sept langues ; quand vous ajoutez ou modifiez une page anglaise, les six traductions suivent dans la même pull request ou dans la suivante.
 
 Quand une langue n'a pas de fichier pour une page, le site affiche la page anglaise dans le menu de cette langue. Considérez cette situation comme un manque à combler, et non comme l'état normal.
 
@@ -31,18 +40,37 @@ Certains tableaux sont générés à partir du catalogue et de la CLI. Dans la p
 <!-- /fastkit:generated -->
 ```
 
-Copiez les deux lignes de commentaire depuis la page anglaise, et ne traduisez ni ne modifiez jamais ce qui se trouve entre elles. Produisez ensuite les blocs de votre langue :
+1. Copiez les deux lignes de commentaire depuis la page anglaise, et ne traduisez ni ne modifiez jamais ce qui se trouve entre elles.
+2. Produisez les blocs de votre langue :
 
-```console
-$ python scripts/docs_blocks.py --lang ko
-$ python scripts/docs_blocks.py --check
-```
+    ```console
+    $ python scripts/docs_blocks.py --lang ko
+    $ python scripts/docs_blocks.py --check
+    ```
 
-Les blocs du catalogue (`levels`, `features`, `rules`, `package-managers`, `examples`, `concepts`) prennent leurs textes dans l'overlay du catalogue de la langue de la page, décrit ci-dessous. Les mots fixes des tableaux proviennent de la table `HEADINGS` en haut de `scripts/docs_blocks.py` : les en-têtes de colonnes, des phrases courtes comme `{when} needs {require}.`, ainsi que la ponctuation et les liaisons des listes (`separator`, `join_or`, `join_and`), afin qu'une langue comme le japonais puisse supprimer les espaces qui les entourent. Une langue traduite a besoin d'une entrée avec toutes les clés de `en` et les mêmes `{placeholders}` ; une langue sans entrée reçoit les mots anglais. Les blocs `cli` et les titres des vérifications du tableau `doctor-checks` restent en anglais, car ce sont les textes propres de la ligne de commande.
+Les blocs du catalogue (`levels`, `features`, `rules`, `package-managers`, `examples`, `concepts`) prennent leurs textes dans l'overlay du catalogue de la langue de la page, décrit ci-dessous.
+
+Les mots fixes des tableaux proviennent de la table `HEADINGS` en haut de `scripts/docs_blocks.py` :
+
+- les en-têtes de colonnes ;
+- des phrases courtes comme `{when} needs {require}.` ;
+- la ponctuation et les liaisons des listes (`separator`, `join_or`, `join_and`), afin qu'une langue comme le japonais puisse supprimer les espaces qui les entourent.
+
+Une langue traduite a besoin d'une entrée avec toutes les clés de `en` et les mêmes `{placeholders}` ; une langue sans entrée reçoit les mots anglais.
+
+Les blocs `cli` et les titres des vérifications du tableau `doctor-checks` restent en anglais, car ce sont les textes propres de la ligne de commande.
 
 ## Overlays du catalogue {#catalog-overlays}
 
-Les descriptions des niveaux, les libellés et résumés des fonctionnalités, les messages des règles, les titres des concepts et les textes des étapes suivantes proviennent du catalogue. Le texte anglais se trouve dans `src/fastapi_fastkit/catalog/catalog.toml` ; chaque langue a un overlay dans `src/fastapi_fastkit/catalog/i18n/<lang>.toml`, avec les mêmes clés :
+Ces textes proviennent du catalogue :
+
+- les descriptions des niveaux ;
+- les libellés et résumés des fonctionnalités ;
+- les messages des règles ;
+- les titres des concepts ;
+- les textes des étapes suivantes.
+
+Le texte anglais se trouve dans `src/fastapi_fastkit/catalog/catalog.toml`. Chaque langue a un overlay dans `src/fastapi_fastkit/catalog/i18n/<lang>.toml`, avec les mêmes clés :
 
 ```toml title="src/fastapi_fastkit/catalog/i18n/ko.toml"
 [levels."hello"]
@@ -50,7 +78,9 @@ label = "Hello"
 description = "main.py 하나에 엔드포인트 3개와 메모리 데이터가 들어 있고, 테스트도 함께 제공됩니다."
 ```
 
-Les overlays alimentent les blocs générés et la page du générateur web. Pour voir toutes les clés à traduire, affichez le squelette anglais :
+Les overlays alimentent les blocs générés et la page du générateur web.
+
+Pour voir toutes les clés à traduire, affichez le squelette anglais :
 
 ```console
 $ python -m fastapi_fastkit.catalog strings
@@ -78,7 +108,21 @@ Règles que vérifie `tests/test_catalog` :
 
 Conservez octet pour octet le front matter, la ligne `<div id="fastkit-generator" class="fkg" data-fkg-schema="1">`, chaque balise et la ligne `<script>`, et ne laissez aucune ligne vide à l'intérieur du `<div>`.
 
-Les textes propres à la page se trouvent dans `docs/js/web-generator-strings/<lang>.json` : un fichier plat `{"key": "text"}` en UTF-8, avec des fins de ligne LF et une indentation de deux espaces. Chaque fichier de langue a exactement les clés de `en.json`, dans le même ordre, et chaque texte conserve les noms des `{placeholder}` du texte anglais (`{name}`, `{package}`, `{max}`, `{count}`, `{filename}`, `{version}`, `{commit}`). Les textes ne contiennent pas de HTML. Ne traduisez pas `fastkit`, `fastkit init`, `--author`, `--author-email`, `git config`, `Pyodide`, `MPL-2.0`, `PyPI`, `PowerShell`, `Ctrl+C` / `⌘C`, l'exemple `orjson, httpx>=0.28` ni `(_)` / `(-)`. `tests/test_docs/test_web_generator_page.py` vérifie les clés et les placeholders.
+Les textes propres à la page se trouvent dans `docs/js/web-generator-strings/<lang>.json` : un fichier plat `{"key": "text"}` en UTF-8, avec des fins de ligne LF et une indentation de deux espaces. Chaque fichier de langue suit ces règles :
+
+- Il a exactement les clés de `en.json`, dans le même ordre.
+- Chaque texte conserve les noms des `{placeholder}` du texte anglais (`{name}`, `{package}`, `{max}`, `{count}`, `{filename}`, `{version}`, `{commit}`).
+- Les textes ne contiennent pas de HTML.
+
+Ne traduisez pas :
+
+- `fastkit`, `fastkit init`, `--author`, `--author-email` et `git config` ;
+- `Pyodide`, `MPL-2.0`, `PyPI` et `PowerShell` ;
+- `Ctrl+C` / `⌘C` ;
+- l'exemple `orjson, httpx>=0.28` ;
+- `(_)` / `(-)`.
+
+`tests/test_docs/test_web_generator_page.py` vérifie les clés et les placeholders.
 
 ## Libellés de navigation
 
@@ -94,11 +138,15 @@ Les libellés du menu proviennent de `nav` dans `mkdocs.yml`. Chaque langue list
             Start: 시작하기
 ```
 
-Un libellé qui n'est pas listé reste en anglais ; une langue traduite liste donc chaque libellé de section et de page de la `nav`, ce que vérifie `tests/test_docs/test_locale_parity.py`. Quand la `nav` anglaise reçoit un nouveau libellé, ajoutez-le à chaque langue traduite. Conservez les fins de ligne de `mkdocs.yml` telles qu'elles sont.
+Un libellé qui n'est pas listé reste en anglais ; une langue traduite liste donc chaque libellé de section et de page de la `nav`, ce que vérifie `tests/test_docs/test_locale_parity.py`.
+
+Quand la `nav` anglaise reçoit un nouveau libellé, ajoutez-le à chaque langue traduite. Conservez les fins de ligne de `mkdocs.yml` telles qu'elles sont.
 
 ## Traduction automatique
 
-`scripts/translate.py` envoie des pages anglaises à l'API d'OpenAI et écrit le résultat dans `docs/<lang>/`, au même chemin. Une autre API compatible avec OpenAI fonctionne aussi : passez son adresse avec `--api-base-url`. Le script a besoin du groupe de dépendances `translation` (`pdm install -G translation`) et d'une clé d'API dans `--api-key` ou `TRANSLATION_API_KEY`.
+`scripts/translate.py` envoie des pages anglaises à l'API d'OpenAI et écrit le résultat dans `docs/<lang>/`, au même chemin. Une autre API compatible avec OpenAI fonctionne aussi : passez son adresse avec `--api-base-url`.
+
+Le script a besoin du groupe de dépendances `translation` (`pdm install -G translation`) et d'une clé d'API dans `--api-key` ou `TRANSLATION_API_KEY`.
 
 ```console
 $ python scripts/translate.py --help
@@ -124,7 +172,9 @@ Utilisez-le avec prudence :
 
 ## Traduire une langue
 
-Une langue est soit en attente, avec ses anciennes pages 1.x encore en place, soit traduite. Les langues en attente sont listées dans `PENDING_LOCALES` dans `tests/test_docs/docs_support.py`. La pull request qui traduit une langue :
+Une langue est soit en attente, avec ses anciennes pages 1.x encore en place, soit traduite. Les langues en attente sont listées dans `PENDING_LOCALES` dans `tests/test_docs/docs_support.py`.
+
+La pull request qui traduit une langue :
 
 1. Traduit chaque page de `docs/en/` dans `docs/<lang>/` au même chemin, y compris le texte alternatif de chaque image.
 2. Supprime les pages de `docs/<lang>/` qui n'ont pas de page anglaise. Leurs anciennes adresses redirigent vers les nouvelles pages.
@@ -146,8 +196,15 @@ Pour chaque langue qui n'est pas en attente, `tests/test_docs/test_locale_parity
 - les mêmes blocs générés dans le même ordre, produits pour la langue, et le même front matter ;
 - les mêmes blocs de code, au contenu identique ;
 - les mêmes niveaux de titres dans le même ordre, les mêmes identifiants de titres, ainsi que les mêmes encadrés et onglets (`!!!`, `???`, `===`) avec leurs types ;
+- le même nombre de paragraphes et d'éléments de liste sur la page, et des tableaux avec les mêmes lignes et le même nombre de cellules dans chaque ligne ;
 - les mêmes images dans le même ordre, chacune avec un texte alternatif, et les mêmes cibles de liens ;
 - chaque lien vers un `#fragment` atteint un titre de la page de cette langue ;
 - un texte traduit : une page qui reprend le texte anglais échoue, tout comme une phrase de quatre mots ou plus laissée en anglais (hors tableaux).
 
-Le build strict échoue sur un lien vers une page qui n'existe ni dans votre langue ni en anglais. Ouvrez les pages construites de votre langue et vérifiez les libellés du menu, les tableaux générés et la page du générateur web.
+Le build strict échoue sur un lien vers une page qui n'existe ni dans votre langue ni en anglais.
+
+Ouvrez les pages construites de votre langue et vérifiez :
+
+- les libellés du menu ;
+- les tableaux générés ;
+- la page du générateur web.

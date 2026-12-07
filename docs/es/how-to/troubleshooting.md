@@ -9,7 +9,13 @@ $ fastkit --version
 bash: fastkit: command not found
 ```
 
-La shell no encuentra el comando `fastkit`. O bien el entorno virtual en el que instalaste fastkit no está activo, o bien la carpeta en la que `uv tool install` pone los comandos no está en tu `PATH` (`uv tool update-shell` la añade). Activa el entorno (`source .venv/bin/activate`; en Windows, `.venv\Scripts\activate`); después, `fastkit --version` muestra `fastapi-fastkit, version 2.0.0`. `python -m fastapi_fastkit` ejecuta el mismo comando con el Python del entorno activo. Consulta [Instalación](../start/installation.md).
+La shell no encuentra el comando `fastkit`. O bien el entorno virtual en el que instalaste fastkit no está activo, o bien la carpeta en la que `uv tool install` pone los comandos no está en tu `PATH` (`uv tool update-shell` la añade).
+
+Activa el entorno (`source .venv/bin/activate`; en Windows, `.venv\Scripts\activate`). Después, `fastkit --version` muestra `fastapi-fastkit, version 2.0.0`.
+
+`python -m fastapi_fastkit` ejecuta el mismo comando con el Python del entorno activo.
+
+Consulta [Instalación](../start/installation.md).
 
 ## El proyecto ya existe
 
@@ -20,10 +26,12 @@ $ fastkit init --name hello --no-venv -y
 ╰───────────────────────────────────────╯
 ```
 
-`init` nunca escribe en una carpeta existente salvo que se lo pidas. Normalmente basta con usar otro nombre. Haz un commit o una copia de seguridad de tu trabajo antes de probar cualquiera de las otras dos vías:
+`init` nunca escribe en una carpeta existente salvo que se lo pidas. Normalmente basta con usar otro nombre.
+
+Haz un commit o una copia de seguridad de tu trabajo antes de probar cualquiera de las otras dos vías:
 
 - `fastkit deleteproject hello` borra la carpeta `hello` completa después de que lo confirmes.
-- `--in-place` escribe el proyecto en la carpeta actual. Conserva los archivos que la plantilla no incluye y sobrescribe los que sí incluye (como `README.md`); en una terminal, los enumera y pregunta antes, y con `-y` los sobrescribe sin preguntar.
+- `--in-place` escribe el proyecto en la carpeta actual. Conserva los archivos que la plantilla no incluye y sobrescribe los que sí incluye (como `README.md`). En una terminal, los enumera y pregunta antes, y con `-y` los sobrescribe sin preguntar.
 
 ## Una plantilla no existe
 
@@ -40,7 +48,9 @@ Las plantillas eliminadas en fastkit 2.0 se notifican de la misma forma; [Actual
 
 ## `runserver` no encuentra ningún entorno virtual
 
-Un proyecto creado con `--no-venv`, o recién clonado, no tiene `.venv`. `fastkit runserver` muestra los comandos que lo crean con el gestor de paquetes del proyecto; ejecútalos y vuelve a ejecutar `fastkit runserver`:
+Un proyecto creado con `--no-venv`, o recién clonado, no tiene `.venv`.
+
+`fastkit runserver` muestra los comandos que lo crean con el gestor de paquetes del proyecto. Ejecútalos y vuelve a ejecutar `fastkit runserver`:
 
 ```console
 $ fastkit runserver
@@ -56,7 +66,9 @@ Do you want to continue with the current Python instead? [y/N]: n
 
 ## uv no está instalado
 
-fastkit usa uv si está instalado y pip en caso contrario. Si uv no está instalado, la fila «Package manager» del resumen muestra `pip (uv is not installed)`, y tanto el panel «Next steps» como `README.md` muestran comandos de pip. El proyecto funciona con pip. Para usar uv, [instala uv](https://docs.astral.sh/uv/) y vuelve a crear el proyecto, o pasa `--package-manager`.
+fastkit usa uv si está instalado y pip en caso contrario. Si uv no está instalado, la fila «Package manager» del resumen muestra `pip (uv is not installed)`, y tanto el panel «Next steps» como `README.md` muestran comandos de pip. El proyecto funciona con pip.
+
+Para usar uv, [instala uv](https://docs.astral.sh/uv/) y vuelve a crear el proyecto, o pasa `--package-manager`.
 
 ## La versión de Poetry es anterior a la 2.0
 
@@ -91,7 +103,9 @@ ERROR:    [Errno 48] Address already in use
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
 
-Detén el otro servidor o elige un puerto libre con `--port`. El número de error varía según el sistema.
+Detén el otro servidor o elige un puerto libre con `--port`.
+
+El número de error varía según el sistema.
 
 ## El nombre del proyecto es también el de una dependencia
 

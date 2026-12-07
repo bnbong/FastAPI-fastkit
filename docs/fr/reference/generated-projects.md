@@ -1,6 +1,14 @@
 # Projets générés
 
-Cette page décrit ce que partagent tous les projets que crée `fastkit init` : l'API HTTP qu'ils servent, leurs paramètres, leurs fichiers de dépendances, le bloc de métadonnées que lisent les autres commandes `fastkit` et les commentaires que fastkit laisse dans le code. La page [Niveaux et fonctionnalités](levels-and-features.md) indique où chaque niveau place ses fichiers.
+Cette page décrit ce que partagent tous les projets que crée `fastkit init` :
+
+- l'API HTTP qu'ils servent ;
+- leurs paramètres ;
+- leurs fichiers de dépendances ;
+- le bloc de métadonnées que lisent les autres commandes `fastkit` ;
+- les commentaires que fastkit laisse dans le code.
+
+La page [Niveaux et fonctionnalités](levels-and-features.md) indique où chaque niveau place ses fichiers.
 
 ## API HTTP {#http-api}
 
@@ -28,13 +36,26 @@ Les règles qui sous-tendent ce tableau :
 - Lorsque l'article n'existe pas, la réponse est un 404 avec `{"detail": "Item not found"}`. Chaque réponse 401 porte un en-tête `WWW-Authenticate`.
 - Les corps des requêtes et des réponses utilisent les schémas `ItemCreate` (`POST`, `PUT`), `ItemUpdate` (`PATCH`) et `ItemRead` (réponses). La réponse de liste est de type `Page[ItemRead]`.
 
-Les champs d'un article varient selon le niveau. Les articles de `layered` ont les champs `name`, `description`, `price` et `category` ; ceux de `domain` et de `production` ont `name`, `price` et `in_stock`. `production` ajoute `POST /api/v1/auth/register`, `POST /api/v1/auth/token` (données de formulaire), `GET /api/v1/users/me` et `GET /api/v1/users/{user_id}`.
+Les champs d'un article varient selon le niveau. Les articles de `layered` ont les champs `name`, `description`, `price` et `category` ; ceux de `domain` et de `production` ont `name`, `price` et `in_stock`.
+
+`production` ajoute :
+
+- `POST /api/v1/auth/register` ;
+- `POST /api/v1/auth/token` (données de formulaire) ;
+- `GET /api/v1/users/me` ;
+- `GET /api/v1/users/{user_id}`.
 
 Deux niveaux sont plus petits. `hello` sert `GET /`, `POST /items` (201, sans en-tête `Location`) et `GET /items/{item_id}` (404 si l'article n'existe pas) depuis un seul `main.py`, sans préfixe et sans `/health`. `single-file` sert `GET /` et `GET /health` jusqu'à ce que vous ajoutiez des routes.
 
 ## Paramètres
 
-Chaque niveau, sauf `hello`, possède un seul module de paramètres, construit avec pydantic-settings : `src/main.py` ou `src/core/config.py` avec `single-file`, `src/core/config.py` avec `layered` et `src/app/core/config.py` avec `domain` et `production`. Ce module lit d'abord les variables d'environnement, puis `.env`.
+Chaque niveau, sauf `hello`, possède un seul module de paramètres, construit avec pydantic-settings :
+
+- `src/main.py` ou `src/core/config.py` avec `single-file` ;
+- `src/core/config.py` avec `layered` ;
+- `src/app/core/config.py` avec `domain` et `production`.
+
+Ce module lit d'abord les variables d'environnement, puis `.env`.
 
 - `.env.example` est la copie que vous pouvez partager, avec des valeurs fictives et un commentaire pour chaque paramètre.
 - `.env` est créé par fastkit à partir de `.env.example`, avec une `SECRET_KEY` unique. `.gitignore` exclut `.env` et `.env.*` de git, mais y laisse entrer `.env.example`.
@@ -63,7 +84,14 @@ Chaque projet déclare ses dépendances sous deux formes, si bien qu'il fonction
 
 ## Paramètres des tests et des outils
 
-Tous les paramètres des outils se trouvent dans `pyproject.toml` ; il n'y a ni `pytest.ini` ni `setup.cfg`. `[tool.pytest.ini_options]` configure pytest à tous les niveaux. À partir de `single-file`, grâce à `[tool.coverage.run]` et `[tool.coverage.report]`, `pytest --cov` mesure le code de `src/` et liste les lignes que les tests n'ont jamais exécutées ; `[tool.black]`, `[tool.isort]`, `[tool.mypy]` et `[tool.ruff]` configurent les outils de lint. Dans un projet `layered` :
+Tous les paramètres des outils se trouvent dans `pyproject.toml` ; il n'y a ni `pytest.ini` ni `setup.cfg`. `[tool.pytest.ini_options]` configure pytest à tous les niveaux.
+
+À partir de `single-file` :
+
+- grâce à `[tool.coverage.run]` et `[tool.coverage.report]`, `pytest --cov` mesure le code de `src/` et liste les lignes que les tests n'ont jamais exécutées ;
+- `[tool.black]`, `[tool.isort]`, `[tool.mypy]` et `[tool.ruff]` configurent les outils de lint.
+
+Dans un projet `layered` :
 
 ```console
 $ uv run pytest --cov -q
@@ -99,11 +127,19 @@ features = ["database:PostgreSQL", "authentication:JWT", "testing:Coverage", "mi
 | `app_module` | L'application que sert `fastkit runserver` (`main:app` avec `hello`, `src.main:app` avec `single-file` et `layered`). |
 | `features` | Les options sélectionnées, sous la forme `axis:option` ; vide si aucune fonctionnalité n'a été sélectionnée. |
 
-La `description` de la section `[project]` commence elle aussi par `[FastAPI-fastkit templated]`. Conservez le bloc de métadonnées lorsque vous modifiez `pyproject.toml` : sans lui, `fastkit doctor` a besoin de `--force` et ignore les vérifications qui s'en servent.
+La `description` de la section `[project]` commence elle aussi par `[FastAPI-fastkit templated]`.
+
+Conservez le bloc de métadonnées lorsque vous modifiez `pyproject.toml` : sans lui, `fastkit doctor` a besoin de `--force` et ignore les vérifications qui s'en servent.
 
 ## La liste « Next steps » dans README.md
 
-Chaque `README.md` généré contient, entre deux lignes de commentaire, les étapes « Next steps » que `fastkit init` affiche à la fin, rédigées pour un projet que l'on vient de cloner (pas de `cd`, une étape qui crée l'environnement, uvicorn pour démarrer le serveur) :
+Chaque `README.md` généré contient les étapes « Next steps » que `fastkit init` affiche à la fin, rédigées pour un projet que l'on vient de cloner :
+
+- pas de `cd` ;
+- une étape qui crée l'environnement ;
+- uvicorn pour démarrer le serveur.
+
+Ces étapes « Next steps » se trouvent entre deux lignes de commentaire :
 
 ```markdown
 <!-- fastkit:next-steps:start -->
@@ -112,17 +148,26 @@ Chaque `README.md` généré contient, entre deux lignes de commentaire, les ét
 <!-- fastkit:next-steps:end -->
 ```
 
-Lorsque vous sélectionnez des fonctionnalités, le bloc contient aussi une section « Selected features » avec un titre par option (par exemple `### Database: PostgreSQL`) : ce que l'option ajoute, ses fichiers, ses paramètres et un lien vers la documentation. Le texte situé en dehors des deux lignes de commentaire vous appartient ; lorsque fastkit réécrit le README, il remplace uniquement ce qui se trouve entre elles.
+Lorsque vous sélectionnez des fonctionnalités, le bloc contient aussi une section « Selected features » avec un titre par option (par exemple `### Database: PostgreSQL`) :
+
+- ce que l'option ajoute ;
+- ses fichiers ;
+- ses paramètres ;
+- un lien vers la documentation.
+
+Le texte situé en dehors des deux lignes de commentaire vous appartient ; lorsque fastkit réécrit le README, il remplace uniquement ce qui se trouve entre elles.
 
 ## Commentaires de concept
 
-Dans un projet créé à partir d'un niveau, le code du template et le code qu'ajoutent les fonctionnalités expliquent chaque construction FastAPI à l'endroit où elle apparaît pour la première fois, avec un commentaire de deux lignes : une phrase, puis l'adresse de la page de la documentation FastAPI qui la traite. Les templates d'exemple ne contiennent pas ces commentaires ; le guide pratique consacré aux projets d'exemple liste les concepts que chacun d'eux illustre.
+Dans un projet créé à partir d'un niveau, le code du template et le code qu'ajoutent les fonctionnalités expliquent chaque construction FastAPI à l'endroit où elle apparaît pour la première fois, avec un commentaire de deux lignes : une phrase, puis l'adresse de la page de la documentation FastAPI qui la traite.
 
 ```python title="src/main.py"
 # `app` is the FastAPI application that uvicorn serves: `uvicorn src.main:app`.
 # https://fastapi.tiangolo.com/tutorial/first-steps/
 app = FastAPI(
 ```
+
+Les templates d'exemple ne contiennent pas ces commentaires ; le guide pratique consacré aux projets d'exemple liste les concepts que chacun d'eux illustre.
 
 Un projet contient au plus un commentaire par concept, et les adresses proviennent de la liste [Concepts FastAPI](levels-and-features.md#fastapi-concepts). Le code qu'écrit `fastkit addroute` ne contient aucun commentaire de concept.
 
@@ -142,4 +187,8 @@ api_router.include_router(items_router.router)
 # fastkit:routes
 ```
 
-`fastkit init` ajoute à ces lignes les imports et les enregistrements de routeurs des fonctionnalités sélectionnées, et `fastkit addroute` y ajoute ceux d'une nouvelle ressource. Laissez ces deux lignes en place lorsque vous modifiez ces fichiers. Dans un projet `single-file`, `src/main.py` contient aussi `# fastkit:settings-start` et `# fastkit:settings-end` autour des paramètres, que fastkit déplace vers `src/core/config.py` lorsqu'un module généré en a besoin.
+`fastkit init` ajoute à ces lignes les imports et les enregistrements de routeurs des fonctionnalités sélectionnées, et `fastkit addroute` y ajoute ceux d'une nouvelle ressource.
+
+Laissez ces deux lignes en place lorsque vous modifiez ces fichiers.
+
+Dans un projet `single-file`, `src/main.py` contient aussi `# fastkit:settings-start` et `# fastkit:settings-end` autour des paramètres, que fastkit déplace vers `src/core/config.py` lorsqu'un module généré en a besoin.

@@ -1,13 +1,24 @@
 # CLI リファレンス
 
-このページでは、`fastkit` のすべてのコマンドとそのオプションを紹介します。以下のブロックにあるヘルプテキストは `fastkit <command> --help` の出力なので、常にインストールされているバージョンと一致します。コマンドを順を追って試したい場合は、[「学ぶ」コース](../learn/generate.md)から始めてください。
+このページでは、`fastkit` のすべてのコマンドとそのオプションを紹介します。以下のブロックにあるヘルプテキストは `fastkit <command> --help` の出力なので、常にインストールされているバージョンと一致します。
+
+コマンドを順を追って試したい場合は、[「学ぶ」コース](../learn/generate.md)から始めてください。
 
 ## グローバルオプション
 
 グローバルオプションは、`fastkit --debug init` のようにコマンド名の前に置きます。
 
 - `--version` は、インストールされているバージョン(`fastapi-fastkit, version 2.0.0`)を表示して終了します。
-- `--debug` は、fastkit が行う処理を 1 ステップずつ表示します。警告、呼び出されたときのコマンドライン、そして `DEBUG` 行と `INFO` 行を出力します。たとえば、コピーするテンプレートファイルごとの行(`DEBUG    Copied ... to ...`)や、コピーしたファイルに加える変更ごとの行(`INFO     Injected metadata into pyproject.toml`)が表示され、通常の実行では省略される進捗メッセージも一緒に表示されます。また、表示した内容をすべて、インストールされた `fastapi_fastkit` パッケージ内の `logs/fastkit.log` に書き込みます(例: `.venv/lib/python3.12/site-packages/fastapi_fastkit/logs/fastkit.log`)。このフォルダーに書き込めない場合は `~/.fastapi-fastkit/logs/` を使い、そこにも書き込めなければシステムの一時ディレクトリを使います。既定値は `--no-debug` です。
+- `--debug` は、fastkit が行う処理を 1 ステップずつ表示します。出力するのは次の内容です。
+
+    - 警告
+    - 呼び出されたときのコマンドライン
+    - コピーするテンプレートファイルごとの行(`DEBUG    Copied ... to ...`)や、コピーしたファイルに加える変更ごとの行(`INFO     Injected metadata into pyproject.toml`)などの `DEBUG` 行と `INFO` 行
+    - 通常の実行では省略される進捗メッセージ
+
+    また、表示した内容をすべて、インストールされた `fastapi_fastkit` パッケージ内の `logs/fastkit.log` に書き込みます(例: `.venv/lib/python3.12/site-packages/fastapi_fastkit/logs/fastkit.log`)。このフォルダーに書き込めない場合は `~/.fastapi-fastkit/logs/` を使い、そこにも書き込めなければシステムの一時ディレクトリを使います。
+
+    既定値は `--no-debug` です。
 
 <!-- fastkit:generated cli -->
 
@@ -46,7 +57,11 @@ Commands:
 
 ## fastkit init
 
-レベル、同梱のテンプレート(`--template`)、保存した設定(`--config`)のいずれかからプロジェクトを作成します。プロジェクトの依存関係と同じ名前のプロジェクト名は受け付けません。たとえば `--template fastapi-sqlmodel` で `sqlmodel` という名前を付けると、パッケージマネージャーがそのパッケージをインストールしなくなるためです。オプションの使い方は、[レベルを選ぶ](../how-to/choose-a-level.md)と[機能をカスタマイズする](../how-to/customise-features.md)で紹介しています。
+レベル、同梱のテンプレート(`--template`)、保存した設定(`--config`)のいずれかからプロジェクトを作成します。
+
+プロジェクトの依存関係と同じ名前のプロジェクト名は受け付けません。たとえば `--template fastapi-sqlmodel` で `sqlmodel` という名前を付けると、パッケージマネージャーがそのパッケージをインストールしなくなるためです。
+
+オプションの使い方は、[レベルを選ぶ](../how-to/choose-a-level.md)と[機能をカスタマイズする](../how-to/customise-features.md)で紹介しています。
 
 <!-- fastkit:generated cli init -->
 
@@ -178,7 +193,11 @@ Packages
 
 ## fastkit addroute
 
-プロジェクトにリソース(ルート、スキーマ、データ層、テスト)を追加し、そのルーターを登録します。`single-file` プロジェクトでは、ルートに必要な `src/api`、`src/crud`、`src/schemas`、`src/core` パッケージも作成します。`hello` プロジェクトでは実行を拒否し、エンドポイントを `main.py` に手作業で追加するよう案内します。手順は[アプリを拡張する](../learn/extend.md)で順を追って説明しています。
+プロジェクトにリソース(ルート、スキーマ、データ層、テスト)を追加し、そのルーターを登録します。`single-file` プロジェクトでは、ルートに必要な `src/api`、`src/crud`、`src/schemas`、`src/core` パッケージも作成します。
+
+`hello` プロジェクトでは実行を拒否し、エンドポイントを `main.py` に手作業で追加するよう案内します。
+
+手順は[アプリを拡張する](../learn/extend.md)で順を追って説明しています。
 
 <!-- fastkit:generated cli addroute -->
 
@@ -274,7 +293,9 @@ Files to modify (2):
 
 ## fastkit runserver
 
-現在のディレクトリにあるプロジェクトを、そのプロジェクトの `.venv` を使って uvicorn で起動します。起動するアプリケーションは、`pyproject.toml` の `[tool.fastapi-fastkit]` ブロックにある `app_module` で決まります([生成されるプロジェクト](generated-projects.md#the-fastapi-fastkit-block)を参照)。アプリケーションをインポートできないなどの理由でサーバーがエラーで停止した場合は、まず uvicorn 自身のメッセージが表示され、続いて fastkit のメッセージが 1 行表示されます。そして `runserver` は、サーバーの終了ステータスで終了します。
+現在のディレクトリにあるプロジェクトを、そのプロジェクトの `.venv` を使って uvicorn で起動します。起動するアプリケーションは、`pyproject.toml` の `[tool.fastapi-fastkit]` ブロックにある `app_module` で決まります([生成されるプロジェクト](generated-projects.md#the-fastapi-fastkit-block)を参照)。
+
+アプリケーションをインポートできないなどの理由でサーバーがエラーで停止した場合は、まず uvicorn 自身のメッセージが表示され、続いて fastkit のメッセージが 1 行表示されます。
 
 ```console
 $ fastkit runserver
@@ -285,6 +306,8 @@ ModuleNotFoundError: No module named 'not_a_module'
 │ why.                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
+
+`runserver` は、サーバーの終了ステータスで終了します。
 
 <!-- fastkit:generated cli runserver -->
 
@@ -463,7 +486,9 @@ Deploying FastAPI project using 'fastapi-hello' template
 ...
 ```
 
-ターミナルで実行した場合、`--project-name` を指定していなければプロジェクト名を尋ねます。`-y` を付けていなければ、作成者名、作成者のメールアドレス、説明も尋ねます。置き換え先のコマンドは[fastkit 1.x からアップグレードする](../how-to/upgrade-from-1x.md)にまとめています。
+ターミナルで実行した場合、`--project-name` を指定していなければプロジェクト名を尋ねます。`-y` を付けていなければ、作成者名、作成者のメールアドレス、説明も尋ねます。
+
+置き換え先のコマンドは[fastkit 1.x からアップグレードする](../how-to/upgrade-from-1x.md)にまとめています。
 
 <!-- fastkit:generated cli startdemo -->
 

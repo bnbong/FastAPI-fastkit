@@ -66,7 +66,9 @@ La page [Projets générés](../reference/generated-projects.md) décrit ce que 
 
 ## Monter de niveau plus tard
 
-fastkit ne convertit pas un projet vers un autre niveau. Quand vous voulez plus de structure, créez un nouveau projet au niveau suivant et déplacez-y votre code. Le panneau « Next steps » de chaque niveau indique la commande à utiliser, par exemple dans un projet `hello` :
+fastkit ne convertit pas un projet vers un autre niveau. Quand vous voulez plus de structure, créez un nouveau projet au niveau suivant et déplacez-y votre code.
+
+Le panneau « Next steps » de chaque niveau indique la commande à utiliser, par exemple dans un projet `hello` :
 
 ```console
 ...

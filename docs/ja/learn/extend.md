@@ -1,10 +1,19 @@
 # アプリを拡張する
 
-このページでは、`shop` に `/users` リソースを追加します。最初は 1 つの `main.py` に手作業で追加し、次に `layered` レベルのプロジェクトで `fastkit addroute` を使って追加します。FastAPI がアプリケーションをルーター(`APIRouter` と `include_router`)に分割する方法、依存関係(`Depends`)がエンドポイントにオブジェクトを渡す仕組み、設定が環境変数や `.env` から読み込まれる仕組み、そして CORS ミドルウェアの役割を学びます。
+このページでは、`shop` に `/users` リソースを追加します。最初は 1 つの `main.py` に手作業で追加し、次に `layered` レベルのプロジェクトで `fastkit addroute` を使って追加します。
+
+このページでは、次のことを学びます。
+
+- FastAPI がアプリケーションをルーター(`APIRouter` と `include_router`)に分割する方法
+- 依存関係(`Depends`)がエンドポイントにオブジェクトを渡す仕組み
+- 設定が環境変数や `.env` から読み込まれる仕組み
+- CORS ミドルウェアの役割
 
 ## /users を手作業で追加する
 
-エンドポイントを追加するいちばん手早い方法は、動いているエンドポイントをコピーすることです。[アプリを生成する](generate.md)で作成した `hello` プロジェクトで、`Item` モデルと 2 つのアイテム用エンドポイントを `main.py` の末尾にコピーし、ユーザー用に名前を変えます。
+エンドポイントを追加するいちばん手早い方法は、動いているエンドポイントをコピーすることです。
+
+[アプリを生成する](generate.md)で作成した `hello` プロジェクトで、`Item` モデルと 2 つのアイテム用エンドポイントを `main.py` の末尾にコピーし、ユーザー用に名前を変えます。
 
 ```python title="main.py"
 class User(BaseModel):
@@ -33,29 +42,35 @@ async def read_user(user_id: int) -> StoredUser:
     return users[user_id]
 ```
 
-`tests/test_main.py` では、import 文を `from main import app, items, users` に変え、`empty_store` フィクスチャの中にある各 `items.clear()` の後に `users.clear()` を加えます。そして、末尾に 2 つのテストを追加します。
+`tests/test_main.py` では、次の作業をします。
 
-```python title="tests/test_main.py"
-ADA = {"name": "Ada", "email": "ada@example.com"}
+1. import 文を `from main import app, items, users` に変えます。
+2. `empty_store` フィクスチャの中にある各 `items.clear()` の後に `users.clear()` を加えます。
+3. 末尾に 2 つのテストを追加します。
 
-
-def test_create_user_returns_it_with_a_new_id() -> None:
-    response = client.post("/users", json=ADA)
-    assert response.status_code == 201
-    assert response.json() == {**ADA, "id": 1}
+    ```python title="tests/test_main.py"
+    ADA = {"name": "Ada", "email": "ada@example.com"}
 
 
-def test_read_user_that_does_not_exist() -> None:
-    response = client.get("/users/42")
-    assert response.status_code == 404
-    assert response.json() == {"detail": "User not found"}
-```
+    def test_create_user_returns_it_with_a_new_id() -> None:
+        response = client.post("/users", json=ADA)
+        assert response.status_code == 201
+        assert response.json() == {**ADA, "id": 1}
 
-```console
-$ uv run pytest -q
-............                                                             [100%]
-12 passed in 0.31s
-```
+
+    def test_read_user_that_does_not_exist() -> None:
+        response = client.get("/users/42")
+        assert response.status_code == 404
+        assert response.json() == {"detail": "User not found"}
+    ```
+
+4. テストを実行します。
+
+    ```console
+    $ uv run pytest -q
+    ............                                                             [100%]
+    12 passed in 0.31s
+    ```
 
 ## 1 ファイルでは足りなくなったら
 
@@ -72,7 +87,14 @@ $ fastkit addroute users .
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
 
-`layered` レベルでは、アプリケーションがルート、データアクセス(`crud`)、スキーマ、コア設定の各パッケージに分かれています。fastkit はプロジェクトを別のレベルに変換しないので、`hello` プロジェクトのフォルダーの外に新しいプロジェクトを作成してください(`shop` フォルダーがまだ存在しない場所である必要があります)。`-y` を付けると、質問せずにすべての既定値を受け入れます。
+`layered` レベルでは、アプリケーションが次のパッケージに分かれています。
+
+- ルート
+- データアクセス(`crud`)
+- スキーマ
+- コア設定
+
+fastkit はプロジェクトを別のレベルに変換しないので、`hello` プロジェクトのフォルダーの外に新しいプロジェクトを作成してください(`shop` フォルダーがまだ存在しない場所である必要があります)。`-y` を付けると、質問せずにすべての既定値を受け入れます。
 
 ```console
 $ fastkit init --level layered --name shop -y
@@ -94,7 +116,11 @@ src/schemas/items.py
 
 ## ルーターと依存関係
 
-`APIRouter` は、専用のモジュールに書くパスオペレーションのまとまりで、`@app.get(...)` の代わりに `@router.get(...)` を使います。`src/api/routes/items.py` は `APIRouter(prefix="/items", tags=["items"])` でルーターを作成しており、このプレフィックスとタグはそのルーターのすべてのエンドポイントに適用されます。`include_router` は、あるルーターのエンドポイントを別のルーターやアプリに追加します。`src/api/api.py` は、各リソースのルーターを 1 つにまとめます。
+`APIRouter` は、専用のモジュールに書くパスオペレーションのまとまりで、`@app.get(...)` の代わりに `@router.get(...)` を使います。
+
+`src/api/routes/items.py` は `APIRouter(prefix="/items", tags=["items"])` でルーターを作成します。このプレフィックスとタグは、そのルーターのすべてのエンドポイントに適用されます。
+
+`include_router` は、あるルーターのエンドポイントを別のルーターやアプリに追加します。`src/api/api.py` は、各リソースのルーターを 1 つにまとめます。
 
 ```python title="src/api/api.py"
 # One APIRouter collects the routers of every module; main.py mounts it once.
@@ -104,9 +130,14 @@ api_router.include_router(items.router)
 # fastkit:routes
 ```
 
-続いて `src/main.py` が、`app.include_router(api_router, prefix=settings.API_V1_PREFIX)` でこのルーターを一度だけ組み込みます。両方のファイルにある `# fastkit:imports` と `# fastkit:routes` のコメントは、`fastkit addroute` が行を追加する位置を示す目印なので、消さずに残してください。
+続いて `src/main.py` が、`app.include_router(api_router, prefix=settings.API_V1_PREFIX)` でこのルーターを一度だけ組み込みます。
 
-依存関係とは、エンドポイントより先に FastAPI が呼び出す関数で、その戻り値がエンドポイントに渡されます。依存関係は `Depends(...)` で宣言します。`Annotated` で別名を付けておくと、どのエンドポイントからでも再利用できます。
+!!! note "目印のコメントは残す"
+    両方のファイルにある `# fastkit:imports` と `# fastkit:routes` のコメントは、`fastkit addroute` が行を追加する位置を示す目印です。消さずに残してください。
+
+依存関係とは、エンドポイントより先に FastAPI が呼び出す関数です。その戻り値がエンドポイントに渡されます。
+
+依存関係は `Depends(...)` で宣言します。`Annotated` で別名を付けておくと、どのエンドポイントからでも再利用できます。
 
 ```python title="src/api/deps.py"
 def get_item_store() -> ItemStore:
@@ -116,7 +147,9 @@ def get_item_store() -> ItemStore:
 ItemStoreDep = Annotated[ItemStore, Depends(get_item_store)]
 ```
 
-アイテム用の各エンドポイントは、`def get_item(item_id: int, store: ItemStoreDep) -> ItemRead` のように `store: ItemStoreDep` を宣言しています。ストアを自分で作成するエンドポイントは 1 つもないので、テストでは `get_item_store` を独自のストアに置き換えられます(その方法は[アプリをテストする](test.md)で説明します)。
+アイテム用の各エンドポイントは、`def get_item(item_id: int, store: ItemStoreDep) -> ItemRead` のように `store: ItemStoreDep` を宣言しています。
+
+ストアを自分で作成するエンドポイントは 1 つもないので、テストでは `get_item_store` を独自のストアに置き換えられます(その方法は[アプリをテストする](test.md)で説明します)。
 
 ## 設定と CORS
 
@@ -131,7 +164,14 @@ class Settings(BaseSettings):
     )
 ```
 
-fastkit は、固有の `SECRET_KEY` を入れた `.env` を書き出しました。`.env` は Git の管理対象から除外されており、次に作業する人のために `.env.example` にすべての設定が列挙されています。その設定の 1 つが `BACKEND_CORS_ORIGINS` です。別のオリジン(スキーム、ホスト、ポートの組)の Web ページが API を呼び出すと、ブラウザーは API の CORS ヘッダーを読み、そのページがレスポンスを読み取ってよいかどうかを判断します。CORS ミドルウェアは、列挙したオリジンに対してこのヘッダーを送ります。たとえば `.env` に `BACKEND_CORS_ORIGINS=http://localhost:3000` と書きます。`src/main.py` は、このリストが空でない場合にだけミドルウェアを組み込みます。CORS は認証ではありません。`curl` やほかのサーバーのような、ほかのクライアントが API を呼び出すことは防げません。
+fastkit は、固有の `SECRET_KEY` を入れた `.env` を書き出しました。`.env` は Git の管理対象から除外されており、次に作業する人のために `.env.example` にすべての設定が列挙されています。
+
+その設定の 1 つが `BACKEND_CORS_ORIGINS` です。別のオリジン(スキーム、ホスト、ポートの組)の Web ページが API を呼び出すと、ブラウザーは API の CORS ヘッダーを読み、そのページがレスポンスを読み取ってよいかどうかを判断します。
+
+CORS ミドルウェアは、列挙したオリジンに対してこのヘッダーを送ります。たとえば `.env` に `BACKEND_CORS_ORIGINS=http://localhost:3000` と書きます。`src/main.py` は、このリストが空でない場合にだけミドルウェアを組み込みます。
+
+!!! warning "CORS は認証ではない"
+    CORS は認証ではありません。`curl` やほかのサーバーのような、ほかのクライアントが API を呼び出すことは防げません。
 
 ## fastkit で users を追加する
 
@@ -151,7 +191,22 @@ Files to modify (2):
 ...
 ```
 
-`--dry-run` を外してもう一度実行し、確認に答えます。新しいリソースには、`/api/v1/users` の下に、ページネーション付きの一覧、作成(201)、取得、置換(PUT)、更新(PATCH)、削除(204)があり、それぞれにテストがあります。スキーマは最初は `name` と `description` を持っています。自分のフィールドに合わせて `src/schemas/users.py` を編集してください。`src/api/api.py` には 2 つの目印の下にルーターの import 文と `include_router` の行が追加され、`src/api/deps.py` には新しい依存関係の別名が追加されます。この別名は `src/api/routes/users.py` が import します。
+`--dry-run` を外してもう一度実行し、確認に答えます。
+
+新しいリソースには、`/api/v1/users` の下に次のエンドポイントがあり、それぞれにテストがあります。
+
+- ページネーション付きの一覧
+- 作成(201)
+- 取得
+- 置換(PUT)
+- 更新(PATCH)
+- 削除(204)
+
+スキーマは最初は `name` と `description` を持っています。自分のフィールドに合わせて `src/schemas/users.py` を編集してください。
+
+`src/api/api.py` には、2 つの目印の下にルーターの import 文と `include_router` の行が追加されます。
+
+`src/api/deps.py` には新しい依存関係の別名が追加されます。この別名は `src/api/routes/users.py` が import します。
 
 ```python title="src/api/deps.py"
 from src.crud.users import UserRepository, get_user_repository

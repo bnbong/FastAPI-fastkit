@@ -9,7 +9,13 @@ $ fastkit --version
 bash: fastkit: command not found
 ```
 
-shell 找不到 `fastkit` 命令。原因可能是安装 fastkit 的虚拟环境没有激活，也可能是 `uv tool install` 存放命令的文件夹不在你的 `PATH` 上（`uv tool update-shell` 会把它加进去）。激活虚拟环境（`source .venv/bin/activate`；Windows：`.venv\Scripts\activate`）之后，`fastkit --version` 就会打印 `fastapi-fastkit, version 2.0.0`。`python -m fastapi_fastkit` 会用当前激活环境中的 Python 运行同一个命令。请参阅[安装](../start/installation.md)。
+shell 找不到 `fastkit` 命令。原因可能是安装 fastkit 的虚拟环境没有激活，也可能是 `uv tool install` 存放命令的文件夹不在你的 `PATH` 上（`uv tool update-shell` 会把它加进去）。
+
+请激活虚拟环境（`source .venv/bin/activate`；Windows：`.venv\Scripts\activate`）。之后，`fastkit --version` 就会打印 `fastapi-fastkit, version 2.0.0`。
+
+`python -m fastapi_fastkit` 会用当前激活环境中的 Python 运行同一个命令。
+
+请参阅[安装](../start/installation.md)。
 
 ## 项目已存在
 
@@ -20,10 +26,12 @@ $ fastkit init --name hello --no-venv -y
 ╰───────────────────────────────────────╯
 ```
 
-除非你明确要求，`init` 永远不会写入已有的文件夹。通常只需换一个名称即可解决。如果要尝试另外两种方法，请先提交或备份你的工作：
+除非你明确要求，`init` 永远不会写入已有的文件夹。通常只需换一个名称即可解决。
+
+如果要尝试另外两种方法，请先提交或备份你的工作：
 
 - `fastkit deleteproject hello` 在你确认之后删除整个 `hello` 文件夹。
-- `--in-place` 把项目写入当前文件夹。模板不包含的文件会被保留，模板包含的文件（例如 `README.md`）会被覆盖；在终端中，它会先列出这些文件并请你确认，而 `-y` 会不经询问直接覆盖它们。
+- `--in-place` 把项目写入当前文件夹。模板不包含的文件会被保留，模板包含的文件（例如 `README.md`）会被覆盖。在终端中，它会先列出这些文件并请你确认，而 `-y` 会不经询问直接覆盖它们。
 
 ## 模板不存在
 
@@ -40,7 +48,9 @@ fastkit 2.0 中删除的模板也会以同样的方式报错；[从 fastkit 1.x 
 
 ## `runserver` 找不到虚拟环境
 
-用 `--no-venv` 创建的项目，或者刚克隆下来的项目，都没有 `.venv`。`fastkit runserver` 会打印按项目的包管理器创建虚拟环境的命令；运行这些命令之后，再运行一次 `fastkit runserver`：
+用 `--no-venv` 创建的项目，或者刚克隆下来的项目，都没有 `.venv`。
+
+`fastkit runserver` 会打印按项目的包管理器创建虚拟环境的命令。运行这些命令之后，再运行一次 `fastkit runserver`：
 
 ```console
 $ fastkit runserver
@@ -56,7 +66,9 @@ Do you want to continue with the current Python instead? [y/N]: n
 
 ## 没有安装 uv
 
-如果已安装 uv，fastkit 就使用 uv，否则使用 pip。这时，汇总表格中的“Package manager”一行会显示 `pip (uv is not installed)`，“Next steps”面板和 `README.md` 中给出的也都是 pip 命令。项目用 pip 也能正常工作。如果想使用 uv，请[安装 uv](https://docs.astral.sh/uv/) 后重新创建项目，或者传入 `--package-manager`。
+如果已安装 uv，fastkit 就使用 uv，否则使用 pip。这时，汇总表格中的“Package manager”一行会显示 `pip (uv is not installed)`，“Next steps”面板和 `README.md` 中给出的也都是 pip 命令。项目用 pip 也能正常工作。
+
+如果想使用 uv，请[安装 uv](https://docs.astral.sh/uv/) 后重新创建项目，或者传入 `--package-manager`。
 
 ## Poetry 版本低于 2.0
 
@@ -91,7 +103,9 @@ ERROR:    [Errno 48] Address already in use
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
 
-请停止另一个服务器，或者用 `--port` 选择一个空闲的端口。错误编号因系统而异。
+请停止另一个服务器，或者用 `--port` 选择一个空闲的端口。
+
+错误编号因系统而异。
 
 ## 项目名称与某个依赖同名
 

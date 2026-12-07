@@ -1,10 +1,19 @@
 # 翻訳ガイド
 
-このドキュメントは、英語(`en`)、韓国語(`ko`)、日本語(`ja`)、中国語(`zh`)、スペイン語(`es`)、フランス語(`fr`)、ドイツ語(`de`)の 7 言語で公開しています。このページでは、何を翻訳し何を英語のまま残すのか、生成される表、カタログのテキスト、Web ジェネレーターのページをどのように翻訳するのか、そしてテストが翻訳をどのようにチェックするのかを説明します。
+このドキュメントは、英語(`en`)、韓国語(`ko`)、日本語(`ja`)、中国語(`zh`)、スペイン語(`es`)、フランス語(`fr`)、ドイツ語(`de`)の 7 言語で公開しています。
+
+このページでは、次の内容を説明します。
+
+- 何を翻訳するのか
+- 何を英語のまま残すのか
+- 生成される表、カタログのテキスト、Web ジェネレーターのページをどのように翻訳するのか
+- テストが翻訳をどのようにチェックするのか
 
 ## 原文は英語です
 
-すべてのページは、まず `docs/en/` に英語で書きます。各言語には `docs/<lang>/` の下の同じパスに同じページがあります。たとえば、`docs/en/learn/generate.md` に対応するのは `docs/ko/learn/generate.md` です。すべてのページは 7 言語すべてにそろっている必要があります。英語のページを追加または変更したときは、同じプルリクエストか次のプルリクエストで 6 つの翻訳も更新します。
+すべてのページは、まず `docs/en/` に英語で書きます。各言語には `docs/<lang>/` の下の同じパスに同じページがあります。たとえば、`docs/en/learn/generate.md` に対応するのは `docs/ko/learn/generate.md` です。
+
+すべてのページは 7 言語すべてにそろっている必要があります。英語のページを追加または変更したときは、同じプルリクエストか次のプルリクエストで 6 つの翻訳も更新します。
 
 ある言語にページのファイルがない場合、サイトはその言語のメニューに英語のページを表示します。これを通常の状態とは考えず、埋めるべき欠落として扱ってください。
 
@@ -31,18 +40,37 @@
 <!-- /fastkit:generated -->
 ```
 
-2 つのコメント行は英語のページからコピーし、そのあいだの内容は決して翻訳も編集もしないでください。そのうえで、自分の言語のブロックをレンダリングします。
+1. 2 つのコメント行は英語のページからコピーし、そのあいだの内容は決して翻訳も編集もしないでください。
+2. 自分の言語のブロックをレンダリングします。
 
-```console
-$ python scripts/docs_blocks.py --lang ko
-$ python scripts/docs_blocks.py --check
-```
+    ```console
+    $ python scripts/docs_blocks.py --lang ko
+    $ python scripts/docs_blocks.py --check
+    ```
 
-カタログのブロック(`levels`、`features`、`rules`、`package-managers`、`examples`、`concepts`)は、ページの言語のカタログのオーバーレイからテキストを取得します。オーバーレイについては後で説明します。表の決まった文言は、`scripts/docs_blocks.py` の先頭にある `HEADINGS` テーブルから取得します。列見出し、`{when} needs {require}.` のような短い文、リストの区切り記号とつなぎ方(`separator`、`join_or`、`join_and`)がここに入っているため、日本語のように区切りの前後の空白をなくしたい言語にも対応できます。翻訳済みの言語には、`en` のすべてのキーと同じ `{placeholders}` を持つエントリーが必要です。エントリーのない言語には英語の文言が使われます。`cli` ブロックと `doctor-checks` の表にあるチェックのタイトルは、コマンドライン自身のテキストなので英語のまま残ります。
+カタログのブロック(`levels`、`features`、`rules`、`package-managers`、`examples`、`concepts`)は、ページの言語のカタログのオーバーレイからテキストを取得します。オーバーレイについては後で説明します。
+
+表の決まった文言は、`scripts/docs_blocks.py` の先頭にある `HEADINGS` テーブルから取得します。
+
+- 列見出し
+- `{when} needs {require}.` のような短い文
+- リストの区切り記号とつなぎ方(`separator`、`join_or`、`join_and`)。日本語のように区切りの前後の空白をなくしたい言語にも対応できるよう、ここに含めています。
+
+翻訳済みの言語には、`en` のすべてのキーと同じ `{placeholders}` を持つエントリーが必要です。エントリーのない言語には英語の文言が使われます。
+
+`cli` ブロックと `doctor-checks` の表にあるチェックのタイトルは、コマンドライン自身のテキストなので英語のまま残ります。
 
 ## カタログのオーバーレイ {#catalog-overlays}
 
-レベルの説明、機能のラベルと概要、ルールのメッセージ、概念のタイトル、Next steps のテキストはカタログから取得します。英語のテキストは `src/fastapi_fastkit/catalog/catalog.toml` にあり、各言語には同じキーを持つオーバーレイが `src/fastapi_fastkit/catalog/i18n/<lang>.toml` にあります。
+次のテキストはカタログから取得します。
+
+- レベルの説明
+- 機能のラベルと概要
+- ルールのメッセージ
+- 概念のタイトル
+- Next steps のテキスト
+
+英語のテキストは `src/fastapi_fastkit/catalog/catalog.toml` にあります。各言語には同じキーを持つオーバーレイが `src/fastapi_fastkit/catalog/i18n/<lang>.toml` にあります。
 
 ```toml title="src/fastapi_fastkit/catalog/i18n/ko.toml"
 [levels."hello"]
@@ -50,7 +78,9 @@ label = "Hello"
 description = "main.py 하나에 엔드포인트 3개와 메모리 데이터가 들어 있고, 테스트도 함께 제공됩니다."
 ```
 
-オーバーレイは、生成ブロックと Web ジェネレーターのページにテキストを提供します。翻訳が必要なキーをすべて確認するには、英語のスケルトンを出力します。
+オーバーレイは、生成ブロックと Web ジェネレーターのページにテキストを提供します。
+
+翻訳が必要なキーをすべて確認するには、英語のスケルトンを出力します。
 
 ```console
 $ python -m fastapi_fastkit.catalog strings
@@ -78,7 +108,21 @@ description = "One main.py: 3 endpoints, in-memory data, tests."
 
 フロントマター、`<div id="fastkit-generator" class="fkg" data-fkg-schema="1">` の行、すべてのタグ、`<script>` の行は 1 バイトも変えずに残し、`<div>` の中には空行を入れないでください。
 
-ページ自身の文字列は `docs/js/web-generator-strings/<lang>.json` にあります。このファイルは UTF-8、改行コード LF、2 スペースのインデントで書かれた、入れ子のない `{"key": "text"}` 形式のファイルです。各言語のファイルは `en.json` とまったく同じキーを同じ順序で持ち、各テキストは英語のテキストにある `{placeholder}` の名前(`{name}`、`{package}`、`{max}`、`{count}`、`{filename}`、`{version}`、`{commit}`)をそのまま使います。テキストには HTML を含めません。`fastkit`、`fastkit init`、`--author`、`--author-email`、`git config`、`Pyodide`、`MPL-2.0`、`PyPI`、`PowerShell`、`Ctrl+C` / `⌘C`、例として示す `orjson, httpx>=0.28`、`(_)` / `(-)` は翻訳しないでください。キーとプレースホルダーは `tests/test_docs/test_web_generator_page.py` がチェックします。
+ページ自身の文字列は `docs/js/web-generator-strings/<lang>.json` にあります。このファイルは UTF-8、改行コード LF、2 スペースのインデントで書かれた、入れ子のない `{"key": "text"}` 形式のファイルです。各言語のファイルは次のルールに従います。
+
+- `en.json` とまったく同じキーを同じ順序で持ちます。
+- 各テキストは、英語のテキストにある `{placeholder}` の名前(`{name}`、`{package}`、`{max}`、`{count}`、`{filename}`、`{version}`、`{commit}`)をそのまま使います。
+- テキストには HTML を含めません。
+
+次のものは翻訳しないでください。
+
+- `fastkit`、`fastkit init`、`--author`、`--author-email`、`git config`
+- `Pyodide`、`MPL-2.0`、`PyPI`、`PowerShell`
+- `Ctrl+C` / `⌘C`
+- 例として示す `orjson, httpx>=0.28`
+- `(_)` / `(-)`
+
+キーとプレースホルダーは `tests/test_docs/test_web_generator_page.py` がチェックします。
 
 ## メニューのラベル
 
@@ -94,11 +138,15 @@ description = "One main.py: 3 endpoints, in-memory data, tests."
             Start: 시작하기
 ```
 
-列挙されていないラベルは英語のまま表示されます。そのため、翻訳済みの言語は `nav` にあるセクションとページのラベルをすべて列挙します。これは `tests/test_docs/test_locale_parity.py` がチェックします。英語の `nav` に新しいラベルが加わったら、翻訳済みのすべての言語に追加してください。`mkdocs.yml` の改行コードは変えずにそのまま保ってください。
+列挙されていないラベルは英語のまま表示されます。そのため、翻訳済みの言語は `nav` にあるセクションとページのラベルをすべて列挙します。これは `tests/test_docs/test_locale_parity.py` がチェックします。
+
+英語の `nav` に新しいラベルが加わったら、翻訳済みのすべての言語に追加してください。`mkdocs.yml` の改行コードは変えずにそのまま保ってください。
 
 ## 機械翻訳
 
-`scripts/translate.py` は英語のページを OpenAI API に送り、その結果を `docs/<lang>/` の同じパスに書き込みます。OpenAI 互換のほかの API も使えます。その場合は、API のアドレスを `--api-base-url` で渡します。このスクリプトには、`translation` 依存関係グループ(`pdm install -G translation`)と、`--api-key` または `TRANSLATION_API_KEY` で渡す API キーが必要です。
+`scripts/translate.py` は英語のページを OpenAI API に送り、その結果を `docs/<lang>/` の同じパスに書き込みます。OpenAI 互換のほかの API も使えます。その場合は、API のアドレスを `--api-base-url` で渡します。
+
+このスクリプトには、`translation` 依存関係グループ(`pdm install -G translation`)と、`--api-key` または `TRANSLATION_API_KEY` で渡す API キーが必要です。
 
 ```console
 $ python scripts/translate.py --help
@@ -124,7 +172,9 @@ usage: translate.py [-h] [--target-lang TARGET_LANG] [--api-provider {openai}]
 
 ## 言語を翻訳する
 
-各言語は、古い 1.x のページが残っている翻訳待ちの状態か、翻訳済みの状態のどちらかです。翻訳待ちの言語は、`tests/test_docs/docs_support.py` の `PENDING_LOCALES` に列挙されています。ある言語を翻訳するプルリクエストでは、次の作業を行います。
+各言語は、古い 1.x のページが残っている翻訳待ちの状態か、翻訳済みの状態のどちらかです。翻訳待ちの言語は、`tests/test_docs/docs_support.py` の `PENDING_LOCALES` に列挙されています。
+
+ある言語を翻訳するプルリクエストでは、次の作業を行います。
 
 1. `docs/en/` のすべてのページを、`docs/<lang>/` の同じパスに翻訳します。すべての画像の代替テキストも翻訳します。
 2. `docs/<lang>/` にあるページのうち、英語のページがないものを削除します。それらの古いアドレスは新しいページにリダイレクトされます。
@@ -146,8 +196,15 @@ $ mkdocs build --strict -d site
 - 同じ生成ブロックが同じ順序であり、その言語でレンダリングされていること。フロントマターも同じであること。
 - 同じコードブロックがあり、内容が同一であること。
 - 同じレベルの見出しが同じ順序で並び、見出しの id が同じであること。注記ブロックとタブ(`!!!`、`???`、`===`)も、種類を含めて同じであること。
+- ページ内の段落とリスト項目の数が同じであること。表の行が同じで、各行のセルの数も同じであること。
 - 同じ画像が同じ順序であり、それぞれに代替テキストがあること。リンク先も同じであること。
 - `#fragment` へのリンクがすべて、その言語のページにある見出しに届くこと。
 - 本文が翻訳されていること。英語のテキストのままのページは失敗します。英語のまま残った 4 語以上の文も失敗の原因になります(表の中は除きます)。
 
-strict ビルドは、自分の言語にも英語にも存在しないページへのリンクがあると失敗します。ビルドした自分の言語のページを開き、メニューのラベル、生成された表、Web ジェネレーターのページを確認してください。
+strict ビルドは、自分の言語にも英語にも存在しないページへのリンクがあると失敗します。
+
+ビルドした自分の言語のページを開き、次の点を確認してください。
+
+- メニューのラベル
+- 生成された表
+- Web ジェネレーターのページ

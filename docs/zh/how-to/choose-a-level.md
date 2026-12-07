@@ -66,7 +66,9 @@ $ fastkit init --template fastapi-default --feature authentication=JWT --project
 
 ## 以后再升级到更高级别
 
-fastkit 不会把项目转换成另一个级别。需要更多结构时，请用下一个级别创建一个新项目，再把你的代码移过去。每个级别的“Next steps”面板都会给出这条命令，例如在 `hello` 项目中：
+fastkit 不会把项目转换成另一个级别。需要更多结构时，请用下一个级别创建一个新项目，再把你的代码移过去。
+
+每个级别的“Next steps”面板都会给出这条命令，例如在 `hello` 项目中：
 
 ```console
 ...

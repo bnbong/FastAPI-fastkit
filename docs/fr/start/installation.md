@@ -5,11 +5,13 @@ fastkit est un outil en ligne de commande écrit en Python. Vous l'installez une
 ## Prérequis
 
 - **Python 3.12 ou une version plus récente.** Vérifiez-le avec `python3 --version` (sous Windows, `py -3.12 --version`).
-- **uv (facultatif).** Si [uv](https://docs.astral.sh/uv/) est installé, fastkit s'en sert pour créer l'environnement virtuel de chaque projet et y installer ses paquets ; sinon, il utilise pip. Vous pouvez aussi choisir pdm ou Poetry (version 2 ou plus récente) avec `fastkit init --package-manager`.
+- **uv (facultatif).** Si [uv](https://docs.astral.sh/uv/) est installé, fastkit s'en sert pour créer l'environnement virtuel de chaque projet et y installer ses paquets. Sinon, il utilise pip. Vous pouvez aussi choisir pdm ou Poetry (version 2 ou plus récente) avec `fastkit init --package-manager`.
 
 ## Installer avec pip
 
-Un environnement virtuel est un dossier qui possède son propre Python et ses propres paquets : les outils que vous y installez ne se mélangent pas avec le reste de votre système. Créez-en un, activez-le, puis installez-y fastkit :
+Un environnement virtuel est un dossier qui possède son propre Python et ses propres paquets : les outils que vous y installez ne se mélangent pas avec le reste de votre système.
+
+Créez-en un, activez-le, puis installez-y fastkit :
 
 ```console
 $ python3 -m venv .venv
@@ -17,7 +19,9 @@ $ source .venv/bin/activate  # Windows: .venv\Scripts\activate
 $ pip install fastapi-fastkit
 ```
 
-La commande `fastkit` est disponible tant que cet environnement est actif. Pour mettre fastkit à niveau plus tard, lancez `pip install -U fastapi-fastkit` dans ce même environnement.
+La commande `fastkit` est disponible tant que cet environnement est actif.
+
+Pour mettre fastkit à niveau plus tard, lancez `pip install -U fastapi-fastkit` dans ce même environnement.
 
 ## Installer avec uv
 
@@ -27,7 +31,9 @@ La commande `fastkit` est disponible tant que cet environnement est actif. Pour 
 $ uv tool install fastapi-fastkit
 ```
 
-Si uv affiche un avertissement indiquant que son dossier d'outils ne figure pas dans votre `PATH`, lancez `uv tool update-shell` et ouvrez un nouveau terminal. Pour mettre fastkit à niveau plus tard, lancez `uv tool upgrade fastapi-fastkit`.
+Si uv affiche un avertissement indiquant que son dossier d'outils ne figure pas dans votre `PATH`, lancez `uv tool update-shell` et ouvrez un nouveau terminal.
+
+Pour mettre fastkit à niveau plus tard, lancez `uv tool upgrade fastapi-fastkit`.
 
 ## Vérifier l'installation
 

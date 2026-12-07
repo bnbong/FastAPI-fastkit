@@ -1,12 +1,30 @@
 # Entiende el código
 
-Esta página lee el `main.py` del proyecto `shop` de [Genera tu primera aplicación FastAPI](generate.md) y envía a cada endpoint requests correctos e incorrectos. Aprendes cómo lee FastAPI los parámetros de query, los parámetros de path y un request body en JSON, cómo los valida y responde con un 422 cuando son incorrectos, cómo dan forma al response un modelo de response y un código de estado, cómo devuelve un error `HTTPException` y cuándo conviene escribir `async def`.
+Esta página lee el `main.py` del proyecto `shop` de [Genera tu primera aplicación FastAPI](generate.md) y envía a cada endpoint requests correctos e incorrectos.
+
+Aprendes:
+
+- cómo lee FastAPI los parámetros de query, los parámetros de path y un request body en JSON
+- cómo los valida y responde con un 422 cuando son incorrectos
+- cómo dan forma al response un modelo de response y un código de estado
+- cómo devuelve un error `HTTPException`
+- cuándo conviene escribir `async def`
 
 ## Cómo leer main.py
 
-Lee `main.py` de principio a fin. La primera vez que el archivo usa una idea de FastAPI, un comentario de una o dos líneas la explica y termina con el enlace a la página del tutorial de FastAPI que trata esa idea. Cada idea se comenta una sola vez, así que un endpoint posterior que hace lo mismo no lleva comentario.
+Lee `main.py` de principio a fin. La primera vez que el archivo usa una idea de FastAPI, un comentario de una o dos líneas la explica y termina con el enlace a la página del tutorial de FastAPI que trata esa idea.
 
-Para seguir los pasos, inicia el servidor en la carpeta del proyecto con `fastkit runserver` y envía los requests de abajo desde una segunda terminal. Los ítems viven en memoria, así que, si ya creaste ítems en `/docs`, reinicia primero el servidor; si no lo reinicias, tus ids serán distintos de los de abajo y tendrás que usar el id que devolvió tu POST. También puedes enviar los mismos requests desde <http://127.0.0.1:8000/docs> con «Try it out».
+Cada idea se comenta una sola vez, así que un endpoint posterior que hace lo mismo no lleva comentario.
+
+Para seguir los pasos:
+
+1. Inicia el servidor en la carpeta del proyecto con `fastkit runserver`.
+2. Envía los requests de abajo desde una segunda terminal.
+
+!!! note "Reinicia para obtener los mismos ids"
+    Los ítems viven en memoria, así que, si ya creaste ítems en `/docs`, reinicia primero el servidor. Si no lo reinicias, tus ids serán distintos de los de abajo y tendrás que usar el id que devolvió tu POST.
+
+También puedes enviar los mismos requests desde <http://127.0.0.1:8000/docs> con «Try it out».
 
 ## La aplicación y los modelos
 
@@ -33,11 +51,17 @@ class StoredItem(Item):
 items: dict[int, StoredItem] = {}
 ```
 
-`StoredItem` es un `Item` con un `id`: el cliente envía un `Item` y la API responde con un `StoredItem`. `items` es un diccionario normal que guarda los ítems en memoria, así que desaparecen cuando el servidor se reinicia.
+`StoredItem` es un `Item` con un `id`: el cliente envía un `Item` y la API responde con un `StoredItem`.
+
+`items` es un diccionario normal que guarda los ítems en memoria, así que desaparecen cuando el servidor se reinicia.
 
 ## Parámetros de query
 
-Un parámetro de query es un par `key=value` que va después del `?` en una URL, como en `/?name=Ada`. En FastAPI, un argumento con un tipo simple como `str` o `int` que no forma parte del path es, por defecto, un parámetro de query; en cambio, un argumento cuyo tipo es un modelo de pydantic se lee del request body, como muestra la siguiente sección. `Query(...)` añade límites, y el valor por defecto (`"World"`) hace que el parámetro sea opcional.
+Un parámetro de query es un par `key=value` que va después del `?` en una URL, como en `/?name=Ada`.
+
+En FastAPI, un argumento con un tipo simple como `str` o `int` que no forma parte del path es, por defecto, un parámetro de query. En cambio, un argumento cuyo tipo es un modelo de pydantic se lee del request body, como muestra la siguiente sección.
+
+`Query(...)` añade límites, y el valor por defecto (`"World"`) hace que el parámetro sea opcional.
 
 ```python title="main.py"
 @app.get("/")
@@ -49,7 +73,9 @@ async def read_root(
     return {"message": f"Hello, {name}! Welcome to {app.title}", "docs": "/docs"}
 ```
 
-Un nombre vacío incumple el límite `min_length=1`. FastAPI rechaza el request antes de que se ejecute tu función y responde con un 422 Unprocessable Entity. El cuerpo indica dónde está el problema (`loc`: el parámetro de query `name`) y qué está mal (`msg`):
+Un nombre vacío incumple el límite `min_length=1`. FastAPI rechaza el request antes de que se ejecute tu función y responde con un 422 Unprocessable Entity.
+
+El cuerpo indica dónde está el problema (`loc`: el parámetro de query `name`) y qué está mal (`msg`):
 
 ```console
 $ curl -s -i "http://127.0.0.1:8000/?name="
@@ -60,7 +86,15 @@ HTTP/1.1 422 Unprocessable Entity
 
 ## Request body y códigos de estado
 
-Cuando el tipo de un argumento es un modelo de pydantic, FastAPI lo lee del body JSON del request. El tipo de retorno, `StoredItem`, es el *modelo de response*: FastAPI comprueba el objeto devuelto contra él, envía solo sus campos y lo documenta en `/docs`. `status_code=status.HTTP_201_CREATED` sustituye el 200 por defecto por un 201 Created, el código habitual cuando un request crea algo.
+Cuando el tipo de un argumento es un modelo de pydantic, FastAPI lo lee del body JSON del request.
+
+El tipo de retorno, `StoredItem`, es el *modelo de response*. FastAPI lo usa para:
+
+- comprobar el objeto devuelto contra él
+- enviar solo sus campos
+- documentarlo en `/docs`
+
+`status_code=status.HTTP_201_CREATED` sustituye el 200 por defecto por un 201 Created, el código habitual cuando un request crea algo.
 
 ```python title="main.py"
 # `status_code` sets the status of a successful response: 201 Created.
@@ -72,6 +106,8 @@ async def create_item(item: Item) -> StoredItem:
     return stored
 ```
 
+Crea un ítem:
+
 ```console
 $ curl -s -i -X POST http://127.0.0.1:8000/items -H "Content-Type: application/json" -d '{"name": "Hammer", "price": 9.5}'
 HTTP/1.1 201 Created
@@ -79,7 +115,9 @@ HTTP/1.1 201 Created
 {"name":"Hammer","price":9.5,"description":null,"id":1}
 ```
 
-El cuerpo no incluía `description`, así que vale `null` (el `None` de Python), el valor por defecto del modelo. Un precio negativo incumple `Field(gt=0)`, y el cuerpo del 422 señala `price` dentro del request body:
+El cuerpo no incluía `description`, así que vale `null` (el `None` de Python), el valor por defecto del modelo.
+
+Un precio negativo incumple `Field(gt=0)`, y el cuerpo del 422 señala `price` dentro del request body:
 
 ```console
 $ curl -s -i -X POST http://127.0.0.1:8000/items -H "Content-Type: application/json" -d '{"name": "Saw", "price": -1}'
@@ -94,7 +132,9 @@ HTTP/1.1 422 Unprocessable Entity
 
 ## Parámetros de path y errores
 
-Un parámetro de path es una parte del propio path, que se escribe `{item_id}` en el decorador. FastAPI lo pasa al argumento de la función que tiene el mismo nombre y lo convierte al tipo declarado, `int`. Cuando ningún ítem tiene ese id, la función lanza `HTTPException`: FastAPI detiene el request en ese punto y responde con el código de estado y el `detail` que le pasaste.
+Un parámetro de path es una parte del propio path, que se escribe `{item_id}` en el decorador. FastAPI lo pasa al argumento de la función que tiene el mismo nombre y lo convierte al tipo declarado, `int`.
+
+Cuando ningún ítem tiene ese id, la función lanza `HTTPException`: FastAPI detiene el request en ese punto y responde con el código de estado y el `detail` que le pasaste.
 
 ```python title="main.py"
 # `{item_id}` in the path arrives as an argument, converted to `int`.
@@ -107,6 +147,8 @@ async def read_item(item_id: int) -> StoredItem:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Item not found")
     return items[item_id]
 ```
+
+Después, lee ítems por id:
 
 ```console
 $ curl -s http://127.0.0.1:8000/items/1
@@ -125,7 +167,11 @@ HTTP/1.1 422 Unprocessable Entity
 
 ## async def o def
 
-Todos los endpoints de `main.py` son funciones `async def`. Dentro de `async def` puedes usar `await` con otro código asíncrono, como un driver de base de datos asíncrono o un cliente HTTP asíncrono, y el servidor atiende otros requests mientras uno espera. Estos endpoints solo leen y escriben en un diccionario, así que nunca esperan. Usa un `def` normal cuando un endpoint llama a una biblioteca que bloquea (una que no se usa con `await`): FastAPI lo ejecuta entonces en un pool de hilos, de modo que no retiene los demás requests.
+Todos los endpoints de `main.py` son funciones `async def`. Dentro de `async def` puedes usar `await` con otro código asíncrono, como un driver de base de datos asíncrono o un cliente HTTP asíncrono, y el servidor atiende otros requests mientras uno espera.
+
+Estos endpoints solo leen y escriben en un diccionario, así que nunca esperan.
+
+Usa un `def` normal cuando un endpoint llama a una biblioteca que bloquea (una que no se usa con `await`): FastAPI lo ejecuta entonces en un pool de hilos, de modo que no retiene los demás requests.
 
 ## Documentación de FastAPI
 

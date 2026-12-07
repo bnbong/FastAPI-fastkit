@@ -1,6 +1,15 @@
 # Stufen und Features
 
-Diese Seite listet auf, was `fastkit init` erstellen kann: die fünf Stufen, die Feature-Optionen und die Regeln zwischen ihnen, die Paketmanager und die Beispielprojekte. Die Tabellen stammen aus dem Katalog, den auch die Kommandozeile und der Web-Generator lesen. [Stufe wählen](../how-to/choose-a-level.md) und [Features anpassen](../how-to/customise-features.md) zeigen, wie du sie auswählst.
+Diese Seite listet auf, was `fastkit init` erstellen kann:
+
+- die fünf Stufen;
+- die Feature-Optionen und die Regeln zwischen ihnen;
+- die Paketmanager;
+- die Beispielprojekte.
+
+Die Tabellen stammen aus dem Katalog, den auch die Kommandozeile und der Web-Generator lesen.
+
+[Stufe wählen](../how-to/choose-a-level.md) und [Features anpassen](../how-to/customise-features.md) zeigen, wie du sie auswählst.
 
 ## Stufen
 
@@ -16,7 +25,23 @@ Diese Seite listet auf, was `fastkit init` erstellen kann: die fünf Stufen, die
 
 <!-- /fastkit:generated -->
 
-`hello` kopiert `fastapi-hello` unverändert und nimmt keine Feature-Optionen an. Jede der anderen Stufen nennt ein Preset, und das Preset nennt das Template, von dem das Projekt ausgeht. `production` ist das Preset `domain-starter` mit einer festen Auswahl obendrauf: PostgreSQL, Alembic, JWT, Coverage, strukturiertes Logging, ruff, GitHub Actions, Docker und docker-compose. Diese Auswahl kannst du im Anpassungsschritt oder mit `--feature` ändern. Konfigurationsdateien aus fastkit 1.x, die das Preset `minimal` nennen, lassen sich weiterhin laden: `minimal` steht jetzt für `single-module`.
+`hello` kopiert `fastapi-hello` unverändert und nimmt keine Feature-Optionen an. Jede der anderen Stufen nennt ein Preset, und das Preset nennt das Template, von dem das Projekt ausgeht.
+
+`production` ist das Preset `domain-starter` mit einer festen Auswahl obendrauf:
+
+- PostgreSQL;
+- Alembic;
+- JWT;
+- Coverage;
+- strukturiertes Logging;
+- ruff;
+- GitHub Actions;
+- Docker;
+- docker-compose.
+
+Diese Auswahl kannst du im Anpassungsschritt oder mit `--feature` ändern.
+
+Konfigurationsdateien aus fastkit 1.x, die das Preset `minimal` nennen, lassen sich weiterhin laden: `minimal` steht jetzt für `single-module`.
 
 ## Wo die erzeugten Dateien liegen
 
@@ -30,7 +55,9 @@ Jedes Preset legt die Module, die Features erzeugen, neben den eigenen Code des 
 | Readiness-Probe (mit einer Datenbank oder einem Redis-Cache) | `src/features/readiness.py` | `src/features/readiness.py` | `src/app/features/readiness.py` |
 | Paginierung | `src/core/pagination.py`, wenn Features ausgewählt sind | `src/core/pagination.py` | `src/app/core/pagination.py` |
 
-Erzeugte Module lesen ihre Konfiguration aus dem Einstellungsmodul, das `.env` lädt. Mit `layered`, `domain` oder `production` und PostgreSQL, MySQL oder SQLite speichert die Beispiel-API `/items` ihre Items in dieser Datenbank. Mit MongoDB oder Redis behält sie ihren eigenen Speicher, und fastkit weist in einem Hinweis und in der `README.md` darauf hin.
+Erzeugte Module lesen ihre Konfiguration aus dem Einstellungsmodul, das `.env` lädt.
+
+Mit `layered`, `domain` oder `production` und PostgreSQL, MySQL oder SQLite speichert die Beispiel-API `/items` ihre Items in dieser Datenbank. Mit MongoDB oder Redis behält sie ihren eigenen Speicher, und fastkit weist in einem Hinweis und in der `README.md` darauf hin.
 
 ## Test- und Lint-Werkzeuge
 
@@ -41,7 +68,9 @@ Erzeugte Module lesen ihre Konfiguration aus dem Einstellungsmodul, das `.env` l
 | `layered`, `domain` | dieselben | dieselben, dazu `scripts/lint.sh` (black, isort, `mypy src`, `ruff check`) |
 | `production` | dieselben, dazu aiosqlite, httpx2 und pytest-asyncio | dieselben |
 
-`uv run pytest --cov` meldet auf jeder Stufe oberhalb von `hello` die Testabdeckung. Wenn du Features auswählst, schreibt fastkit außerdem eine `conftest.py` in das Wurzelverzeichnis des Projekts. Sie setzt Einstellungen, die nur für Tests gelten, bevor die Tests die Anwendung importieren.
+`uv run pytest --cov` meldet auf jeder Stufe oberhalb von `hello` die Testabdeckung.
+
+Wenn du Features auswählst, schreibt fastkit außerdem eine `conftest.py` in das Wurzelverzeichnis des Projekts. Sie setzt Einstellungen, die nur für Tests gelten, bevor die Tests die Anwendung importieren.
 
 ## Wie Features in main.py eingebunden werden
 
@@ -50,11 +79,15 @@ Jede Stufe behält die `main.py` des Templates. fastkit bindet jedes Feature an 
 - `# fastkit:imports`: die Importzeilen der erzeugten Module.
 - `# fastkit:routes`: eine Anweisung pro Feature. Fachliche Router wie die Authentifizierungsrouten werden unter `settings.API_V1_PREFIX` eingehängt (Defaultwert: `/api/v1`); der Lifespan-Router der Datenbank und die Probe `/ready` werden im Wurzelpfad eingehängt.
 
-Die Einrichtung von Middleware, etwa `setup_logging(app)` für strukturiertes Logging, steht oberhalb des CORS-Blocks, damit CORS die äußerste Middleware bleibt. `fastkit --debug init` gibt eine Zeile `Wired generated features into src/app/main.py: ...` aus, in der steht, was fastkit hinzugefügt hat.
+Die Einrichtung von Middleware, etwa `setup_logging(app)` für strukturiertes Logging, steht oberhalb des CORS-Blocks, damit CORS die äußerste Middleware bleibt.
+
+`fastkit --debug init` gibt eine Zeile `Wired generated features into src/app/main.py: ...` aus, in der steht, was fastkit hinzugefügt hat.
 
 ## Was fastkit nicht ändert
 
-fastkit ändert die `main.py` eines Templates nur, indem es an den beiden Kommentarzeilen Importzeilen und einzelne Anweisungen hinzufügt. Den Code des Templates und seinen Lifespan schreibt es nicht um: Ein Feature, das beim Startup oder beim Herunterfahren etwas erledigen muss, bringt diese Arbeit in seinem eigenen Router mit. Die einzige Ausnahme ist `single-file`: Wenn ein erzeugtes Modul die Einstellungen braucht, verschiebt fastkit sie von `src/main.py` nach `src/core/config.py` und gibt einen Hinweis aus, weil das Modul sonst `src.main` importieren müsste.
+fastkit ändert die `main.py` eines Templates nur, indem es an den beiden Kommentarzeilen Importzeilen und einzelne Anweisungen hinzufügt. Den Code des Templates und seinen Lifespan schreibt es nicht um: Ein Feature, das beim Startup oder beim Herunterfahren etwas erledigen muss, bringt diese Arbeit in seinem eigenen Router mit.
+
+Die einzige Ausnahme ist `single-file`: Wenn ein erzeugtes Modul die Einstellungen braucht, verschiebt fastkit sie von `src/main.py` nach `src/core/config.py` und gibt einen Hinweis aus, weil das Modul sonst `src.main` importieren müsste.
 
 ## Features {#features}
 

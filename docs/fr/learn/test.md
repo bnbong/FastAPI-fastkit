@@ -1,10 +1,25 @@
 # Tester l'application
 
-Sur cette page, vous lancez les tests du projet `shop` par couches créé dans [Étendre l'application](extend.md), vous lisez comment ils sont construits et vous en écrivez un vous-même. Vous apprenez comment le `TestClient` de FastAPI appelle votre application sans serveur, comment les fixtures pytest préparent chaque test, comment `app.dependency_overrides` remplace une dépendance par une version de test, et comment vérifier la validation et les réponses d'erreur. Vous voyez aussi quels tests fastkit fournit et comment l'option de test Coverage mesure la part du code que ces tests couvrent.
+Sur cette page, vous :
+
+- lancez les tests du projet `shop` par couches créé dans [Étendre l'application](extend.md)
+- lisez comment ils sont construits
+- en écrivez un vous-même
+
+Vous apprenez :
+
+- comment le `TestClient` de FastAPI appelle votre application sans serveur
+- comment les fixtures pytest préparent chaque test
+- comment `app.dependency_overrides` remplace une dépendance par une version de test
+- comment vérifier la validation et les réponses d'erreur
+
+Vous voyez aussi quels tests fastkit fournit et comment l'option de test Coverage mesure la part du code que ces tests couvrent.
 
 ## Lancer les tests
 
-Chaque niveau de fastkit fournit des tests, et `fastkit addroute` écrit des tests pour chaque ressource qu'il ajoute. Dans `shop`, lancez-les avec pytest :
+Chaque niveau de fastkit fournit des tests, et `fastkit addroute` écrit des tests pour chaque ressource qu'il ajoute.
+
+Dans `shop`, lancez-les avec pytest :
 
 ```console
 $ uv run pytest -q
@@ -18,11 +33,22 @@ tests/test_users.py .................                                    [100%]
 ============================= 91 passed in 10.42s ==============================
 ```
 
-pytest collecte tous les fichiers `test_*.py` sous `tests/` et exécute chaque fonction dont le nom commence par `test_`. Chaque point représente un test réussi. `test_config.py` vérifie les règles des paramètres (par exemple les contrôles de `SECRET_KEY` en dehors de l'environnement de développement), `test_item_store.py` le stockage des articles dans un fichier, `test_items.py` et `test_main.py` les endpoints HTTP, et `test_users.py` est le fichier qu'a écrit `fastkit addroute users`.
+pytest collecte tous les fichiers `test_*.py` sous `tests/` et exécute chaque fonction dont le nom commence par `test_`. Chaque point représente un test réussi.
+
+Les fichiers de test :
+
+- `test_config.py` vérifie les règles des paramètres (par exemple les contrôles de `SECRET_KEY` en dehors de l'environnement de développement).
+- `test_item_store.py` vérifie le stockage des articles dans un fichier.
+- `test_items.py` et `test_main.py` vérifient les endpoints HTTP.
+- `test_users.py` est le fichier qu'a écrit `fastkit addroute users`.
 
 ## Comment le client de test est construit
 
-Un `TestClient` envoie les requêtes directement à l'objet application, sans démarrer uvicorn. Vous appelez `client.get(...)` ou `client.post(..., json=...)` et vous obtenez une réponse avec `status_code`, `headers` et `json()`. Une fixture pytest est une fonction marquée avec `@pytest.fixture`. Un test qui nomme une fixture parmi ses arguments reçoit la valeur de celle-ci ; lorsque la fixture utilise `yield`, le code placé après `yield` s'exécute une fois le test terminé. `tests/conftest.py` contient les fixtures partagées par tous les fichiers de test :
+Un `TestClient` envoie les requêtes directement à l'objet application, sans démarrer uvicorn. Vous appelez `client.get(...)` ou `client.post(..., json=...)` et vous obtenez une réponse avec `status_code`, `headers` et `json()`.
+
+Une fixture pytest est une fonction marquée avec `@pytest.fixture`. Un test qui nomme une fixture parmi ses arguments reçoit la valeur de celle-ci. Lorsque la fixture utilise `yield`, le code placé après `yield` s'exécute une fois le test terminé.
+
+`tests/conftest.py` contient les fixtures partagées par tous les fichiers de test :
 
 ```python title="tests/conftest.py"
 @pytest.fixture
@@ -43,7 +69,11 @@ def client(store: ItemStore) -> Generator[TestClient, None, None]:
     app.dependency_overrides.clear()
 ```
 
-Les endpoints obtiennent leur stockage des articles par la dépendance `get_item_store` (voir [Étendre l'application](extend.md)). `app.dependency_overrides` est un dictionnaire porté par l'application : ses clés sont des fonctions de dépendance, et ses valeurs les fonctions que FastAPI appelle à leur place. Ici, chaque requête d'un test utilise un stockage des articles enregistré dans un fichier temporaire, avec deux articles initiaux : les tests ne modifient donc jamais `src/mocks/mock_items.json`. `tmp_path` est une fixture intégrée à pytest, qui fournit un nouveau répertoire temporaire à chaque test. Après le test, `clear()` retire la surcharge. Le guide FastAPI [Tester des dépendances avec des surcharges](https://fastapi.tiangolo.com/advanced/testing-dependencies/) explique cette technique.
+Les endpoints obtiennent leur stockage des articles par la dépendance `get_item_store` (voir [Étendre l'application](extend.md)). `app.dependency_overrides` est un dictionnaire porté par l'application : ses clés sont des fonctions de dépendance, et ses valeurs les fonctions que FastAPI appelle à leur place.
+
+Ici, chaque requête d'un test utilise un stockage des articles enregistré dans un fichier temporaire, avec deux articles initiaux : les tests ne modifient donc jamais `src/mocks/mock_items.json`. `tmp_path` est une fixture intégrée à pytest, qui fournit un nouveau répertoire temporaire à chaque test.
+
+Après le test, `clear()` retire la surcharge. Le guide FastAPI [Tester des dépendances avec des surcharges](https://fastapi.tiangolo.com/advanced/testing-dependencies/) explique cette technique.
 
 ## Lire un test
 
@@ -57,11 +87,18 @@ def test_get_item_not_found(client: TestClient) -> None:
     assert response.json() == {"detail": "Item not found"}
 ```
 
-`ITEMS_URL` vaut `/api/v1/items` ; `conftest.py` le construit à partir des paramètres. Les autres tests suivent le même schéma : `test_create_item_returns_201_and_location` vérifie le code 201 et que l'en-tête `Location` renvoie vers le nouvel article, et `test_create_item_validates_input` envoie des corps invalides (un nom vide, un prix négatif, aucun prix) et attend une réponse 422, que FastAPI renvoie avant l'exécution de l'endpoint parce que le corps ne correspond pas au modèle `ItemCreate`.
+`ITEMS_URL` vaut `/api/v1/items` ; `conftest.py` le construit à partir des paramètres.
+
+Les autres tests suivent le même schéma :
+
+- `test_create_item_returns_201_and_location` vérifie le code 201 et que l'en-tête `Location` renvoie vers le nouvel article.
+- `test_create_item_validates_input` envoie des corps invalides (un nom vide, un prix négatif, aucun prix) et attend une réponse 422. FastAPI renvoie cette réponse 422 avant l'exécution de l'endpoint, parce que le corps ne correspond pas au modèle `ItemCreate`.
 
 ## Écrire un test
 
-La ressource `users` ajoutée par `fastkit addroute` garde ses enregistrements en mémoire, dans un `UserRepository` que les endpoints obtiennent par la dépendance `get_user_repository` (définie dans `src/crud/users.py` ; `src/api/deps.py` l'enveloppe sous le nom `UserRepositoryDep`). Créez `tests/test_users_override.py` ; sa fixture fournit aux endpoints un repository qui contient déjà un utilisateur :
+La ressource `users` ajoutée par `fastkit addroute` garde ses enregistrements en mémoire, dans un `UserRepository`. Les endpoints l'obtiennent par la dépendance `get_user_repository`, définie dans `src/crud/users.py`, et `src/api/deps.py` enveloppe cette dépendance sous le nom `UserRepositoryDep`.
+
+Créez `tests/test_users_override.py`. Sa fixture fournit aux endpoints un repository qui contient déjà un utilisateur :
 
 ```python title="tests/test_users_override.py"
 from collections.abc import Iterator
@@ -99,7 +136,11 @@ def test_rejects_an_empty_name(client: TestClient) -> None:
     assert response.json()["detail"][0]["loc"] == ["body", "name"]
 ```
 
-`app.url_path_for("list_users")` retrouve le chemin de la fonction d'endpoint `list_users` : le test continue donc de fonctionner si le préfixe change. Le second test lit le corps d'une réponse 422 : `detail` est une liste d'erreurs, et `loc` indique où se trouvait la valeur invalide (le champ `name` du corps de la requête). Relancez les tests ; avec les deux nouveaux, le total passe à 93 :
+`app.url_path_for("list_users")` retrouve le chemin de la fonction d'endpoint `list_users` : le test continue donc de fonctionner si le préfixe change.
+
+Le second test lit le corps d'une réponse 422 : `detail` est une liste d'erreurs, et `loc` indique où se trouvait la valeur invalide (le champ `name` du corps de la requête).
+
+Relancez les tests. Avec les deux nouveaux, le total passe à 93 :
 
 ```console
 $ uv run pytest -q
@@ -109,7 +150,9 @@ $ uv run pytest -q
 
 ## Mesurer la couverture
 
-La couverture vous indique quelles lignes de votre code les tests ont exécutées. Chaque niveau après `hello` fournit `pytest-cov`, et `pyproject.toml` définit ce qu'il faut mesurer (`[tool.coverage.run]`, `source = ["src"]`). Dans `shop` :
+La couverture vous indique quelles lignes de votre code les tests ont exécutées.
+
+Chaque niveau après `hello` fournit `pytest-cov`, et `pyproject.toml` définit ce qu'il faut mesurer (`[tool.coverage.run]`, `source = ["src"]`). Dans `shop` :
 
 ```console
 $ uv run pytest --cov
@@ -126,7 +169,9 @@ TOTAL                          350      4    99%
 ============================== 93 passed in 1.25s ==============================
 ```
 
-`Miss` compte les lignes qu'aucun test n'a exécutées, et `Missing` les désigne : la ligne 14 de `src/api/deps.py` est le corps de `get_item_store`, que les tests remplacent toujours par une surcharge.
+`Miss` compte les lignes qu'aucun test n'a exécutées, et `Missing` les désigne.
+
+La ligne 14 de `src/api/deps.py` est le corps de `get_item_store`, que les tests remplacent toujours par une surcharge.
 
 ## Documentation FastAPI
 

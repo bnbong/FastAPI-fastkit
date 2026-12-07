@@ -1,12 +1,33 @@
 # 機能をカスタマイズする
 
-`hello` 以外のすべてのレベルで、fastkit はプロジェクトに機能を追加できます。追加できるのは、認証、バックグラウンドタスク、キャッシュ、モニタリング、ログ、テスト、マイグレーション、ユーティリティ、開発ツール、デプロイ用ファイルです。どの機能にも、そのコード、設定、テストが付いてきます。機能は対話形式の質問で選ぶことも、`--feature` オプションで指定することもできます。
+`hello` 以外のすべてのレベルで、fastkit はプロジェクトに次の機能を追加できます。
+
+- 認証
+- バックグラウンドタスク
+- キャッシュ
+- モニタリング
+- ログ
+- テスト
+- マイグレーション
+- ユーティリティ
+- 開発ツール
+- デプロイ用ファイル
+
+どの機能にも、そのコード、設定、テストが付いてきます。機能は対話形式の質問で選ぶことも、`--feature` オプションで指定することもできます。
 
 ## カスタマイズの手順
 
 レベルとデータベースを選んだあと、`fastkit init` は `Customise features?` と尋ねます。`y` と答えると、機能グループごとに 1 つずつ質問し、続いてパッケージマネージャーとプロジェクト情報を尋ねます。角かっこ内に表示された既定値のままでよければ、Enter キーを押してください。
 
-次のセッションでは、`layered` レベル、SQLite、JWT 認証、Alembic によるマイグレーション、ruff を選んでいます。`--dry-run` を付けると、何も書き込まずに結果だけを表示します。
+次のセッションでは、以下を選んでいます。
+
+- `layered` レベル
+- SQLite
+- JWT 認証
+- Alembic によるマイグレーション
+- ruff
+
+`--dry-run` を付けると、何も書き込まずに結果だけを表示します。
 
 ![fastkit init --no-venv --dry-run を実行したターミナル。Authentication Options の表でオプション 1(JWT)を選び、Project summary の Features 行に選んだ機能が表示されています](../img/2.0/customise-features-dialogue.svg)
 
@@ -58,11 +79,17 @@ Create the project in a new folder 'shop'? [Y/n]:
 ...
 ```
 
-テストの質問の既定の答えは Coverage です。そのため、テストに別の選択肢を選ばない限り、Coverage はどの機能の組み合わせにも含まれます。`hello` レベルでは機能を選べないので、質問は代わりに `Customise package manager and project details?` となります。
+テストの質問の既定の答えは Coverage です。そのため、テストに別の選択肢を選ばない限り、Coverage はどの機能の組み合わせにも含まれます。
+
+`hello` レベルでは機能を選べないので、質問は代わりに `Customise package manager and project details?` となります。
 
 ## オプションで同じことをする
 
-どの答えにも対応するオプションがあります。`--feature AXIS=VALUE` は機能を 1 つ選び、何度でも指定できます。複数の値を受け付けるグループでは、値をカンマで区切ります(`--feature tooling=ruff,pre-commit`)。オプションですべての質問に答えている場合、`init` は確認だけを求めます。次のコマンドは、上のセッションと同じ選択をします。`--dry-run` を付けると、追加されるファイルとパッケージ(この例では認証のパッケージ)も一覧表示し、何も書き込みません。
+どの答えにも対応するオプションがあります。`--feature AXIS=VALUE` は機能を 1 つ選び、何度でも指定できます。複数の値を受け付けるグループでは、値をカンマで区切ります(`--feature tooling=ruff,pre-commit`)。
+
+オプションですべての質問に答えている場合、`init` は確認だけを求めます。
+
+次のコマンドは、上のセッションと同じ選択をします。`--dry-run` を付けると、追加されるファイルとパッケージ(この例では認証のパッケージ)も一覧表示し、何も書き込みません。
 
 ```console
 $ fastkit init --level layered --name shop --database SQLite --feature authentication=JWT --feature migrations=Alembic --feature tooling=ruff --dry-run
@@ -84,7 +111,11 @@ Packages that would be installed (via uv):
 ╰─────────────────────────────────────────────────╯
 ```
 
-機能グループの名前と、それぞれの値の一覧は[レベルと機能](../reference/levels-and-features.md#features)にあります。`--extra-package` は任意のパッケージを追加するオプションで、何度でも指定できます。`--package-manager` では pip、uv、pdm、poetry のいずれかを選びます。指定しない場合、fastkit は uv がインストールされていれば uv を、そうでなければ pip を使います。`-y` を付けると、オプションで答えていない質問はすべて既定値のままになります。
+機能グループの名前と、それぞれの値の一覧は[レベルと機能](../reference/levels-and-features.md#features)にあります。
+
+`--extra-package` は任意のパッケージを追加するオプションで、何度でも指定できます。`--package-manager` では pip、uv、pdm、poetry のいずれかを選びます。指定しない場合、fastkit は uv がインストールされていれば uv を、そうでなければ pip を使います。
+
+`-y` を付けると、オプションで答えていない質問はすべて既定値のままになります。
 
 ```console
 $ fastkit init --level layered --name shop --database None --feature deployment=docker-compose --extra-package httpx --package-manager pdm --dry-run -y

@@ -16,7 +16,9 @@
 </a>
 </p>
 
-FastAPI-fastkit은 동작하는 코드와 테스트를 갖춘 [FastAPI](https://github.com/fastapi/fastapi) 프로젝트를 생성합니다. 다섯 가지 레벨이 엔드포인트 3개로 된 `main.py` 파일 하나부터 데이터베이스, 인증, CI, Docker를 갖춘 프로덕션 구조까지 이어지며, 각 레벨은 바로 앞 레벨을 바탕으로 만들어집니다. 모든 레벨의 코드에는 코드를 이해하는 데 필요한 설명이 함께 들어 있습니다. 주석마다 해당 개념을 설명하는 FastAPI 문서 페이지의 링크가 있고, 어떤 프로젝트를 만들든 마지막에는 다음 단계를 정리한 목록이 제공됩니다.
+FastAPI-fastkit은 동작하는 코드와 테스트를 갖춘 [FastAPI](https://github.com/fastapi/fastapi) 프로젝트를 생성합니다. 다섯 가지 레벨이 엔드포인트 3개로 된 `main.py` 파일 하나부터 데이터베이스, 인증, CI, Docker를 갖춘 프로덕션 구조까지 이어지며, 각 레벨은 바로 앞 레벨을 바탕으로 만들어집니다.
+
+모든 레벨의 코드에는 코드를 이해하는 데 필요한 설명이 함께 들어 있습니다. 주석마다 해당 개념을 설명하는 FastAPI 문서 페이지의 링크가 있고, 어떤 프로젝트를 만들든 마지막에는 다음 단계를 정리한 목록이 제공됩니다.
 
 ## 어디서 시작할까요 {#where-to-start}
 
@@ -28,7 +30,15 @@ FastAPI-fastkit은 동작하는 코드와 테스트를 갖춘 [FastAPI](https://
 
 ## 브라우저에서 {#in-your-browser}
 
-[웹 생성기](start/web-generator.md)는 Spring Initializr처럼 동작합니다. 레벨, 데이터베이스, 기능을 고르면 파일 목록이 바뀌는 모습을 바로 확인할 수 있고, 완성된 프로젝트를 zip 파일로 내려받을 수 있습니다. 웹 생성기는 [Pyodide](https://pyodide.org/)를 이용해 fastkit 생성기 자체를 브라우저 안에서 실행하므로, 입력한 내용은 어디에도 전송되지 않습니다. zip 파일에는 페이지가 입력 양식 옆에 보여 주는 `fastkit init ... --no-venv` 명령을 실행했을 때와 같은 파일이 들어 있습니다.
+[웹 생성기](start/web-generator.md)는 Spring Initializr처럼 동작합니다:
+
+1. 레벨, 데이터베이스, 기능을 고릅니다.
+2. 파일 목록이 바뀌는 모습을 확인합니다.
+3. 완성된 프로젝트를 zip 파일로 내려받습니다.
+
+웹 생성기는 [Pyodide](https://pyodide.org/)를 이용해 fastkit 생성기 자체를 브라우저 안에서 실행하므로, 입력한 내용은 어디에도 전송되지 않습니다.
+
+zip 파일에는 페이지가 입력 양식 옆에 보여 주는 `fastkit init ... --no-venv` 명령을 실행했을 때와 같은 파일이 들어 있습니다.
 
 ![layered 레벨과 SQLite를 선택한 웹 생성기 페이지: 입력 양식, 파일 목록, 선택에 맞는 fastkit init 명령, Generate and download 버튼이 보입니다](img/2.0/index-web-generator.png)
 
@@ -38,7 +48,16 @@ FastAPI-fastkit은 동작하는 코드와 테스트를 갖춘 [FastAPI](https://
 
 ## 터미널에서 {#in-your-terminal}
 
-`fastkit init`은 프로젝트 이름과 레벨을 묻고, 요약을 보여 준 다음, 프로젝트를 만들고 의존성을 설치합니다. 프로젝트 이름을 입력하고 나머지 모든 질문에서 Enter 키를 누르면 `hello` 레벨의 프로젝트가 만들어집니다. 실행이 끝나면 Next steps 패널이 표시되며, 프로젝트의 `README.md`에는 프로젝트를 새로 클론했을 때 따라야 할 단계가 정리되어 있습니다.
+`fastkit init`은 다음 단계를 차례로 진행합니다:
+
+1. 프로젝트 이름과 레벨을 묻습니다.
+2. 요약을 보여 줍니다.
+3. 프로젝트를 만듭니다.
+4. 프로젝트의 의존성을 설치합니다.
+
+프로젝트 이름을 입력하고 나머지 모든 질문에서 Enter 키를 누르면 `hello` 레벨의 프로젝트가 만들어집니다.
+
+실행이 끝나면 Next steps 패널이 표시되며, 프로젝트의 `README.md`에는 프로젝트를 새로 클론했을 때 따라야 할 단계가 정리되어 있습니다.
 
 ![fastkit init을 실행한 터미널: 프로젝트 이름 shop, Levels 표, Project summary, Next steps 패널](img/2.0/generate-init-dialogue.svg)
 
@@ -48,11 +67,28 @@ FastAPI-fastkit은 동작하는 코드와 테스트를 갖춘 [FastAPI](https://
 $ fastkit init --project-name shop --level domain --database SQLite --feature authentication=JWT -y
 ```
 
-프로젝트 안에서는 `fastkit runserver`로 앱을 실행하고, `fastkit addroute`로 리소스 하나를 그 리소스의 라우트, 스키마, 데이터 계층, 테스트와 함께 추가하고(`hello`를 제외한 모든 레벨에서 사용할 수 있습니다), `fastkit doctor`로 프로젝트에 알려진 문제가 있는지 검사합니다. fastkit을 사용하려면 Python 3.12 이상이 필요하며, uv, pip, pdm, Poetry와 함께 사용할 수 있습니다.
+프로젝트 안에서는 다음 명령을 사용할 수 있습니다:
+
+- `fastkit runserver`는 앱을 실행합니다.
+- `fastkit addroute`는 리소스 하나를 그 리소스의 라우트, 스키마, 데이터 계층, 테스트와 함께 추가합니다(`hello`를 제외한 모든 레벨에서 사용할 수 있습니다).
+- `fastkit doctor`는 프로젝트에 알려진 문제가 있는지 검사합니다.
+
+fastkit을 사용하려면 Python 3.12 이상이 필요하며, uv, pip, pdm, Poetry와 함께 사용할 수 있습니다.
 
 ## 레벨 {#levels}
 
-각 레벨은 바로 앞 레벨에 구조를 더한 형태입니다. fastkit은 프로젝트를 다른 레벨로 변환하지 않으며, 코드를 다음 레벨의 구조로 옮기는 방법은 배우기 과정에서 설명합니다. `hello` 다음의 모든 레벨에서는 데이터베이스를 고를 수 있고, 인증, 백그라운드 작업, 캐싱, 마이그레이션, 개발자 도구, Docker 같은 기능도 선택할 수 있습니다. 자세한 내용은 [기능 커스터마이즈하기](how-to/customise-features.md)를 참고하세요.
+각 레벨은 바로 앞 레벨에 구조를 더한 형태입니다. fastkit은 프로젝트를 다른 레벨로 변환하지 않습니다. 코드를 다음 레벨의 구조로 옮기는 방법은 배우기 과정에서 설명합니다.
+
+`hello` 다음의 모든 레벨에서는 데이터베이스를 고를 수 있고, 다음과 같은 기능도 선택할 수 있습니다:
+
+- 인증
+- 백그라운드 작업
+- 캐싱
+- 마이그레이션
+- 개발자 도구
+- Docker
+
+자세한 내용은 [기능 커스터마이즈하기](how-to/customise-features.md)를 참고하세요.
 
 <!-- fastkit:generated levels -->
 
@@ -68,7 +104,9 @@ $ fastkit init --project-name shop --level domain --database SQLite --feature au
 
 ## 프로젝트 하나로 FastAPI 배우기 {#learn-fastapi}
 
-모든 레벨에서 FastAPI의 각 개념은 생성된 코드에서 그 개념이 처음 등장하는 자리에 짧은 주석으로 설명되어 있으며, 주석 끝에는 공식 튜토리얼 페이지의 링크가 있습니다. 배우기 과정은 `shop`이라는 프로젝트 하나를 `hello` 레벨부터 `production` 레벨까지 따라갑니다:
+모든 레벨에서 FastAPI의 각 개념은 생성된 코드에서 그 개념이 처음 등장하는 자리에 짧은 주석으로 설명되어 있으며, 주석 끝에는 공식 튜토리얼 페이지의 링크가 있습니다.
+
+배우기 과정은 `shop`이라는 프로젝트 하나를 `hello` 레벨부터 `production` 레벨까지 따라갑니다:
 
 1. [첫 FastAPI 앱 생성하기](learn/generate.md)
 2. [코드 이해하기](learn/understand.md)

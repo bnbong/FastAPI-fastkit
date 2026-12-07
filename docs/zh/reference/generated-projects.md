@@ -1,6 +1,14 @@
 # 生成的项目
 
-本页介绍 `fastkit init` 创建的每个项目都具备的共同内容：项目提供的 HTTP API、设置、依赖文件、供其他 `fastkit` 命令读取的元数据块，以及 fastkit 留在代码中的注释。各个级别把文件放在哪里，请参阅[级别和功能](levels-and-features.md)页面。
+本页介绍 `fastkit init` 创建的每个项目都具备的共同内容：
+
+- 项目提供的 HTTP API；
+- 设置；
+- 依赖文件；
+- 供其他 `fastkit` 命令读取的元数据块；
+- fastkit 留在代码中的注释。
+
+各个级别把文件放在哪里，请参阅[级别和功能](levels-and-features.md)页面。
 
 ## HTTP API {#http-api}
 
@@ -28,13 +36,26 @@
 - 条目不存在时返回 404 和 `{"detail": "Item not found"}`。每个 401 响应都带有 `WWW-Authenticate` 头。
 - 请求体和响应体使用的 schema 是 `ItemCreate`（`POST`、`PUT`）、`ItemUpdate`（`PATCH`）和 `ItemRead`（响应）。列表响应为 `Page[ItemRead]`。
 
-条目的字段因级别而异。`layered` 的条目包含 `name`、`description`、`price` 和 `category`；`domain` 和 `production` 的条目包含 `name`、`price` 和 `in_stock`。`production` 还增加了 `POST /api/v1/auth/register`、`POST /api/v1/auth/token`（表单编码）、`GET /api/v1/users/me` 和 `GET /api/v1/users/{user_id}`。
+条目的字段因级别而异。`layered` 的条目包含 `name`、`description`、`price` 和 `category`；`domain` 和 `production` 的条目包含 `name`、`price` 和 `in_stock`。
+
+`production` 还增加了：
+
+- `POST /api/v1/auth/register`；
+- `POST /api/v1/auth/token`（表单编码）；
+- `GET /api/v1/users/me`；
+- `GET /api/v1/users/{user_id}`。
 
 有两个级别的规模更小。`hello` 在一个 `main.py` 中提供 `GET /`、`POST /items`（返回 201，不带 `Location` 头）和 `GET /items/{item_id}`（条目不存在时返回 404），没有前缀，也没有 `/health`。`single-file` 在你添加路由之前只提供 `GET /` 和 `GET /health`。
 
 ## 设置
 
-除 `hello` 外，每个级别都有一个基于 pydantic-settings 的设置模块：`single-file` 中是 `src/main.py` 或 `src/core/config.py`，`layered` 中是 `src/core/config.py`，`domain` 和 `production` 中是 `src/app/core/config.py`。它先读取环境变量，再读取 `.env`。
+除 `hello` 外，每个级别都有一个基于 pydantic-settings 的设置模块：
+
+- `single-file` 中是 `src/main.py` 或 `src/core/config.py`；
+- `layered` 中是 `src/core/config.py`；
+- `domain` 和 `production` 中是 `src/app/core/config.py`。
+
+它先读取环境变量，再读取 `.env`。
 
 - `.env.example` 是可以共享的副本，其中使用占位值，每项设置都附有注释。
 - `.env` 由 fastkit 根据 `.env.example` 创建，其中带有唯一的 `SECRET_KEY`。`.gitignore` 会把 `.env` 和 `.env.*` 排除在 git 之外，但允许提交 `.env.example`。
@@ -63,7 +84,14 @@ pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings
 
 ## 测试和工具设置
 
-所有工具设置都在 `pyproject.toml` 中，没有 `pytest.ini` 或 `setup.cfg`。每个级别都用 `[tool.pytest.ini_options]` 配置 pytest。从 `single-file` 开始，`[tool.coverage.run]` 和 `[tool.coverage.report]` 让 `pytest --cov` 测量 `src/` 中的代码，并列出测试从未执行过的行；`[tool.black]`、`[tool.isort]`、`[tool.mypy]` 和 `[tool.ruff]` 则用于配置 lint 工具。以 `layered` 项目为例：
+所有工具设置都在 `pyproject.toml` 中，没有 `pytest.ini` 或 `setup.cfg`。每个级别都用 `[tool.pytest.ini_options]` 配置 pytest。
+
+从 `single-file` 开始：
+
+- `[tool.coverage.run]` 和 `[tool.coverage.report]` 让 `pytest --cov` 测量 `src/` 中的代码，并列出测试从未执行过的行；
+- `[tool.black]`、`[tool.isort]`、`[tool.mypy]` 和 `[tool.ruff]` 用于配置 lint 工具。
+
+以 `layered` 项目为例：
 
 ```console
 $ uv run pytest --cov -q
@@ -99,11 +127,19 @@ features = ["database:PostgreSQL", "authentication:JWT", "testing:Coverage", "mi
 | `app_module` | `fastkit runserver` 运行的应用（`hello` 中为 `main:app`，`single-file` 和 `layered` 中为 `src.main:app`）。 |
 | `features` | 以 `axis:option` 形式记录的所选选项；没有选择任何功能时为空。 |
 
-此外，`[project]` 中的 `description` 以 `[FastAPI-fastkit templated]` 开头。编辑 `pyproject.toml` 时请保留这个块：没有它，`fastkit doctor` 就需要加上 `--force`，并且会跳过依赖该块的检查项。
+此外，`[project]` 中的 `description` 以 `[FastAPI-fastkit templated]` 开头。
+
+编辑 `pyproject.toml` 时请保留这个块：没有它，`fastkit doctor` 就需要加上 `--force`，并且会跳过依赖该块的检查项。
 
 ## README.md 中的后续步骤
 
-每个生成的 `README.md` 都在两个注释行之间包含 `fastkit init` 最后打印的“Next steps”（后续步骤），这些步骤是为全新检出的项目编写的（没有 `cd`，包含一个创建环境的步骤，并用 uvicorn 启动服务器）：
+每个生成的 `README.md` 都包含 `fastkit init` 最后打印的“Next steps”（后续步骤），这些步骤是为全新检出的项目编写的：
+
+- 没有 `cd`；
+- 包含一个创建环境的步骤；
+- 用 uvicorn 启动服务器。
+
+“Next steps”位于两个注释行之间：
 
 ```markdown
 <!-- fastkit:next-steps:start -->
@@ -112,17 +148,26 @@ features = ["database:PostgreSQL", "authentication:JWT", "testing:Coverage", "mi
 <!-- fastkit:next-steps:end -->
 ```
 
-选择了功能时，这个块中还会有一个“Selected features”（已选功能）部分，每个选项对应一个标题（例如 `### Database: PostgreSQL`），下面介绍该选项添加的内容、它的文件、它的设置以及文档链接。两个注释行之外的文本由你自己管理；fastkit 再次写入 README 时，只会替换两行之间的内容。
+选择了功能时，这个块中还会有一个“Selected features”（已选功能）部分，每个选项对应一个标题（例如 `### Database: PostgreSQL`），下面介绍：
+
+- 该选项添加的内容；
+- 它的文件；
+- 它的设置；
+- 文档链接。
+
+两个注释行之外的文本由你自己管理；fastkit 再次写入 README 时，只会替换两行之间的内容。
 
 ## 概念注释
 
-在由级别创建的项目中，模板的代码和功能添加的代码会在每个 FastAPI 概念首次出现的位置用两行注释加以解释：第一行是一句说明，第二行是讲解它的 FastAPI 文档页面地址。示例模板中没有这类注释；介绍示例项目的操作指南页面列出了每个示例模板展示的概念。
+在由级别创建的项目中，模板的代码和功能添加的代码会在每个 FastAPI 概念首次出现的位置用两行注释加以解释：第一行是一句说明，第二行是讲解它的 FastAPI 文档页面地址。
 
 ```python title="src/main.py"
 # `app` is the FastAPI application that uvicorn serves: `uvicorn src.main:app`.
 # https://fastapi.tiangolo.com/tutorial/first-steps/
 app = FastAPI(
 ```
+
+示例模板中没有这类注释；介绍示例项目的操作指南页面列出了每个示例模板展示的概念。
 
 一个项目中，每个概念最多只有一条注释，注释中的地址来自 [FastAPI 概念](levels-and-features.md#fastapi-concepts)中的列表。`fastkit addroute` 写入的代码不带概念注释。
 
@@ -142,4 +187,8 @@ api_router.include_router(items_router.router)
 # fastkit:routes
 ```
 
-`fastkit init` 会在这两行处添加所选功能的导入语句和路由器注册代码，`fastkit addroute` 则在这里添加新资源的导入语句和路由器注册代码。编辑这些文件时，请保留这两行。在 `single-file` 项目中，`src/main.py` 还用 `# fastkit:settings-start` 和 `# fastkit:settings-end` 包围设置部分；当生成的模块需要用到设置时，fastkit 会把这部分移到 `src/core/config.py`。
+`fastkit init` 会在这两行处添加所选功能的导入语句和路由器注册代码，`fastkit addroute` 则在这里添加新资源的导入语句和路由器注册代码。
+
+编辑这些文件时，请保留这两行。
+
+在 `single-file` 项目中，`src/main.py` 还用 `# fastkit:settings-start` 和 `# fastkit:settings-end` 包围设置部分；当生成的模块需要用到设置时，fastkit 会把这部分移到 `src/core/config.py`。

@@ -66,7 +66,9 @@ Estas listas provienen de proyectos creados con `fastkit init --level <level> --
 
 ## Sube de nivel más adelante
 
-fastkit no convierte un proyecto a otro nivel. Cuando quieras más estructura, crea un proyecto nuevo en el nivel siguiente y mueve tu código a él. El panel «Next steps» de cada nivel indica ese comando; por ejemplo, en un proyecto `hello`:
+fastkit no convierte un proyecto a otro nivel. Cuando quieras más estructura, crea un proyecto nuevo en el nivel siguiente y mueve tu código a él.
+
+El panel «Next steps» de cada nivel indica ese comando; por ejemplo, en un proyecto `hello`:
 
 ```console
 ...

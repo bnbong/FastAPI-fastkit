@@ -66,7 +66,9 @@ $ fastkit init --template fastapi-default --feature authentication=JWT --project
 
 ## 나중에 상위 레벨로 옮기기
 
-fastkit은 프로젝트를 다른 레벨로 변환하지 않습니다. 더 많은 구조가 필요해지면 다음 레벨로 새 프로젝트를 만들고, 기존 코드를 그 프로젝트로 옮기세요. 모든 레벨의 Next steps 패널에 그 명령이 나와 있습니다. 예를 들어 `hello` 프로젝트에서는 다음과 같이 표시됩니다.
+fastkit은 프로젝트를 다른 레벨로 변환하지 않습니다. 더 많은 구조가 필요해지면 다음 레벨로 새 프로젝트를 만들고, 기존 코드를 그 프로젝트로 옮기세요.
+
+모든 레벨의 Next steps 패널에 그 명령이 나와 있습니다. 예를 들어 `hello` 프로젝트에서는 다음과 같이 표시됩니다.
 
 ```console
 ...

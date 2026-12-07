@@ -1,6 +1,23 @@
 # Despliega en producción
 
-En esta página creas `shop` en el nivel `production`, lo ejecutas en contenedores y lo revisas antes de publicarlo. Aprendes cómo lee FastAPI la configuración de cada entorno, cómo el flujo de password de OAuth2 con tokens JWT protege un endpoint, qué hace un middleware (aquí, un ID de request y logs estructurados) y cómo se ejecuta FastAPI en un contenedor con las sondas `/health` y `/ready`. También conoces el conjunto de funcionalidades `production` de fastkit, el servicio `migrate` de su archivo de Docker Compose y `fastkit doctor`.
+En esta página:
+
+- creas `shop` en el nivel `production`
+- lo ejecutas en contenedores
+- lo revisas antes de publicarlo
+
+Aprendes:
+
+- cómo lee FastAPI la configuración de cada entorno
+- cómo el flujo de password de OAuth2 con tokens JWT protege un endpoint
+- qué hace un middleware (aquí, un ID de request y logs estructurados)
+- cómo se ejecuta FastAPI en un contenedor con las sondas `/health` y `/ready`
+
+También conoces:
+
+- el conjunto de funcionalidades `production` de fastkit
+- el servicio `migrate` de su archivo de Docker Compose
+- `fastkit doctor`
 
 ## Crea el proyecto
 
@@ -27,7 +44,11 @@ Junto al dominio `items`, `src/app/domains/` tiene un dominio `auth`, y `src/app
 
 ## Configuración y secretos
 
-`src/app/core/config.py` lee la configuración de las variables de entorno y de `.env`; una variable de entorno tiene prioridad sobre la entrada del mismo nombre en `.env`. fastkit escribió `.env` con una clave única (`SECRET_KEY=...`), y Git ignora `.env`. La clave firma los tokens de acceso que verás más abajo, así que debe mantenerse en secreto. La opción de configuración `ENVIRONMENT` vale `development`, `staging` o `production`, y fuera del entorno de desarrollo la aplicación se niega a arrancar con una clave débil:
+`src/app/core/config.py` lee la configuración de las variables de entorno y de `.env`. Una variable de entorno tiene prioridad sobre la entrada del mismo nombre en `.env`.
+
+fastkit escribió `.env` con una clave única (`SECRET_KEY=...`), y Git ignora `.env`. La clave firma los tokens de acceso que verás más abajo, así que debe mantenerse en secreto.
+
+La opción de configuración `ENVIRONMENT` vale `development`, `staging` o `production`, y fuera del entorno de desarrollo la aplicación se niega a arrancar con una clave débil:
 
 ```console
 $ uv sync -q
@@ -53,7 +74,15 @@ RUN pip install --no-cache-dir -r requirements.txt
 CMD ["uvicorn", "src.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
-`docker-compose.yml` inicia tres servicios: `postgres` (la base de datos), `migrate` (ejecuta `alembic upgrade head` una vez y termina) y `app`, que solo arranca cuando la base de datos está sana y la migración ha terminado con éxito. Así, cada revisión de `alembic/versions/` se ejecuta contra esa base de datos, de modo que debes leer y probar una revisión autogenerada antes de que llegue allí: Alembic ve, por ejemplo, una columna renombrada como una columna eliminada más una nueva.
+`docker-compose.yml` inicia tres servicios:
+
+- `postgres` (la base de datos)
+- `migrate` (ejecuta `alembic upgrade head` una vez y termina)
+- `app`, que solo arranca cuando la base de datos está sana y la migración ha terminado con éxito
+
+Así, cada revisión de `alembic/versions/` se ejecuta contra esa base de datos, de modo que debes leer y probar una revisión autogenerada antes de que llegue allí. Alembic ve, por ejemplo, una columna renombrada como una columna eliminada más una nueva.
+
+Construye e inicia los contenedores y después llama a las sondas:
 
 ```console
 $ docker compose up --build -d
@@ -67,29 +96,51 @@ $ curl -s http://127.0.0.1:8000/ready
 {"status":"ok"}
 ```
 
-`/health` responde mientras el proceso esté en marcha; el `HEALTHCHECK` de la imagen lo llama. `/ready` además comprueba la base de datos y responde 503 cuando no puede alcanzarla, de modo que una plataforma que ejecuta contenedores puede enviar tráfico solo a un contenedor que esté listo. Los contenedores también leen `.env`. Este archivo define `ENVIRONMENT=development`, que tiene prioridad sobre el `ENVIRONMENT=production` de la imagen, así que `docker compose up` ejecuta la aplicación en modo de desarrollo; el README y los comentarios de `docker-compose.yml` lo advierten. Para el modo de producción, añade `ENVIRONMENT=production` en `environment:` del servicio `app` (esas entradas tienen prioridad sobre `.env`) y vuelve a crear el contenedor de la aplicación:
+`/health` responde mientras el proceso esté en marcha. El `HEALTHCHECK` de la imagen lo llama.
 
-```yaml title="docker-compose.yml"
-    environment:
-      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-dbname}
-      - ENVIRONMENT=production
-```
+`/ready` además comprueba la base de datos y responde 503 cuando no puede alcanzarla, de modo que una plataforma que ejecuta contenedores puede enviar tráfico solo a un contenedor que esté listo.
 
-```console
-$ docker compose up -d
-...
-$ docker compose exec app printenv ENVIRONMENT
-production
-```
+!!! note "Compose ejecuta la aplicación en modo de desarrollo"
+    Los contenedores también leen `.env`. Este archivo define `ENVIRONMENT=development`, que tiene prioridad sobre el `ENVIRONMENT=production` de la imagen, así que `docker compose up` ejecuta la aplicación en modo de desarrollo. El README y los comentarios de `docker-compose.yml` lo advierten.
 
-!!! warning
-    El usuario, la contraseña y el nombre de la base de datos tienen como valores por defecto `user`, `password` y `dbname`. `docker-compose.yml` los lee como `${POSTGRES_USER:-user}`, `${POSTGRES_PASSWORD:-password}` y `${POSTGRES_DB:-dbname}`, desde la shell o desde `.env`, tanto para el servicio `postgres` como para la `DATABASE_URL` de `app` y `migrate`. Defínelos antes del primer `docker compose up`: PostgreSQL crea la cuenta solo cuando su volumen está vacío. Si los cambias después, solo cambia lo que envía la aplicación, y esta ya no puede conectarse; en ese caso, cambia la cuenta dentro de PostgreSQL o elimina el volumen con `docker compose down -v`, que borra los datos.
+Para el modo de producción:
 
-`ENVIRONMENT=production` no cifra el tráfico, y los requests de más abajo envían una contraseña y un token. Antes de exponer la aplicación, coloca delante de ella un proxy o una plataforma que termine las conexiones HTTPS; consulta [Sobre HTTPS](https://fastapi.tiangolo.com/deployment/https/).
+1. Añade `ENVIRONMENT=production` en `environment:` del servicio `app` (esas entradas tienen prioridad sobre `.env`):
+
+    ```yaml title="docker-compose.yml"
+        environment:
+          - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-dbname}
+          - ENVIRONMENT=production
+    ```
+
+2. Vuelve a crear el contenedor de la aplicación:
+
+    ```console
+    $ docker compose up -d
+    ...
+    $ docker compose exec app printenv ENVIRONMENT
+    production
+    ```
+
+!!! warning "Define la cuenta de la base de datos antes del primer arranque"
+    El usuario, la contraseña y el nombre de la base de datos tienen como valores por defecto `user`, `password` y `dbname`. `docker-compose.yml` los lee como `${POSTGRES_USER:-user}`, `${POSTGRES_PASSWORD:-password}` y `${POSTGRES_DB:-dbname}`, desde la shell o desde `.env`, tanto para el servicio `postgres` como para la `DATABASE_URL` de `app` y `migrate`.
+
+    Defínelos antes del primer `docker compose up`: PostgreSQL crea la cuenta solo cuando su volumen está vacío.
+
+    Si los cambias después, solo cambia lo que envía la aplicación, y esta ya no puede conectarse. En ese caso, cambia la cuenta dentro de PostgreSQL o elimina el volumen con `docker compose down -v`, que borra los datos.
+
+!!! warning "El modo de producción no añade HTTPS"
+    `ENVIRONMENT=production` no cifra el tráfico, y los requests de más abajo envían una contraseña y un token. Antes de exponer la aplicación, coloca delante de ella un proxy o una plataforma que termine las conexiones HTTPS. Consulta [Sobre HTTPS](https://fastapi.tiangolo.com/deployment/https/).
 
 ## Protege un endpoint
 
-En el flujo de password de OAuth2, un cliente envía una dirección de correo electrónico y una contraseña a un endpoint de token y recibe un token de acceso. Este flujo es adecuado para los clientes propios de la aplicación, como su propia página web o su aplicación móvil; los clientes de terceros usan otro flujo, como el flujo de código de autorización. Un token de acceso JWT es una cadena firmada que identifica al usuario e indica una hora de caducidad. El cliente lo devuelve en la cabecera `Authorization: Bearer <token>`, y el servidor comprueba la firma con `SECRET_KEY`. En `src/app/domains/auth/dependencies.py`, una dependencia convierte la cabecera en el usuario que ha iniciado sesión:
+En el flujo de password de OAuth2, un cliente envía una dirección de correo electrónico y una contraseña a un endpoint de token y recibe un token de acceso.
+
+Este flujo es adecuado para los clientes propios de la aplicación, como su propia página web o su aplicación móvil. Los clientes de terceros usan otro flujo, como el flujo de código de autorización.
+
+Un token de acceso JWT es una cadena firmada que identifica al usuario e indica una hora de caducidad. El cliente lo devuelve en la cabecera `Authorization: Bearer <token>`, y el servidor comprueba la firma con `SECRET_KEY`.
+
+En `src/app/domains/auth/dependencies.py`, una dependencia convierte la cabecera en el usuario que ha iniciado sesión:
 
 ```python title="src/app/domains/auth/dependencies.py"
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_PREFIX}/auth/token")
@@ -102,7 +153,18 @@ async def get_current_user(token: TokenDep, users: UserRepositoryDep) -> User:
 CurrentUser = Annotated[User, Depends(get_current_user)]
 ```
 
-`OAuth2PasswordBearer` lee el token de la cabecera y responde 401 cuando falta; además, da a Swagger UI en `/docs` su botón «Authorize». `get_current_user` comprueba el token y carga la cuenta, o responde 401. Un endpoint que declara `current_user: CurrentUser` solo se ejecuta para un usuario que ha iniciado sesión, como hace `GET /api/v1/users/me`. Regístrate, obtén un token (el endpoint de token lee un formulario, no JSON, y `username` lleva el correo electrónico) y llama al endpoint sin el token y con él (antes, guarda el valor de `access_token` en una variable de la shell: `TOKEN=...`). El último request también envía su propio ID de request:
+`OAuth2PasswordBearer` lee el token de la cabecera y responde 401 cuando falta. Además, da a Swagger UI en `/docs` su botón «Authorize».
+
+`get_current_user` comprueba el token y carga la cuenta, o responde 401.
+
+Un endpoint que declara `current_user: CurrentUser` solo se ejecuta para un usuario que ha iniciado sesión, como hace `GET /api/v1/users/me`.
+
+Pruébalo:
+
+1. Regístrate.
+2. Obtén un token. El endpoint de token lee un formulario, no JSON, y `username` lleva el correo electrónico.
+3. Guarda el valor de `access_token` en una variable de la shell: `TOKEN=...`.
+4. Llama al endpoint sin el token y después con él. El último request también envía su propio ID de request.
 
 ```console
 $ curl -s -X POST http://127.0.0.1:8000/api/v1/auth/register -H "Content-Type: application/json" -d '{"email": "ada@example.com", "password": "correct-horse-battery"}'
@@ -127,7 +189,9 @@ x-request-id: ada-1
 
 ## Logs y middleware
 
-Un middleware es código que se ejecuta alrededor de cada request: antes del endpoint y después del response. `src/app/logging_config.py` añade uno que asigna un ID a cada request (el `X-Request-ID` propio del cliente o uno nuevo aleatorio) y lo devuelve en la cabecera `X-Request-ID`, como en los responses de arriba:
+Un middleware es código que se ejecuta alrededor de cada request: antes del endpoint y después del response.
+
+`src/app/logging_config.py` añade uno que asigna un ID a cada request (el `X-Request-ID` propio del cliente o uno nuevo aleatorio) y lo devuelve en la cabecera `X-Request-ID`, como en los responses de arriba:
 
 ```python title="src/app/logging_config.py"
 # A middleware runs around every request: this one tags it and its logs with an id.
@@ -144,7 +208,9 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
         return response
 ```
 
-Entre medias, `await call_next(request)` deja que el endpoint responda, y después el middleware escribe una línea de acceso para el request. El mismo archivo escribe cada línea de log como un objeto JSON, en el que las herramientas de logs pueden buscar por campo:
+Entre medias, `await call_next(request)` deja que el endpoint responda, y después el middleware escribe una línea de acceso para el request.
+
+El mismo archivo escribe cada línea de log como un objeto JSON, en el que las herramientas de logs pueden buscar por campo:
 
 ```console
 $ docker compose logs app
@@ -153,11 +219,15 @@ shop-app-1  | {"timestamp": "2026-12-03T17:03:16+0000", "level": "INFO", "logger
 shop-app-1  | {"timestamp": "2026-12-03T17:03:16+0000", "level": "INFO", "logger": "app.access", "message": "GET /api/v1/users/me 200", "request_id": "ada-1", "method": "GET", "path": "/api/v1/users/me", "status_code": 200, "duration_ms": 3.51, "client": "192.168.176.1"}
 ```
 
-El middleware establece el id antes de `call_next` y lo borra después de la línea de acceso. Las líneas que tus endpoints y dependencias escriben en el log entre esos dos momentos llevan el id, y la línea de acceso también, así que puedes encontrar las líneas de un request concreto a partir del `X-Request-ID` que te comunique un cliente. El traceback que uvicorn escribe para una excepción no controlada se escribe después y muestra `"request_id": "-"`; la línea de acceso de ese request (código 500) sí tiene el id.
+El middleware establece el id antes de `call_next` y lo borra después de la línea de acceso. Las líneas que tus endpoints y dependencias escriben en el log entre esos dos momentos llevan el id, y la línea de acceso también. Así puedes encontrar las líneas de un request concreto a partir del `X-Request-ID` que te comunique un cliente.
+
+El traceback que uvicorn escribe para una excepción no controlada se escribe después y muestra `"request_id": "-"`. La línea de acceso de ese request (código 500) sí tiene el id.
 
 ## Integración continua
 
-`.github/workflows/test.yml` se ejecuta en cada push a `main` y en cada pull request en GitHub. Después de instalar `requirements-dev.txt`, ejecuta los comandos de abajo. Antes de hacer push, `uv run bash scripts/lint.sh` ejecuta black, isort, mypy y `ruff check`, y `uv run pytest` ejecuta las pruebas; el proyecto generado pasa todas estas comprobaciones, además de `ruff format --check .` (101 pruebas):
+`.github/workflows/test.yml` se ejecuta en cada push a `main` y en cada pull request en GitHub. Después de instalar `requirements-dev.txt`, ejecuta los comandos de abajo.
+
+Antes de hacer push, `uv run bash scripts/lint.sh` ejecuta black, isort, mypy y `ruff check`, y `uv run pytest` ejecuta las pruebas. El proyecto generado pasa todas estas comprobaciones, además de `ruff format --check .` (101 pruebas):
 
 ```yaml title=".github/workflows/test.yml"
       - name: Lint
@@ -187,7 +257,9 @@ $ fastkit doctor
 ╰──────────────────────────────────────╯
 ```
 
-Termina con el código de salida 1 cuando queda algún problema, así que un job de CI también puede ejecutarlo. [Revisa y corrige un proyecto](../how-to/doctor.md) muestra cómo corrige lo que encuentra. Cuando termines, `docker compose down -v --rmi local` detiene los contenedores y los elimina junto con el volumen de la base de datos y la imagen de la aplicación.
+Termina con el código de salida 1 cuando queda algún problema, así que un job de CI también puede ejecutarlo. [Revisa y corrige un proyecto](../how-to/doctor.md) muestra cómo corrige lo que encuentra.
+
+Cuando termines, `docker compose down -v --rmi local` detiene los contenedores y los elimina junto con el volumen de la base de datos y la imagen de la aplicación.
 
 ## Documentación de FastAPI
 

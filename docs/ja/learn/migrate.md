@@ -1,10 +1,26 @@
 # ドメイン構成とデータベースへ移行する
 
-このページでは、`shop` を `domain` レベルに移します。このレベルでは、アイテムは SQL データベースに保存されます。FastAPI が SQLAlchemy を通じて非同期の SQL データベースと連携する方法、`yield` を使う依存関係がリクエストごとにデータベースセッションを渡し、終了後に後片付けをする仕組み、lifespan イベントとは何か、そしてドメインパッケージが 1 つのリソースをルーター、サービス、リポジトリに分ける方法を学びます。また、fastkit の `--database` オプション、Alembic によるマイグレーションのオプション、生成された README の "Selected features" セクション、そしてドメイン構成のプロジェクトでの `fastkit addroute` も使います。
+このページでは、`shop` を `domain` レベルに移します。このレベルでは、アイテムは SQL データベースに保存されます。
+
+このページでは、次のことを学びます。
+
+- FastAPI が SQLAlchemy を通じて非同期の SQL データベースと連携する方法
+- `yield` を使う依存関係がリクエストごとにデータベースセッションを渡し、終了後に後片付けをする仕組み
+- lifespan イベントとは何か
+- ドメインパッケージが 1 つのリソースをルーター、サービス、リポジトリに分ける方法
+
+また、次のものも使います。
+
+- fastkit の `--database` オプション
+- Alembic によるマイグレーションのオプション
+- 生成された README の "Selected features" セクション
+- ドメイン構成のプロジェクトでの `fastkit addroute`
 
 ## 次のレベルの新しいプロジェクト
 
-fastkit はプロジェクトを別のレベルに変換しません。新しいプロジェクトを作成し、自分のコードをそこに移します。新しいプロジェクトも `shop` という名前になるので、`layered` レベルの `shop` とは別のフォルダーで作業してください。
+fastkit はプロジェクトを別のレベルに変換しません。新しいプロジェクトを作成し、自分のコードをそこに移します。
+
+新しいプロジェクトも `shop` という名前になるので、`layered` レベルの `shop` とは別のフォルダーで作業してください。
 
 ```console
 $ fastkit init --level domain --name shop --database SQLite --feature migrations=Alembic --no-venv -y
@@ -14,7 +30,17 @@ $ fastkit init --level domain --name shop --database SQLite --feature migrations
 ...
 ```
 
-SQLite はデータベース全体を 1 つのファイルに保存し、サーバーを必要としないので、開発に向いています。Alembic のオプションは、データベースのマイグレーションを追加します。`Testing: Coverage` は `pytest-cov` を使うテストの構成で、`hello` より後のすべてのレベルに含まれています。`README.md` の "Selected features" の下には、これらの機能ごとにセクションがあり、その機能の役割、追加したファイル、読み込む設定が書かれています。新しく作成されるファイルは次のとおりです。
+SQLite はデータベース全体を 1 つのファイルに保存し、サーバーを必要としないので、開発に向いています。
+
+Alembic のオプションは、データベースのマイグレーションを追加します。`Testing: Coverage` は `pytest-cov` を使うテストの構成で、`hello` より後のすべてのレベルに含まれています。
+
+`README.md` の "Selected features" の下には、これらの機能ごとにセクションがあり、次の内容が書かれています。
+
+- その機能の役割
+- 追加したファイル
+- 読み込む設定
+
+新しく作成されるファイルは次のとおりです。
 
 ```console
 $ cd shop
@@ -36,7 +62,21 @@ src/app/main.py
 
 ## items というドメイン
 
-ドメインパッケージは、1 つのリソースに関するものをすべて 1 つのフォルダーにまとめます。`src/app/domains/items/` では、`router.py` が HTTP を扱い、`service.py` がルールを持ち、`repository.py` が SQL を実行し、`models.py` がテーブルを、`schemas.py` が JSON を定義します。ルーターは依存関係 `get_item_service(session: SessionDep)` からサービスを受け取ります。この依存関係は、リクエストのデータベースセッションを `ItemRepository` で包み、さらにそのリポジトリを `ItemService` で包みます。アイテムが見つからないとき、サービスは独自のエラーを発生させ、ルーターがそれを 404 に変換します。ハンドラーは `async def` で、データベースの処理を `await` します。あるリクエストがデータベースを待っている間、サーバーはほかのリクエストを処理します。SQL を書く場所はリポジトリだけです。
+ドメインパッケージは、1 つのリソースに関するものをすべて 1 つのフォルダーにまとめます。`src/app/domains/items/` の各ファイルの役割は次のとおりです。
+
+- `router.py` は HTTP を扱います。
+- `service.py` はルールを持ちます。
+- `repository.py` は SQL を実行します。
+- `models.py` はテーブルを定義します。
+- `schemas.py` は JSON を定義します。
+
+ルーターは依存関係 `get_item_service(session: SessionDep)` からサービスを受け取ります。この依存関係は、リクエストのデータベースセッションを `ItemRepository` で包み、さらにそのリポジトリを `ItemService` で包みます。
+
+アイテムが見つからないとき、サービスは独自のエラーを発生させ、ルーターがそれを 404 に変換します。
+
+ハンドラーは `async def` で、データベースの処理を `await` します。あるリクエストがデータベースを待っている間、サーバーはほかのリクエストを処理します。
+
+SQL を書く場所はリポジトリだけです。
 
 ```python title="src/app/domains/items/repository.py"
     async def add(self, name: str, price: float, in_stock: bool = True) -> Item:
@@ -50,7 +90,9 @@ src/app/main.py
 
 ## データベースセッション
 
-SQLAlchemy のエンジンは、データベース接続のプールを保持しています。セッションは、ひとまとまりの処理のために接続を 1 つ借ります。`src/app/core/database.py` はエンジンとセッションの両方を作成し、リクエストごとにセッションを 1 つ渡します。
+SQLAlchemy のエンジンは、データベース接続のプールを保持しています。セッションは、ひとまとまりの処理のために接続を 1 つ借ります。
+
+`src/app/core/database.py` はエンジンとセッションの両方を作成し、リクエストごとにセッションを 1 つ渡します。
 
 ```python title="src/app/core/database.py"
 # A dependency with `yield` gives the endpoint a session and closes it afterwards.
@@ -80,7 +122,19 @@ async def engine_lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await engine.dispose()
 ```
 
-FastAPI は `yield` を使う依存関係を `yield` まで実行し、`yield` された値をエンドポイントに渡し、残りの部分をレスポンスの後に実行します。この例の残りの部分は、例外が通過したときに、セッションがまだコミットしていない処理をロールバックします。また、`async with` によってセッションは必ず閉じられます。ただし、リクエスト全体が取り消されるわけではありません。リポジトリの各メソッドは自分の変更をそれぞれコミットしており(`await self.session.commit()`)、コミット済みの内容はそのまま残ります。lifespan も、アプリケーション全体に対して同じように動作します。`yield` より前のコードは起動時に、後のコードは終了時に実行されます。`src/app/main.py` は、`app.include_router(database_lifespan)` でこの lifespan を追加します。データベースの URL は設定 `DATABASE_URL` から読み込まれ、既定値は `sqlite+aiosqlite:///./app.db` です。
+FastAPI は `yield` を使う依存関係を次の順序で実行します。
+
+1. 依存関係を `yield` まで実行します。
+2. `yield` された値をエンドポイントに渡します。
+3. 残りの部分をレスポンスの後に実行します。
+
+この例の残りの部分は、例外が通過したときに、セッションがまだコミットしていない処理をロールバックします。また、`async with` によってセッションは必ず閉じられます。
+
+ただし、このロールバックでリクエスト全体が取り消されるわけではありません。リポジトリの各メソッドは自分の変更をそれぞれコミットしており(`await self.session.commit()`)、コミット済みの内容はそのまま残ります。
+
+lifespan も、アプリケーション全体に対して同じように動作します。`yield` より前のコードは起動時に、後のコードは終了時に実行されます。`src/app/main.py` は、`app.include_router(database_lifespan)` でこの lifespan を追加します。
+
+データベースの URL は設定 `DATABASE_URL` から読み込まれ、既定値は `sqlite+aiosqlite:///./app.db` です。
 
 ## テーブルを作成する
 
@@ -94,25 +148,31 @@ INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
 INFO  [alembic.runtime.migration] Running upgrade  -> 182fb3ba8f64, initial revision
 ```
 
-後でモデルを変更したときに、その変更を記録する方法は README の Alembic のセクションに書かれています。`alembic revision --autogenerate -m "add orders"` です。自動生成されたリビジョンは下書きです。Alembic は一部の変更を誤って推測することがあるので(たとえば、列名の変更は列の削除と新しい列の追加として出力されます)、実際のデータに対して実行する前に、内容を読んでテストしてください。
+後でモデルを変更したときに、その変更を記録する方法は README の Alembic のセクションに書かれています。`alembic revision --autogenerate -m "add orders"` です。
+
+!!! warning "自動生成されたリビジョンは必ず読む"
+    自動生成されたリビジョンは下書きです。Alembic は一部の変更を誤って推測することがあるので(たとえば、列名の変更は列の削除と新しい列の追加として出力されます)、実際のデータに対して実行する前に、内容を読んでテストしてください。
 
 ## 再起動してもアイテムが残る
 
-`uv run uvicorn src.app.main:app` でサーバーを起動します。2 つ目のターミナルで、アイテムを作成します。
+1. `uv run uvicorn src.app.main:app` でサーバーを起動します。
+2. 2 つ目のターミナルで、アイテムを作成します。
 
-```console
-$ curl -s -X POST http://127.0.0.1:8000/api/v1/items -H "Content-Type: application/json" -d '{"name": "Lamp", "price": 25.5}'
-{"id":1,"name":"Lamp","price":25.5,"in_stock":true}
-```
+    ```console
+    $ curl -s -X POST http://127.0.0.1:8000/api/v1/items -H "Content-Type: application/json" -d '{"name": "Lamp", "price": 25.5}'
+    {"id":1,"name":"Lamp","price":25.5,"in_stock":true}
+    ```
 
-Ctrl+C でサーバーを止め、もう一度起動して、アイテムの一覧を取得します。ランプはまだ残っています。また、データベースが応答するので、`/ready` は `ok` を返します。
+3. Ctrl+C でサーバーを止めます。
+4. もう一度起動します。
+5. アイテムの一覧を取得します。ランプはまだ残っています。また、データベースが応答するので、`/ready` は `ok` を返します。
 
-```console
-$ curl -s http://127.0.0.1:8000/api/v1/items
-{"items":[{"id":1,"name":"Lamp","price":25.5,"in_stock":true}],"total":1,"limit":20,"offset":0}
-$ curl -s http://127.0.0.1:8000/ready
-{"status":"ok"}
-```
+    ```console
+    $ curl -s http://127.0.0.1:8000/api/v1/items
+    {"items":[{"id":1,"name":"Lamp","price":25.5,"in_stock":true}],"total":1,"limit":20,"offset":0}
+    $ curl -s http://127.0.0.1:8000/ready
+    {"status":"ok"}
+    ```
 
 ## users を移す
 
@@ -133,7 +193,11 @@ Do you want to add route 'users' to the current project? [Y/n]: y
 ...
 ```
 
-`users` にテーブルを持たせるには、メモ(Note)が挙げている items のファイルにならってください。[アプリをテストする](test.md)で書いた自分のテストは、import を変えれば移せます。このプロジェクトでは、エンドポイントが `get_user_service` から `UserService` を受け取るからです。次の行を変更してください。ファイルの残りの部分はそのままで、91 個のテストがすべて成功します。
+`users` にテーブルを持たせるには、メモ(Note)が挙げている items のファイルにならってください。
+
+[アプリをテストする](test.md)で書いた自分のテストは、import を変えれば移せます。このプロジェクトでは、エンドポイントが `get_user_service` から `UserService` を受け取るからです。
+
+次の行を変更してください。ファイルの残りの部分はそのままで、91 個のテストがすべて成功します。
 
 ```python title="tests/test_users_override.py"
 from src.app.domains.users.repository import UserRepository
@@ -146,7 +210,9 @@ from src.app.main import app
 
 ## PostgreSQL に切り替える
 
-PostgreSQL はデータベースサーバーなので、Docker などでサーバーを動かします。次に、その非同期ドライバーである `asyncpg` をインストールし、`DATABASE_URL` がそのサーバーを指すようにします。
+PostgreSQL はデータベースサーバーなので、Docker などでサーバーを動かします。
+
+次に、その非同期ドライバーである `asyncpg` をインストールし、`DATABASE_URL` がそのサーバーを指すようにします。
 
 ```console
 $ docker run -d --name shop-db -e POSTGRES_USER=shop -e POSTGRES_PASSWORD=shop -e POSTGRES_DB=shop -p 5432:5432 postgres:16-alpine
@@ -156,7 +222,12 @@ $ uv add asyncpg
  + asyncpg==0.32.0
 ```
 
-`.env` に `DATABASE_URL=postgresql+asyncpg://shop:shop@localhost:5432/shop` という行を追加します。URL の形式は `postgresql+asyncpg://USER:PASSWORD@HOST:PORT/DATABASE` です。`alembic upgrade head` は、新しい空のデータベースにテーブルを作成します。SQLite ファイル `app.db` にある行はコピーされません。テーブルを作成し、サーバーを再起動して、アイテムを作成します。
+`.env` に `DATABASE_URL=postgresql+asyncpg://shop:shop@localhost:5432/shop` という行を追加します。URL の形式は `postgresql+asyncpg://USER:PASSWORD@HOST:PORT/DATABASE` です。
+
+!!! note "SQLite の行は移されない"
+    `alembic upgrade head` は、新しい空のデータベースにテーブルを作成します。SQLite ファイル `app.db` にある行はコピーされません。
+
+テーブルを作成し、サーバーを再起動して、アイテムを作成します。
 
 ```console
 $ uv run alembic upgrade head
@@ -172,7 +243,9 @@ $ docker exec shop-db psql -U shop -c "SELECT * FROM items;"
 (1 row)
 ```
 
-Python のコードは一切変更していません。テストは引き続きメモリ上の SQLite データベースで実行されるので(プロジェクトのルートにある `conftest.py` が、アプリを import する前にそう設定します)、`uv run pytest` にサーバーは必要ありません。作業が終わったら、`docker rm -f -v shop-db` でコンテナとそのデータを削除します。
+Python のコードは一切変更していません。テストは引き続きメモリ上の SQLite データベースで実行されるので(プロジェクトのルートにある `conftest.py` が、アプリを import する前にそう設定します)、`uv run pytest` にサーバーは必要ありません。
+
+作業が終わったら、`docker rm -f -v shop-db` でコンテナとそのデータを削除します。
 
 ## FastAPI のドキュメント
 

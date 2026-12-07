@@ -66,7 +66,9 @@ Die Seite [Erzeugte Projekte](../reference/generated-projects.md) beschreibt, wa
 
 ## Später eine Stufe aufsteigen
 
-fastkit wandelt ein Projekt nicht in eine andere Stufe um. Wenn du mehr Struktur möchtest, erstelle ein neues Projekt auf der nächsten Stufe und übertrage deinen Code dorthin. Das Panel „Next steps“ jeder Stufe nennt den passenden Befehl, zum Beispiel in einem `hello`-Projekt:
+fastkit wandelt ein Projekt nicht in eine andere Stufe um. Wenn du mehr Struktur möchtest, erstelle ein neues Projekt auf der nächsten Stufe und übertrage deinen Code dorthin.
+
+Das Panel „Next steps“ jeder Stufe nennt den passenden Befehl, zum Beispiel in einem `hello`-Projekt:
 
 ```console
 ...

@@ -1,12 +1,30 @@
 # テンプレートガイド
 
-このページでは、同梱のテンプレートの構成、カタログへの登録方法、すべてのテンプレートが従う規約、テンプレートに対して実行されるチェックについて説明します。先に[開発環境のセットアップ](development-setup.md)に従ってリポジトリを準備してください。
+このページでは、次の内容について説明します。
+
+- 同梱のテンプレートの構成
+- カタログへの登録方法
+- すべてのテンプレートが従う規約
+- テンプレートに対して実行されるチェック
+
+先に[開発環境のセットアップ](development-setup.md)に従ってリポジトリを準備してください。
 
 ## テンプレートの構成
 
-各テンプレートは `src/fastapi_fastkit/fastapi_project_template/` の下にあるフォルダーで、テンプレート id(`fastapi-<purpose>`、たとえば `fastapi-auth-jwt`)がフォルダー名になります。同じ場所にある `modules/` はテンプレートではありません。このフォルダーには `fastkit addroute` が書き出すファイルが入っています。
+各テンプレートは `src/fastapi_fastkit/fastapi_project_template/` の下にあるフォルダーで、テンプレート id(`fastapi-<purpose>`、たとえば `fastapi-auth-jwt`)がフォルダー名になります。
 
-名前が `-tpl` で終わるファイルは、fastkit がテンプレートをコピーするときにこの接尾辞が取り除かれます。`src/main.py-tpl` は `src/main.py` に、`.env.example-tpl` は `.env.example` になります。Python のファイルはすべて `.py-tpl` で終わる必要があり、`-tpl` の付かない `.py` ファイルがあると検査は失敗します。生成時には、コピーしたファイルの中の 4 つのプレースホルダー、`<project_name>`、`<author>`、`<author_email>`、`<description>` が置き換えられます。
+同じ場所にある `modules/` はテンプレートではありません。このフォルダーには `fastkit addroute` が書き出すファイルが入っています。
+
+名前が `-tpl` で終わるファイルは、fastkit がテンプレートをコピーするときにこの接尾辞が取り除かれます。`src/main.py-tpl` は `src/main.py` に、`.env.example-tpl` は `.env.example` になります。
+
+Python のファイルはすべて `.py-tpl` で終わる必要があり、`-tpl` の付かない `.py` ファイルがあると検査は失敗します。
+
+生成時には、コピーしたファイルの中の次の 4 つのプレースホルダーが置き換えられます。
+
+- `<project_name>`
+- `<author>`
+- `<author_email>`
+- `<description>`
 
 テンプレートには、少なくとも次のものが必要です。
 
@@ -61,13 +79,26 @@ addroute = false
 | `concepts` | テンプレートがコメントとして持つ `[[concepts]]` エントリーの id です。該当するものがなければ省略します。 |
 | `addroute` | Next steps のリストで `fastkit addroute` を提案してはいけない場合に `false` にします。既定値は `true` です。 |
 
-カタログのローダーは、未知のキーと未知の概念 id を受け付けません。エントリーとそのフォルダー、または README の見出しが一致しない場合は `tests/test_catalog/test_agreement.py` が失敗します。翻訳した `description`、`read_first`、`extend` も、各言語の `src/fastapi_fastkit/catalog/i18n/<lang>.toml` オーバーレイに追加してください。すべての言語にそろうまで、オーバーレイのテストは失敗します([翻訳ガイド](translation-guide.md#catalog-overlays)を参照してください)。
+カタログのローダーは、未知のキーと未知の概念 id を受け付けません。エントリーとそのフォルダー、または README の見出しが一致しない場合は `tests/test_catalog/test_agreement.py` が失敗します。
+
+翻訳した `description`、`read_first`、`extend` も、各言語の `src/fastapi_fastkit/catalog/i18n/<lang>.toml` オーバーレイに追加してください。すべての言語にそろうまで、オーバーレイのテストは失敗します([翻訳ガイド](translation-guide.md#catalog-overlays)を参照してください)。
 
 ## 規約
 
 ### HTTP API
 
-業務用のルートを持つテンプレートは、[生成されるプロジェクト](../reference/generated-projects.md#http-api)で説明している API に従います。ルートは `settings.API_V1_PREFIX` の下に置き、ルートパス直下にある `GET /health` は `{"status": "ok"}` を返します。リストは `limit` と `offset` を受け取って `Page[XRead]` を返し、作成時は `Location` 付きの 201、削除時は 204 を返します。`PUT` は置き換え、`PATCH` は部分更新を行い、見つからない場合は 404 と `{"detail": "<Resource> not found"}` を返します。スキーマ名は `XCreate`、`XUpdate`、`XRead` です。ルーターが持つのは自分のリソースのプレフィックスだけです(`APIRouter(prefix="/items", tags=["items"])`)。
+業務用のルートを持つテンプレートは、[生成されるプロジェクト](../reference/generated-projects.md#http-api)で説明している API に従います。
+
+- ルートは `settings.API_V1_PREFIX` の下に置きます。
+- ルートパス直下にある `GET /health` は `{"status": "ok"}` を返します。
+- リストは `limit` と `offset` を受け取って `Page[XRead]` を返します。
+- 作成時は `Location` 付きの 201 を返します。
+- 削除時は 204 を返します。
+- `PUT` は置き換え、`PATCH` は部分更新を行います。
+- 見つからない場合は 404 と `{"detail": "<Resource> not found"}` を返します。
+- スキーマ名は `XCreate`、`XUpdate`、`XRead` です。
+
+ルーターが持つのは自分のリソースのプレフィックスだけです(`APIRouter(prefix="/items", tags=["items"])`)。
 
 テンプレートに `core/pagination.py-tpl` と `core/responses.py-tpl` を含める場合、それらは `fastapi_project_template/modules/core/` にあるファイルとまったく同じでなければなりません。リポジトリのテストがすべてのコピーを比較します。
 
@@ -85,7 +116,9 @@ addroute = false
 - 実行時のパッケージは `[project].dependencies` と `requirements.txt-tpl` に、テストとリントのツールは `dev` 依存関係グループと `requirements-dev.txt-tpl` に入れます。`requirements-dev.txt-tpl` は `-r requirements.txt` で始めます。`Dockerfile-tpl` がインストールするのは `requirements.txt` だけです。`[project].dependencies` のパッケージが `requirements.txt-tpl` に欠けていると、検査は失敗します。
 - `FastAPI-fastkit` を生成されたプロジェクトの依存関係に含めてはいけません。
 - `managed = true` を持つ `[tool.fastapi-fastkit]` テーブルと、`description` の先頭にある `[FastAPI-fastkit templated]` は残してください。ブロックの残りの部分は、生成時に fastkit が埋めます。
-- ツールの設定はすべて `pyproject.toml-tpl` に書きます(`[tool.pytest.ini_options]`、`[tool.coverage.*]`、`[tool.black]`、`[tool.isort]`、`[tool.mypy]`、`[tool.ruff]`)。`setup.cfg-tpl` や `pytest.ini-tpl` を含むテンプレートはありません。`fastapi-hello` 以外のすべてのテンプレートは、`fastkit init --feature tooling=ruff` が書き出すものと同じ `[tool.ruff]` ブロックを含み、生成されたプロジェクトは black、isort、`ruff check`、`ruff format --check` のすべてに通る必要があります。`fastapi-hello` より後のレベルのテンプレートは、`dev` グループに pytest-cov、black、isort、mypy、ruff も含み、カバレッジの設定も持っています。そのため、これらから作成したどのプロジェクトでも `pytest --cov` が動きます。
+- ツールの設定はすべて `pyproject.toml-tpl` に書きます(`[tool.pytest.ini_options]`、`[tool.coverage.*]`、`[tool.black]`、`[tool.isort]`、`[tool.mypy]`、`[tool.ruff]`)。`setup.cfg-tpl` や `pytest.ini-tpl` を含むテンプレートはありません。
+- `fastapi-hello` 以外のすべてのテンプレートは、`fastkit init --feature tooling=ruff` が書き出すものと同じ `[tool.ruff]` ブロックを含み、生成されたプロジェクトは black、isort、`ruff check`、`ruff format --check` のすべてに通る必要があります。
+- `fastapi-hello` より後のレベルのテンプレートは、`dev` グループに pytest-cov、black、isort、mypy、ruff も含み、カバレッジの設定も持っています。そのため、これらから作成したどのプロジェクトでも `pytest --cov` が動きます。
 
 ### コメント行と README のマーカー
 
@@ -151,7 +184,9 @@ options:
   --mypy                Type check the generated project with mypy (slow)
 ```
 
-テンプレートのテストには、`PATH` 上に uv が必要です。`--output` を指定しない場合、結果は `template_inspection_results.json` に書き出されます。1 つのテンプレートで実行した例を示します。
+テンプレートのテストには、`PATH` 上に uv が必要です。`--output` を指定しない場合、結果は `template_inspection_results.json` に書き出されます。
+
+1 つのテンプレートで実行した例を示します。
 
 ```console
 $ python scripts/inspect-templates.py --templates fastapi-hello --offline --output results.json
@@ -170,11 +205,27 @@ $ python scripts/inspect-templates.py --templates fastapi-hello --offline --outp
 📄 Results saved to: results.json
 ```
 
-`make inspect-templates` はすべてのテンプレートを検査し、`make inspect-templates-verbose` はそれに `--verbose` を加えます。`make inspect-template TEMPLATES="fastapi-default,fastapi-hello"` は指定したテンプレートだけを検査します。変更と確認を繰り返しているあいだは、`--offline --no-smoke` を付けるとネットワークへのアクセスと最も時間のかかるステップを省けます。`--mypy` は、生成されたプロジェクト自身が実行するチェックより厳格です。プロジェクトの `scripts/lint.sh` は `mypy src` だけをチェックしますが、`--mypy` はテストの型もチェックします。`fastapi-domain-starter` はほかのステップにはすべて通りますが、テストに型アノテーションがないため `--mypy` では失敗します。
+`make` を使う場合は次のとおりです。
+
+- `make inspect-templates` はすべてのテンプレートを検査します。
+- `make inspect-templates-verbose` はそれに `--verbose` を加えます。
+- `make inspect-template TEMPLATES="fastapi-default,fastapi-hello"` は指定したテンプレートだけを検査します。
+
+変更と確認を繰り返しているあいだは、`--offline --no-smoke` を付けるとネットワークへのアクセスと最も時間のかかるステップを省けます。
+
+!!! note "--mypy はプロジェクト自身のチェックより厳格"
+    `--mypy` は、生成されたプロジェクト自身が実行するチェックより厳格です。プロジェクトの `scripts/lint.sh` は `mypy src` だけをチェックしますが、`--mypy` はテストの型もチェックします。`fastapi-domain-starter` はほかのステップにはすべて通りますが、テストに型アノテーションがないため `--mypy` では失敗します。
 
 ### リポジトリのテスト
 
-`pytest` はテンプレートも対象にしています。`tests/test_templates/` は、すべてのテンプレートからプロジェクトを作成し、生成されたプロジェクトにリンターを実行し、requirements ファイルを `pyproject.toml-tpl` と比較し、概念コメントと README のマーカーをチェックします。新しいテンプレートのフォルダーは、これらのテストのほとんどで自動的に対象になります。ただし、`tests/test_templates/test_template_requirements_split.py` はすべてのテンプレートを名前で列挙しているので、ここには自分のテンプレートを追加してください。
+`pytest` はテンプレートも対象にしています。`tests/test_templates/` のテストは、次のことを行います。
+
+- すべてのテンプレートからプロジェクトを作成する
+- 生成されたプロジェクトにリンターを実行する
+- requirements ファイルを `pyproject.toml-tpl` と比較する
+- 概念コメントと README のマーカーをチェックする
+
+新しいテンプレートのフォルダーは、これらのテストのほとんどで自動的に対象になります。ただし、`tests/test_templates/test_template_requirements_split.py` はすべてのテンプレートを名前で列挙しているので、ここには自分のテンプレートを追加してください。
 
 ### CI では
 

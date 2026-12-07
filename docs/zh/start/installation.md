@@ -5,11 +5,13 @@ fastkit 是一个用 Python 编写的命令行工具。只需安装一次，之�
 ## 环境要求
 
 - **Python 3.12 或更高版本。** 可以用 `python3 --version` 查看版本（在 Windows 上用 `py -3.12 --version`）。
-- **uv（可选）。** 如果已安装 [uv](https://docs.astral.sh/uv/)，fastkit 会用它为每个项目创建虚拟环境并安装项目所需的包；否则使用 pip。你也可以通过 `fastkit init --package-manager` 选择 pdm 或 Poetry（2 及以上版本）。
+- **uv（可选）。** 如果已安装 [uv](https://docs.astral.sh/uv/)，fastkit 会用它为每个项目创建虚拟环境并安装项目所需的包。否则，fastkit 使用 pip。你也可以通过 `fastkit init --package-manager` 选择 pdm 或 Poetry（2 及以上版本）。
 
 ## 用 pip 安装
 
-虚拟环境是一个拥有独立 Python 和包的文件夹，在其中安装的工具不会与系统的其他部分混在一起。创建一个虚拟环境，激活它，然后把 fastkit 安装进去：
+虚拟环境是一个拥有独立 Python 和包的文件夹，在其中安装的工具不会与系统的其他部分混在一起。
+
+创建一个虚拟环境，激活它，然后把 fastkit 安装进去：
 
 ```console
 $ python3 -m venv .venv
@@ -17,7 +19,9 @@ $ source .venv/bin/activate  # Windows: .venv\Scripts\activate
 $ pip install fastapi-fastkit
 ```
 
-只要这个虚拟环境处于激活状态，就可以使用 `fastkit` 命令。以后要升级时，在同一个虚拟环境中运行 `pip install -U fastapi-fastkit`。
+只要这个虚拟环境处于激活状态，就可以使用 `fastkit` 命令。
+
+以后要升级时，在同一个虚拟环境中运行 `pip install -U fastapi-fastkit`。
 
 ## 用 uv 安装
 
@@ -27,7 +31,9 @@ $ pip install fastapi-fastkit
 $ uv tool install fastapi-fastkit
 ```
 
-如果 uv 输出警告，提示它的工具目录不在 `PATH` 上，请运行 `uv tool update-shell`，然后打开一个新的终端。以后要升级时，运行 `uv tool upgrade fastapi-fastkit`。
+如果 uv 输出警告，提示它的工具目录不在 `PATH` 上，请运行 `uv tool update-shell`，然后打开一个新的终端。
+
+以后要升级时，运行 `uv tool upgrade fastapi-fastkit`。
 
 ## 检查安装结果
 

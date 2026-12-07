@@ -1,12 +1,30 @@
 # Understand the code
 
-This page reads the `main.py` of the `shop` project from [Generate](generate.md) and sends each endpoint good and bad requests. You learn how FastAPI reads query parameters, path parameters and a JSON request body, how it validates them and answers 422 when they are wrong, how a response model and a status code shape the answer, how `HTTPException` returns an error, and when to write `async def`.
+This page reads the `main.py` of the `shop` project from [Generate](generate.md) and sends each endpoint good and bad requests.
+
+You learn:
+
+- how FastAPI reads query parameters, path parameters and a JSON request body
+- how it validates them and answers 422 when they are wrong
+- how a response model and a status code shape the answer
+- how `HTTPException` returns an error
+- when to write `async def`
 
 ## How to read main.py
 
-Read `main.py` from top to bottom. The first time the file uses a FastAPI idea, a comment of one or two lines explains it and ends with the link to the FastAPI tutorial page about it. Each idea is commented only once, so a later endpoint that does the same thing has no comment.
+Read `main.py` from top to bottom. The first time the file uses a FastAPI idea, a comment of one or two lines explains it and ends with the link to the FastAPI tutorial page about it.
 
-To follow along, start the server in the project folder with `fastkit runserver` and send the requests below from a second terminal. The items live in memory, so restart the server first if you already created items in `/docs`; otherwise your ids differ from the ones below, and you use the id that your POST returned. You can send the same requests from <http://127.0.0.1:8000/docs> with "Try it out".
+Each idea is commented only once, so a later endpoint that does the same thing has no comment.
+
+To follow along:
+
+1. Start the server in the project folder with `fastkit runserver`.
+2. Send the requests below from a second terminal.
+
+!!! note "Restart to get the same ids"
+    The items live in memory, so restart the server first if you already created items in `/docs`. Otherwise your ids differ from the ones below, and you use the id that your POST returned.
+
+You can send the same requests from <http://127.0.0.1:8000/docs> with "Try it out".
 
 ## The app and the models
 
@@ -33,11 +51,17 @@ class StoredItem(Item):
 items: dict[int, StoredItem] = {}
 ```
 
-`StoredItem` is an `Item` with an `id`: the client sends an `Item`, and the API answers with a `StoredItem`. `items` is a plain dictionary that keeps the items in memory, so they are gone when the server restarts.
+`StoredItem` is an `Item` with an `id`: the client sends an `Item`, and the API answers with a `StoredItem`.
+
+`items` is a plain dictionary that keeps the items in memory, so they are gone when the server restarts.
 
 ## Query parameters
 
-A query parameter is a `key=value` pair after the `?` in a URL, as in `/?name=Ada`. In FastAPI, an argument with a simple type such as `str` or `int` that is not part of the path is a query parameter by default; an argument whose type is a pydantic model is read from the request body instead, as the next section shows. `Query(...)` adds limits, and the default value (`"World"`) makes the parameter optional.
+A query parameter is a `key=value` pair after the `?` in a URL, as in `/?name=Ada`.
+
+In FastAPI, an argument with a simple type such as `str` or `int` that is not part of the path is a query parameter by default. An argument whose type is a pydantic model is read from the request body instead, as the next section shows.
+
+`Query(...)` adds limits, and the default value (`"World"`) makes the parameter optional.
 
 ```python title="main.py"
 @app.get("/")
@@ -49,7 +73,9 @@ async def read_root(
     return {"message": f"Hello, {name}! Welcome to {app.title}", "docs": "/docs"}
 ```
 
-An empty name breaks the `min_length=1` limit. FastAPI rejects the request before your function runs and answers 422 Unprocessable Entity. The body says where the problem is (`loc`: the `name` query parameter) and what is wrong (`msg`):
+An empty name breaks the `min_length=1` limit. FastAPI rejects the request before your function runs and answers 422 Unprocessable Entity.
+
+The body says where the problem is (`loc`: the `name` query parameter) and what is wrong (`msg`):
 
 ```console
 $ curl -s -i "http://127.0.0.1:8000/?name="
@@ -60,7 +86,15 @@ HTTP/1.1 422 Unprocessable Entity
 
 ## Request body and status codes
 
-When an argument's type is a pydantic model, FastAPI reads it from the JSON body of the request. The return type, `StoredItem`, is the *response model*: FastAPI checks the returned object against it, sends only its fields, and documents it at `/docs`. `status_code=status.HTTP_201_CREATED` replaces the default 200 with 201 Created, the usual status when a request creates something.
+When an argument's type is a pydantic model, FastAPI reads it from the JSON body of the request.
+
+The return type, `StoredItem`, is the *response model*. FastAPI uses it to:
+
+- check the returned object against it
+- send only its fields
+- document it at `/docs`
+
+`status_code=status.HTTP_201_CREATED` replaces the default 200 with 201 Created, the usual status when a request creates something.
 
 ```python title="main.py"
 # `status_code` sets the status of a successful response: 201 Created.
@@ -72,6 +106,8 @@ async def create_item(item: Item) -> StoredItem:
     return stored
 ```
 
+Create an item:
+
 ```console
 $ curl -s -i -X POST http://127.0.0.1:8000/items -H "Content-Type: application/json" -d '{"name": "Hammer", "price": 9.5}'
 HTTP/1.1 201 Created
@@ -79,7 +115,9 @@ HTTP/1.1 201 Created
 {"name":"Hammer","price":9.5,"description":null,"id":1}
 ```
 
-The body left out `description`, so it is `null` (Python's `None`), the default in the model. A negative price breaks `Field(gt=0)`, and the 422 body points at `price` in the body:
+The body left out `description`, so it is `null` (Python's `None`), the default in the model.
+
+A negative price breaks `Field(gt=0)`, and the 422 body points at `price` in the body:
 
 ```console
 $ curl -s -i -X POST http://127.0.0.1:8000/items -H "Content-Type: application/json" -d '{"name": "Saw", "price": -1}'
@@ -94,7 +132,9 @@ HTTP/1.1 422 Unprocessable Entity
 
 ## Path parameters and errors
 
-A path parameter is a part of the path itself, written `{item_id}` in the decorator. FastAPI passes it to the function argument of the same name and converts it to the declared type, `int`. When no item has that id, the function raises `HTTPException`: FastAPI stops the request there and answers with the status and the `detail` you gave it.
+A path parameter is a part of the path itself, written `{item_id}` in the decorator. FastAPI passes it to the function argument of the same name and converts it to the declared type, `int`.
+
+When no item has that id, the function raises `HTTPException`: FastAPI stops the request there and answers with the status and the `detail` you gave it.
 
 ```python title="main.py"
 # `{item_id}` in the path arrives as an argument, converted to `int`.
@@ -107,6 +147,8 @@ async def read_item(item_id: int) -> StoredItem:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Item not found")
     return items[item_id]
 ```
+
+Then read items by id:
 
 ```console
 $ curl -s http://127.0.0.1:8000/items/1
@@ -125,7 +167,11 @@ HTTP/1.1 422 Unprocessable Entity
 
 ## async def or def
 
-Every endpoint in `main.py` is an `async def` function. Inside `async def` you can `await` other asynchronous code, such as an async database driver or HTTP client, and the server handles other requests while one waits. These endpoints only read and write a dictionary, so they never wait. Use a plain `def` when an endpoint calls a library that blocks (one without `await`): FastAPI then runs it in a thread pool, so it does not hold up the other requests.
+Every endpoint in `main.py` is an `async def` function. Inside `async def` you can `await` other asynchronous code, such as an async database driver or HTTP client, and the server handles other requests while one waits.
+
+These endpoints only read and write a dictionary, so they never wait.
+
+Use a plain `def` when an endpoint calls a library that blocks (one without `await`): FastAPI then runs it in a thread pool, so it does not hold up the other requests.
 
 ## FastAPI documentation
 

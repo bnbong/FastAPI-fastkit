@@ -1,12 +1,30 @@
 # Den Code verstehen
 
-Auf dieser Seite liest du die `main.py` des Projekts `shop`, das du auf der Seite [Deine erste FastAPI-Anwendung erzeugen](generate.md) angelegt hast, und sendest jedem Endpunkt gültige und ungültige Requests. Du lernst, wie FastAPI Query-Parameter, Pfad-Parameter und einen JSON-Requestbody liest, wie es sie validiert und mit 422 antwortet, wenn sie falsch sind, wie ein Responsemodell und ein Statuscode die Response formen, wie `HTTPException` einen Fehler zurückgibt und wann du `async def` schreibst.
+Auf dieser Seite liest du die `main.py` des Projekts `shop`, das du auf der Seite [Deine erste FastAPI-Anwendung erzeugen](generate.md) angelegt hast, und sendest jedem Endpunkt gültige und ungültige Requests.
+
+Du lernst:
+
+- wie FastAPI Query-Parameter, Pfad-Parameter und einen JSON-Requestbody liest
+- wie es sie validiert und mit 422 antwortet, wenn sie falsch sind
+- wie ein Responsemodell und ein Statuscode die Response formen
+- wie `HTTPException` einen Fehler zurückgibt
+- wann du `async def` schreibst
 
 ## So liest du main.py
 
-Lies `main.py` von oben nach unten. Wenn die Datei ein Konzept von FastAPI zum ersten Mal verwendet, erklärt es ein Kommentar von ein bis zwei Zeilen, der mit dem Link auf die passende Seite des FastAPI-Tutorials endet. Jedes Konzept wird nur einmal kommentiert, daher hat ein späterer Endpunkt, der dasselbe tut, keinen Kommentar.
+Lies `main.py` von oben nach unten. Wenn die Datei ein Konzept von FastAPI zum ersten Mal verwendet, erklärt es ein Kommentar von ein bis zwei Zeilen, der mit dem Link auf die passende Seite des FastAPI-Tutorials endet.
 
-Um mitzumachen, starte den Server im Projektordner mit `fastkit runserver` und sende die folgenden Requests aus einem zweiten Terminal. Die Items liegen im Arbeitsspeicher. Falls du in `/docs` schon Items angelegt hast, starte den Server deshalb zuerst neu. Tust du das nicht, weichen deine IDs von den hier gezeigten ab, und du verwendest die ID, die dein POST zurückgegeben hat. Dieselben Requests kannst du auch unter <http://127.0.0.1:8000/docs> mit „Try it out“ senden.
+Jedes Konzept wird nur einmal kommentiert, daher hat ein späterer Endpunkt, der dasselbe tut, keinen Kommentar.
+
+So machst du mit:
+
+1. Starte den Server im Projektordner mit `fastkit runserver`.
+2. Sende die folgenden Requests aus einem zweiten Terminal.
+
+!!! note "Neu starten, um dieselben IDs zu erhalten"
+    Die Items liegen im Arbeitsspeicher. Falls du in `/docs` schon Items angelegt hast, starte den Server deshalb zuerst neu. Tust du das nicht, weichen deine IDs von den hier gezeigten ab, und du verwendest die ID, die dein POST zurückgegeben hat.
+
+Dieselben Requests kannst du auch unter <http://127.0.0.1:8000/docs> mit „Try it out“ senden.
 
 ## Die Anwendung und die Modelle
 
@@ -33,11 +51,17 @@ class StoredItem(Item):
 items: dict[int, StoredItem] = {}
 ```
 
-`StoredItem` ist ein `Item` mit einer `id`: Der Client sendet ein `Item`, und die API antwortet mit einem `StoredItem`. `items` ist ein gewöhnliches Dictionary, das die Items im Arbeitsspeicher hält. Deshalb sind sie nach einem Neustart des Servers verschwunden.
+`StoredItem` ist ein `Item` mit einer `id`: Der Client sendet ein `Item`, und die API antwortet mit einem `StoredItem`.
+
+`items` ist ein gewöhnliches Dictionary, das die Items im Arbeitsspeicher hält. Deshalb sind sie nach einem Neustart des Servers verschwunden.
 
 ## Query-Parameter
 
-Ein Query-Parameter ist ein Paar `key=value` nach dem `?` einer URL, wie in `/?name=Ada`. In FastAPI ist ein Argument mit einem einfachen Typ wie `str` oder `int`, das nicht zum Pfad gehört, standardmäßig ein Query-Parameter. Ein Argument, dessen Typ ein Pydantic-Modell ist, wird dagegen aus dem Requestbody gelesen, wie der nächste Abschnitt zeigt. `Query(...)` fügt Grenzen hinzu, und der Defaultwert (`"World"`) macht den Parameter optional.
+Ein Query-Parameter ist ein Paar `key=value` nach dem `?` einer URL, wie in `/?name=Ada`.
+
+In FastAPI ist ein Argument mit einem einfachen Typ wie `str` oder `int`, das nicht zum Pfad gehört, standardmäßig ein Query-Parameter. Ein Argument, dessen Typ ein Pydantic-Modell ist, wird dagegen aus dem Requestbody gelesen, wie der nächste Abschnitt zeigt.
+
+`Query(...)` fügt Grenzen hinzu, und der Defaultwert (`"World"`) macht den Parameter optional.
 
 ```python title="main.py"
 @app.get("/")
@@ -49,7 +73,9 @@ async def read_root(
     return {"message": f"Hello, {name}! Welcome to {app.title}", "docs": "/docs"}
 ```
 
-Ein leerer Name verletzt die Grenze `min_length=1`. FastAPI lehnt den Request ab, bevor deine Funktion läuft, und antwortet mit 422 Unprocessable Entity. Der Body sagt, wo das Problem liegt (`loc`: der Query-Parameter `name`), und was falsch ist (`msg`):
+Ein leerer Name verletzt die Grenze `min_length=1`. FastAPI lehnt den Request ab, bevor deine Funktion läuft, und antwortet mit 422 Unprocessable Entity.
+
+Der Body sagt, wo das Problem liegt (`loc`: der Query-Parameter `name`), und was falsch ist (`msg`):
 
 ```console
 $ curl -s -i "http://127.0.0.1:8000/?name="
@@ -60,7 +86,15 @@ HTTP/1.1 422 Unprocessable Entity
 
 ## Requestbody und Statuscodes
 
-Ist der Typ eines Arguments ein Pydantic-Modell, liest FastAPI es aus dem JSON-Body des Requests. Der Rückgabetyp `StoredItem` ist das *Responsemodell*: FastAPI prüft das zurückgegebene Objekt dagegen, sendet nur dessen Felder und dokumentiert es unter `/docs`. `status_code=status.HTTP_201_CREATED` ersetzt den Default-Statuscode 200 durch 201 Created, den üblichen Status, wenn ein Request etwas anlegt.
+Ist der Typ eines Arguments ein Pydantic-Modell, liest FastAPI es aus dem JSON-Body des Requests.
+
+Der Rückgabetyp `StoredItem` ist das *Responsemodell*. FastAPI verwendet es, um:
+
+- das zurückgegebene Objekt dagegen zu prüfen
+- nur dessen Felder zu senden
+- es unter `/docs` zu dokumentieren
+
+`status_code=status.HTTP_201_CREATED` ersetzt den Default-Statuscode 200 durch 201 Created, den üblichen Status, wenn ein Request etwas anlegt.
 
 ```python title="main.py"
 # `status_code` sets the status of a successful response: 201 Created.
@@ -72,6 +106,8 @@ async def create_item(item: Item) -> StoredItem:
     return stored
 ```
 
+Lege ein Item an:
+
 ```console
 $ curl -s -i -X POST http://127.0.0.1:8000/items -H "Content-Type: application/json" -d '{"name": "Hammer", "price": 9.5}'
 HTTP/1.1 201 Created
@@ -79,7 +115,9 @@ HTTP/1.1 201 Created
 {"name":"Hammer","price":9.5,"description":null,"id":1}
 ```
 
-Der Body hat `description` weggelassen, daher ist das Feld `null` (in Python `None`), der Defaultwert im Modell. Ein negativer Preis verletzt `Field(gt=0)`, und der Body der Response mit Status 422 verweist auf das Feld `price` im Requestbody:
+Der Body hat `description` weggelassen, daher ist das Feld `null` (in Python `None`), der Defaultwert im Modell.
+
+Ein negativer Preis verletzt `Field(gt=0)`, und der Body der Response mit Status 422 verweist auf das Feld `price` im Requestbody:
 
 ```console
 $ curl -s -i -X POST http://127.0.0.1:8000/items -H "Content-Type: application/json" -d '{"name": "Saw", "price": -1}'
@@ -94,7 +132,9 @@ HTTP/1.1 422 Unprocessable Entity
 
 ## Pfad-Parameter und Fehler
 
-Ein Pfad-Parameter ist ein Teil des Pfades selbst und wird im Dekorator als `{item_id}` geschrieben. FastAPI übergibt ihn an das gleichnamige Argument der Funktion und wandelt ihn in den deklarierten Typ `int` um. Hat kein Item diese ID, löst die Funktion `HTTPException` aus: FastAPI bricht den Request an dieser Stelle ab und antwortet mit dem Status und dem `detail`, die du angegeben hast.
+Ein Pfad-Parameter ist ein Teil des Pfades selbst und wird im Dekorator als `{item_id}` geschrieben. FastAPI übergibt ihn an das gleichnamige Argument der Funktion und wandelt ihn in den deklarierten Typ `int` um.
+
+Hat kein Item diese ID, löst die Funktion `HTTPException` aus: FastAPI bricht den Request an dieser Stelle ab und antwortet mit dem Status und dem `detail`, die du angegeben hast.
 
 ```python title="main.py"
 # `{item_id}` in the path arrives as an argument, converted to `int`.
@@ -107,6 +147,8 @@ async def read_item(item_id: int) -> StoredItem:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Item not found")
     return items[item_id]
 ```
+
+Lies danach Items über ihre ID:
 
 ```console
 $ curl -s http://127.0.0.1:8000/items/1
@@ -125,7 +167,11 @@ HTTP/1.1 422 Unprocessable Entity
 
 ## async def oder def
 
-Jeder Endpunkt in `main.py` ist eine `async def`-Funktion. Innerhalb von `async def` kannst du mit `await` auf anderen asynchronen Code warten, etwa auf einen asynchronen Datenbanktreiber oder HTTP-Client, und der Server bearbeitet andere Requests, während einer wartet. Diese Endpunkte lesen und schreiben nur ein Dictionary, sie warten also nie. Verwende ein einfaches `def`, wenn ein Endpunkt eine blockierende Bibliothek aufruft (eine ohne `await`): FastAPI führt ihn dann in einem Threadpool aus, damit er die anderen Requests nicht aufhält.
+Jeder Endpunkt in `main.py` ist eine `async def`-Funktion. Innerhalb von `async def` kannst du mit `await` auf anderen asynchronen Code warten, etwa auf einen asynchronen Datenbanktreiber oder HTTP-Client, und der Server bearbeitet andere Requests, während einer wartet.
+
+Diese Endpunkte lesen und schreiben nur ein Dictionary, sie warten also nie.
+
+Verwende ein einfaches `def`, wenn ein Endpunkt eine blockierende Bibliothek aufruft (eine ohne `await`): FastAPI führt ihn dann in einem Threadpool aus, damit er die anderen Requests nicht aufhält.
 
 ## FastAPI-Dokumentation
 

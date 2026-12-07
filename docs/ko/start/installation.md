@@ -9,7 +9,9 @@ fastkit은 Python으로 작성된 명령줄 도구입니다. 한 번 설치해 �
 
 ## pip으로 설치하기
 
-가상 환경은 자체 Python과 패키지를 가진 폴더입니다. 그래서 가상 환경에 설치한 도구는 시스템의 다른 부분과 섞이지 않습니다. 가상 환경을 만들고 활성화한 다음, 그 안에 fastkit을 설치하세요.
+가상 환경은 자체 Python과 패키지를 가진 폴더입니다. 그래서 가상 환경에 설치한 도구는 시스템의 다른 부분과 섞이지 않습니다.
+
+가상 환경을 만들고 활성화한 다음, 그 안에 fastkit을 설치하세요.
 
 ```console
 $ python3 -m venv .venv
@@ -17,7 +19,9 @@ $ source .venv/bin/activate  # Windows: .venv\Scripts\activate
 $ pip install fastapi-fastkit
 ```
 
-이 가상 환경이 활성화되어 있는 동안 `fastkit` 명령을 사용할 수 있습니다. 나중에 업그레이드하려면 같은 가상 환경에서 `pip install -U fastapi-fastkit`을 실행하세요.
+이 가상 환경이 활성화되어 있는 동안 `fastkit` 명령을 사용할 수 있습니다.
+
+나중에 업그레이드하려면 같은 가상 환경에서 `pip install -U fastapi-fastkit`을 실행하세요.
 
 ## uv로 설치하기
 
@@ -27,7 +31,9 @@ $ pip install fastapi-fastkit
 $ uv tool install fastapi-fastkit
 ```
 
-uv가 도구 디렉터리가 `PATH`에 없다는 경고를 출력하면 `uv tool update-shell`을 실행하고 터미널을 새로 여세요. 나중에 업그레이드하려면 `uv tool upgrade fastapi-fastkit`을 실행합니다.
+uv가 도구 디렉터리가 `PATH`에 없다는 경고를 출력하면 `uv tool update-shell`을 실행하고 터미널을 새로 여세요.
+
+나중에 업그레이드하려면 `uv tool upgrade fastapi-fastkit`을 실행합니다.
 
 ## 설치 확인하기
 

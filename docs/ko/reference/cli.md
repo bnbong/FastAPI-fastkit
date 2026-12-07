@@ -1,13 +1,24 @@
 # CLI 레퍼런스
 
-이 페이지에는 `fastkit`의 모든 명령과 그 옵션을 정리했습니다. 아래 블록에 있는 도움말은 `fastkit <command> --help`를 실행한 출력이므로, 언제나 설치된 버전의 내용과 일치합니다. 명령을 순서대로 따라 하며 익히고 싶다면 [배우기](../learn/generate.md) 과정부터 시작하세요.
+이 페이지에는 `fastkit`의 모든 명령과 그 옵션을 정리했습니다. 아래 블록에 있는 도움말은 `fastkit <command> --help`를 실행한 출력이므로, 언제나 설치된 버전의 내용과 일치합니다.
+
+명령을 순서대로 따라 하며 익히고 싶다면 [배우기](../learn/generate.md) 과정부터 시작하세요.
 
 ## 전역 옵션
 
 전역 옵션은 `fastkit --debug init`처럼 명령 이름 앞에 씁니다.
 
 - `--version`은 설치된 버전(`fastapi-fastkit, version 2.0.0`)을 출력하고 종료합니다.
-- `--debug`는 fastkit이 수행하는 작업을 단계별로 보여 줍니다. 먼저 경고와 fastkit을 호출한 명령줄을 출력하고, 이어서 `DEBUG` 줄과 `INFO` 줄을 출력합니다. 이 줄에는 복사하는 템플릿 파일(`DEBUG    Copied ... to ...`)과 복사한 파일을 수정한 내용(`INFO     Injected metadata into pyproject.toml`)이 하나씩 나오며, 일반 실행에서는 생략되는 진행 메시지도 함께 나옵니다. 또한 출력하는 내용을 모두 설치된 `fastapi_fastkit` 패키지 안의 `logs/fastkit.log`(예: `.venv/lib/python3.12/site-packages/fastapi_fastkit/logs/fastkit.log`)에 기록합니다. 그 폴더에 쓸 수 없으면 fastkit은 `~/.fastapi-fastkit/logs/`를 사용하고, 그곳에도 쓸 수 없으면 시스템 임시 디렉터리를 사용합니다. 기본값은 `--no-debug`입니다.
+- `--debug`는 fastkit이 수행하는 작업을 단계별로 보여 줍니다. 출력하는 내용은 다음과 같습니다.
+
+    - 경고
+    - fastkit을 호출한 명령줄
+    - 복사하는 템플릿 파일(`DEBUG    Copied ... to ...`)과 복사한 파일을 수정한 내용(`INFO     Injected metadata into pyproject.toml`)을 하나씩 알려 주는 `DEBUG` 줄과 `INFO` 줄
+    - 일반 실행에서는 생략되는 진행 메시지
+
+    또한 출력하는 내용을 모두 설치된 `fastapi_fastkit` 패키지 안의 `logs/fastkit.log`(예: `.venv/lib/python3.12/site-packages/fastapi_fastkit/logs/fastkit.log`)에 기록합니다. 그 폴더에 쓸 수 없으면 fastkit은 `~/.fastapi-fastkit/logs/`를 사용하고, 그곳에도 쓸 수 없으면 시스템 임시 디렉터리를 사용합니다.
+
+    기본값은 `--no-debug`입니다.
 
 <!-- fastkit:generated cli -->
 
@@ -46,7 +57,11 @@ Commands:
 
 ## fastkit init
 
-레벨이나 번들 템플릿(`--template`), 저장해 둔 설정 파일(`--config`)로 프로젝트를 만듭니다. `--template fastapi-sqlmodel`로 만드는 프로젝트의 이름이 `sqlmodel`인 경우처럼, 프로젝트 이름이 그 프로젝트가 사용하는 의존성의 이름과 같으면 생성을 거부합니다. 이름이 같으면 패키지 관리자가 그 패키지를 설치하지 않기 때문입니다. 옵션을 실제로 사용하는 방법은 [레벨 고르기](../how-to/choose-a-level.md)와 [기능 커스터마이즈하기](../how-to/customise-features.md)에서 설명합니다.
+레벨이나 번들 템플릿(`--template`), 저장해 둔 설정 파일(`--config`)로 프로젝트를 만듭니다.
+
+`--template fastapi-sqlmodel`로 만드는 프로젝트의 이름이 `sqlmodel`인 경우처럼, 프로젝트 이름이 그 프로젝트가 사용하는 의존성의 이름과 같으면 생성을 거부합니다. 이름이 같으면 패키지 관리자가 그 패키지를 설치하지 않기 때문입니다.
+
+옵션을 실제로 사용하는 방법은 [레벨 고르기](../how-to/choose-a-level.md)와 [기능 커스터마이즈하기](../how-to/customise-features.md)에서 설명합니다.
 
 <!-- fastkit:generated cli init -->
 
@@ -178,7 +193,11 @@ Packages
 
 ## fastkit addroute
 
-프로젝트에 리소스(라우트, 스키마, 데이터 계층, 테스트)를 추가하고 그 라우터를 등록합니다. `single-file` 프로젝트에서는 라우트에 필요한 `src/api`, `src/crud`, `src/schemas`, `src/core` 패키지도 함께 만듭니다. `hello` 프로젝트에는 리소스를 추가하지 않으며, 대신 `main.py`에 엔드포인트를 직접 추가하라고 안내합니다. 자세한 과정은 [앱 확장하기](../learn/extend.md)에서 단계별로 설명합니다.
+프로젝트에 리소스(라우트, 스키마, 데이터 계층, 테스트)를 추가하고 그 라우터를 등록합니다. `single-file` 프로젝트에서는 라우트에 필요한 `src/api`, `src/crud`, `src/schemas`, `src/core` 패키지도 함께 만듭니다.
+
+`hello` 프로젝트에는 리소스를 추가하지 않으며, 대신 `main.py`에 엔드포인트를 직접 추가하라고 안내합니다.
+
+자세한 과정은 [앱 확장하기](../learn/extend.md)에서 단계별로 설명합니다.
 
 <!-- fastkit:generated cli addroute -->
 
@@ -274,7 +293,9 @@ Files to modify (2):
 
 ## fastkit runserver
 
-현재 디렉터리에 있는 프로젝트의 `.venv`를 사용해 uvicorn을 시작합니다. 실행할 애플리케이션은 `pyproject.toml`의 `[tool.fastapi-fastkit]` 블록에 있는 `app_module` 값으로 정해집니다([생성된 프로젝트](generated-projects.md#the-fastapi-fastkit-block) 참고). 애플리케이션을 가져올 수 없는 경우처럼 서버가 오류로 멈추면, uvicorn이 출력하는 메시지가 먼저 나오고 fastkit이 출력하는 한 줄이 뒤따릅니다. 이때 `runserver`는 서버의 종료 상태를 그대로 사용해 종료합니다.
+현재 디렉터리에 있는 프로젝트의 `.venv`를 사용해 uvicorn을 시작합니다. 실행할 애플리케이션은 `pyproject.toml`의 `[tool.fastapi-fastkit]` 블록에 있는 `app_module` 값으로 정해집니다([생성된 프로젝트](generated-projects.md#the-fastapi-fastkit-block) 참고).
+
+애플리케이션을 가져올 수 없는 경우처럼 서버가 오류로 멈추면, uvicorn이 출력하는 메시지가 먼저 나오고 fastkit이 출력하는 한 줄이 뒤따릅니다.
 
 ```console
 $ fastkit runserver
@@ -285,6 +306,8 @@ ModuleNotFoundError: No module named 'not_a_module'
 │ why.                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
+
+`runserver`는 서버의 종료 상태를 그대로 사용해 종료합니다.
 
 <!-- fastkit:generated cli runserver -->
 
@@ -463,7 +486,9 @@ Deploying FastAPI project using 'fastapi-hello' template
 ...
 ```
 
-터미널에서 실행할 때 `--project-name`을 지정하지 않으면 프로젝트 이름을 묻습니다. `-y`를 지정하지 않으면 작성자 이름과 작성자 이메일, 설명도 묻습니다. 대체할 명령은 [fastkit 1.x에서 업그레이드하기](../how-to/upgrade-from-1x.md)에 정리되어 있습니다.
+터미널에서 실행할 때 `--project-name`을 지정하지 않으면 프로젝트 이름을 묻습니다. `-y`를 지정하지 않으면 작성자 이름과 작성자 이메일, 설명도 묻습니다.
+
+대체할 명령은 [fastkit 1.x에서 업그레이드하기](../how-to/upgrade-from-1x.md)에 정리되어 있습니다.
 
 <!-- fastkit:generated cli startdemo -->
 

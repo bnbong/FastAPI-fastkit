@@ -1,6 +1,17 @@
 # Empieza con un proyecto de ejemplo
 
-Además de los cinco niveles, fastkit incluye cinco proyectos de ejemplo. Cada uno muestra un único tema en una API que funciona y que tiene pruebas. `fastkit init --template <name>` copia uno de ellos tal como es; no puedes añadirle funcionalidades. Cada sección de esta página explica qué muestra el ejemplo, cómo crearlo, qué endpoints sirve y qué necesita para ejecutarse. El `README.md` del proyecto entra en los detalles.
+Además de los cinco niveles, fastkit incluye cinco proyectos de ejemplo. Cada uno muestra un único tema en una API que funciona y que tiene pruebas.
+
+`fastkit init --template <name>` copia uno de ellos tal como es; no puedes añadirle funcionalidades.
+
+Cada sección de esta página explica:
+
+- qué muestra el ejemplo
+- cómo crearlo
+- qué endpoints sirve
+- qué necesita para ejecutarse
+
+El `README.md` del proyecto entra en los detalles.
 
 <!-- fastkit:generated examples -->
 
@@ -14,11 +25,25 @@ Además de los cinco niveles, fastkit incluye cinco proyectos de ejemplo. Cada u
 
 <!-- /fastkit:generated -->
 
-Las listas de endpoints provienen del `/openapi.json` de cada proyecto, que se inició con `uv run uvicorn` justo después de `uv sync`. Todos los ejemplos responden además a `GET /health` con `{"status":"ok"}`, que las tablas omiten.
+Las listas de endpoints provienen del `/openapi.json` de cada proyecto, que se inició con `uv run uvicorn` justo después de `uv sync`.
+
+Todos los ejemplos responden además a `GET /health` con `{"status":"ok"}`, que las tablas omiten.
 
 ## fastapi-custom-response {#fastapi-custom-response}
 
-Un mismo envoltorio para todos los responses JSON, incluidos los errores, con `timestamp`, `status`, `code`, `path` y `message`. Los manejadores de excepciones envuelven `HTTPException`, los errores de validación y las excepciones no controladas en ese mismo envoltorio. Los ítems se guardan en un archivo JSON (`src/mocks/mock_items.json`), que se lee y se escribe de forma asíncrona. No necesita ninguna preparación aparte de `uv sync`. El request que aparece después de la tabla muestra un 404 dentro del envoltorio.
+Un mismo envoltorio para todos los responses JSON, incluidos los errores, con estos campos:
+
+- `timestamp`
+- `status`
+- `code`
+- `path`
+- `message`
+
+Los manejadores de excepciones envuelven `HTTPException`, los errores de validación y las excepciones no controladas en ese mismo envoltorio. Los ítems se guardan en un archivo JSON (`src/mocks/mock_items.json`), que se lee y se escribe de forma asíncrona.
+
+No necesita ninguna preparación aparte de `uv sync`.
+
+El request que aparece después de la tabla muestra un 404 dentro del envoltorio.
 
 ```console
 $ fastkit init --template fastapi-custom-response --project-name items_api
@@ -48,7 +73,13 @@ $ curl -s http://127.0.0.1:8000/api/v1/items/999
 
 ## fastapi-auth-jwt {#fastapi-auth-jwt}
 
-Cuentas con tokens de acceso y de actualización. Los tokens de actualización rotan en cada uso, las contraseñas se guardan con un hash Argon2id y las dependencias protegen las rutas por rol y por scope. Los usuarios se guardan con SQLModel; los endpoints de inicio de sesión, registro y renovación de tokens tienen límite de requests.
+Cuentas con tokens de acceso y de actualización:
+
+- Los tokens de actualización rotan en cada uso.
+- Las contraseñas se guardan con un hash Argon2id.
+- Las dependencias protegen las rutas por rol y por scope.
+- Los usuarios se guardan con SQLModel.
+- Los endpoints de inicio de sesión, registro y renovación de tokens tienen límite de requests.
 
 ```console
 $ fastkit init --template fastapi-auth-jwt --project-name accounts
@@ -68,7 +99,11 @@ $ fastkit init --template fastapi-auth-jwt --project-name accounts
 | GET | `/api/v1/users` | List Users |
 | GET | `/api/v1/users/{user_id}` | Read User |
 
-Preparación: ninguna para una primera ejecución. La aplicación usa un archivo SQLite local (`DATABASE_URL=sqlite:///./app.db` en `.env`), y fastkit escribió `.env` con una `SECRET_KEY` única. El panel «Next steps» muestra `uv run alembic upgrade head` como paso previo al primer arranque. El README explica cómo pasar a PostgreSQL con `DATABASE_URL` y cómo crear un superusuario inicial con `FIRST_SUPERUSER_EMAIL` y `FIRST_SUPERUSER_PASSWORD`.
+Preparación: ninguna para una primera ejecución. La aplicación usa un archivo SQLite local (`DATABASE_URL=sqlite:///./app.db` en `.env`), y fastkit escribió `.env` con una `SECRET_KEY` única.
+
+El panel «Next steps» muestra `uv run alembic upgrade head` como paso previo al primer arranque.
+
+El README explica cómo pasar a PostgreSQL con `DATABASE_URL` y cómo crear un superusuario inicial con `FIRST_SUPERUSER_EMAIL` y `FIRST_SUPERUSER_PASSWORD`.
 
 <!-- fastkit:generated concepts security-jwt,dependencies,sql-databases -->
 
@@ -96,7 +131,9 @@ $ fastkit init --template fastapi-sqlmodel --project-name notes
 | PATCH | `/api/v1/items/{item_id}` | Update Item |
 | DELETE | `/api/v1/items/{item_id}` | Delete Item |
 
-Preparación: SQLite no necesita servidor. Alembic se encarga del esquema (`CREATE_TABLES_ON_STARTUP=false` en `.env`), así que crea las tablas después de `uv sync` y antes del primer arranque:
+Preparación: SQLite no necesita servidor.
+
+Alembic se encarga del esquema (`CREATE_TABLES_ON_STARTUP=false` en `.env`), así que crea las tablas después de `uv sync` y antes del primer arranque:
 
 ```console
 $ uv run alembic upgrade head
@@ -105,7 +142,11 @@ INFO  [alembic.runtime.migration] Running upgrade  -> 0001, create items table
 INFO  [alembic.runtime.migration] Running upgrade 0001 -> 0002, store items.created_at with a time zone
 ```
 
-Para PostgreSQL o MySQL, la sección «Use PostgreSQL or MySQL» del README inicia un servidor local con el `docker-compose.yml` incluido (`docker compose --profile postgres up -d --wait`), instala el driver (`uv sync --extra postgresql` o `--extra mysql`) y define `DATABASE_URL` en `.env`.
+Para PostgreSQL o MySQL, sigue la sección «Use PostgreSQL or MySQL» del README. Explica cómo:
+
+1. Iniciar un servidor local con el `docker-compose.yml` incluido (`docker compose --profile postgres up -d --wait`).
+2. Instalar el driver (`uv sync --extra postgresql` o `--extra mysql`).
+3. Definir `DATABASE_URL` en `.env`.
 
 <!-- fastkit:generated concepts sql-databases,dependencies-with-yield,lifespan -->
 
@@ -117,7 +158,16 @@ Para PostgreSQL o MySQL, la sección «Use PostgreSQL or MySQL» del README inic
 
 ## fastapi-mcp {#fastapi-mcp}
 
-Una aplicación FastAPI cuyos endpoints de ítems son también herramientas MCP (Model Context Protocol): `list_items`, `get_item`, `create_item`, `replace_item`, `update_item` y `delete_item`. Los usuarios inician sesión con el flujo de password de OAuth2. La lectura de ítems es pública; la escritura necesita el token del propietario.
+Una aplicación FastAPI cuyos endpoints de ítems son también herramientas MCP (Model Context Protocol):
+
+- `list_items`
+- `get_item`
+- `create_item`
+- `replace_item`
+- `update_item`
+- `delete_item`
+
+Los usuarios inician sesión con el flujo de password de OAuth2. La lectura de ítems es pública; la escritura necesita el token del propietario.
 
 ```console
 $ fastkit init --template fastapi-mcp --project-name mcp_api
@@ -146,7 +196,11 @@ $ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/mcp
 401
 ```
 
-Preparación: el almacén de usuarios está vacío hasta que conectes el tuyo (`get_users_db()` en `src/auth/users.py`). Para hacer pruebas en local, `ENABLE_DEMO_USERS=true` en `.env` activa tres cuentas de demostración con contraseñas públicas (esta opción se rechaza fuera de `development`). El endpoint MCP acepta el JWT de un usuario o la clave que definas como `MCP_API_KEY` en `.env`; la sección «MCP Authentication» del README muestra las dos formas.
+Preparación: el almacén de usuarios está vacío hasta que conectes el tuyo (`get_users_db()` en `src/auth/users.py`).
+
+Para hacer pruebas en local, `ENABLE_DEMO_USERS=true` en `.env` activa tres cuentas de demostración con contraseñas públicas (esta opción se rechaza fuera de `development`).
+
+El endpoint MCP acepta el JWT de un usuario o la clave que definas como `MCP_API_KEY` en `.env`. La sección «MCP Authentication» del README muestra las dos formas.
 
 <!-- fastkit:generated concepts security-jwt,dependencies -->
 
@@ -157,7 +211,9 @@ Preparación: el almacén de usuarios está vacío hasta que conectes el tuyo (`
 
 ## fastapi-llm-agent {#fastapi-llm-agent}
 
-Un agente de chat con Claude que transmite su respuesta en streaming mediante server-sent events y ejecuta un bucle de llamadas a herramientas con dos herramientas incluidas (`calculator`, `current_time`). Las conversaciones se guardan en memoria detrás de una interfaz que puedes sustituir. Las pruebas reemplazan el cliente de Anthropic por un cliente falso con respuestas predefinidas, así que no necesitan clave ni conexión de red.
+Un agente de chat con Claude que transmite su respuesta en streaming mediante server-sent events y ejecuta un bucle de llamadas a herramientas con dos herramientas incluidas (`calculator`, `current_time`). Las conversaciones se guardan en memoria detrás de una interfaz que puedes sustituir.
+
+Las pruebas reemplazan el cliente de Anthropic por un cliente falso con respuestas predefinidas, así que no necesitan clave ni conexión de red.
 
 ```console
 $ fastkit init --template fastapi-llm-agent --project-name chat_agent
@@ -169,7 +225,14 @@ $ fastkit init --template fastapi-llm-agent --project-name chat_agent
 | GET | `/api/v1/conversations/{conversation_id}` | Read Conversation |
 | DELETE | `/api/v1/conversations/{conversation_id}` | Delete Conversation |
 
-Preparación: ninguna para las pruebas ni para los endpoints; la aplicación arranca sin clave, y sus 88 pruebas pasan con `uv run pytest`. Para un chat real se necesita una clave de la API de Anthropic. Define `ANTHROPIC_API_KEY` en `.env` (fastkit la deja vacía) y después envía un mensaje con `bash scripts/chat.sh "What is 12 * 34?"`. Para usar en su lugar un gateway compatible con Anthropic, define `LLM_BASE_URL` y, si usa autenticación bearer, `LLM_AUTH_TOKEN`.
+Preparación: ninguna para las pruebas ni para los endpoints. La aplicación arranca sin clave, y sus 88 pruebas pasan con `uv run pytest`.
+
+Para un chat real se necesita una clave de la API de Anthropic:
+
+1. Define `ANTHROPIC_API_KEY` en `.env` (fastkit la deja vacía).
+2. Envía un mensaje con `bash scripts/chat.sh "What is 12 * 34?"`.
+
+Para usar en su lugar un gateway compatible con Anthropic, define `LLM_BASE_URL` y, si usa autenticación bearer, `LLM_AUTH_TOKEN`.
 
 <!-- fastkit:generated concepts async,settings -->
 

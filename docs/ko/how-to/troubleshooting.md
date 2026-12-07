@@ -9,7 +9,13 @@ $ fastkit --version
 bash: fastkit: command not found
 ```
 
-셸이 `fastkit` 명령을 찾지 못하는 상황입니다. fastkit을 설치한 가상 환경이 활성화되어 있지 않거나, `uv tool install`이 명령을 설치하는 폴더가 `PATH`에 들어 있지 않기 때문입니다(`uv tool update-shell`을 실행하면 추가됩니다). 가상 환경을 활성화하세요(`source .venv/bin/activate`, Windows에서는 `.venv\Scripts\activate`). 그러면 `fastkit --version`이 `fastapi-fastkit, version 2.0.0`을 출력합니다. `python -m fastapi_fastkit`은 활성화된 가상 환경의 Python으로 같은 명령을 실행합니다. 자세한 내용은 [설치](../start/installation.md)를 참고하세요.
+셸이 `fastkit` 명령을 찾지 못하는 상황입니다. fastkit을 설치한 가상 환경이 활성화되어 있지 않거나, `uv tool install`이 명령을 설치하는 폴더가 `PATH`에 들어 있지 않기 때문입니다(`uv tool update-shell`을 실행하면 추가됩니다).
+
+가상 환경을 활성화하세요(`source .venv/bin/activate`, Windows에서는 `.venv\Scripts\activate`). 그러면 `fastkit --version`이 `fastapi-fastkit, version 2.0.0`을 출력합니다.
+
+`python -m fastapi_fastkit`은 활성화된 가상 환경의 Python으로 같은 명령을 실행합니다.
+
+자세한 내용은 [설치](../start/installation.md)를 참고하세요.
 
 ## 프로젝트가 이미 있을 때
 
@@ -20,7 +26,9 @@ $ fastkit init --name hello --no-venv -y
 ╰───────────────────────────────────────╯
 ```
 
-`init`은 따로 요청하지 않는 한 이미 있는 폴더에 파일을 쓰지 않습니다. 보통은 다른 이름을 쓰면 해결됩니다. 아래의 다른 두 방법을 시도하기 전에는 작업 내용을 커밋하거나 백업해 두세요.
+`init`은 따로 요청하지 않는 한 이미 있는 폴더에 파일을 쓰지 않습니다. 보통은 다른 이름을 쓰면 해결됩니다.
+
+아래의 다른 두 방법을 시도하기 전에는 작업 내용을 커밋하거나 백업해 두세요.
 
 - `fastkit deleteproject hello`는 확인을 받은 뒤 `hello` 폴더 전체를 삭제합니다.
 - `--in-place`는 현재 폴더에 프로젝트를 작성합니다. 템플릿에 없는 파일은 그대로 두고, 템플릿에 있는 파일(`README.md` 등)은 덮어씁니다. 터미널에서는 덮어쓸 파일을 나열하고 먼저 확인을 요청하며, `-y`를 지정하면 묻지 않고 덮어씁니다.
@@ -40,7 +48,9 @@ fastkit 2.0에서 제거된 템플릿도 같은 방식으로 알려 줍니다. �
 
 ## `runserver`가 가상 환경을 찾지 못할 때
 
-`--no-venv`로 만들었거나 새로 클론한 프로젝트에는 `.venv`가 없습니다. 이때 `fastkit runserver`는 프로젝트의 패키지 관리자로 가상 환경을 만드는 명령을 출력합니다. 그 명령을 실행한 다음 `fastkit runserver`를 다시 실행하세요.
+`--no-venv`로 만들었거나 새로 클론한 프로젝트에는 `.venv`가 없습니다.
+
+이때 `fastkit runserver`는 프로젝트의 패키지 관리자로 가상 환경을 만드는 명령을 출력합니다. 그 명령을 실행한 다음 `fastkit runserver`를 다시 실행하세요.
 
 ```console
 $ fastkit runserver
@@ -56,7 +66,9 @@ Do you want to continue with the current Python instead? [y/N]: n
 
 ## uv가 설치되어 있지 않을 때
 
-fastkit은 uv가 설치되어 있으면 uv를, 그렇지 않으면 pip을 사용합니다. pip을 사용하면 요약 표의 Package manager 행에 `pip (uv is not installed)`가 표시되고, Next steps 패널과 `README.md`에도 pip 명령이 나옵니다. 프로젝트는 pip으로도 문제없이 동작합니다. uv를 사용하려면 [uv를 설치](https://docs.astral.sh/uv/)한 뒤 프로젝트를 다시 만들거나, `--package-manager`를 지정하세요.
+fastkit은 uv가 설치되어 있으면 uv를, 그렇지 않으면 pip을 사용합니다. pip을 사용하면 요약 표의 Package manager 행에 `pip (uv is not installed)`가 표시되고, Next steps 패널과 `README.md`에도 pip 명령이 나옵니다. 프로젝트는 pip으로도 문제없이 동작합니다.
+
+uv를 사용하려면 [uv를 설치](https://docs.astral.sh/uv/)한 뒤 프로젝트를 다시 만들거나, `--package-manager`를 지정하세요.
 
 ## Poetry 버전이 2.0보다 낮을 때
 
@@ -91,7 +103,9 @@ ERROR:    [Errno 48] Address already in use
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
 
-다른 서버를 중지하거나, `--port`로 비어 있는 포트를 지정하세요. 오류 번호는 시스템마다 다릅니다.
+다른 서버를 중지하거나, `--port`로 비어 있는 포트를 지정하세요.
+
+오류 번호는 시스템마다 다릅니다.
 
 ## 프로젝트 이름이 의존성 이름과 같을 때
 

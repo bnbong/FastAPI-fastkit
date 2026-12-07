@@ -1,10 +1,19 @@
 # Translation guide
 
-The documentation is published in seven languages: English (`en`), Korean (`ko`), Japanese (`ja`), Chinese (`zh`), Spanish (`es`), French (`fr`) and German (`de`). This page explains what to translate, what stays in English, how the generated tables, the catalog texts and the web generator page are translated, and how the tests check a translation.
+The documentation is published in seven languages: English (`en`), Korean (`ko`), Japanese (`ja`), Chinese (`zh`), Spanish (`es`), French (`fr`) and German (`de`).
+
+This page explains:
+
+- what to translate;
+- what stays in English;
+- how the generated tables, the catalog texts and the web generator page are translated;
+- how the tests check a translation.
 
 ## English is the source
 
-Every page is written in English first, in `docs/en/`. Each language has the same page at the same path under `docs/<lang>/`, for example `docs/en/learn/generate.md` and `docs/ko/learn/generate.md`. Every page exists in all seven languages; when you add or change an English page, the six translations follow in the same pull request or the next one.
+Every page is written in English first, in `docs/en/`. Each language has the same page at the same path under `docs/<lang>/`, for example `docs/en/learn/generate.md` and `docs/ko/learn/generate.md`.
+
+Every page exists in all seven languages; when you add or change an English page, the six translations follow in the same pull request or the next one.
 
 When a language has no file for a page, the site shows the English page in that language's menu. Treat that as a gap to fill, not as the normal state.
 
@@ -31,18 +40,37 @@ Some tables are generated from the catalog and the CLI. In the page they sit bet
 <!-- /fastkit:generated -->
 ```
 
-Copy the two comment lines from the English page and never translate or edit what is between them. Then render the blocks of your language:
+1. Copy the two comment lines from the English page and never translate or edit what is between them.
+2. Render the blocks of your language:
 
-```console
-$ python scripts/docs_blocks.py --lang ko
-$ python scripts/docs_blocks.py --check
-```
+    ```console
+    $ python scripts/docs_blocks.py --lang ko
+    $ python scripts/docs_blocks.py --check
+    ```
 
-Catalog blocks (`levels`, `features`, `rules`, `package-managers`, `examples`, `concepts`) take their texts from the catalog overlay of the page's language, described below. The fixed words of the tables come from the `HEADINGS` table at the top of `scripts/docs_blocks.py`: column headings, short sentences such as `{when} needs {require}.`, and the punctuation and joins of lists (`separator`, `join_or`, `join_and`), so that a language such as Japanese can drop the spaces around them. A translated language needs an entry with every key of `en` and the same `{placeholders}`; a language without an entry gets the English words. The `cli` blocks and the check titles in the `doctor-checks` table stay in English, because they are the command line's own text.
+Catalog blocks (`levels`, `features`, `rules`, `package-managers`, `examples`, `concepts`) take their texts from the catalog overlay of the page's language, described below.
+
+The fixed words of the tables come from the `HEADINGS` table at the top of `scripts/docs_blocks.py`:
+
+- column headings;
+- short sentences such as `{when} needs {require}.`;
+- the punctuation and joins of lists (`separator`, `join_or`, `join_and`), so that a language such as Japanese can drop the spaces around them.
+
+A translated language needs an entry with every key of `en` and the same `{placeholders}`; a language without an entry gets the English words.
+
+The `cli` blocks and the check titles in the `doctor-checks` table stay in English, because they are the command line's own text.
 
 ## Catalog overlays {#catalog-overlays}
 
-Level descriptions, feature labels and summaries, rule messages, concept titles and the Next steps texts come from the catalog. The English text is in `src/fastapi_fastkit/catalog/catalog.toml`; each language has an overlay at `src/fastapi_fastkit/catalog/i18n/<lang>.toml` with the same keys:
+These texts come from the catalog:
+
+- level descriptions;
+- feature labels and summaries;
+- rule messages;
+- concept titles;
+- the Next steps texts.
+
+The English text is in `src/fastapi_fastkit/catalog/catalog.toml`. Each language has an overlay at `src/fastapi_fastkit/catalog/i18n/<lang>.toml` with the same keys:
 
 ```toml title="src/fastapi_fastkit/catalog/i18n/ko.toml"
 [levels."hello"]
@@ -50,7 +78,9 @@ label = "Hello"
 description = "main.py 하나에 엔드포인트 3개와 메모리 데이터가 들어 있고, 테스트도 함께 제공됩니다."
 ```
 
-The overlays feed the generated blocks and the web generator page. To see every key to translate, print the English skeleton:
+The overlays feed the generated blocks and the web generator page.
+
+To see every key to translate, print the English skeleton:
 
 ```console
 $ python -m fastapi_fastkit.catalog strings
@@ -78,7 +108,21 @@ Rules that `tests/test_catalog` checks:
 
 Keep the front matter, the `<div id="fastkit-generator" class="fkg" data-fkg-schema="1">` line, every tag and the `<script>` line byte for byte, and leave no blank line inside the `<div>`.
 
-The page's own strings are in `docs/js/web-generator-strings/<lang>.json`: a flat `{"key": "text"}` file in UTF-8 with LF line endings and two-space indentation. Each language file has exactly the keys of `en.json`, in the same order, and each text keeps the `{placeholder}` names of the English text (`{name}`, `{package}`, `{max}`, `{count}`, `{filename}`, `{version}`, `{commit}`). The texts contain no HTML. Do not translate `fastkit`, `fastkit init`, `--author`, `--author-email`, `git config`, `Pyodide`, `MPL-2.0`, `PyPI`, `PowerShell`, `Ctrl+C` / `⌘C`, the example `orjson, httpx>=0.28` or `(_)` / `(-)`. `tests/test_docs/test_web_generator_page.py` checks the keys and placeholders.
+The page's own strings are in `docs/js/web-generator-strings/<lang>.json`: a flat `{"key": "text"}` file in UTF-8 with LF line endings and two-space indentation. Each language file follows these rules:
+
+- It has exactly the keys of `en.json`, in the same order.
+- Each text keeps the `{placeholder}` names of the English text (`{name}`, `{package}`, `{max}`, `{count}`, `{filename}`, `{version}`, `{commit}`).
+- The texts contain no HTML.
+
+Do not translate:
+
+- `fastkit`, `fastkit init`, `--author`, `--author-email` and `git config`;
+- `Pyodide`, `MPL-2.0`, `PyPI` and `PowerShell`;
+- `Ctrl+C` / `⌘C`;
+- the example `orjson, httpx>=0.28`;
+- `(_)` / `(-)`.
+
+`tests/test_docs/test_web_generator_page.py` checks the keys and placeholders.
 
 ## Navigation labels
 
@@ -94,11 +138,15 @@ The menu labels come from `nav` in `mkdocs.yml`. Each language lists its transla
             Start: 시작하기
 ```
 
-A label that is not listed stays in English, so a translated language lists every section and page label of the `nav`; `tests/test_docs/test_locale_parity.py` checks it. When the English `nav` gets a new label, add it to every translated language. Keep the line endings of `mkdocs.yml` as they are.
+A label that is not listed stays in English, so a translated language lists every section and page label of the `nav`; `tests/test_docs/test_locale_parity.py` checks it.
+
+When the English `nav` gets a new label, add it to every translated language. Keep the line endings of `mkdocs.yml` as they are.
 
 ## Machine translation
 
-`scripts/translate.py` sends English pages to the OpenAI API and writes the result to `docs/<lang>/` at the same path. Another OpenAI-compatible API works too: pass its address with `--api-base-url`. It needs the `translation` dependency group (`pdm install -G translation`) and an API key in `--api-key` or `TRANSLATION_API_KEY`.
+`scripts/translate.py` sends English pages to the OpenAI API and writes the result to `docs/<lang>/` at the same path. Another OpenAI-compatible API works too: pass its address with `--api-base-url`.
+
+It needs the `translation` dependency group (`pdm install -G translation`) and an API key in `--api-key` or `TRANSLATION_API_KEY`.
 
 ```console
 $ python scripts/translate.py --help
@@ -124,7 +172,9 @@ Use it with care:
 
 ## Translate a language
 
-A language is either pending, with its old 1.x pages still in place, or translated. The pending languages are listed in `PENDING_LOCALES` in `tests/test_docs/docs_support.py`. The pull request that translates a language:
+A language is either pending, with its old 1.x pages still in place, or translated. The pending languages are listed in `PENDING_LOCALES` in `tests/test_docs/docs_support.py`.
+
+The pull request that translates a language:
 
 1. Translates every page of `docs/en/` into `docs/<lang>/` at the same path, including the alt text of every image.
 2. Deletes the pages of `docs/<lang>/` that have no English page. Their old addresses redirect to the new pages.
@@ -146,8 +196,15 @@ For every language that is not pending, `tests/test_docs/test_locale_parity.py` 
 - the same generated blocks in the same order, rendered for the language, and the same front matter;
 - the same code blocks, with identical content;
 - the same heading levels in the same order, the same heading ids, and the same admonitions and tabs (`!!!`, `???`, `===`) with their types;
+- the same number of paragraphs and list items on the page, and tables with the same rows and the same number of cells in each row;
 - the same images in the same order, each with an alt text, and the same link targets;
 - every link to a `#fragment` reaches a heading of that language's page;
 - translated prose: a page that is the English text fails, and so does a sentence of four words or more left in English (outside tables).
 
-The strict build fails on a link to a page that exists neither in your language nor in English. Open the built pages of your language and check the menu labels, the generated tables and the web generator page.
+The strict build fails on a link to a page that exists neither in your language nor in English.
+
+Open the built pages of your language and check:
+
+- the menu labels;
+- the generated tables;
+- the web generator page.

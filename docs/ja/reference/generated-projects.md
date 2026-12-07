@@ -1,6 +1,14 @@
 # 生成されるプロジェクト
 
-このページでは、`fastkit init` が作成するすべてのプロジェクトに共通する点を説明します。具体的には、プロジェクトが提供する HTTP API、設定、依存関係ファイル、ほかの `fastkit` コマンドが読み取るメタデータのブロック、fastkit がコードに残すコメントです。各レベルがファイルをどこに置くかは、[レベルと機能](levels-and-features.md)のページに一覧があります。
+このページでは、`fastkit init` が作成するすべてのプロジェクトに共通する点を説明します。
+
+- プロジェクトが提供する HTTP API
+- 設定
+- 依存関係ファイル
+- ほかの `fastkit` コマンドが読み取るメタデータのブロック
+- fastkit がコードに残すコメント
+
+各レベルがファイルをどこに置くかは、[レベルと機能](levels-and-features.md)のページに一覧があります。
 
 ## HTTP API {#http-api}
 
@@ -28,13 +36,26 @@
 - 存在しないアイテムには、`{"detail": "Item not found"}` を付けて 404 を返します。401 レスポンスには必ず `WWW-Authenticate` ヘッダーが付きます。
 - リクエストボディとレスポンスボディには、`ItemCreate`(`POST`、`PUT`)、`ItemUpdate`(`PATCH`)、`ItemRead`(レスポンス)の各スキーマを使います。一覧のレスポンスは `Page[ItemRead]` です。
 
-アイテムのフィールドはレベルによって異なります。`layered` のアイテムには `name`、`description`、`price`、`category` があり、`domain` と `production` のアイテムには `name`、`price`、`in_stock` があります。`production` では、`POST /api/v1/auth/register`、`POST /api/v1/auth/token`(フォームエンコード)、`GET /api/v1/users/me`、`GET /api/v1/users/{user_id}` が追加されます。
+アイテムのフィールドはレベルによって異なります。`layered` のアイテムには `name`、`description`、`price`、`category` があり、`domain` と `production` のアイテムには `name`、`price`、`in_stock` があります。
+
+`production` では、次のエンドポイントが追加されます。
+
+- `POST /api/v1/auth/register`
+- `POST /api/v1/auth/token`(フォームエンコード)
+- `GET /api/v1/users/me`
+- `GET /api/v1/users/{user_id}`
 
 残りの 2 つのレベルは、より小規模です。`hello` は 1 つの `main.py` で `GET /`、`POST /items`(201、`Location` ヘッダーなし)、`GET /items/{item_id}`(存在しない場合は 404)を提供し、プレフィックスも `/health` もありません。`single-file` は、ルートを追加するまでは `GET /` と `GET /health` だけを提供します。
 
 ## 設定
 
-`hello` 以外のすべてのレベルには、pydantic-settings をベースにした設定モジュールが 1 つあります。`single-file` では `src/main.py` または `src/core/config.py`、`layered` では `src/core/config.py`、`domain` と `production` では `src/app/core/config.py` です。設定モジュールは、まず環境変数を読み、次に `.env` を読みます。
+`hello` 以外のすべてのレベルには、pydantic-settings をベースにした設定モジュールが 1 つあります。
+
+- `single-file` では `src/main.py` または `src/core/config.py`
+- `layered` では `src/core/config.py`
+- `domain` と `production` では `src/app/core/config.py`
+
+設定モジュールは、まず環境変数を読み、次に `.env` を読みます。
 
 - `.env.example` は共有用のコピーで、プレースホルダーの値と、設定ごとのコメントが入っています。
 - `.env` は、fastkit が `.env.example` をもとに、固有の `SECRET_KEY` を入れて作成します。`.gitignore` は `.env` と `.env.*` を git の管理対象から外し、`.env.example` は管理対象に含めます。
@@ -63,7 +84,14 @@ pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings
 
 ## テストとツールの設定
 
-ツールの設定はすべて `pyproject.toml` にあり、`pytest.ini` や `setup.cfg` はありません。`[tool.pytest.ini_options]` は、すべてのレベルで pytest を設定します。`single-file` 以降では、`[tool.coverage.run]` と `[tool.coverage.report]` によって、`pytest --cov` が `src/` のコードを計測し、テストで一度も実行されなかった行を一覧にします。また、`[tool.black]`、`[tool.isort]`、`[tool.mypy]`、`[tool.ruff]` がリントツールを設定します。`layered` プロジェクトでの例です。
+ツールの設定はすべて `pyproject.toml` にあり、`pytest.ini` や `setup.cfg` はありません。`[tool.pytest.ini_options]` は、すべてのレベルで pytest を設定します。
+
+`single-file` 以降では、次の設定も入ります。
+
+- `[tool.coverage.run]` と `[tool.coverage.report]` によって、`pytest --cov` が `src/` のコードを計測し、テストで一度も実行されなかった行を一覧にします。
+- `[tool.black]`、`[tool.isort]`、`[tool.mypy]`、`[tool.ruff]` がリントツールを設定します。
+
+`layered` プロジェクトでの例です。
 
 ```console
 $ uv run pytest --cov -q
@@ -99,11 +127,19 @@ features = ["database:PostgreSQL", "authentication:JWT", "testing:Coverage", "mi
 | `app_module` | `fastkit runserver` が起動するアプリケーションです(`hello` では `main:app`、`single-file` と `layered` では `src.main:app`)。 |
 | `features` | 選択したオプションを `axis:option` の形式で並べたものです。機能を選択していない場合は空です。 |
 
-また、`[project]` の `description` は `[FastAPI-fastkit templated]` で始まります。`pyproject.toml` を編集するときは、このブロックを残してください。ブロックがないと、`fastkit doctor` には `--force` が必要になり、ブロックを使うチェックはスキップされます。
+また、`[project]` の `description` は `[FastAPI-fastkit templated]` で始まります。
+
+`pyproject.toml` を編集するときは、このブロックを残してください。ブロックがないと、`fastkit doctor` には `--force` が必要になり、ブロックを使うチェックはスキップされます。
 
 ## README.md の次のステップ
 
-生成される各 `README.md` には、`fastkit init` が最後に表示する Next steps(次のステップ)が、クローンしたばかりのプロジェクト向けに書き直された形(`cd` がなく、環境を作成する手順があり、サーバーの起動には uvicorn を使います)で、2 つのコメント行に挟まれて入っています。
+生成される各 `README.md` には、`fastkit init` が最後に表示する Next steps(次のステップ)が入っています。この Next steps は、クローンしたばかりのプロジェクト向けに次のように書き直されています。
+
+- `cd` を含まない
+- 環境を作成する手順を含む
+- サーバーの起動に uvicorn を使う
+
+Next steps は、2 つのコメント行に挟まれています。
 
 ```markdown
 <!-- fastkit:next-steps:start -->
@@ -112,17 +148,26 @@ features = ["database:PostgreSQL", "authentication:JWT", "testing:Coverage", "mi
 <!-- fastkit:next-steps:end -->
 ```
 
-機能を選択した場合、このブロックには "Selected features"(選択した機能)のセクションも入り、オプションごとに見出しが 1 つ付きます(例: `### Database: PostgreSQL`)。各見出しの下には、そのオプションが追加するもの、そのファイル、その設定、ドキュメントへのリンクが書かれています。2 つのコメント行の外にあるテキストは、自由に書き換えてかまいません。fastkit が README を書き直すときは、コメント行に挟まれた部分だけを置き換えます。
+機能を選択した場合、このブロックには "Selected features"(選択した機能)のセクションも入り、オプションごとに見出しが 1 つ付きます(例: `### Database: PostgreSQL`)。各見出しの下には、次の内容が書かれています。
+
+- そのオプションが追加するもの
+- そのファイル
+- その設定
+- ドキュメントへのリンク
+
+2 つのコメント行の外にあるテキストは、自由に書き換えてかまいません。fastkit が README を書き直すときは、コメント行に挟まれた部分だけを置き換えます。
 
 ## 概念コメント
 
-レベルから作成したプロジェクトでは、テンプレートのコードと、機能が追加するコードが、FastAPI の各構成要素をそれが最初に登場する場所で 2 行のコメントで説明しています。1 行目は 1 文の説明で、2 行目はその要素を解説している FastAPI ドキュメントのページのアドレスです。サンプルのテンプレートにはこのようなコメントはありません。各サンプルが扱っている概念は、サンプルプロジェクトについてのハウツーガイドのページに一覧があります。
+レベルから作成したプロジェクトでは、テンプレートのコードと、機能が追加するコードが、FastAPI の各構成要素をそれが最初に登場する場所で 2 行のコメントで説明しています。1 行目は 1 文の説明で、2 行目はその要素を解説している FastAPI ドキュメントのページのアドレスです。
 
 ```python title="src/main.py"
 # `app` is the FastAPI application that uvicorn serves: `uvicorn src.main:app`.
 # https://fastapi.tiangolo.com/tutorial/first-steps/
 app = FastAPI(
 ```
+
+サンプルのテンプレートにはこのようなコメントはありません。各サンプルが扱っている概念は、サンプルプロジェクトについてのハウツーガイドのページに一覧があります。
 
 1 つのプロジェクトに入る概念コメントは、概念ごとに 1 つまでです。アドレスは [FastAPI の概念](levels-and-features.md#fastapi-concepts)の一覧から取っています。`fastkit addroute` が書くコードには、概念コメントはありません。
 
@@ -142,4 +187,8 @@ api_router.include_router(items_router.router)
 # fastkit:routes
 ```
 
-`fastkit init` は、選択した機能のインポートとルーターの登録をこれらの行の位置に追加し、`fastkit addroute` は、新しいリソースのインポートとルーターの登録を追加します。これらのファイルを編集するときは、どちらの行も残しておいてください。`single-file` プロジェクトでは、`src/main.py` の設定部分が `# fastkit:settings-start` と `# fastkit:settings-end` で囲まれています。生成されたモジュールが設定を必要とすると、fastkit はこの部分を `src/core/config.py` に移します。
+`fastkit init` は、選択した機能のインポートとルーターの登録をこれらの行の位置に追加し、`fastkit addroute` は、新しいリソースのインポートとルーターの登録を追加します。
+
+これらのファイルを編集するときは、どちらの行も残しておいてください。
+
+`single-file` プロジェクトでは、`src/main.py` の設定部分が `# fastkit:settings-start` と `# fastkit:settings-end` で囲まれています。生成されたモジュールが設定を必要とすると、fastkit はこの部分を `src/core/config.py` に移します。

@@ -1,10 +1,19 @@
 # Guía de traducción
 
-La documentación se publica en siete idiomas: inglés (`en`), coreano (`ko`), japonés (`ja`), chino (`zh`), español (`es`), francés (`fr`) y alemán (`de`). Esta página explica qué se traduce, qué se queda en inglés, cómo se traducen las tablas generadas, los textos del catálogo y la página del generador web, y cómo comprueban las pruebas una traducción.
+La documentación se publica en siete idiomas: inglés (`en`), coreano (`ko`), japonés (`ja`), chino (`zh`), español (`es`), francés (`fr`) y alemán (`de`).
+
+Esta página explica:
+
+- qué se traduce;
+- qué se queda en inglés;
+- cómo se traducen las tablas generadas, los textos del catálogo y la página del generador web;
+- cómo comprueban las pruebas una traducción.
 
 ## El inglés es el original
 
-Cada página se escribe primero en inglés, en `docs/en/`. Cada idioma tiene la misma página en la misma ruta dentro de `docs/<lang>/`, por ejemplo `docs/en/learn/generate.md` y `docs/ko/learn/generate.md`. Todas las páginas existen en los siete idiomas: cuando añades o cambias una página en inglés, las seis traducciones se actualizan en el mismo pull request o en el siguiente.
+Cada página se escribe primero en inglés, en `docs/en/`. Cada idioma tiene la misma página en la misma ruta dentro de `docs/<lang>/`, por ejemplo `docs/en/learn/generate.md` y `docs/ko/learn/generate.md`.
+
+Todas las páginas existen en los siete idiomas: cuando añades o cambias una página en inglés, las seis traducciones se actualizan en el mismo pull request o en el siguiente.
 
 Si un idioma no tiene el archivo de una página, el sitio muestra la página en inglés dentro del menú de ese idioma. Tómalo como un hueco que hay que llenar, no como la situación normal.
 
@@ -31,18 +40,37 @@ Algunas tablas se generan a partir del catálogo y de la CLI. En la página qued
 <!-- /fastkit:generated -->
 ```
 
-Copia las dos líneas de comentario de la página en inglés y no traduzcas ni edites nunca lo que hay entre ellas. Después, genera los bloques de tu idioma:
+1. Copia las dos líneas de comentario de la página en inglés y no traduzcas ni edites nunca lo que hay entre ellas.
+2. Genera los bloques de tu idioma:
 
-```console
-$ python scripts/docs_blocks.py --lang ko
-$ python scripts/docs_blocks.py --check
-```
+    ```console
+    $ python scripts/docs_blocks.py --lang ko
+    $ python scripts/docs_blocks.py --check
+    ```
 
-Los bloques del catálogo (`levels`, `features`, `rules`, `package-managers`, `examples`, `concepts`) toman sus textos del overlay del catálogo en el idioma de la página, que se describe más abajo. Las palabras fijas de las tablas vienen de la tabla `HEADINGS`, al principio de `scripts/docs_blocks.py`: los encabezados de columna, frases cortas como `{when} needs {require}.` y la puntuación y las uniones de las listas (`separator`, `join_or`, `join_and`), para que un idioma como el japonés pueda quitar los espacios que las rodean. Un idioma traducido necesita una entrada con todas las claves de `en` y los mismos `{placeholders}`; un idioma sin entrada recibe las palabras en inglés. Los bloques `cli` y los títulos de las revisiones de la tabla `doctor-checks` se quedan en inglés, porque son el propio texto de la línea de comandos.
+Los bloques del catálogo (`levels`, `features`, `rules`, `package-managers`, `examples`, `concepts`) toman sus textos del overlay del catálogo en el idioma de la página, que se describe más abajo.
+
+Las palabras fijas de las tablas vienen de la tabla `HEADINGS`, al principio de `scripts/docs_blocks.py`:
+
+- los encabezados de columna;
+- frases cortas como `{when} needs {require}.`;
+- la puntuación y las uniones de las listas (`separator`, `join_or`, `join_and`), para que un idioma como el japonés pueda quitar los espacios que las rodean.
+
+Un idioma traducido necesita una entrada con todas las claves de `en` y los mismos `{placeholders}`; un idioma sin entrada recibe las palabras en inglés.
+
+Los bloques `cli` y los títulos de las revisiones de la tabla `doctor-checks` se quedan en inglés, porque son el propio texto de la línea de comandos.
 
 ## Overlays del catálogo {#catalog-overlays}
 
-Las descripciones de los niveles, las etiquetas y los resúmenes de las funcionalidades, los mensajes de las reglas, los títulos de los conceptos y los textos de «Next steps» vienen del catálogo. El texto en inglés está en `src/fastapi_fastkit/catalog/catalog.toml`; cada idioma tiene un overlay en `src/fastapi_fastkit/catalog/i18n/<lang>.toml` con las mismas claves:
+Estos textos vienen del catálogo:
+
+- las descripciones de los niveles;
+- las etiquetas y los resúmenes de las funcionalidades;
+- los mensajes de las reglas;
+- los títulos de los conceptos;
+- los textos de «Next steps».
+
+El texto en inglés está en `src/fastapi_fastkit/catalog/catalog.toml`. Cada idioma tiene un overlay en `src/fastapi_fastkit/catalog/i18n/<lang>.toml` con las mismas claves:
 
 ```toml title="src/fastapi_fastkit/catalog/i18n/ko.toml"
 [levels."hello"]
@@ -50,7 +78,9 @@ label = "Hello"
 description = "main.py 하나에 엔드포인트 3개와 메모리 데이터가 들어 있고, 테스트도 함께 제공됩니다."
 ```
 
-Los overlays alimentan los bloques generados y la página del generador web. Para ver todas las claves que hay que traducir, muestra el esqueleto en inglés:
+Los overlays alimentan los bloques generados y la página del generador web.
+
+Para ver todas las claves que hay que traducir, muestra el esqueleto en inglés:
 
 ```console
 $ python -m fastapi_fastkit.catalog strings
@@ -78,7 +108,21 @@ Reglas que comprueba `tests/test_catalog`:
 
 Conserva byte a byte el front matter, la línea `<div id="fastkit-generator" class="fkg" data-fkg-schema="1">`, todas las etiquetas y la línea `<script>`, y no dejes ninguna línea en blanco dentro del `<div>`.
 
-Los textos propios de la página están en `docs/js/web-generator-strings/<lang>.json`: un archivo plano `{"key": "text"}` en UTF-8, con finales de línea LF y una sangría de dos espacios. Cada archivo de idioma tiene exactamente las claves de `en.json`, en el mismo orden, y cada texto conserva los nombres de los `{placeholder}` del texto en inglés (`{name}`, `{package}`, `{max}`, `{count}`, `{filename}`, `{version}`, `{commit}`). Los textos no contienen HTML. No traduzcas `fastkit`, `fastkit init`, `--author`, `--author-email`, `git config`, `Pyodide`, `MPL-2.0`, `PyPI`, `PowerShell`, `Ctrl+C` / `⌘C`, el ejemplo `orjson, httpx>=0.28` ni `(_)` / `(-)`. `tests/test_docs/test_web_generator_page.py` comprueba las claves y los marcadores de posición.
+Los textos propios de la página están en `docs/js/web-generator-strings/<lang>.json`: un archivo plano `{"key": "text"}` en UTF-8, con finales de línea LF y una sangría de dos espacios. Cada archivo de idioma sigue estas reglas:
+
+- Tiene exactamente las claves de `en.json`, en el mismo orden.
+- Cada texto conserva los nombres de los `{placeholder}` del texto en inglés (`{name}`, `{package}`, `{max}`, `{count}`, `{filename}`, `{version}`, `{commit}`).
+- Los textos no contienen HTML.
+
+No traduzcas:
+
+- `fastkit`, `fastkit init`, `--author`, `--author-email` ni `git config`;
+- `Pyodide`, `MPL-2.0`, `PyPI` ni `PowerShell`;
+- `Ctrl+C` / `⌘C`;
+- el ejemplo `orjson, httpx>=0.28`;
+- `(_)` / `(-)`.
+
+`tests/test_docs/test_web_generator_page.py` comprueba las claves y los marcadores de posición.
 
 ## Etiquetas de navegación
 
@@ -94,11 +138,15 @@ Las etiquetas del menú vienen de `nav` en `mkdocs.yml`. Cada idioma enumera sus
             Start: 시작하기
 ```
 
-Una etiqueta que no aparece en la lista se queda en inglés, así que un idioma traducido enumera todas las etiquetas de secciones y páginas de `nav`; `tests/test_docs/test_locale_parity.py` lo comprueba. Cuando el `nav` en inglés recibe una etiqueta nueva, añádela a todos los idiomas traducidos. Conserva los finales de línea de `mkdocs.yml` tal como están.
+Una etiqueta que no aparece en la lista se queda en inglés, así que un idioma traducido enumera todas las etiquetas de secciones y páginas de `nav`; `tests/test_docs/test_locale_parity.py` lo comprueba.
+
+Cuando el `nav` en inglés recibe una etiqueta nueva, añádela a todos los idiomas traducidos. Conserva los finales de línea de `mkdocs.yml` tal como están.
 
 ## Traducción automática
 
-`scripts/translate.py` envía las páginas en inglés a la API de OpenAI y escribe el resultado en `docs/<lang>/`, en la misma ruta. También sirve otra API compatible con OpenAI: pasa su dirección con `--api-base-url`. Necesita el grupo de dependencias `translation` (`pdm install -G translation`) y una clave de API en `--api-key` o en `TRANSLATION_API_KEY`.
+`scripts/translate.py` envía las páginas en inglés a la API de OpenAI y escribe el resultado en `docs/<lang>/`, en la misma ruta. También sirve otra API compatible con OpenAI: pasa su dirección con `--api-base-url`.
+
+Necesita el grupo de dependencias `translation` (`pdm install -G translation`) y una clave de API en `--api-key` o en `TRANSLATION_API_KEY`.
 
 ```console
 $ python scripts/translate.py --help
@@ -124,7 +172,9 @@ usage: translate.py [-h] [--target-lang TARGET_LANG] [--api-provider {openai}]
 
 ## Traducir un idioma
 
-Un idioma está pendiente, con sus antiguas páginas de la versión 1.x todavía en su sitio, o traducido. Los idiomas pendientes aparecen en `PENDING_LOCALES`, en `tests/test_docs/docs_support.py`. El pull request que traduce un idioma:
+Un idioma está pendiente, con sus antiguas páginas de la versión 1.x todavía en su sitio, o traducido. Los idiomas pendientes aparecen en `PENDING_LOCALES`, en `tests/test_docs/docs_support.py`.
+
+El pull request que traduce un idioma:
 
 1. Traduce todas las páginas de `docs/en/` a `docs/<lang>/` en la misma ruta, incluido el texto alternativo de cada imagen.
 2. Elimina las páginas de `docs/<lang>/` que no tienen página en inglés. Sus antiguas direcciones redirigen a las páginas nuevas.
@@ -146,8 +196,15 @@ Para cada idioma que no está pendiente, `tests/test_docs/test_locale_parity.py`
 - los mismos bloques generados en el mismo orden, generados para el idioma, y el mismo front matter;
 - los mismos bloques de código, con contenido idéntico;
 - los mismos niveles de encabezado en el mismo orden, los mismos ids de encabezado y los mismos bloques de aviso y pestañas (`!!!`, `???`, `===`) con sus tipos;
+- el mismo número de párrafos y de elementos de lista en la página, y tablas con las mismas filas y el mismo número de celdas en cada fila;
 - las mismas imágenes en el mismo orden, cada una con su texto alternativo, y los mismos destinos de enlace;
 - cada enlace a un `#fragment` llega a un encabezado de la página de ese idioma;
 - prosa traducida: falla una página que sea el texto en inglés, y también una frase de cuatro palabras o más que se haya quedado en inglés (fuera de las tablas).
 
-La compilación estricta falla con un enlace a una página que no existe ni en tu idioma ni en inglés. Abre las páginas compiladas de tu idioma y revisa las etiquetas del menú, las tablas generadas y la página del generador web.
+La compilación estricta falla con un enlace a una página que no existe ni en tu idioma ni en inglés.
+
+Abre las páginas compiladas de tu idioma y revisa:
+
+- las etiquetas del menú;
+- las tablas generadas;
+- la página del generador web.

@@ -9,7 +9,13 @@ $ fastkit --version
 bash: fastkit: command not found
 ```
 
-The shell cannot find the `fastkit` command. Either the virtual environment where you installed fastkit is not active, or the folder where `uv tool install` puts commands is not on your `PATH` (`uv tool update-shell` adds it). Activate the environment (`source .venv/bin/activate`; Windows: `.venv\Scripts\activate`); `fastkit --version` then prints `fastapi-fastkit, version 2.0.0`. `python -m fastapi_fastkit` runs the same command with the Python of the active environment. See [Installation](../start/installation.md).
+The shell cannot find the `fastkit` command. Either the virtual environment where you installed fastkit is not active, or the folder where `uv tool install` puts commands is not on your `PATH` (`uv tool update-shell` adds it).
+
+Activate the environment (`source .venv/bin/activate`; Windows: `.venv\Scripts\activate`). `fastkit --version` then prints `fastapi-fastkit, version 2.0.0`.
+
+`python -m fastapi_fastkit` runs the same command with the Python of the active environment.
+
+See [Installation](../start/installation.md).
 
 ## The project already exists
 
@@ -20,10 +26,12 @@ $ fastkit init --name hello --no-venv -y
 ╰───────────────────────────────────────╯
 ```
 
-`init` never writes into an existing folder unless you ask for it. Usually the fix is another name. Commit or back up your work before you try either of the other ways:
+`init` never writes into an existing folder unless you ask for it. Usually the fix is another name.
+
+Commit or back up your work before you try either of the other ways:
 
 - `fastkit deleteproject hello` deletes the whole `hello` folder after you confirm.
-- `--in-place` writes the project into the current folder. It keeps files the template does not ship and overwrites those it does (such as `README.md`); in a terminal it lists them and asks first, and `-y` overwrites them without asking.
+- `--in-place` writes the project into the current folder. It keeps files the template does not ship and overwrites those it does (such as `README.md`). In a terminal it lists them and asks first, and `-y` overwrites them without asking.
 
 ## A template does not exist
 
@@ -40,7 +48,9 @@ Templates removed in fastkit 2.0 are reported the same way; [Upgrade from fastki
 
 ## `runserver` finds no virtual environment
 
-A project created with `--no-venv`, or freshly cloned, has no `.venv`. `fastkit runserver` prints the commands that create it for the project's package manager; run them, then `fastkit runserver` again:
+A project created with `--no-venv`, or freshly cloned, has no `.venv`.
+
+`fastkit runserver` prints the commands that create it for the project's package manager. Run them, then `fastkit runserver` again:
 
 ```console
 $ fastkit runserver
@@ -56,7 +66,9 @@ Do you want to continue with the current Python instead? [y/N]: n
 
 ## uv is not installed
 
-fastkit uses uv when it is installed and pip otherwise. The Package manager row of the summary then reads `pip (uv is not installed)`, and the Next steps panel and `README.md` show pip commands. The project works with pip. To use uv, [install uv](https://docs.astral.sh/uv/) and create the project again, or pass `--package-manager`.
+fastkit uses uv when it is installed and pip otherwise. The Package manager row of the summary then reads `pip (uv is not installed)`, and the Next steps panel and `README.md` show pip commands. The project works with pip.
+
+To use uv, [install uv](https://docs.astral.sh/uv/) and create the project again, or pass `--package-manager`.
 
 ## Poetry is older than 2.0
 
@@ -91,7 +103,9 @@ ERROR:    [Errno 48] Address already in use
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
 
-Stop the other server, or pick a free port with `--port`. The error number differs between systems.
+Stop the other server, or pick a free port with `--port`.
+
+The error number differs between systems.
 
 ## The project name is also a dependency
 

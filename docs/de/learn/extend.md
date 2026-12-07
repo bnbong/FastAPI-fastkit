@@ -1,10 +1,19 @@
 # Die Anwendung erweitern
 
-Auf dieser Seite fügst du `shop` eine Ressource `/users` hinzu: zuerst von Hand in der einzigen `main.py`, danach in einem Projekt der Stufe `layered` mit `fastkit addroute`. Du lernst, wie FastAPI eine Anwendung auf Router aufteilt (`APIRouter` und `include_router`), wie Abhängigkeiten (`Depends`) Objekte an Endpunkte übergeben, wie Einstellungen aus Umgebungsvariablen und `.env` kommen und was die CORS-Middleware tut.
+Auf dieser Seite fügst du `shop` eine Ressource `/users` hinzu: zuerst von Hand in der einzigen `main.py`, danach in einem Projekt der Stufe `layered` mit `fastkit addroute`.
+
+Du lernst:
+
+- wie FastAPI eine Anwendung auf Router aufteilt (`APIRouter` und `include_router`)
+- wie Abhängigkeiten (`Depends`) Objekte an Endpunkte übergeben
+- wie Einstellungen aus Umgebungsvariablen und `.env` kommen
+- was die CORS-Middleware tut
 
 ## /users von Hand hinzufügen
 
-Am schnellsten fügst du einen Endpunkt hinzu, indem du einen funktionierenden kopierst. Kopiere im Projekt der Stufe `hello` (siehe [Deine erste FastAPI-Anwendung erzeugen](generate.md)) die `Item`-Modelle und die beiden Item-Endpunkte an das Ende von `main.py` und benenne sie für Benutzer um:
+Am schnellsten fügst du einen Endpunkt hinzu, indem du einen funktionierenden kopierst.
+
+Kopiere im Projekt der Stufe `hello` (siehe [Deine erste FastAPI-Anwendung erzeugen](generate.md)) die `Item`-Modelle und die beiden Item-Endpunkte an das Ende von `main.py` und benenne sie für Benutzer um:
 
 ```python title="main.py"
 class User(BaseModel):
@@ -33,29 +42,35 @@ async def read_user(user_id: int) -> StoredUser:
     return users[user_id]
 ```
 
-Ändere in `tests/test_main.py` den Import in `from main import app, items, users`, füge in der Fixture `empty_store` nach jedem `items.clear()` ein `users.clear()` ein und hänge zwei Tests an das Ende an:
+In `tests/test_main.py`:
 
-```python title="tests/test_main.py"
-ADA = {"name": "Ada", "email": "ada@example.com"}
+1. Ändere den Import in `from main import app, items, users`.
+2. Füge in der Fixture `empty_store` nach jedem `items.clear()` ein `users.clear()` ein.
+3. Hänge zwei Tests an das Ende an:
 
-
-def test_create_user_returns_it_with_a_new_id() -> None:
-    response = client.post("/users", json=ADA)
-    assert response.status_code == 201
-    assert response.json() == {**ADA, "id": 1}
+    ```python title="tests/test_main.py"
+    ADA = {"name": "Ada", "email": "ada@example.com"}
 
 
-def test_read_user_that_does_not_exist() -> None:
-    response = client.get("/users/42")
-    assert response.status_code == 404
-    assert response.json() == {"detail": "User not found"}
-```
+    def test_create_user_returns_it_with_a_new_id() -> None:
+        response = client.post("/users", json=ADA)
+        assert response.status_code == 201
+        assert response.json() == {**ADA, "id": 1}
 
-```console
-$ uv run pytest -q
-............                                                             [100%]
-12 passed in 0.31s
-```
+
+    def test_read_user_that_does_not_exist() -> None:
+        response = client.get("/users/42")
+        assert response.status_code == 404
+        assert response.json() == {"detail": "User not found"}
+    ```
+
+4. Führe die Tests aus:
+
+    ```console
+    $ uv run pytest -q
+    ............                                                             [100%]
+    12 passed in 0.31s
+    ```
 
 ## Wenn eine Datei nicht mehr reicht
 
@@ -72,7 +87,14 @@ $ fastkit addroute users .
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
 
-Die Stufe `layered` teilt die Anwendung auf Pakete auf: Routen, Datenzugriff (`crud`), Schemas und zentrale Einstellungen. fastkit wandelt ein Projekt nicht in eine andere Stufe um. Erstelle daher ein neues Projekt außerhalb des Ordners des `hello`-Projekts (ein Ordner `shop` darf dort noch nicht existieren). `-y` übernimmt alle Vorgaben, ohne nachzufragen:
+Die Stufe `layered` teilt die Anwendung auf Pakete auf:
+
+- Routen
+- Datenzugriff (`crud`)
+- Schemas
+- zentrale Einstellungen
+
+fastkit wandelt ein Projekt nicht in eine andere Stufe um. Erstelle daher ein neues Projekt außerhalb des Ordners des `hello`-Projekts (ein Ordner `shop` darf dort noch nicht existieren). `-y` übernimmt alle Vorgaben, ohne nachzufragen:
 
 ```console
 $ fastkit init --level layered --name shop -y
@@ -94,7 +116,11 @@ Die Items liegen jetzt in der Datei `src/mocks/mock_items.json` und überstehen 
 
 ## Router und Abhängigkeiten
 
-Ein `APIRouter` ist eine Gruppe von Pfadoperationen, die du in einem eigenen Modul schreibst, mit `@router.get(...)` statt `@app.get(...)`. `src/api/routes/items.py` erstellt einen mit `APIRouter(prefix="/items", tags=["items"])`; Präfix und Tag gelten für jeden seiner Endpunkte. `include_router` fügt die Endpunkte eines Routers einem anderen Router oder der Anwendung hinzu. `src/api/api.py` sammelt die Router aller Ressourcen:
+Ein `APIRouter` ist eine Gruppe von Pfadoperationen, die du in einem eigenen Modul schreibst, mit `@router.get(...)` statt `@app.get(...)`.
+
+`src/api/routes/items.py` erstellt einen mit `APIRouter(prefix="/items", tags=["items"])`. Präfix und Tag gelten für jeden seiner Endpunkte.
+
+`include_router` fügt die Endpunkte eines Routers einem anderen Router oder der Anwendung hinzu. `src/api/api.py` sammelt die Router aller Ressourcen:
 
 ```python title="src/api/api.py"
 # One APIRouter collects the routers of every module; main.py mounts it once.
@@ -104,9 +130,14 @@ api_router.include_router(items.router)
 # fastkit:routes
 ```
 
-`src/main.py` bindet diesen Router dann einmal mit `app.include_router(api_router, prefix=settings.API_V1_PREFIX)` ein. Die Kommentare `# fastkit:imports` und `# fastkit:routes` markieren in beiden Dateien die Stellen, an denen `fastkit addroute` seine Zeilen einfügt; lass sie stehen.
+`src/main.py` bindet diesen Router dann einmal mit `app.include_router(api_router, prefix=settings.API_V1_PREFIX)` ein.
 
-Eine Abhängigkeit ist eine Funktion, die FastAPI vor deinem Endpunkt aufruft; der Endpunkt erhält ihren Rückgabewert. Du deklarierst sie mit `Depends(...)`, und mit einem `Annotated`-Alias kann jeder Endpunkt sie wiederverwenden:
+!!! note "Lass die Markierungskommentare stehen"
+    Die Kommentare `# fastkit:imports` und `# fastkit:routes` markieren in beiden Dateien die Stellen, an denen `fastkit addroute` seine Zeilen einfügt. Lass sie stehen.
+
+Eine Abhängigkeit ist eine Funktion, die FastAPI vor deinem Endpunkt aufruft. Der Endpunkt erhält ihren Rückgabewert.
+
+Du deklarierst sie mit `Depends(...)`, und mit einem `Annotated`-Alias kann jeder Endpunkt sie wiederverwenden:
 
 ```python title="src/api/deps.py"
 def get_item_store() -> ItemStore:
@@ -116,7 +147,9 @@ def get_item_store() -> ItemStore:
 ItemStoreDep = Annotated[ItemStore, Depends(get_item_store)]
 ```
 
-Jeder Item-Endpunkt deklariert `store: ItemStoreDep`, so wie `def get_item(item_id: int, store: ItemStoreDep) -> ItemRead`. Weil kein Endpunkt den Store selbst erzeugt, können die Tests `get_item_store` durch einen eigenen Store ersetzen (wie das geht, zeigt [Die Anwendung testen](test.md)).
+Jeder Item-Endpunkt deklariert `store: ItemStoreDep`, so wie `def get_item(item_id: int, store: ItemStoreDep) -> ItemRead`.
+
+Weil kein Endpunkt den Store selbst erzeugt, können die Tests `get_item_store` durch einen eigenen Store ersetzen (wie das geht, zeigt [Die Anwendung testen](test.md)).
 
 ## Einstellungen und CORS
 
@@ -131,7 +164,14 @@ class Settings(BaseSettings):
     )
 ```
 
-fastkit hat `.env` mit einem eindeutigen `SECRET_KEY` geschrieben. Git ignoriert `.env`; `.env.example` führt jede Einstellung für die nächste Person auf. Eine davon ist `BACKEND_CORS_ORIGINS`. Ruft eine Webseite von einem anderen Origin (Schema, Host und Port) die API auf, liest der Browser die CORS-Header der API und entscheidet, ob die Seite die Response lesen darf. Die CORS-Middleware sendet diese Header für die Origins, die du einträgst, zum Beispiel `BACKEND_CORS_ORIGINS=http://localhost:3000` in `.env`; `src/main.py` bindet die Middleware nur ein, wenn die Liste nicht leer ist. CORS ist keine Authentifizierung: Es hindert andere Clients wie `curl` oder einen anderen Server nicht daran, die API aufzurufen.
+fastkit hat `.env` mit einem eindeutigen `SECRET_KEY` geschrieben. Git ignoriert `.env`, und `.env.example` führt jede Einstellung für die nächste Person auf.
+
+Eine davon ist `BACKEND_CORS_ORIGINS`. Ruft eine Webseite von einem anderen Origin (Schema, Host und Port) die API auf, liest der Browser die CORS-Header der API und entscheidet, ob die Seite die Response lesen darf.
+
+Die CORS-Middleware sendet diese Header für die Origins, die du einträgst, zum Beispiel `BACKEND_CORS_ORIGINS=http://localhost:3000` in `.env`. `src/main.py` bindet die Middleware nur ein, wenn die Liste nicht leer ist.
+
+!!! warning "CORS ist keine Authentifizierung"
+    CORS ist keine Authentifizierung: Es hindert andere Clients wie `curl` oder einen anderen Server nicht daran, die API aufzurufen.
 
 ## Benutzer mit fastkit hinzufügen
 
@@ -151,7 +191,22 @@ Files to modify (2):
 ...
 ```
 
-Führe den Befehl noch einmal ohne `--dry-run` aus und bestätige. Die neue Ressource hat unter `/api/v1/users` eine paginierte Liste sowie Anlegen (201), Abrufen, Ersetzen (PUT), Aktualisieren (PATCH) und Löschen (204), dazu Tests für jede dieser Operationen. Ihre Schemas enthalten anfangs die Felder `name` und `description`; passe `src/schemas/users.py` an deine eigenen Felder an. `src/api/api.py` erhält unterhalb der beiden Markierungen den Import des Routers und die Zeile mit `include_router`, und `src/api/deps.py` erhält den neuen Abhängigkeits-Alias, den `src/api/routes/users.py` importiert:
+Führe den Befehl noch einmal ohne `--dry-run` aus und bestätige.
+
+Unter `/api/v1/users` hat die neue Ressource diese Endpunkte, dazu Tests für jeden davon:
+
+- eine paginierte Liste
+- Anlegen (201)
+- Abrufen
+- Ersetzen (PUT)
+- Aktualisieren (PATCH)
+- Löschen (204)
+
+Ihre Schemas enthalten anfangs die Felder `name` und `description`. Passe `src/schemas/users.py` an deine eigenen Felder an.
+
+`src/api/api.py` erhält unterhalb der beiden Markierungen den Import des Routers und die Zeile mit `include_router`.
+
+`src/api/deps.py` erhält den neuen Abhängigkeits-Alias, den `src/api/routes/users.py` importiert:
 
 ```python title="src/api/deps.py"
 from src.crud.users import UserRepository, get_user_repository

@@ -16,7 +16,9 @@
 </a>
 </p>
 
-FastAPI-fastkit erstellt [FastAPI](https://github.com/fastapi/fastapi)-Projekte mit lauffähigem Code und Tests. Fünf Stufen führen von einer einzelnen `main.py` mit drei Endpunkten bis zu einem Produktionsaufbau mit Datenbank, Authentifizierung, CI und Docker, und jede Stufe baut auf der vorherigen auf. Der Code jeder Stufe erklärt sich selbst: Kommentare verlinken zu jedem Konzept die Seite der FastAPI-Dokumentation, die es erklärt, und am Ende jedes Projekts steht eine Liste der nächsten Schritte.
+FastAPI-fastkit erstellt [FastAPI](https://github.com/fastapi/fastapi)-Projekte mit lauffähigem Code und Tests. Fünf Stufen führen von einer einzelnen `main.py` mit drei Endpunkten bis zu einem Produktionsaufbau mit Datenbank, Authentifizierung, CI und Docker, und jede Stufe baut auf der vorherigen auf.
+
+Der Code jeder Stufe erklärt sich selbst: Kommentare verlinken zu jedem Konzept die Seite der FastAPI-Dokumentation, die es erklärt, und am Ende jedes Projekts steht eine Liste der nächsten Schritte.
 
 ## Wo anfangen {#where-to-start}
 
@@ -28,7 +30,15 @@ FastAPI-fastkit erstellt [FastAPI](https://github.com/fastapi/fastapi)-Projekte 
 
 ## Im Browser {#in-your-browser}
 
-Der [Web-Generator](start/web-generator.md) funktioniert wie Spring Initializr: Du wählst eine Stufe, eine Datenbank und Features, siehst zu, wie sich die Dateiliste ändert, und lädst das Projekt als Zip-Datei herunter. Der Web-Generator führt den fastkit-Generator selbst über [Pyodide](https://pyodide.org/) in deinem Browser aus, daher wird nichts, was du eingibst, irgendwohin gesendet. Das Zip enthält dieselben Dateien wie der Befehl `fastkit init ... --no-venv`, den die Seite neben dem Formular anzeigt.
+Der [Web-Generator](start/web-generator.md) funktioniert wie Spring Initializr:
+
+1. Wähle eine Stufe, eine Datenbank und Features.
+2. Sieh zu, wie sich die Dateiliste ändert.
+3. Lade das Projekt als Zip-Datei herunter.
+
+Der Web-Generator führt den fastkit-Generator selbst über [Pyodide](https://pyodide.org/) in deinem Browser aus, daher wird nichts, was du eingibst, irgendwohin gesendet.
+
+Das Zip enthält dieselben Dateien wie der Befehl `fastkit init ... --no-venv`, den die Seite neben dem Formular anzeigt.
 
 ![Die Seite des Web-Generators mit ausgewählter Stufe layered und SQLite: das Formular, die Dateiliste, der passende Befehl fastkit init und die Schaltfläche „Generate and download“](img/2.0/index-web-generator.png)
 
@@ -38,7 +48,16 @@ Nach dem Download listet die Seite die nächsten Schritte für dieses Projekt au
 
 ## Im Terminal {#in-your-terminal}
 
-`fastkit init` fragt nach einem Projektnamen und einer Stufe, zeigt eine Zusammenfassung, erstellt das Projekt und installiert seine Abhängigkeiten. Wenn du einen Projektnamen eingibst und bei jeder weiteren Frage die Eingabetaste drückst, erhältst du die Stufe `hello`. Am Ende zeigt der Befehl das Panel „Next steps“, und die `README.md` des Projekts listet die Schritte für ein frisch geklontes Projekt auf.
+`fastkit init` durchläuft diese Schritte:
+
+1. Der Befehl fragt nach einem Projektnamen und einer Stufe.
+2. Er zeigt eine Zusammenfassung.
+3. Er erstellt das Projekt.
+4. Er installiert die Abhängigkeiten des Projekts.
+
+Wenn du einen Projektnamen eingibst und bei jeder weiteren Frage die Eingabetaste drückst, erhältst du die Stufe `hello`.
+
+Am Ende zeigt der Befehl das Panel „Next steps“, und die `README.md` des Projekts listet die Schritte für ein frisch geklontes Projekt auf.
 
 ![Terminal mit fastkit init: der Projektname shop, die Tabelle „Levels“, die Zusammenfassung „Project summary“ und das Panel „Next steps“](img/2.0/generate-init-dialogue.svg)
 
@@ -48,11 +67,28 @@ In Skripten und in der CI übergibst du jede Auswahl als Option, dann wird nicht
 $ fastkit init --project-name shop --level domain --database SQLite --feature authentication=JWT -y
 ```
 
-Im Projekt startet `fastkit runserver` die Anwendung, `fastkit addroute` fügt eine Ressource mit ihren Routen, Schemas, ihrer Datenschicht und ihren Tests hinzu (auf jeder Stufe außer `hello`), und `fastkit doctor` prüft das Projekt auf bekannte Probleme. fastkit benötigt Python 3.12 oder neuer und funktioniert mit uv, pip, pdm und Poetry.
+Im Projekt:
+
+- `fastkit runserver` startet die Anwendung.
+- `fastkit addroute` fügt eine Ressource mit ihren Routen, Schemas, ihrer Datenschicht und ihren Tests hinzu (auf jeder Stufe außer `hello`).
+- `fastkit doctor` prüft das Projekt auf bekannte Probleme.
+
+fastkit benötigt Python 3.12 oder neuer und funktioniert mit uv, pip, pdm und Poetry.
 
 ## Stufen {#levels}
 
-Jede Stufe baut auf der darüberstehenden auf und bringt mehr Struktur mit. fastkit wandelt ein Projekt nicht in eine andere Stufe um; der Lernpfad zeigt, wie du deinen Code in die nächste Stufe überführst. Auf jeder Stufe außer `hello` kannst du eine Datenbank und Features wie Authentifizierung, Hintergrundtasks, Caching, Migrationen, Entwicklerwerkzeuge und Docker wählen: siehe [Features anpassen](how-to/customise-features.md).
+Jede Stufe baut auf der darüberstehenden auf und bringt mehr Struktur mit. fastkit wandelt ein Projekt nicht in eine andere Stufe um. Der Lernpfad zeigt, wie du deinen Code in die nächste Stufe überführst.
+
+Auf jeder Stufe außer `hello` kannst du eine Datenbank und Features wie diese wählen:
+
+- Authentifizierung
+- Hintergrundtasks
+- Caching
+- Migrationen
+- Entwicklerwerkzeuge
+- Docker
+
+Siehe [Features anpassen](how-to/customise-features.md).
 
 <!-- fastkit:generated levels -->
 
@@ -68,7 +104,9 @@ Jede Stufe baut auf der darüberstehenden auf und bringt mehr Struktur mit. fast
 
 ## FastAPI mit einem einzigen Projekt lernen {#learn-fastapi}
 
-Auf jeder Stufe wird jedes FastAPI-Konzept dort erklärt, wo es im erzeugten Code zum ersten Mal vorkommt, und zwar in einem kurzen Kommentar, der mit dem Link zur passenden Seite des offiziellen FastAPI-Tutorials endet. Der Lernpfad begleitet ein einziges Projekt namens `shop` von der Stufe `hello` bis zur Stufe `production`:
+Auf jeder Stufe wird jedes FastAPI-Konzept dort erklärt, wo es im erzeugten Code zum ersten Mal vorkommt, und zwar in einem kurzen Kommentar, der mit dem Link zur passenden Seite des offiziellen FastAPI-Tutorials endet.
+
+Der Lernpfad begleitet ein einziges Projekt namens `shop` von der Stufe `hello` bis zur Stufe `production`:
 
 1. [Deine erste FastAPI-Anwendung erzeugen](learn/generate.md)
 2. [Den Code verstehen](learn/understand.md)

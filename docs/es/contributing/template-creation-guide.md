@@ -1,12 +1,30 @@
 # Guía de plantillas
 
-Esta página explica cómo se organiza una plantilla incluida en fastkit, cómo se registra en el catálogo, las convenciones que sigue cada plantilla y las comprobaciones que se ejecutan sobre ella. Antes, prepara el repositorio con la [Configuración del entorno de desarrollo](development-setup.md).
+Esta página explica:
+
+- cómo se organiza una plantilla incluida en fastkit;
+- cómo se registra en el catálogo;
+- las convenciones que sigue cada plantilla;
+- las comprobaciones que se ejecutan sobre ella.
+
+Antes, prepara el repositorio con la [Configuración del entorno de desarrollo](development-setup.md).
 
 ## Estructura de una plantilla
 
-Cada plantilla es una carpeta dentro de `src/fastapi_fastkit/fastapi_project_template/` con el nombre del id de la plantilla (`fastapi-<purpose>`, por ejemplo `fastapi-auth-jwt`). `modules/`, en la misma carpeta, no es una plantilla: contiene los archivos que escribe `fastkit addroute`.
+Cada plantilla es una carpeta dentro de `src/fastapi_fastkit/fastapi_project_template/` con el nombre del id de la plantilla (`fastapi-<purpose>`, por ejemplo `fastapi-auth-jwt`).
 
-Los archivos que terminan en `-tpl` pierden el sufijo cuando fastkit copia la plantilla: `src/main.py-tpl` pasa a ser `src/main.py`, y `.env.example-tpl` pasa a ser `.env.example`. Todos los archivos de Python deben terminar en `.py-tpl`; la inspección falla si encuentra un archivo `.py` sin el sufijo. Al generar el proyecto, se sustituyen cuatro marcadores de posición en los archivos copiados: `<project_name>`, `<author>`, `<author_email>` y `<description>`.
+`modules/`, en la misma carpeta, no es una plantilla: contiene los archivos que escribe `fastkit addroute`.
+
+Los archivos que terminan en `-tpl` pierden el sufijo cuando fastkit copia la plantilla: `src/main.py-tpl` pasa a ser `src/main.py`, y `.env.example-tpl` pasa a ser `.env.example`.
+
+Todos los archivos de Python deben terminar en `.py-tpl`; la inspección falla si encuentra un archivo `.py` sin el sufijo.
+
+Al generar el proyecto, se sustituyen cuatro marcadores de posición en los archivos copiados:
+
+- `<project_name>`;
+- `<author>`;
+- `<author_email>`;
+- `<description>`.
 
 Una plantilla necesita como mínimo:
 
@@ -36,7 +54,7 @@ fastapi-default/
 └── tests/
 ```
 
-`template-config.yml-tpl` es opcional y solo lo lee la inspección: por ejemplo, `requires_docker: true` ejecuta las pruebas de la plantilla en su stack de Docker Compose, y `app_module` indica la aplicación para la prueba de humo. Nunca se copia a un proyecto generado.
+`template-config.yml-tpl` es opcional y solo lo lee la inspección. Por ejemplo, `requires_docker: true` ejecuta las pruebas de la plantilla en su stack de Docker Compose, y `app_module` indica la aplicación para la prueba de humo. Nunca se copia a un proyecto generado.
 
 ## Registra la plantilla en el catálogo
 
@@ -61,13 +79,26 @@ addroute = false
 | `concepts` | Los ids de las entradas `[[concepts]]` cuyos comentarios lleva la plantilla; omítelo cuando no haya ninguno. |
 | `addroute` | `false` cuando la lista de «Next steps» no debe sugerir `fastkit addroute`; el valor por defecto es `true`. |
 
-El cargador del catálogo rechaza las claves desconocidas y los ids de concepto desconocidos. `tests/test_catalog/test_agreement.py` falla cuando una entrada no coincide con su carpeta o con el encabezado de su README. Añade también la traducción de `description`, `read_first` y `extend` a cada overlay `src/fastapi_fastkit/catalog/i18n/<lang>.toml`; las pruebas de los overlays fallan hasta que todos los idiomas los tengan (consulta la [Guía de traducción](translation-guide.md#catalog-overlays)).
+El cargador del catálogo rechaza las claves desconocidas y los ids de concepto desconocidos. `tests/test_catalog/test_agreement.py` falla cuando una entrada no coincide con su carpeta o con el encabezado de su README.
+
+Añade también la traducción de `description`, `read_first` y `extend` a cada overlay `src/fastapi_fastkit/catalog/i18n/<lang>.toml`; las pruebas de los overlays fallan hasta que todos los idiomas los tengan (consulta la [Guía de traducción](translation-guide.md#catalog-overlays)).
 
 ## Convenciones
 
 ### API HTTP
 
-Las plantillas con rutas de negocio siguen la API que se describe en [Proyectos generados](../reference/generated-projects.md#http-api): rutas bajo `settings.API_V1_PREFIX`, `GET /health` en la raíz que devuelve `{"status": "ok"}`, listas con `limit` y `offset` que devuelven `Page[XRead]`, 201 con `Location`, 204 al borrar, `PUT` para reemplazar y `PATCH` para actualizar, 404 con `{"detail": "<Resource> not found"}`, y los nombres de esquema `XCreate`, `XUpdate` y `XRead`. Un router solo lleva el prefijo de su recurso (`APIRouter(prefix="/items", tags=["items"])`).
+Las plantillas con rutas de negocio siguen la API que se describe en [Proyectos generados](../reference/generated-projects.md#http-api):
+
+- rutas bajo `settings.API_V1_PREFIX`;
+- `GET /health` en la raíz que devuelve `{"status": "ok"}`;
+- listas con `limit` y `offset` que devuelven `Page[XRead]`;
+- 201 con `Location`;
+- 204 al borrar;
+- `PUT` para reemplazar y `PATCH` para actualizar;
+- 404 con `{"detail": "<Resource> not found"}`;
+- los nombres de esquema `XCreate`, `XUpdate` y `XRead`.
+
+Un router solo lleva el prefijo de su recurso (`APIRouter(prefix="/items", tags=["items"])`).
 
 `core/pagination.py-tpl` y `core/responses.py-tpl`, cuando una plantilla los incluye, deben ser idénticos a los archivos de `fastapi_project_template/modules/core/`; una prueba del repositorio compara cada copia.
 
@@ -85,7 +116,9 @@ Las plantillas con rutas de negocio siguen la API que se describe en [Proyectos 
 - Los paquetes de ejecución van en `[project].dependencies` y en `requirements.txt-tpl`; las herramientas de pruebas y de lint van en el grupo de dependencias `dev` y en `requirements-dev.txt-tpl`, que empieza con `-r requirements.txt`. Un `Dockerfile-tpl` solo instala `requirements.txt`. La inspección falla cuando falta en `requirements.txt-tpl` un paquete de `[project].dependencies`.
 - No pongas nunca `FastAPI-fastkit` como dependencia del proyecto generado.
 - Conserva la tabla `[tool.fastapi-fastkit]` con `managed = true` y el prefijo `[FastAPI-fastkit templated]` en `description`; fastkit completa el resto del bloque al generar el proyecto.
-- Pon toda la configuración de las herramientas en `pyproject.toml-tpl` (`[tool.pytest.ini_options]`, `[tool.coverage.*]`, `[tool.black]`, `[tool.isort]`, `[tool.mypy]`, `[tool.ruff]`); ninguna plantilla incluye un `setup.cfg-tpl` ni un `pytest.ini-tpl`. Todas las plantillas excepto `fastapi-hello` incluyen el mismo bloque `[tool.ruff]` que escribe `fastkit init --feature tooling=ruff`, y los proyectos generados deben pasar black, isort, `ruff check` y `ruff format --check`. Las plantillas de nivel posteriores a `fastapi-hello` también incluyen pytest-cov, black, isort, mypy y ruff en su grupo `dev` y llevan la configuración de cobertura, así que `pytest --cov` funciona en todos los proyectos creados a partir de ellas.
+- Pon toda la configuración de las herramientas en `pyproject.toml-tpl` (`[tool.pytest.ini_options]`, `[tool.coverage.*]`, `[tool.black]`, `[tool.isort]`, `[tool.mypy]`, `[tool.ruff]`); ninguna plantilla incluye un `setup.cfg-tpl` ni un `pytest.ini-tpl`.
+- Todas las plantillas excepto `fastapi-hello` incluyen el mismo bloque `[tool.ruff]` que escribe `fastkit init --feature tooling=ruff`, y los proyectos generados deben pasar black, isort, `ruff check` y `ruff format --check`.
+- Las plantillas de nivel posteriores a `fastapi-hello` también incluyen pytest-cov, black, isort, mypy y ruff en su grupo `dev` y llevan la configuración de cobertura, así que `pytest --cov` funciona en todos los proyectos creados a partir de ellas.
 
 ### Líneas de comentario y marcador del README
 
@@ -151,7 +184,9 @@ options:
   --mypy                Type check the generated project with mypy (slow)
 ```
 
-Las pruebas de la plantilla necesitan uv en el `PATH`. Sin `--output`, los resultados van a `template_inspection_results.json`. Una ejecución sobre una plantilla:
+Las pruebas de la plantilla necesitan uv en el `PATH`. Sin `--output`, los resultados van a `template_inspection_results.json`.
+
+Una ejecución sobre una plantilla:
 
 ```console
 $ python scripts/inspect-templates.py --templates fastapi-hello --offline --output results.json
@@ -170,11 +205,27 @@ $ python scripts/inspect-templates.py --templates fastapi-hello --offline --outp
 📄 Results saved to: results.json
 ```
 
-`make inspect-templates` inspecciona todas las plantillas, `make inspect-templates-verbose` añade `--verbose` y `make inspect-template TEMPLATES="fastapi-default,fastapi-hello"` inspecciona las que indiques. Mientras iteras, `--offline --no-smoke` se salta la red y el paso más lento. `--mypy` es más estricto que lo que ejecutan los propios proyectos generados: su `scripts/lint.sh` solo comprueba `mypy src`, mientras que `--mypy` también comprueba los tipos de las pruebas. `fastapi-domain-starter` pasa todos los demás pasos, pero falla con `--mypy` porque sus pruebas no tienen anotaciones de tipos.
+Con `make`:
+
+- `make inspect-templates` inspecciona todas las plantillas.
+- `make inspect-templates-verbose` añade `--verbose`.
+- `make inspect-template TEMPLATES="fastapi-default,fastapi-hello"` inspecciona las que indiques.
+
+Mientras iteras, `--offline --no-smoke` se salta la red y el paso más lento.
+
+!!! note "--mypy es más estricto que las comprobaciones de los propios proyectos"
+    `--mypy` es más estricto que lo que ejecutan los propios proyectos generados: su `scripts/lint.sh` solo comprueba `mypy src`, mientras que `--mypy` también comprueba los tipos de las pruebas. `fastapi-domain-starter` pasa todos los demás pasos, pero falla con `--mypy` porque sus pruebas no tienen anotaciones de tipos.
 
 ### Pruebas del repositorio
 
-`pytest` también cubre las plantillas: `tests/test_templates/` crea un proyecto a partir de cada plantilla, ejecuta los linters sobre los proyectos generados, compara los archivos de requirements con `pyproject.toml-tpl` y comprueba los comentarios de concepto y el marcador del README. La mayoría de estas pruebas detectan por sí solas una carpeta de plantilla nueva; `tests/test_templates/test_template_requirements_split.py` enumera todas las plantillas por su nombre, así que añade la tuya ahí.
+`pytest` también cubre las plantillas. Las pruebas de `tests/test_templates/`:
+
+- crean un proyecto a partir de cada plantilla;
+- ejecutan los linters sobre los proyectos generados;
+- comparan los archivos de requirements con `pyproject.toml-tpl`;
+- comprueban los comentarios de concepto y el marcador del README.
+
+La mayoría de estas pruebas detectan por sí solas una carpeta de plantilla nueva; `tests/test_templates/test_template_requirements_split.py` enumera todas las plantillas por su nombre, así que añade la tuya ahí.
 
 ### En CI
 

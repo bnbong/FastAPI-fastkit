@@ -1,10 +1,19 @@
 # Amplía la aplicación
 
-En esta página añades un recurso `/users` a `shop`: primero a mano en el único `main.py` y después en un proyecto `layered` con `fastkit addroute`. Aprendes cómo FastAPI divide una aplicación en routers (`APIRouter` e `include_router`), cómo las dependencias (`Depends`) entregan objetos a los endpoints, cómo la configuración se toma de las variables de entorno y de `.env`, y qué hace el middleware de CORS.
+En esta página añades un recurso `/users` a `shop`: primero a mano en el único `main.py` y después en un proyecto `layered` con `fastkit addroute`.
+
+Aprendes:
+
+- cómo FastAPI divide una aplicación en routers (`APIRouter` e `include_router`)
+- cómo las dependencias (`Depends`) entregan objetos a los endpoints
+- cómo la configuración se toma de las variables de entorno y de `.env`
+- qué hace el middleware de CORS
 
 ## Añade /users a mano
 
-La forma más rápida de añadir un endpoint es copiar uno que ya funciona. En el proyecto `hello` de [Genera tu primera aplicación FastAPI](generate.md), copia los modelos `Item` y los dos endpoints de ítems al final de `main.py`, y cámbiales el nombre para los usuarios:
+La forma más rápida de añadir un endpoint es copiar uno que ya funciona.
+
+En el proyecto `hello` de [Genera tu primera aplicación FastAPI](generate.md), copia los modelos `Item` y los dos endpoints de ítems al final de `main.py`, y cámbiales el nombre para los usuarios:
 
 ```python title="main.py"
 class User(BaseModel):
@@ -33,29 +42,35 @@ async def read_user(user_id: int) -> StoredUser:
     return users[user_id]
 ```
 
-En `tests/test_main.py`, cambia la importación por `from main import app, items, users`, añade `users.clear()` después de cada `items.clear()` en el fixture `empty_store` y añade dos pruebas al final:
+En `tests/test_main.py`:
 
-```python title="tests/test_main.py"
-ADA = {"name": "Ada", "email": "ada@example.com"}
+1. Cambia la importación por `from main import app, items, users`.
+2. Añade `users.clear()` después de cada `items.clear()` en el fixture `empty_store`.
+3. Añade dos pruebas al final:
 
-
-def test_create_user_returns_it_with_a_new_id() -> None:
-    response = client.post("/users", json=ADA)
-    assert response.status_code == 201
-    assert response.json() == {**ADA, "id": 1}
+    ```python title="tests/test_main.py"
+    ADA = {"name": "Ada", "email": "ada@example.com"}
 
 
-def test_read_user_that_does_not_exist() -> None:
-    response = client.get("/users/42")
-    assert response.status_code == 404
-    assert response.json() == {"detail": "User not found"}
-```
+    def test_create_user_returns_it_with_a_new_id() -> None:
+        response = client.post("/users", json=ADA)
+        assert response.status_code == 201
+        assert response.json() == {**ADA, "id": 1}
 
-```console
-$ uv run pytest -q
-............                                                             [100%]
-12 passed in 0.31s
-```
+
+    def test_read_user_that_does_not_exist() -> None:
+        response = client.get("/users/42")
+        assert response.status_code == 404
+        assert response.json() == {"detail": "User not found"}
+    ```
+
+4. Ejecuta las pruebas:
+
+    ```console
+    $ uv run pytest -q
+    ............                                                             [100%]
+    12 passed in 0.31s
+    ```
 
 ## Cuando un solo archivo no basta
 
@@ -72,7 +87,14 @@ $ fastkit addroute users .
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
 
-El nivel `layered` divide la aplicación en paquetes: rutas, acceso a datos (`crud`), esquemas y configuración central (core). fastkit no convierte un proyecto a otro nivel, así que crea uno nuevo fuera de la carpeta del proyecto `hello` (todavía no debe existir ninguna carpeta `shop`). `-y` acepta todos los valores por defecto sin preguntar:
+El nivel `layered` divide la aplicación en paquetes:
+
+- rutas
+- acceso a datos (`crud`)
+- esquemas
+- configuración central (core)
+
+fastkit no convierte un proyecto a otro nivel, así que crea uno nuevo fuera de la carpeta del proyecto `hello` (todavía no debe existir ninguna carpeta `shop`). `-y` acepta todos los valores por defecto sin preguntar:
 
 ```console
 $ fastkit init --level layered --name shop -y
@@ -94,7 +116,11 @@ Ahora los ítems se guardan en el archivo `src/mocks/mock_items.json`, así que 
 
 ## Routers y dependencias
 
-Un `APIRouter` es un grupo de *path operations* que escribes en su propio módulo, con `@router.get(...)` en lugar de `@app.get(...)`. `src/api/routes/items.py` crea uno con `APIRouter(prefix="/items", tags=["items"])`; el prefijo y la etiqueta se aplican a cada uno de sus endpoints. `include_router` añade los endpoints de un router a otro router o a la aplicación. `src/api/api.py` reúne el router de cada recurso:
+Un `APIRouter` es un grupo de *path operations* que escribes en su propio módulo, con `@router.get(...)` en lugar de `@app.get(...)`.
+
+`src/api/routes/items.py` crea uno con `APIRouter(prefix="/items", tags=["items"])`. El prefijo y la etiqueta se aplican a cada uno de sus endpoints.
+
+`include_router` añade los endpoints de un router a otro router o a la aplicación. `src/api/api.py` reúne el router de cada recurso:
 
 ```python title="src/api/api.py"
 # One APIRouter collects the routers of every module; main.py mounts it once.
@@ -104,9 +130,14 @@ api_router.include_router(items.router)
 # fastkit:routes
 ```
 
-Después, `src/main.py` lo monta una sola vez con `app.include_router(api_router, prefix=settings.API_V1_PREFIX)`. Los comentarios `# fastkit:imports` y `# fastkit:routes` de ambos archivos marcan dónde añade sus líneas `fastkit addroute`; no los borres.
+Después, `src/main.py` lo monta una sola vez con `app.include_router(api_router, prefix=settings.API_V1_PREFIX)`.
 
-Una dependencia es una función a la que FastAPI llama antes que a tu endpoint; el endpoint recibe lo que ella devuelve. La declaras con `Depends(...)`, y un alias con `Annotated` permite que todos los endpoints la reutilicen:
+!!! note "Conserva los comentarios marcadores"
+    Los comentarios `# fastkit:imports` y `# fastkit:routes` de ambos archivos marcan dónde añade sus líneas `fastkit addroute`. No los borres.
+
+Una dependencia es una función a la que FastAPI llama antes que a tu endpoint. El endpoint recibe lo que ella devuelve.
+
+La declaras con `Depends(...)`, y un alias con `Annotated` permite que todos los endpoints la reutilicen:
 
 ```python title="src/api/deps.py"
 def get_item_store() -> ItemStore:
@@ -116,7 +147,9 @@ def get_item_store() -> ItemStore:
 ItemStoreDep = Annotated[ItemStore, Depends(get_item_store)]
 ```
 
-Cada endpoint de ítems declara `store: ItemStoreDep`, como en `def get_item(item_id: int, store: ItemStoreDep) -> ItemRead`. Como ningún endpoint crea el almacén por sí mismo, las pruebas pueden sustituir `get_item_store` por un almacén propio ([Prueba la aplicación](test.md) muestra cómo).
+Cada endpoint de ítems declara `store: ItemStoreDep`, como en `def get_item(item_id: int, store: ItemStoreDep) -> ItemRead`.
+
+Como ningún endpoint crea el almacén por sí mismo, las pruebas pueden sustituir `get_item_store` por un almacén propio ([Prueba la aplicación](test.md) muestra cómo).
 
 ## Configuración y CORS
 
@@ -131,7 +164,14 @@ class Settings(BaseSettings):
     )
 ```
 
-fastkit escribió `.env` con una `SECRET_KEY` única. Git ignora `.env`; `.env.example` enumera todas las opciones de configuración para la siguiente persona que use el proyecto. Una de ellas es `BACKEND_CORS_ORIGINS`. Cuando una página web de otro origen (esquema, host y puerto) llama a la API, el navegador lee las cabeceras CORS de la API y decide si la página puede leer el response. El middleware de CORS envía esas cabeceras para los orígenes que enumeras, por ejemplo `BACKEND_CORS_ORIGINS=http://localhost:3000` en `.env`; `src/main.py` solo lo instala cuando la lista no está vacía. CORS no es autenticación: no impide que otros clientes, como `curl` u otro servidor, llamen a la API.
+fastkit escribió `.env` con una `SECRET_KEY` única. Git ignora `.env`, y `.env.example` enumera todas las opciones de configuración para la siguiente persona que use el proyecto.
+
+Una de ellas es `BACKEND_CORS_ORIGINS`. Cuando una página web de otro origen (esquema, host y puerto) llama a la API, el navegador lee las cabeceras CORS de la API y decide si la página puede leer el response.
+
+El middleware de CORS envía esas cabeceras para los orígenes que enumeras, por ejemplo `BACKEND_CORS_ORIGINS=http://localhost:3000` en `.env`. `src/main.py` solo lo instala cuando la lista no está vacía.
+
+!!! warning "CORS no es autenticación"
+    CORS no es autenticación: no impide que otros clientes, como `curl` u otro servidor, llamen a la API.
 
 ## Añade los usuarios con fastkit
 
@@ -151,7 +191,22 @@ Files to modify (2):
 ...
 ```
 
-Vuelve a ejecutarlo sin `--dry-run` y confirma. El nuevo recurso tiene, bajo `/api/v1/users`, un listado paginado, creación (201), lectura, reemplazo (PUT), actualización (PATCH) y borrado (204), y pruebas para cada operación. Sus esquemas empiezan con un `name` y una `description`; edita `src/schemas/users.py` para usar tus propios campos. `src/api/api.py` recibe la importación del router y la línea `include_router` debajo de los dos marcadores, y `src/api/deps.py` recibe el nuevo alias de dependencia, que `src/api/routes/users.py` importa:
+Vuelve a ejecutarlo sin `--dry-run` y confirma.
+
+Bajo `/api/v1/users`, el nuevo recurso tiene estos endpoints, y pruebas para cada uno:
+
+- un listado paginado
+- creación (201)
+- lectura
+- reemplazo (PUT)
+- actualización (PATCH)
+- borrado (204)
+
+Sus esquemas empiezan con un `name` y una `description`. Edita `src/schemas/users.py` para usar tus propios campos.
+
+`src/api/api.py` recibe la importación del router y la línea `include_router` debajo de los dos marcadores.
+
+`src/api/deps.py` recibe el nuevo alias de dependencia, que `src/api/routes/users.py` importa:
 
 ```python title="src/api/deps.py"
 from src.crud.users import UserRepository, get_user_repository

@@ -9,7 +9,13 @@ $ fastkit --version
 bash: fastkit: command not found
 ```
 
-Le shell ne trouve pas la commande `fastkit`. Soit l'environnement virtuel dans lequel vous avez installé fastkit n'est pas actif, soit le dossier où `uv tool install` place les commandes ne figure pas dans votre `PATH` (`uv tool update-shell` l'y ajoute). Activez l'environnement (`source .venv/bin/activate` ; sous Windows, `.venv\Scripts\activate`) ; `fastkit --version` affiche alors `fastapi-fastkit, version 2.0.0`. `python -m fastapi_fastkit` lance la même commande avec le Python de l'environnement actif. Consultez la page [Installation](../start/installation.md).
+Le shell ne trouve pas la commande `fastkit`. Soit l'environnement virtuel dans lequel vous avez installé fastkit n'est pas actif, soit le dossier où `uv tool install` place les commandes ne figure pas dans votre `PATH` (`uv tool update-shell` l'y ajoute).
+
+Activez l'environnement (`source .venv/bin/activate` ; sous Windows, `.venv\Scripts\activate`). `fastkit --version` affiche alors `fastapi-fastkit, version 2.0.0`.
+
+`python -m fastapi_fastkit` lance la même commande avec le Python de l'environnement actif.
+
+Consultez la page [Installation](../start/installation.md).
 
 ## Le projet existe déjà
 
@@ -20,10 +26,12 @@ $ fastkit init --name hello --no-venv -y
 ╰───────────────────────────────────────╯
 ```
 
-`init` n'écrit jamais dans un dossier existant, sauf si vous le lui demandez. En général, la solution consiste à choisir un autre nom. Commitez ou sauvegardez votre travail avant d'essayer l'une des deux autres méthodes :
+`init` n'écrit jamais dans un dossier existant, sauf si vous le lui demandez. En général, la solution consiste à choisir un autre nom.
+
+Commitez ou sauvegardez votre travail avant d'essayer l'une des deux autres méthodes :
 
 - `fastkit deleteproject hello` supprime tout le dossier `hello` après votre confirmation.
-- `--in-place` écrit le projet dans le dossier courant. Cette option conserve les fichiers que le template ne fournit pas et écrase ceux qu'il fournit (comme `README.md`) ; dans un terminal, elle les liste et demande d'abord confirmation, et avec `-y`, elle les écrase sans rien demander.
+- `--in-place` écrit le projet dans le dossier courant. Cette option conserve les fichiers que le template ne fournit pas et écrase ceux qu'il fournit (comme `README.md`). Dans un terminal, elle les liste et demande d'abord confirmation, et avec `-y`, elle les écrase sans rien demander.
 
 ## Un template n'existe pas
 
@@ -40,7 +48,9 @@ Les templates supprimés dans fastkit 2.0 sont signalés de la même manière ; 
 
 ## `runserver` ne trouve aucun environnement virtuel
 
-Un projet créé avec `--no-venv`, ou qui vient d'être cloné, n'a pas de `.venv`. `fastkit runserver` affiche les commandes qui le créent avec le gestionnaire de paquets du projet ; lancez-les, puis relancez `fastkit runserver` :
+Un projet créé avec `--no-venv`, ou qui vient d'être cloné, n'a pas de `.venv`.
+
+`fastkit runserver` affiche les commandes qui le créent avec le gestionnaire de paquets du projet. Lancez-les, puis relancez `fastkit runserver` :
 
 ```console
 $ fastkit runserver
@@ -56,7 +66,9 @@ Do you want to continue with the current Python instead? [y/N]: n
 
 ## uv n'est pas installé
 
-fastkit utilise uv s'il est installé, et pip sinon. La ligne « Package manager » du récapitulatif indique alors `pip (uv is not installed)`, et le panneau « Next steps » ainsi que le `README.md` montrent des commandes pip. Le projet fonctionne avec pip. Pour utiliser uv, [installez uv](https://docs.astral.sh/uv/) et recréez le projet, ou passez `--package-manager`.
+fastkit utilise uv s'il est installé, et pip sinon. La ligne « Package manager » du récapitulatif indique alors `pip (uv is not installed)`, et le panneau « Next steps » ainsi que le `README.md` montrent des commandes pip. Le projet fonctionne avec pip.
+
+Pour utiliser uv, [installez uv](https://docs.astral.sh/uv/) et recréez le projet, ou passez `--package-manager`.
 
 ## Poetry est antérieur à la version 2.0
 
@@ -91,7 +103,9 @@ ERROR:    [Errno 48] Address already in use
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
 
-Arrêtez l'autre serveur, ou choisissez un port libre avec `--port`. Le numéro d'erreur varie d'un système à l'autre.
+Arrêtez l'autre serveur, ou choisissez un port libre avec `--port`.
+
+Le numéro d'erreur varie d'un système à l'autre.
 
 ## Le nom du projet est aussi celui d'une dépendance
 

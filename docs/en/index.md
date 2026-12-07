@@ -16,7 +16,9 @@
 </a>
 </p>
 
-FastAPI-fastkit creates [FastAPI](https://github.com/fastapi/fastapi) projects with working code and tests. Five levels lead from a single `main.py` of three endpoints to a production layout with a database, authentication, CI and Docker, each building on the one before. The code of every level explains itself: comments link the FastAPI documentation page behind each concept, and every project ends with a list of next steps.
+FastAPI-fastkit creates [FastAPI](https://github.com/fastapi/fastapi) projects with working code and tests. Five levels lead from a single `main.py` of three endpoints to a production layout with a database, authentication, CI and Docker, each building on the one before.
+
+The code of every level explains itself: comments link the FastAPI documentation page behind each concept, and every project ends with a list of next steps.
 
 ## Where to start {#where-to-start}
 
@@ -28,7 +30,15 @@ FastAPI-fastkit creates [FastAPI](https://github.com/fastapi/fastapi) projects w
 
 ## In your browser {#in-your-browser}
 
-The [web generator](start/web-generator.md) works like Spring Initializr: choose a level, a database and features, watch the file list change, and download the project as a zip file. It runs the fastkit generator itself in your browser through [Pyodide](https://pyodide.org/), so nothing you enter is sent anywhere. The zip holds the same files as the `fastkit init ... --no-venv` command that the page shows next to the form.
+The [web generator](start/web-generator.md) works like Spring Initializr:
+
+1. Choose a level, a database and features.
+2. Watch the file list change.
+3. Download the project as a zip file.
+
+It runs the fastkit generator itself in your browser through [Pyodide](https://pyodide.org/), so nothing you enter is sent anywhere.
+
+The zip holds the same files as the `fastkit init ... --no-venv` command that the page shows next to the form.
 
 ![The web generator page with the layered level and SQLite selected: the form, the file list, the matching fastkit init command and the Generate and download button](img/2.0/index-web-generator.png)
 
@@ -38,7 +48,16 @@ After the download, the page lists the next steps for this project and what each
 
 ## In your terminal {#in-your-terminal}
 
-`fastkit init` asks for a project name and a level, shows a summary, creates the project and installs its dependencies. Type a project name and press Enter at every other question to get the `hello` level. The run ends with a Next steps panel, and the project's `README.md` lists the steps for a fresh checkout.
+`fastkit init` goes through these steps:
+
+1. It asks for a project name and a level.
+2. It shows a summary.
+3. It creates the project.
+4. It installs the project's dependencies.
+
+Type a project name and press Enter at every other question to get the `hello` level.
+
+The run ends with a Next steps panel, and the project's `README.md` lists the steps for a fresh checkout.
 
 ![Terminal running fastkit init: the project name shop, the Levels table, the Project summary and the Next steps panel](img/2.0/generate-init-dialogue.svg)
 
@@ -48,11 +67,28 @@ In scripts and CI, pass every choice as an option and nothing is asked:
 $ fastkit init --project-name shop --level domain --database SQLite --feature authentication=JWT -y
 ```
 
-In the project, `fastkit runserver` starts the app, `fastkit addroute` adds a resource with its routes, schemas, data layer and tests (at any level except `hello`), and `fastkit doctor` checks the project for known problems. fastkit needs Python 3.12 or later and works with uv, pip, pdm and Poetry.
+In the project:
+
+- `fastkit runserver` starts the app.
+- `fastkit addroute` adds a resource with its routes, schemas, data layer and tests (at any level except `hello`).
+- `fastkit doctor` checks the project for known problems.
+
+fastkit needs Python 3.12 or later and works with uv, pip, pdm and Poetry.
 
 ## Levels {#levels}
 
-Each level adds structure to the one above it. fastkit does not convert a project to another level; the Learn track shows how to move your code to the next one. At every level after `hello` you can choose a database and features such as authentication, background tasks, caching, migrations, developer tooling and Docker: see [Customise features](how-to/customise-features.md).
+Each level adds structure to the one above it. fastkit does not convert a project to another level. The Learn track shows how to move your code to the next one.
+
+At every level after `hello` you can choose a database and features such as:
+
+- authentication
+- background tasks
+- caching
+- migrations
+- developer tooling
+- Docker
+
+See [Customise features](how-to/customise-features.md).
 
 <!-- fastkit:generated levels -->
 
@@ -68,7 +104,9 @@ Each level adds structure to the one above it. fastkit does not convert a projec
 
 ## Learn FastAPI with one project {#learn-fastapi}
 
-At every level, each FastAPI concept is explained where it first appears in the generated code, in a short comment that ends with the link to the official tutorial page. The Learn track follows one project, `shop`, from the `hello` level to `production`:
+At every level, each FastAPI concept is explained where it first appears in the generated code, in a short comment that ends with the link to the official tutorial page.
+
+The Learn track follows one project, `shop`, from the `hello` level to `production`:
 
 1. [Generate your first FastAPI app](learn/generate.md)
 2. [Understand the code](learn/understand.md)

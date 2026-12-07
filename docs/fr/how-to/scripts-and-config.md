@@ -14,7 +14,9 @@ $ fastkit init
 ╰──────────────────────────────────────────────────────────────────────────╯
 ```
 
-Passez `--project-name` et les options dont vous avez besoin ; tous les autres choix prennent leur valeur par défaut. Les réponses envoyées par un pipe sur l'entrée standard ne sont pas lues. Dans un terminal, `-y` produit le même effet : il garde la valeur par défaut de chaque question à laquelle les options ne répondent pas, et crée le projet sans rien demander.
+Passez `--project-name` et les options dont vous avez besoin ; tous les autres choix prennent leur valeur par défaut. Les réponses envoyées par un pipe sur l'entrée standard ne sont pas lues.
+
+Dans un terminal, `-y` produit le même effet : il garde la valeur par défaut de chaque question à laquelle les options ne répondent pas, et crée le projet sans rien demander.
 
 ## Enregistrer une configuration
 
@@ -70,7 +72,9 @@ $ fastkit init --config shop.toml --project-name shop2 --no-venv
 
 ## Définir la version du projet
 
-Une configuration peut définir `version`, un numéro de version au format PEP 440 comme `1.2.0` (à mettre entre guillemets en YAML). Le projet généré démarre alors à cette version au lieu de `0.1.0`. Le fichier `release.toml` ci-dessous correspond à `shop.toml` auquel on a ajouté la ligne `version = "1.2.0"` :
+Une configuration peut définir `version`, un numéro de version au format PEP 440 comme `1.2.0` (à mettre entre guillemets en YAML). Le projet généré démarre alors à cette version au lieu de `0.1.0`.
+
+Le fichier `release.toml` ci-dessous correspond à `shop.toml` auquel on a ajouté la ligne `version = "1.2.0"` :
 
 ```console
 $ fastkit init --config release.toml --project-name shop3 --no-venv
@@ -86,7 +90,9 @@ Une valeur invalide est signalée (`Config key 'version' must be a PEP 440 versi
 
 ## Configurations enregistrées par fastkit 1.x {#configurations-saved-by-fastkit-1x}
 
-Les fichiers écrits par fastkit 1.x fonctionnent toujours. Un preset `minimal` (ou l'absence de preset) crée un projet `fastapi-single-module`, et les utilitaires CORS et Pagination, désormais inclus dans tous les projets, sont acceptés. Pour un fichier 1.x `old.json` contenant `"architecture_preset": "minimal"` et `"utilities": ["CORS", "Pagination"]` :
+Les fichiers écrits par fastkit 1.x fonctionnent toujours. Un preset `minimal` (ou l'absence de preset) crée un projet `fastapi-single-module`, et les utilitaires CORS et Pagination, désormais inclus dans tous les projets, sont acceptés.
+
+Pour un fichier 1.x `old.json` contenant `"architecture_preset": "minimal"` et `"utilities": ["CORS", "Pagination"]` :
 
 ```console
 $ fastkit init --config old.json --no-venv --dry-run

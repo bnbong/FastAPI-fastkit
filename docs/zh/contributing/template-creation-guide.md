@@ -1,12 +1,30 @@
 # 模板指南
 
-本页介绍内置模板的目录结构、如何在 catalog 中注册模板、每个模板都要遵守的约定，以及对模板运行的检查。请先按照[开发环境搭建](development-setup.md)搭建好仓库。
+本页介绍：
+
+- 内置模板的目录结构；
+- 如何在 catalog 中注册模板；
+- 每个模板都要遵守的约定；
+- 对模板运行的检查。
+
+请先按照[开发环境搭建](development-setup.md)搭建好仓库。
 
 ## 模板的目录结构
 
-每个模板都是 `src/fastapi_fastkit/fastapi_project_template/` 下的一个文件夹，以模板 id 命名（`fastapi-<purpose>`，例如 `fastapi-auth-jwt`）。同一目录下的 `modules/` 不是模板：其中存放的是 `fastkit addroute` 写入的文件。
+每个模板都是 `src/fastapi_fastkit/fastapi_project_template/` 下的一个文件夹，以模板 id 命名（`fastapi-<purpose>`，例如 `fastapi-auth-jwt`）。
 
-fastkit 复制模板时，以 `-tpl` 结尾的文件会去掉这个后缀：`src/main.py-tpl` 变成 `src/main.py`，`.env.example-tpl` 变成 `.env.example`。每个 Python 文件都必须以 `.py-tpl` 结尾；只要有一个不带 `-tpl` 后缀的 `.py` 文件，检查就会失败。生成项目时，会替换复制后文件中的四个占位符：`<project_name>`、`<author>`、`<author_email>` 和 `<description>`。
+同一目录下的 `modules/` 不是模板：其中存放的是 `fastkit addroute` 写入的文件。
+
+fastkit 复制模板时，以 `-tpl` 结尾的文件会去掉这个后缀：`src/main.py-tpl` 变成 `src/main.py`，`.env.example-tpl` 变成 `.env.example`。
+
+每个 Python 文件都必须以 `.py-tpl` 结尾；只要有一个不带 `-tpl` 后缀的 `.py` 文件，检查就会失败。
+
+生成项目时，会替换复制后文件中的四个占位符：
+
+- `<project_name>`；
+- `<author>`；
+- `<author_email>`；
+- `<description>`。
 
 一个模板至少需要：
 
@@ -36,7 +54,7 @@ fastapi-default/
 └── tests/
 ```
 
-`template-config.yml-tpl` 是可选的，只有检查脚本会读取它：例如，`requires_docker: true` 会在模板的 Docker Compose 环境中运行模板的测试，`app_module` 则指定冒烟测试要启动的应用。它永远不会被复制到生成的项目中。
+`template-config.yml-tpl` 是可选的，只有检查脚本会读取它。例如，`requires_docker: true` 会在模板的 Docker Compose 环境中运行模板的测试，`app_module` 则指定冒烟测试要启动的应用。它永远不会被复制到生成的项目中。
 
 ## 在 catalog 中注册模板
 
@@ -61,13 +79,26 @@ addroute = false
 | `concepts` | 模板中带有注释的 `[[concepts]]` 条目的 id；没有时省略。 |
 | `addroute` | 当“Next steps”列表不应建议运行 `fastkit addroute` 时设为 `false`；默认值为 `true`。 |
 
-catalog 加载器会拒绝未知的键和未知的概念 id。条目与其文件夹或 README 标题不一致时，`tests/test_catalog/test_agreement.py` 会失败。还要把翻译后的 `description`、`read_first` 和 `extend` 添加到每个 `src/fastapi_fastkit/catalog/i18n/<lang>.toml` 覆盖文件中；在所有语言都补齐之前，覆盖文件的测试会一直失败（参阅[翻译指南](translation-guide.md#catalog-overlays)）。
+catalog 加载器会拒绝未知的键和未知的概念 id。条目与其文件夹或 README 标题不一致时，`tests/test_catalog/test_agreement.py` 会失败。
+
+还要把翻译后的 `description`、`read_first` 和 `extend` 添加到每个 `src/fastapi_fastkit/catalog/i18n/<lang>.toml` 覆盖文件中；在所有语言都补齐之前，覆盖文件的测试会一直失败（参阅[翻译指南](translation-guide.md#catalog-overlays)）。
 
 ## 约定
 
 ### HTTP API
 
-带有业务路由的模板遵循[生成的项目](../reference/generated-projects.md#http-api)中描述的 API：路由位于 `settings.API_V1_PREFIX` 之下，根路径的 `GET /health` 返回 `{"status": "ok"}`，列表接收 `limit` 和 `offset` 并返回 `Page[XRead]`，创建时返回 201 和 `Location`，删除时返回 204，`PUT` 整体替换、`PATCH` 部分更新，找不到时返回 404 `{"detail": "<Resource> not found"}`，schema 命名为 `XCreate`、`XUpdate`、`XRead`。路由器只带有自身资源的前缀（`APIRouter(prefix="/items", tags=["items"])`）。
+带有业务路由的模板遵循[生成的项目](../reference/generated-projects.md#http-api)中描述的 API：
+
+- 路由位于 `settings.API_V1_PREFIX` 之下；
+- 根路径的 `GET /health` 返回 `{"status": "ok"}`；
+- 列表接收 `limit` 和 `offset` 并返回 `Page[XRead]`；
+- 创建时返回 201 和 `Location`；
+- 删除时返回 204；
+- `PUT` 整体替换、`PATCH` 部分更新；
+- 找不到时返回 404 `{"detail": "<Resource> not found"}`；
+- schema 命名为 `XCreate`、`XUpdate`、`XRead`。
+
+路由器只带有自身资源的前缀（`APIRouter(prefix="/items", tags=["items"])`）。
 
 模板中如果带有 `core/pagination.py-tpl` 和 `core/responses.py-tpl`，它们必须与 `fastapi_project_template/modules/core/` 中的文件完全相同；仓库中的一个测试会比较每一份副本。
 
@@ -85,7 +116,9 @@ catalog 加载器会拒绝未知的键和未知的概念 id。条目与其文件
 - 运行时依赖包放在 `[project].dependencies` 和 `requirements.txt-tpl` 中；测试和 lint 工具放在 `dev` 依赖组和 `requirements-dev.txt-tpl` 中，后者以 `-r requirements.txt` 开头。`Dockerfile-tpl` 只安装 `requirements.txt`。如果 `[project].dependencies` 中的某个包没有出现在 `requirements.txt-tpl` 中，检查就会失败。
 - 绝不要把 `FastAPI-fastkit` 列为生成的项目的依赖。
 - 保留 `managed = true` 的 `[tool.fastapi-fastkit]` 表，以及 `description` 中的 `[FastAPI-fastkit templated]` 前缀；该块的其余内容由 fastkit 在生成时填写。
-- 把所有工具的设置都放在 `pyproject.toml-tpl` 中（`[tool.pytest.ini_options]`、`[tool.coverage.*]`、`[tool.black]`、`[tool.isort]`、`[tool.mypy]`、`[tool.ruff]`）；任何模板都不提供 `setup.cfg-tpl` 或 `pytest.ini-tpl`。除 `fastapi-hello` 之外，每个模板都带有与 `fastkit init --feature tooling=ruff` 写入的内容相同的 `[tool.ruff]` 块，生成的项目必须通过 black、isort、`ruff check` 和 `ruff format --check`。`fastapi-hello` 之后的各级别模板还会在 `dev` 组中列出 pytest-cov、black、isort、mypy 和 ruff，并带有覆盖率设置，因此在由它们生成的每个项目中都能使用 `pytest --cov`。
+- 把所有工具的设置都放在 `pyproject.toml-tpl` 中（`[tool.pytest.ini_options]`、`[tool.coverage.*]`、`[tool.black]`、`[tool.isort]`、`[tool.mypy]`、`[tool.ruff]`）；任何模板都不提供 `setup.cfg-tpl` 或 `pytest.ini-tpl`。
+- 除 `fastapi-hello` 之外，每个模板都带有与 `fastkit init --feature tooling=ruff` 写入的内容相同的 `[tool.ruff]` 块，生成的项目必须通过 black、isort、`ruff check` 和 `ruff format --check`。
+- `fastapi-hello` 之后的各级别模板还会在 `dev` 组中列出 pytest-cov、black、isort、mypy 和 ruff，并带有覆盖率设置，因此在由它们生成的每个项目中都能使用 `pytest --cov`。
 
 ### 注释行和 README 标记
 
@@ -151,7 +184,9 @@ options:
   --mypy                Type check the generated project with mypy (slow)
 ```
 
-模板测试需要 `PATH` 中有 uv。不指定 `--output` 时，结果写入 `template_inspection_results.json`。检查单个模板的示例：
+模板测试需要 `PATH` 中有 uv。不指定 `--output` 时，结果写入 `template_inspection_results.json`。
+
+检查单个模板的示例：
 
 ```console
 $ python scripts/inspect-templates.py --templates fastapi-hello --offline --output results.json
@@ -170,11 +205,27 @@ $ python scripts/inspect-templates.py --templates fastapi-hello --offline --outp
 📄 Results saved to: results.json
 ```
 
-`make inspect-templates` 检查所有模板，`make inspect-templates-verbose` 会加上 `--verbose`，`make inspect-template TEMPLATES="fastapi-default,fastapi-hello"` 只检查你指定的模板。反复修改期间，`--offline --no-smoke` 可以跳过网络访问和最慢的步骤。`--mypy` 比生成的项目自身运行的检查更严格：项目的 `scripts/lint.sh` 只检查 `mypy src`，而 `--mypy` 还会对测试进行类型检查。`fastapi-domain-starter` 能通过其他所有步骤，但无法通过 `--mypy`，因为它的测试没有类型注解。
+使用 `make`：
+
+- `make inspect-templates` 检查所有模板。
+- `make inspect-templates-verbose` 会加上 `--verbose`。
+- `make inspect-template TEMPLATES="fastapi-default,fastapi-hello"` 只检查你指定的模板。
+
+反复修改期间，`--offline --no-smoke` 可以跳过网络访问和最慢的步骤。
+
+!!! note "--mypy 比项目自身的检查更严格"
+    `--mypy` 比生成的项目自身运行的检查更严格：项目的 `scripts/lint.sh` 只检查 `mypy src`，而 `--mypy` 还会对测试进行类型检查。`fastapi-domain-starter` 能通过其他所有步骤，但无法通过 `--mypy`，因为它的测试没有类型注解。
 
 ### 仓库测试
 
-`pytest` 同样覆盖模板：`tests/test_templates/` 会用每个模板创建项目，对生成的项目运行 linter，把依赖文件与 `pyproject.toml-tpl` 进行比较，并检查概念注释和 README 标记。新的模板文件夹会被其中大多数测试自动发现；但 `tests/test_templates/test_template_requirements_split.py` 按名称列出了每个模板，因此要把你的模板也加到那里。
+`pytest` 同样覆盖模板。`tests/test_templates/` 中的测试会：
+
+- 用每个模板创建项目；
+- 对生成的项目运行 linter；
+- 把依赖文件与 `pyproject.toml-tpl` 进行比较；
+- 检查概念注释和 README 标记。
+
+新的模板文件夹会被其中大多数测试自动发现；但 `tests/test_templates/test_template_requirements_split.py` 按名称列出了每个模板，因此要把你的模板也加到那里。
 
 ### CI 中的检查
 

@@ -1,12 +1,33 @@
 # Features anpassen
 
-Auf jeder Stufe nach `hello` kann fastkit dem Projekt Features hinzufügen: Authentifizierung, Hintergrundtasks, Caching, Monitoring, Logging, Tests, Migrationen, Hilfsmittel, Entwicklerwerkzeuge und Deployment-Dateien. Jedes Feature bringt seinen Code, seine Einstellungen und seine Tests mit. Du wählst sie im geführten Dialog oder mit `--feature`-Optionen aus.
+Auf jeder Stufe nach `hello` kann fastkit dem Projekt Features hinzufügen:
+
+- Authentifizierung
+- Hintergrundtasks
+- Caching
+- Monitoring
+- Logging
+- Tests
+- Migrationen
+- Hilfsmittel
+- Entwicklerwerkzeuge
+- Deployment-Dateien
+
+Jedes Feature bringt seinen Code, seine Einstellungen und seine Tests mit. Du wählst sie im geführten Dialog oder mit `--feature`-Optionen aus.
 
 ## Der Anpassungsschritt
 
 Nach der Stufe und der Datenbank fragt `fastkit init` `Customise features?`. Wenn du mit `y` antwortest, stellt es eine Frage pro Feature-Gruppe und fragt danach nach dem Paketmanager und den Projektdetails. Drücke Enter, um die Vorgabe in eckigen Klammern zu übernehmen.
 
-Die folgende Sitzung wählt die Stufe `layered`, SQLite, JWT-Authentifizierung, Alembic-Migrationen und ruff. `--dry-run` zeigt das Ergebnis an, ohne etwas zu schreiben.
+Die folgende Sitzung wählt:
+
+- die Stufe `layered`
+- SQLite
+- JWT-Authentifizierung
+- Alembic-Migrationen
+- ruff
+
+`--dry-run` zeigt das Ergebnis an, ohne etwas zu schreiben.
 
 ![Terminal mit fastkit init --no-venv --dry-run: die Tabelle „Authentication Options“ mit gewählter Option 1 (JWT) und die Zusammenfassung „Project summary“ mit ihrer Zeile „Features“](../img/2.0/customise-features-dialogue.svg)
 
@@ -58,11 +79,17 @@ Create the project in a new folder 'shop'? [Y/n]:
 ...
 ```
 
-Coverage ist die vorgegebene Antwort auf die Frage nach den Tests. Daher gehört Coverage zu jeder Feature-Auswahl, solange du keine andere Testoption wählst. Auf der Stufe `hello` lautet die Frage stattdessen `Customise package manager and project details?`, weil `hello` keine Features annimmt.
+Coverage ist die vorgegebene Antwort auf die Frage nach den Tests. Daher gehört Coverage zu jeder Feature-Auswahl, solange du keine andere Testoption wählst.
+
+Auf der Stufe `hello` lautet die Frage stattdessen `Customise package manager and project details?`, weil `hello` keine Features annimmt.
 
 ## Dasselbe mit Optionen
 
-Für jede Antwort gibt es eine Option. `--feature AXIS=VALUE` wählt ein Feature aus und kann mehrfach angegeben werden; bei einer Gruppe, die mehrere Werte annimmt, trennst du die Werte durch Kommas (`--feature tooling=ruff,pre-commit`). Wenn die Optionen alle Fragen beantworten, bittet `init` nur noch um eine Bestätigung. Der folgende Befehl trifft dieselbe Auswahl wie die Sitzung oben. Mit `--dry-run` listet er außerdem die Dateien und Pakete auf, die er hinzufügen würde, hier das Paket für die Authentifizierung, und schreibt nichts:
+Für jede Antwort gibt es eine Option. `--feature AXIS=VALUE` wählt ein Feature aus und kann mehrfach angegeben werden. Bei einer Gruppe, die mehrere Werte annimmt, trennst du die Werte durch Kommas (`--feature tooling=ruff,pre-commit`).
+
+Wenn die Optionen alle Fragen beantworten, bittet `init` nur noch um eine Bestätigung.
+
+Der folgende Befehl trifft dieselbe Auswahl wie die Sitzung oben. Mit `--dry-run` listet er außerdem die Dateien und Pakete auf, die er hinzufügen würde, hier das Paket für die Authentifizierung, und schreibt nichts:
 
 ```console
 $ fastkit init --level layered --name shop --database SQLite --feature authentication=JWT --feature migrations=Alembic --feature tooling=ruff --dry-run
@@ -84,7 +111,11 @@ Packages that would be installed (via uv):
 ╰─────────────────────────────────────────────────╯
 ```
 
-Die Seite [Stufen und Features](../reference/levels-and-features.md#features) listet die Namen der Feature-Gruppen und ihre Werte auf. `--extra-package` fügt ein eigenes Paket hinzu und kann mehrfach angegeben werden. `--package-manager` wählt pip, uv, pdm oder poetry; ohne diese Option verwendet fastkit uv, wenn es installiert ist, und sonst pip. `-y` übernimmt die Vorgabe jeder Frage, die die Optionen offenlassen:
+Die Seite [Stufen und Features](../reference/levels-and-features.md#features) listet die Namen der Feature-Gruppen und ihre Werte auf.
+
+`--extra-package` fügt ein eigenes Paket hinzu und kann mehrfach angegeben werden. `--package-manager` wählt pip, uv, pdm oder poetry. Ohne diese Option verwendet fastkit uv, wenn es installiert ist, und sonst pip.
+
+`-y` übernimmt die Vorgabe jeder Frage, die die Optionen offenlassen:
 
 ```console
 $ fastkit init --level layered --name shop --database None --feature deployment=docker-compose --extra-package httpx --package-manager pdm --dry-run -y

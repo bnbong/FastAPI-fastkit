@@ -1,10 +1,26 @@
 # Passer à une structure par domaines et à une base de données
 
-Sur cette page, vous faites passer `shop` au niveau `domain`, où les articles sont stockés dans une base de données SQL. Vous apprenez comment FastAPI travaille avec une base de données SQL asynchrone par l'intermédiaire de SQLAlchemy, comment une dépendance avec `yield` donne à chaque requête une session de base de données et la libère ensuite, ce que sont les événements lifespan, et comment un paquet de domaine répartit une ressource entre routeur, service et repository. Vous utilisez aussi l'option `--database` de fastkit, l'option de migrations Alembic, les sections « Selected features » du README généré et `fastkit addroute` dans un projet par domaines.
+Sur cette page, vous faites passer `shop` au niveau `domain`, où les articles sont stockés dans une base de données SQL.
+
+Vous apprenez :
+
+- comment FastAPI travaille avec une base de données SQL asynchrone par l'intermédiaire de SQLAlchemy
+- comment une dépendance avec `yield` donne à chaque requête une session de base de données et la libère ensuite
+- ce que sont les événements lifespan
+- comment un paquet de domaine répartit une ressource entre routeur, service et repository
+
+Vous utilisez aussi :
+
+- l'option `--database` de fastkit
+- l'option de migrations Alembic
+- les sections « Selected features » du README généré
+- `fastkit addroute` dans un projet par domaines
 
 ## Un nouveau projet au niveau suivant
 
-fastkit ne convertit pas un projet vers un autre niveau. Vous créez un nouveau projet et vous y déplacez votre propre code. Faites-le dans un autre dossier que celui du projet `shop` par couches, car le nouveau projet s'appelle lui aussi `shop` :
+fastkit ne convertit pas un projet vers un autre niveau. Vous créez un nouveau projet et vous y déplacez votre propre code.
+
+Faites-le dans un autre dossier que celui du projet `shop` par couches, car le nouveau projet s'appelle lui aussi `shop` :
 
 ```console
 $ fastkit init --level domain --name shop --database SQLite --feature migrations=Alembic --no-venv -y
@@ -14,7 +30,17 @@ $ fastkit init --level domain --name shop --database SQLite --feature migrations
 ...
 ```
 
-SQLite garde toute la base de données dans un seul fichier et n'a besoin d'aucun serveur : elle convient donc au développement. L'option Alembic ajoute les migrations de base de données ; `Testing: Coverage` est la configuration de test avec `pytest-cov` dont dispose chaque niveau après `hello`. Le fichier `README.md` consacre à chacune une section sous « Selected features » : ce qu'elle fait, les fichiers qu'elle a ajoutés et les paramètres qu'elle lit. Voici les nouveaux fichiers :
+SQLite garde toute la base de données dans un seul fichier et n'a besoin d'aucun serveur : elle convient donc au développement.
+
+L'option Alembic ajoute les migrations de base de données. `Testing: Coverage` est la configuration de test avec `pytest-cov` dont dispose chaque niveau après `hello`.
+
+Le fichier `README.md` consacre à chacune une section sous « Selected features » :
+
+- ce qu'elle fait
+- les fichiers qu'elle a ajoutés
+- les paramètres qu'elle lit
+
+Voici les nouveaux fichiers :
 
 ```console
 $ cd shop
@@ -36,7 +62,21 @@ src/app/main.py
 
 ## Un domaine : les articles
 
-Un paquet de domaine regroupe dans un même dossier tout ce qui concerne une ressource. Dans `src/app/domains/items/`, `router.py` gère le HTTP, `service.py` contient les règles, `repository.py` exécute le SQL, `models.py` décrit la table et `schemas.py` le JSON. Le routeur obtient le service par une dépendance, `get_item_service(session: SessionDep)`, qui enveloppe la session de base de données de la requête dans un `ItemRepository`, puis enveloppe ce repository dans un `ItemService`. Le service lève sa propre erreur lorsqu'un article est introuvable, et le routeur la convertit en 404. Les handlers sont définis avec `async def` et attendent la base de données avec `await` : pendant qu'une requête attend la base de données, le serveur traite d'autres requêtes. Le repository est le seul endroit qui contient du SQL :
+Un paquet de domaine regroupe dans un même dossier tout ce qui concerne une ressource. Dans `src/app/domains/items/` :
+
+- `router.py` gère le HTTP
+- `service.py` contient les règles
+- `repository.py` exécute le SQL
+- `models.py` décrit la table
+- `schemas.py` décrit le JSON
+
+Le routeur obtient le service par une dépendance, `get_item_service(session: SessionDep)`, qui enveloppe la session de base de données de la requête dans un `ItemRepository`, puis enveloppe ce repository dans un `ItemService`.
+
+Le service lève sa propre erreur lorsqu'un article est introuvable, et le routeur la convertit en 404.
+
+Les handlers sont définis avec `async def` et attendent la base de données avec `await` : pendant qu'une requête attend la base de données, le serveur traite d'autres requêtes.
+
+Le repository est le seul endroit qui contient du SQL :
 
 ```python title="src/app/domains/items/repository.py"
     async def add(self, name: str, price: float, in_stock: bool = True) -> Item:
@@ -50,7 +90,9 @@ Un paquet de domaine regroupe dans un même dossier tout ce qui concerne une res
 
 ## La session de base de données
 
-Le moteur de SQLAlchemy maintient un pool de connexions à la base de données. Une session emprunte une connexion le temps d'une unité de travail. `src/app/core/database.py` crée le moteur et les sessions, et remet une session à chaque requête :
+Le moteur de SQLAlchemy maintient un pool de connexions à la base de données. Une session emprunte une connexion le temps d'une unité de travail.
+
+`src/app/core/database.py` crée le moteur et les sessions, et remet une session à chaque requête :
 
 ```python title="src/app/core/database.py"
 # A dependency with `yield` gives the endpoint a session and closes it afterwards.
@@ -80,7 +122,19 @@ async def engine_lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await engine.dispose()
 ```
 
-FastAPI exécute une dépendance avec `yield` jusqu'au `yield`, transmet la valeur produite à l'endpoint, puis exécute le reste après la réponse. Ici, ce reste annule le travail que la session n'a pas encore validé lorsqu'une exception remonte, et `async with` ferme toujours la session. Ce mécanisme n'annule pas une requête entière : chaque méthode du repository valide sa propre modification (`await self.session.commit()`), et ce qui a été validé le reste. Un lifespan fonctionne de la même manière pour l'application entière : le code placé avant `yield` s'exécute au démarrage, et le code placé après à l'arrêt. `src/app/main.py` ajoute ce lifespan avec `app.include_router(database_lifespan)`. L'URL de la base de données provient du paramètre `DATABASE_URL`, dont la valeur par défaut est `sqlite+aiosqlite:///./app.db`.
+FastAPI exécute une dépendance avec `yield` dans cet ordre :
+
+1. Il exécute la dépendance jusqu'au `yield`.
+2. Il transmet la valeur produite à l'endpoint.
+3. Il exécute le reste après la réponse.
+
+Ici, ce reste annule le travail que la session n'a pas encore validé lorsqu'une exception remonte, et `async with` ferme toujours la session.
+
+Ce retour arrière n'annule pas une requête entière : chaque méthode du repository valide sa propre modification (`await self.session.commit()`), et ce qui a été validé le reste.
+
+Un lifespan fonctionne de la même manière pour l'application entière : le code placé avant `yield` s'exécute au démarrage, et le code placé après à l'arrêt. `src/app/main.py` ajoute ce lifespan avec `app.include_router(database_lifespan)`.
+
+L'URL de la base de données provient du paramètre `DATABASE_URL`, dont la valeur par défaut est `sqlite+aiosqlite:///./app.db`.
 
 ## Créer les tables
 
@@ -94,25 +148,31 @@ INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
 INFO  [alembic.runtime.migration] Running upgrade  -> 182fb3ba8f64, initial revision
 ```
 
-Quand vous modifierez un modèle plus tard, la section Alembic du README montre comment enregistrer la modification : `alembic revision --autogenerate -m "add orders"`. Une révision générée automatiquement n'est qu'un brouillon : relisez-la et testez-la avant de l'exécuter sur des données réelles, car Alembic interprète mal certaines modifications (une colonne renommée, par exemple, apparaît comme une colonne supprimée suivie d'une nouvelle colonne).
+Quand vous modifierez un modèle plus tard, la section Alembic du README montre comment enregistrer la modification : `alembic revision --autogenerate -m "add orders"`.
+
+!!! warning "Relire les révisions générées automatiquement"
+    Une révision générée automatiquement n'est qu'un brouillon : relisez-la et testez-la avant de l'exécuter sur des données réelles, car Alembic interprète mal certaines modifications (une colonne renommée, par exemple, apparaît comme une colonne supprimée suivie d'une nouvelle colonne).
 
 ## Les articles survivent à un redémarrage
 
-Démarrez le serveur avec `uv run uvicorn src.app.main:app`. Dans un second terminal, créez un article :
+1. Démarrez le serveur avec `uv run uvicorn src.app.main:app`.
+2. Dans un second terminal, créez un article :
 
-```console
-$ curl -s -X POST http://127.0.0.1:8000/api/v1/items -H "Content-Type: application/json" -d '{"name": "Lamp", "price": 25.5}'
-{"id":1,"name":"Lamp","price":25.5,"in_stock":true}
-```
+    ```console
+    $ curl -s -X POST http://127.0.0.1:8000/api/v1/items -H "Content-Type: application/json" -d '{"name": "Lamp", "price": 25.5}'
+    {"id":1,"name":"Lamp","price":25.5,"in_stock":true}
+    ```
 
-Arrêtez le serveur avec Ctrl+C, redémarrez-le et listez les articles. La lampe est toujours là, et `/ready` répond `ok` parce que la base de données répond :
+3. Arrêtez le serveur avec Ctrl+C.
+4. Redémarrez-le.
+5. Listez les articles. La lampe est toujours là, et `/ready` répond `ok` parce que la base de données répond :
 
-```console
-$ curl -s http://127.0.0.1:8000/api/v1/items
-{"items":[{"id":1,"name":"Lamp","price":25.5,"in_stock":true}],"total":1,"limit":20,"offset":0}
-$ curl -s http://127.0.0.1:8000/ready
-{"status":"ok"}
-```
+    ```console
+    $ curl -s http://127.0.0.1:8000/api/v1/items
+    {"items":[{"id":1,"name":"Lamp","price":25.5,"in_stock":true}],"total":1,"limit":20,"offset":0}
+    $ curl -s http://127.0.0.1:8000/ready
+    {"status":"ok"}
+    ```
 
 ## Reprendre les utilisateurs
 
@@ -133,7 +193,11 @@ Do you want to add route 'users' to the current project? [Y/n]: y
 ...
 ```
 
-Pour donner une table à `users`, prenez pour modèle les fichiers du domaine `items` que cite la note. Le test que vous avez écrit dans [Tester l'application](test.md) se transpose avec de nouveaux imports, car ici les endpoints obtiennent un `UserService` par `get_user_service`. Modifiez les lignes suivantes ; le reste du fichier ne change pas, et les 91 tests réussissent :
+Pour donner une table à `users`, prenez pour modèle les fichiers du domaine `items` que cite la note.
+
+Le test que vous avez écrit dans [Tester l'application](test.md) se transpose avec de nouveaux imports, car ici les endpoints obtiennent un `UserService` par `get_user_service`.
+
+Modifiez les lignes suivantes. Le reste du fichier ne change pas, et les 91 tests réussissent :
 
 ```python title="tests/test_users_override.py"
 from src.app.domains.users.repository import UserRepository
@@ -146,7 +210,9 @@ from src.app.main import app
 
 ## Passer à PostgreSQL
 
-PostgreSQL est un serveur de base de données : il vous faut donc en faire tourner un, par exemple dans Docker. Installez ensuite son pilote asynchrone, `asyncpg`, et faites pointer `DATABASE_URL` vers le serveur :
+PostgreSQL est un serveur de base de données : il vous faut donc en faire tourner un, par exemple dans Docker.
+
+Installez ensuite son pilote asynchrone, `asyncpg`, et faites pointer `DATABASE_URL` vers le serveur :
 
 ```console
 $ docker run -d --name shop-db -e POSTGRES_USER=shop -e POSTGRES_PASSWORD=shop -e POSTGRES_DB=shop -p 5432:5432 postgres:16-alpine
@@ -156,7 +222,12 @@ $ uv add asyncpg
  + asyncpg==0.32.0
 ```
 
-Ajoutez la ligne `DATABASE_URL=postgresql+asyncpg://shop:shop@localhost:5432/shop` dans `.env`. L'URL a la forme `postgresql+asyncpg://USER:PASSWORD@HOST:PORT/DATABASE`. `alembic upgrade head` crée les tables dans la nouvelle base, qui est vide ; les lignes du fichier SQLite `app.db` ne sont pas copiées. Créez les tables, redémarrez le serveur et créez un article :
+Ajoutez la ligne `DATABASE_URL=postgresql+asyncpg://shop:shop@localhost:5432/shop` dans `.env`. L'URL a la forme `postgresql+asyncpg://USER:PASSWORD@HOST:PORT/DATABASE`.
+
+!!! note "Les lignes de SQLite restent sur place"
+    `alembic upgrade head` crée les tables dans la nouvelle base, qui est vide. Les lignes du fichier SQLite `app.db` ne sont pas copiées.
+
+Créez les tables, redémarrez le serveur et créez un article :
 
 ```console
 $ uv run alembic upgrade head
@@ -172,7 +243,9 @@ $ docker exec shop-db psql -U shop -c "SELECT * FROM items;"
 (1 row)
 ```
 
-Aucune ligne de code Python n'a changé. Les tests s'exécutent toujours sur une base de données SQLite en mémoire (le fichier `conftest.py` à la racine du projet la configure avant l'import de l'application) : `uv run pytest` n'a donc besoin d'aucun serveur. Quand vous avez terminé, `docker rm -f -v shop-db` supprime le conteneur et ses données.
+Aucune ligne de code Python n'a changé. Les tests s'exécutent toujours sur une base de données SQLite en mémoire (le fichier `conftest.py` à la racine du projet la configure avant l'import de l'application) : `uv run pytest` n'a donc besoin d'aucun serveur.
+
+Quand vous avez terminé, `docker rm -f -v shop-db` supprime le conteneur et ses données.
 
 ## Documentation FastAPI
 

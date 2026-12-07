@@ -1,6 +1,14 @@
 # 생성된 프로젝트
 
-이 페이지에서는 `fastkit init`이 만드는 모든 프로젝트에 공통된 부분을 설명합니다. 프로젝트가 제공하는 HTTP API, 설정, 의존성 파일, 다른 `fastkit` 명령이 읽는 메타데이터 블록, fastkit이 코드에 남기는 주석을 차례로 다룹니다. 레벨마다 파일을 어디에 두는지는 [레벨과 기능](levels-and-features.md) 페이지에 정리되어 있습니다.
+이 페이지에서는 `fastkit init`이 만드는 모든 프로젝트에 공통된 부분을 설명합니다. 다루는 내용은 다음과 같습니다.
+
+- 프로젝트가 제공하는 HTTP API
+- 설정
+- 의존성 파일
+- 다른 `fastkit` 명령이 읽는 메타데이터 블록
+- fastkit이 코드에 남기는 주석
+
+레벨마다 파일을 어디에 두는지는 [레벨과 기능](levels-and-features.md) 페이지에 정리되어 있습니다.
 
 ## HTTP API {#http-api}
 
@@ -28,13 +36,26 @@
 - 아이템이 없으면 `{"detail": "Item not found"}`와 함께 404로 응답합니다. 모든 401 응답에는 `WWW-Authenticate` 헤더가 들어 있습니다.
 - 요청 본문과 응답 본문에는 `ItemCreate`(`POST`, `PUT`), `ItemUpdate`(`PATCH`), `ItemRead`(응답) 스키마를 사용합니다. 목록 응답의 형식은 `Page[ItemRead]`입니다.
 
-아이템의 필드는 레벨마다 다릅니다. `layered`의 아이템에는 `name`, `description`, `price`, `category`가 있고, `domain`과 `production`의 아이템에는 `name`, `price`, `in_stock`이 있습니다. `production`에는 `POST /api/v1/auth/register`, `POST /api/v1/auth/token`(폼 인코딩), `GET /api/v1/users/me`, `GET /api/v1/users/{user_id}`가 추가됩니다.
+아이템의 필드는 레벨마다 다릅니다. `layered`의 아이템에는 `name`, `description`, `price`, `category`가 있고, `domain`과 `production`의 아이템에는 `name`, `price`, `in_stock`이 있습니다.
+
+`production`에는 다음 엔드포인트가 추가됩니다.
+
+- `POST /api/v1/auth/register`
+- `POST /api/v1/auth/token`(폼 인코딩)
+- `GET /api/v1/users/me`
+- `GET /api/v1/users/{user_id}`
 
 두 레벨은 이보다 규모가 작습니다. `hello`는 `main.py` 하나에서 `GET /`, `POST /items`(201, `Location` 헤더 없음), `GET /items/{item_id}`(아이템이 없으면 404)를 제공하며, 접두사와 `/health`가 없습니다. `single-file`은 라우트를 추가하기 전까지 `GET /`와 `GET /health`만 제공합니다.
 
 ## 설정
 
-`hello`를 제외한 모든 레벨에는 pydantic-settings로 만든 설정 모듈이 하나 있습니다. 이 모듈은 `single-file`에서는 `src/main.py`나 `src/core/config.py`, `layered`에서는 `src/core/config.py`, `domain`과 `production`에서는 `src/app/core/config.py`에 있습니다. 설정 모듈은 환경 변수를 먼저 읽은 다음 `.env`를 읽습니다.
+`hello`를 제외한 모든 레벨에는 pydantic-settings로 만든 설정 모듈이 하나 있습니다. 이 모듈의 위치는 레벨마다 다음과 같습니다.
+
+- `single-file`에서는 `src/main.py` 또는 `src/core/config.py`
+- `layered`에서는 `src/core/config.py`
+- `domain`과 `production`에서는 `src/app/core/config.py`
+
+설정 모듈은 환경 변수를 먼저 읽은 다음 `.env`를 읽습니다.
 
 - `.env.example`은 공유해도 되는 사본이며, 설정마다 자리 표시자 값과 주석이 들어 있습니다.
 - `.env`는 fastkit이 `.env.example`을 바탕으로 만들며, 이때 고유한 `SECRET_KEY`를 넣습니다. `.gitignore`는 `.env`와 `.env.*`를 git 추적 대상에서 제외하고, `.env.example`은 추적하도록 둡니다.
@@ -63,7 +84,14 @@ pydantic_core._pydantic_core.ValidationError: 1 validation error for Settings
 
 ## 테스트 설정과 도구 설정
 
-모든 도구 설정은 `pyproject.toml`에 들어 있으며, `pytest.ini`나 `setup.cfg`는 없습니다. 모든 레벨에서 `[tool.pytest.ini_options]`가 pytest를 구성합니다. `single-file`부터는 `[tool.coverage.run]`과 `[tool.coverage.report]`가 `pytest --cov`로 `src/`의 코드를 측정하고 테스트가 한 번도 실행하지 않은 줄을 나열하게 하며, `[tool.black]`, `[tool.isort]`, `[tool.mypy]`, `[tool.ruff]`가 린트 도구를 구성합니다. 다음은 `layered` 프로젝트에서 실행한 결과입니다.
+모든 도구 설정은 `pyproject.toml`에 들어 있으며, `pytest.ini`나 `setup.cfg`는 없습니다. 모든 레벨에서 `[tool.pytest.ini_options]`가 pytest를 구성합니다.
+
+`single-file`부터는 다음 설정도 들어 있습니다.
+
+- `[tool.coverage.run]`과 `[tool.coverage.report]`는 `pytest --cov`가 `src/`의 코드를 측정하고 테스트가 한 번도 실행하지 않은 줄을 나열하게 합니다.
+- `[tool.black]`, `[tool.isort]`, `[tool.mypy]`, `[tool.ruff]`는 린트 도구를 구성합니다.
+
+다음은 `layered` 프로젝트에서 실행한 결과입니다.
 
 ```console
 $ uv run pytest --cov -q
@@ -99,11 +127,19 @@ features = ["database:PostgreSQL", "authentication:JWT", "testing:Coverage", "mi
 | `app_module` | `fastkit runserver`가 실행하는 애플리케이션입니다(`hello`에서는 `main:app`, `single-file`과 `layered`에서는 `src.main:app`). |
 | `features` | 선택한 옵션을 `axis:option` 형식으로 나열합니다. 기능을 하나도 선택하지 않았으면 비어 있습니다. |
 
-`[project]`의 `description`도 `[FastAPI-fastkit templated]`로 시작합니다. `pyproject.toml`을 편집할 때 이 블록을 지우지 마세요. 블록이 없으면 `fastkit doctor`를 실행할 때 `--force`가 필요하고, 블록을 사용하는 검사는 건너뜁니다.
+`[project]`의 `description`도 `[FastAPI-fastkit templated]`로 시작합니다.
+
+`pyproject.toml`을 편집할 때 이 블록을 지우지 마세요. 블록이 없으면 `fastkit doctor`를 실행할 때 `--force`가 필요하고, 블록을 사용하는 검사는 건너뜁니다.
 
 ## README.md의 다음 단계
 
-생성된 `README.md`에는 두 주석 줄 사이에 `fastkit init`이 마지막에 출력하는 다음 단계(Next steps)가 들어 있습니다. 이 단계는 프로젝트를 새로 클론한 상황을 기준으로 작성되어 있어서 `cd` 단계가 없고, 가상 환경을 만드는 단계가 있으며, 서버를 시작할 때 uvicorn을 사용합니다.
+생성된 `README.md`에는 `fastkit init`이 마지막에 출력하는 다음 단계(Next steps)가 들어 있습니다. 이 단계는 프로젝트를 새로 클론한 상황을 기준으로 작성되어 있으므로 다음과 같은 특징이 있습니다.
+
+- `cd` 단계가 없습니다.
+- 가상 환경을 만드는 단계가 있습니다.
+- 서버를 시작할 때 uvicorn을 사용합니다.
+
+이 단계는 두 주석 줄 사이에 들어 있습니다.
 
 ```markdown
 <!-- fastkit:next-steps:start -->
@@ -112,17 +148,26 @@ features = ["database:PostgreSQL", "authentication:JWT", "testing:Coverage", "mi
 <!-- fastkit:next-steps:end -->
 ```
 
-기능을 선택하면 이 블록에 "Selected features" 섹션도 들어갑니다. 이 섹션에는 옵션마다 제목이 하나씩 있으며(예: `### Database: PostgreSQL`), 그 아래에 옵션이 추가하는 내용, 관련 파일, 설정, 문서 링크가 나옵니다. 두 주석 줄 바깥에 있는 텍스트는 자유롭게 편집해도 됩니다. fastkit이 README를 다시 작성할 때는 두 주석 줄 사이의 내용만 교체합니다.
+기능을 선택하면 이 블록에 "Selected features" 섹션도 들어갑니다. 이 섹션에는 옵션마다 제목이 하나씩 있으며(예: `### Database: PostgreSQL`), 각 제목 아래에는 다음 내용이 나옵니다.
+
+- 옵션이 추가하는 내용
+- 관련 파일
+- 설정
+- 문서 링크
+
+두 주석 줄 바깥에 있는 텍스트는 자유롭게 편집해도 됩니다. fastkit이 README를 다시 작성할 때는 두 주석 줄 사이의 내용만 교체합니다.
 
 ## 개념 주석
 
-레벨로 만든 프로젝트에서는 템플릿의 코드와 기능이 추가한 코드에 두 줄짜리 주석이 들어 있으며, 이 주석은 각 FastAPI 구성 요소가 처음 나오는 위치에서 그 요소를 설명합니다. 첫 줄은 설명 문장 하나이고, 둘째 줄은 그 요소를 다루는 FastAPI 문서 페이지의 주소입니다. 예제 템플릿에는 이런 주석이 없으며, 각 예제가 보여 주는 개념은 실전 가이드의 예제 프로젝트로 시작하기 페이지에 정리되어 있습니다.
+레벨로 만든 프로젝트에서는 템플릿의 코드와 기능이 추가한 코드에 두 줄짜리 주석이 들어 있으며, 이 주석은 각 FastAPI 구성 요소가 처음 나오는 위치에서 그 요소를 설명합니다. 첫 줄은 설명 문장 하나이고, 둘째 줄은 그 요소를 다루는 FastAPI 문서 페이지의 주소입니다.
 
 ```python title="src/main.py"
 # `app` is the FastAPI application that uvicorn serves: `uvicorn src.main:app`.
 # https://fastapi.tiangolo.com/tutorial/first-steps/
 app = FastAPI(
 ```
+
+예제 템플릿에는 이런 주석이 없으며, 각 예제가 보여 주는 개념은 실전 가이드의 예제 프로젝트로 시작하기 페이지에 정리되어 있습니다.
 
 한 프로젝트에는 개념마다 주석이 최대 하나만 들어가며, 주소는 [FastAPI 개념](levels-and-features.md#fastapi-concepts) 목록에서 가져옵니다. `fastkit addroute`가 작성하는 코드에는 개념 주석이 없습니다.
 
@@ -142,4 +187,8 @@ api_router.include_router(items_router.router)
 # fastkit:routes
 ```
 
-`fastkit init`은 선택한 기능의 import와 라우터 등록 코드를 이 줄 위치에 추가하고, `fastkit addroute`는 새 리소스의 import와 라우터 등록 코드를 추가합니다. 이 파일을 편집할 때 두 줄을 그대로 남겨 두세요. `single-file` 프로젝트의 `src/main.py`에는 설정을 감싸는 `# fastkit:settings-start`와 `# fastkit:settings-end`도 있습니다. 생성된 모듈이 설정을 필요로 하면 fastkit은 이 사이의 설정을 `src/core/config.py`로 옮깁니다.
+`fastkit init`은 선택한 기능의 import와 라우터 등록 코드를 이 줄 위치에 추가하고, `fastkit addroute`는 새 리소스의 import와 라우터 등록 코드를 추가합니다.
+
+이 파일을 편집할 때 두 줄을 그대로 남겨 두세요.
+
+`single-file` 프로젝트의 `src/main.py`에는 설정을 감싸는 `# fastkit:settings-start`와 `# fastkit:settings-end`도 있습니다. 생성된 모듈이 설정을 필요로 하면 fastkit은 이 사이의 설정을 `src/core/config.py`로 옮깁니다.

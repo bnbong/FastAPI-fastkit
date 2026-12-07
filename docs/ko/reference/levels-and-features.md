@@ -1,6 +1,15 @@
 # 레벨과 기능
 
-이 페이지에는 `fastkit init`이 만들 수 있는 것을 정리했습니다. 다섯 가지 레벨, 기능 옵션과 그 사이의 규칙, 패키지 관리자, 예제 프로젝트를 차례로 다룹니다. 표의 내용은 명령줄과 웹 생성기가 함께 읽는 카탈로그에서 가져옵니다. 이 중에서 무엇을 고르면 되는지는 [레벨 고르기](../how-to/choose-a-level.md)와 [기능 커스터마이즈하기](../how-to/customise-features.md)에서 설명합니다.
+이 페이지에는 `fastkit init`이 만들 수 있는 것을 정리했습니다. 다루는 내용은 다음과 같습니다.
+
+- 다섯 가지 레벨
+- 기능 옵션과 그 사이의 규칙
+- 패키지 관리자
+- 예제 프로젝트
+
+표의 내용은 명령줄과 웹 생성기가 함께 읽는 카탈로그에서 가져옵니다.
+
+이 중에서 무엇을 고르면 되는지는 [레벨 고르기](../how-to/choose-a-level.md)와 [기능 커스터마이즈하기](../how-to/customise-features.md)에서 설명합니다.
 
 ## 레벨
 
@@ -16,7 +25,23 @@
 
 <!-- /fastkit:generated -->
 
-`hello`는 `fastapi-hello`를 그대로 복사하며 기능 옵션을 받지 않습니다. 나머지 레벨은 각각 프리셋 하나를 지정하고, 그 프리셋이 프로젝트의 출발점이 되는 템플릿을 지정합니다. `production`은 `domain-starter` 프리셋에 PostgreSQL, Alembic, JWT, Coverage, 구조화된 로깅, ruff, GitHub Actions, Docker, docker-compose를 미리 선택해 둔 구성입니다. 이 선택은 기능 커스터마이즈 단계에서 바꾸거나 `--feature`로 바꿀 수 있습니다. fastkit 1.x에서 저장한 설정 파일에 `minimal` 프리셋이 지정되어 있어도 그대로 불러올 수 있습니다. 이제 `minimal`은 `single-module`을 뜻합니다.
+`hello`는 `fastapi-hello`를 그대로 복사하며 기능 옵션을 받지 않습니다. 나머지 레벨은 각각 프리셋 하나를 지정하고, 그 프리셋이 프로젝트의 출발점이 되는 템플릿을 지정합니다.
+
+`production`은 `domain-starter` 프리셋에 다음 기능을 미리 선택해 둔 구성입니다.
+
+- PostgreSQL
+- Alembic
+- JWT
+- Coverage
+- 구조화된 로깅
+- ruff
+- GitHub Actions
+- Docker
+- docker-compose
+
+이 선택은 기능 커스터마이즈 단계에서 바꾸거나 `--feature`로 바꿀 수 있습니다.
+
+fastkit 1.x에서 저장한 설정 파일에 `minimal` 프리셋이 지정되어 있어도 그대로 불러올 수 있습니다. 이제 `minimal`은 `single-module`을 뜻합니다.
 
 ## 생성된 파일이 놓이는 위치
 
@@ -30,7 +55,9 @@
 | 준비 상태 프로브(데이터베이스나 Redis 캐시를 사용할 때) | `src/features/readiness.py` | `src/features/readiness.py` | `src/app/features/readiness.py` |
 | 페이지네이션 | 기능을 선택한 경우 `src/core/pagination.py` | `src/core/pagination.py` | `src/app/core/pagination.py` |
 
-생성된 모듈은 설정 모듈에서 설정값을 읽고, 설정 모듈은 `.env`를 불러옵니다. `layered`, `domain`, `production` 레벨에서 PostgreSQL, MySQL, SQLite 중 하나를 선택하면 예제 `/items` API가 아이템을 그 데이터베이스에 저장합니다. MongoDB나 Redis를 선택하면 예제 API는 자체 저장소를 계속 사용하며, fastkit은 이 사실을 안내 메시지와 `README.md`에 적어 둡니다.
+생성된 모듈은 설정 모듈에서 설정값을 읽고, 설정 모듈은 `.env`를 불러옵니다.
+
+`layered`, `domain`, `production` 레벨에서 PostgreSQL, MySQL, SQLite 중 하나를 선택하면 예제 `/items` API가 아이템을 그 데이터베이스에 저장합니다. MongoDB나 Redis를 선택하면 예제 API는 자체 저장소를 계속 사용하며, fastkit은 이 사실을 안내 메시지와 `README.md`에 적어 둡니다.
 
 ## 테스트 도구와 린트 도구
 
@@ -41,7 +68,9 @@
 | `layered`, `domain` | 위와 같음 | 위와 같고, `scripts/lint.sh`(black, isort, `mypy src`, `ruff check`)가 추가됨 |
 | `production` | 위와 같고, aiosqlite, httpx2, pytest-asyncio가 추가됨 | 위와 같음 |
 
-`hello`를 제외한 모든 레벨에서 `uv run pytest --cov`를 실행하면 커버리지를 보고합니다. 기능을 선택하면 fastkit은 프로젝트 루트에 `conftest.py`도 작성합니다. 이 파일은 테스트가 애플리케이션을 가져오기 전에 테스트 전용 설정을 지정합니다.
+`hello`를 제외한 모든 레벨에서 `uv run pytest --cov`를 실행하면 커버리지를 보고합니다.
+
+기능을 선택하면 fastkit은 프로젝트 루트에 `conftest.py`도 작성합니다. 이 파일은 테스트가 애플리케이션을 가져오기 전에 테스트 전용 설정을 지정합니다.
 
 ## 기능이 main.py에 연결되는 방식
 
@@ -50,11 +79,15 @@
 - `# fastkit:imports`: 생성된 모듈을 가져오는 import 줄이 이곳에 들어갑니다.
 - `# fastkit:routes`: 기능마다 문장 하나가 이곳에 들어갑니다. 인증 라우트와 같은 비즈니스 라우터는 `settings.API_V1_PREFIX`(기본값 `/api/v1`) 아래에 마운트하고, 데이터베이스 lifespan 라우터와 `/ready` 프로브는 루트에 마운트합니다.
 
-구조화된 로깅을 위한 `setup_logging(app)`처럼 미들웨어를 설정하는 코드는 CORS 블록 위에 들어갑니다. 그래서 CORS는 계속 가장 바깥쪽 미들웨어로 남습니다. `fastkit --debug init`을 실행하면 fastkit이 추가한 항목을 나열하는 `Wired generated features into src/app/main.py: ...` 줄이 출력됩니다.
+구조화된 로깅을 위한 `setup_logging(app)`처럼 미들웨어를 설정하는 코드는 CORS 블록 위에 들어갑니다. 그래서 CORS는 계속 가장 바깥쪽 미들웨어로 남습니다.
+
+`fastkit --debug init`을 실행하면 fastkit이 추가한 항목을 나열하는 `Wired generated features into src/app/main.py: ...` 줄이 출력됩니다.
 
 ## fastkit이 변경하지 않는 부분
 
-fastkit은 템플릿의 `main.py`를 변경할 때 두 주석 줄 위치에 import 줄과 문장 하나씩을 추가할 뿐입니다. 템플릿 코드나 템플릿의 lifespan은 다시 쓰지 않습니다. 시작이나 종료 시점에 작업이 필요한 기능은 그 작업을 자신의 라우터에 담아서 가져옵니다. 유일한 예외는 `single-file`입니다. 생성된 모듈이 설정을 필요로 하면 fastkit은 설정을 `src/main.py`에서 `src/core/config.py`로 옮기고 안내 메시지를 출력합니다. 그렇게 하지 않으면 그 모듈이 `src.main`을 가져와야 하기 때문입니다.
+fastkit은 템플릿의 `main.py`를 변경할 때 두 주석 줄 위치에 import 줄과 문장 하나씩을 추가할 뿐입니다. 템플릿 코드나 템플릿의 lifespan은 다시 쓰지 않습니다. 시작이나 종료 시점에 작업이 필요한 기능은 그 작업을 자신의 라우터에 담아서 가져옵니다.
+
+유일한 예외는 `single-file`입니다. 생성된 모듈이 설정을 필요로 하면 fastkit은 설정을 `src/main.py`에서 `src/core/config.py`로 옮기고 안내 메시지를 출력합니다. 그렇게 하지 않으면 그 모듈이 `src.main`을 가져와야 하기 때문입니다.
 
 ## 기능 {#features}
 

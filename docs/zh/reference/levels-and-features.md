@@ -1,6 +1,15 @@
 # 级别和功能
 
-本页列出 `fastkit init` 能够创建的内容：五个级别、各个功能选项及其相互之间的规则、包管理器以及示例项目。这些表格来自 catalog，命令行和网页生成器读取的也是同一份 catalog。[选择级别](../how-to/choose-a-level.md)和[自定义功能](../how-to/customise-features.md)介绍了如何选择它们。
+本页列出 `fastkit init` 能够创建的内容：
+
+- 五个级别；
+- 各个功能选项及其相互之间的规则；
+- 包管理器；
+- 示例项目。
+
+这些表格来自 catalog，命令行和网页生成器读取的也是同一份 catalog。
+
+[选择级别](../how-to/choose-a-level.md)和[自定义功能](../how-to/customise-features.md)介绍了如何选择它们。
 
 ## 级别
 
@@ -16,7 +25,23 @@
 
 <!-- /fastkit:generated -->
 
-`hello` 原样复制 `fastapi-hello`，不接受任何功能选项。其他每个级别都对应一个预设，再由预设决定项目以哪个模板为起点。`production` 是在 `domain-starter` 预设之上加了一组固定的选择：PostgreSQL、Alembic、JWT、Coverage、结构化日志、ruff、GitHub Actions、Docker 和 docker-compose。你可以在自定义步骤中或通过 `--feature` 更改这组选择。fastkit 1.x 中指定 `minimal` 预设的配置文件仍然可以加载：`minimal` 现在表示 `single-module`。
+`hello` 原样复制 `fastapi-hello`，不接受任何功能选项。其他每个级别都对应一个预设，再由预设决定项目以哪个模板为起点。
+
+`production` 是在 `domain-starter` 预设之上加了一组固定的选择：
+
+- PostgreSQL；
+- Alembic；
+- JWT；
+- Coverage；
+- 结构化日志；
+- ruff；
+- GitHub Actions；
+- Docker；
+- docker-compose。
+
+你可以在自定义步骤中或通过 `--feature` 更改这组选择。
+
+fastkit 1.x 中指定 `minimal` 预设的配置文件仍然可以加载：`minimal` 现在表示 `single-module`。
 
 ## 生成的文件放在哪里
 
@@ -30,7 +55,9 @@
 | 就绪探针（使用数据库或 Redis 缓存时） | `src/features/readiness.py` | `src/features/readiness.py` | `src/app/features/readiness.py` |
 | 分页 | 选择了功能时为 `src/core/pagination.py` | `src/core/pagination.py` | `src/app/core/pagination.py` |
 
-生成的模块从设置模块读取配置，设置模块会加载 `.env`。在 `layered`、`domain` 或 `production` 级别下选择 PostgreSQL、MySQL 或 SQLite 时，示例 `/items` API 会把条目存储在该数据库中。选择 MongoDB 或 Redis 时，它仍使用自己的存储，fastkit 会在提示信息和 `README.md` 中说明这一点。
+生成的模块从设置模块读取配置，设置模块会加载 `.env`。
+
+在 `layered`、`domain` 或 `production` 级别下选择 PostgreSQL、MySQL 或 SQLite 时，示例 `/items` API 会把条目存储在该数据库中。选择 MongoDB 或 Redis 时，它仍使用自己的存储，fastkit 会在提示信息和 `README.md` 中说明这一点。
 
 ## 测试和 lint 工具
 
@@ -41,7 +68,9 @@
 | `layered`、`domain` | 同上 | 同上，另加 `scripts/lint.sh`（black、isort、`mypy src`、`ruff check`） |
 | `production` | 同上，另加 aiosqlite、httpx2 和 pytest-asyncio | 同上 |
 
-在 `hello` 之后的每个级别，`uv run pytest --cov` 都会报告覆盖率。选择了功能时，fastkit 还会在项目根目录写入一个 `conftest.py`，它会在测试导入应用之前设定仅供测试使用的设置。
+在 `hello` 之后的每个级别，`uv run pytest --cov` 都会报告覆盖率。
+
+选择了功能时，fastkit 还会在项目根目录写入一个 `conftest.py`，它会在测试导入应用之前设定仅供测试使用的设置。
 
 ## 功能如何接入 main.py
 
@@ -50,11 +79,15 @@
 - `# fastkit:imports`：生成的模块的导入语句。
 - `# fastkit:routes`：每个功能一条语句。业务路由器（例如认证路由）挂载在 `settings.API_V1_PREFIX`（默认为 `/api/v1`）之下；数据库的 lifespan 路由器和 `/ready` 探针挂载在根路径。
 
-中间件的设置代码（例如结构化日志使用的 `setup_logging(app)`）放在 CORS 代码块之上，因此 CORS 始终是最外层的中间件。`fastkit --debug init` 会打印一行 `Wired generated features into src/app/main.py: ...`，列出 fastkit 添加的内容。
+中间件的设置代码（例如结构化日志使用的 `setup_logging(app)`）放在 CORS 代码块之上，因此 CORS 始终是最外层的中间件。
+
+`fastkit --debug init` 会打印一行 `Wired generated features into src/app/main.py: ...`，列出 fastkit 添加的内容。
 
 ## fastkit 不会改动的内容
 
-fastkit 对模板 `main.py` 的修改仅限于在这两个注释行处添加导入语句和单条语句。它不会重写模板代码，也不会改动模板的 lifespan：需要在启动或关闭时执行操作的功能，会把这些操作放在自己的路由器中。唯一的例外是 `single-file`：当生成的模块需要用到设置时，fastkit 会把设置从 `src/main.py` 移到 `src/core/config.py` 并打印一条提示，否则该模块就必须导入 `src.main`。
+fastkit 对模板 `main.py` 的修改仅限于在这两个注释行处添加导入语句和单条语句。它不会重写模板代码，也不会改动模板的 lifespan：需要在启动或关闭时执行操作的功能，会把这些操作放在自己的路由器中。
+
+唯一的例外是 `single-file`：当生成的模块需要用到设置时，fastkit 会把设置从 `src/main.py` 移到 `src/core/config.py` 并打印一条提示，否则该模块就必须导入 `src.main`。
 
 ## 功能 {#features}
 
