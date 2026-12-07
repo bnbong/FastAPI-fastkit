@@ -1,0 +1,2243 @@
+
+<!doctype html>
+<html lang="ko" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Fast, easy-to-use starter kit for new users of Python and FastAPI">
+      
+      
+      
+        <link rel="canonical" href="https://bnbong.github.io/FastAPI-fastkit/ko/contributing/template-creation-guide/">
+      
+      
+        <link rel="prev" href="../development-setup/">
+      
+      
+        <link rel="next" href="../translation-guide/">
+      
+      
+        
+          <link rel="alternate" href="../../../contributing/template-creation-guide/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="ko">
+        
+          <link rel="alternate" href="../../../ja/contributing/template-creation-guide/" hreflang="ja">
+        
+          <link rel="alternate" href="../../../zh/contributing/template-creation-guide/" hreflang="zh">
+        
+          <link rel="alternate" href="../../../es/contributing/template-creation-guide/" hreflang="es">
+        
+          <link rel="alternate" href="../../../fr/contributing/template-creation-guide/" hreflang="fr">
+        
+          <link rel="alternate" href="../../../de/contributing/template-creation-guide/" hreflang="de">
+        
+      
+      
+      <link rel="icon" href="../../../img/FastAPI-fastkit_logo.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>템플릿 가이드 - FastAPI-fastkit</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=JetBrains+Mono:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"JetBrains Mono";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../../css/custom.css">
+    
+      <link rel="stylesheet" href="../../../css/web-generator.css">
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="brown">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          콘텐츠로 이동
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="상단/헤더">
+    <a href="../../" title="FastAPI-fastkit" class="md-header__button md-logo" aria-label="FastAPI-fastkit" data-md-component="logo">
+      
+  <img src="../../../img/FastAPI-fastkit_logo.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            FastAPI-fastkit
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              템플릿 가이드
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="brown"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="brown"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="언어설정">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../../contributing/template-creation-guide/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../../ja/contributing/template-creation-guide/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../../zh/contributing/template-creation-guide/" hreflang="zh" class="md-select__link">
+              中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../../es/contributing/template-creation-guide/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../../fr/contributing/template-creation-guide/" hreflang="fr" class="md-select__link">
+              Français
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../../de/contributing/template-creation-guide/" hreflang="de" class="md-select__link">
+              Deutsch
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="검색" placeholder="검색" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="검색">
+        
+          <a href="javascript:void(0)" class="md-search__icon md-icon" title="공유" aria-label="공유" data-clipboard data-clipboard-text="" data-md-component="search-share" tabindex="-1">
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91s2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08"/></svg>
+          </a>
+        
+        <button type="reset" class="md-search__icon md-icon" title="지우기" aria-label="지우기" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            검색 초기화
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/bnbong/FastAPI-fastkit" title="저장소로 이동" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    bnbong/FastAPI-fastkit
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="탭" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  홈
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../start/installation/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  시작하기
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../learn/generate/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  배우기
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../how-to/choose-a-level/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  실전 가이드
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../reference/cli/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  레퍼런스
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../development-setup/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  기여하기
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  변경 로그
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="네비게이션" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../" title="FastAPI-fastkit" class="md-nav__button md-logo" aria-label="FastAPI-fastkit" data-md-component="logo">
+      
+  <img src="../../../img/FastAPI-fastkit_logo.png" alt="logo">
+
+    </a>
+    FastAPI-fastkit
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/bnbong/FastAPI-fastkit" title="저장소로 이동" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    bnbong/FastAPI-fastkit
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    홈
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    시작하기
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    시작하기
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../start/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    설치
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../start/web-generator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    웹 생성기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    배우기
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    배우기
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../learn/generate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    생성하기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../learn/understand/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    이해하기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../learn/extend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    확장하기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../learn/test/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    테스트하기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../learn/migrate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    도메인 구조로 옮기기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../learn/deploy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    배포하기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    실전 가이드
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    실전 가이드
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/choose-a-level/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    레벨 고르기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/customise-features/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    기능 커스터마이즈하기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/scripts-and-config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    스크립트와 설정 파일
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/example-projects/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    예제 프로젝트
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/doctor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    프로젝트 검사하기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/upgrade-from-1x/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1.x에서 업그레이드하기
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    문제 해결
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    레퍼런스
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    레퍼런스
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/levels-and-features/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    레벨과 기능
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/generated-projects/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    생성된 프로젝트
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    기여하기
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    기여하기
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    개발 환경 설정
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    템플릿 가이드
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    템플릿 가이드
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="목차">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      목차
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        템플릿 구성
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        카탈로그에 템플릿 등록하기
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        규칙
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="규칙">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#http-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HTTP API
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        설정과 시크릿
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        의존성과 도구
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#readme" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        주석 줄과 README 마커
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        개념 주석
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        검사
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="검사">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        로컬에서 템플릿 검사하기
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        저장소 테스트
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ci" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CI
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../translation-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    번역 가이드
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    변경 로그
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="목차">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      목차
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        템플릿 구성
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        카탈로그에 템플릿 등록하기
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        규칙
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="규칙">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#http-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HTTP API
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        설정과 시크릿
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        의존성과 도구
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#readme" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        주석 줄과 README 마커
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        개념 주석
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        검사
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="검사">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        로컬에서 템플릿 검사하기
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        저장소 테스트
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ci" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CI
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="_1">템플릿 가이드</h1>
+<p>이 페이지에서는 다음 내용을 설명합니다.</p>
+<ul>
+<li>번들 템플릿의 구성</li>
+<li>카탈로그에 템플릿을 등록하는 방법</li>
+<li>모든 템플릿이 따르는 규칙</li>
+<li>템플릿에 대해 실행되는 검사</li>
+</ul>
+<p>먼저 <a href="../development-setup/">개발 환경 설정</a>을 따라 저장소를 설정하세요.</p>
+<h2 id="_2">템플릿 구성</h2>
+<p>각 템플릿은 <code>src/fastapi_fastkit/fastapi_project_template/</code> 아래의 폴더 하나이며, 폴더 이름은 템플릿 id(<code>fastapi-&lt;purpose&gt;</code> 형식, 예: <code>fastapi-auth-jwt</code>)와 같습니다.</p>
+<p>같은 폴더에 있는 <code>modules/</code>는 템플릿이 아닙니다. 이 폴더에는 <code>fastkit addroute</code>가 쓰는 파일이 들어 있습니다.</p>
+<p>이름이 <code>-tpl</code>로 끝나는 파일은 fastkit이 템플릿을 복사할 때 이 접미사가 빠집니다. 예를 들어 <code>src/main.py-tpl</code>은 <code>src/main.py</code>가 되고, <code>.env.example-tpl</code>은 <code>.env.example</code>이 됩니다.</p>
+<p>모든 Python 파일은 이름이 <code>.py-tpl</code>로 끝나야 하며, <code>-tpl</code> 접미사가 없는 <code>.py</code> 파일이 있으면 템플릿 검사가 실패합니다.</p>
+<p>프로젝트를 생성할 때는 복사된 파일에서 다음 플레이스홀더 네 개를 실제 값으로 바꿉니다.</p>
+<ul>
+<li><code>&lt;project_name&gt;</code></li>
+<li><code>&lt;author&gt;</code></li>
+<li><code>&lt;author_email&gt;</code></li>
+<li><code>&lt;description&gt;</code></li>
+</ul>
+<p>템플릿에는 최소한 다음 파일이 있어야 합니다.</p>
+<ul>
+<li><code>README.md-tpl</code>과, 템플릿 루트나 <code>src/</code> 또는 <code>src/app/</code>에 있으면서 <code>FastAPI</code> 애플리케이션을 만드는 <code>main.py-tpl</code>이 있어야 합니다.</li>
+<li><code>[project].dependencies</code>에 <code>fastapi</code>가 들어 있는 <code>pyproject.toml-tpl</code>이 있어야 합니다.</li>
+<li><code>test_*.py-tpl</code> 모듈이 하나 이상 들어 있는 <code>tests/</code> 폴더가 있어야 합니다.</li>
+</ul>
+<p>대부분의 템플릿에는 다음 파일도 들어 있습니다. <code>fastapi-default</code>에서 복사한 다음 템플릿에 맞게 고치세요.</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>fastapi-default/
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>├── .env.example-tpl
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>├── .gitattributes-tpl
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>├── .gitignore-tpl
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>├── README.md-tpl
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>├── pyproject.toml-tpl
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>├── requirements-dev.txt-tpl
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>├── requirements.txt-tpl
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>├── scripts/
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>├── src/
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>│   ├── api/
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>│   ├── core/
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>│   ├── crud/
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>│   ├── main.py-tpl
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>│   ├── mocks/
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>│   └── schemas/
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>└── tests/
+</span></code></pre></div>
+<p><code>template-config.yml-tpl</code>은 선택 사항이며 템플릿 검사에서만 읽습니다. 예를 들어 <code>requires_docker: true</code>를 지정하면 템플릿의 테스트를 템플릿의 Docker Compose 스택 안에서 실행하고, <code>app_module</code>은 스모크 테스트에서 실행할 애플리케이션을 지정합니다. 이 파일은 생성된 프로젝트에 복사되지 않습니다.</p>
+<h2 id="_3">카탈로그에 템플릿 등록하기</h2>
+<p><code>src/fastapi_fastkit/catalog/catalog.toml</code>에 <code>[[templates]]</code> 항목을 추가합니다. 항목의 순서가 곧 <code>fastkit list-templates</code>에 표시되는 순서입니다.</p>
+<div class="language-toml highlight"><span class="filename">src/fastapi_fastkit/catalog/catalog.toml</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">[[templates]]</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;fastapi-auth-jwt&quot;</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">kind</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;example&quot;</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">description</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;FastAPI JWT Authentication&quot;</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">read_first</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;Read `src/app/main.py`, then `src/app/domains/auth/` and `src/app/core/security.py`.&quot;</span>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">addroute</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>키</th>
+<th>의미</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>폴더 이름입니다. 카탈로그 항목과 폴더는 정확히 같은 집합이어야 합니다.</td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td><code>level</code>(레벨을 통해 사용), <code>example</code>(<code>fastkit init --template</code>으로 사용), <code>internal</code>(번들에는 들어 있지만 선택지로 제공하지 않음) 중 하나입니다. 새 예제 프로젝트는 <code>example</code>을 사용합니다.</td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td><code>README.md-tpl</code>의 첫 번째 제목에서 <code>#</code>를 뺀 텍스트입니다.</td>
+</tr>
+<tr>
+<td><code>read_first</code></td>
+<td>Next steps 목록의 "먼저 읽기" 단계에 들어가는 텍스트입니다. <code>level</code>과 <code>example</code>에서는 필수입니다. 백틱으로 감싼 모든 경로가 템플릿 안에 실제로 있어야 합니다.</td>
+</tr>
+<tr>
+<td><code>extend</code></td>
+<td>"확장하기" 단계에 들어가는 텍스트이며, 선택 사항입니다.</td>
+</tr>
+<tr>
+<td><code>concepts</code></td>
+<td>템플릿에 개념 주석으로 들어 있는 <code>[[concepts]]</code> 항목의 id 목록입니다. 해당하는 개념이 없으면 생략합니다.</td>
+</tr>
+<tr>
+<td><code>addroute</code></td>
+<td>Next steps 목록에서 <code>fastkit addroute</code>를 제안하지 않아야 할 때 <code>false</code>로 지정합니다. 기본값은 <code>true</code>입니다.</td>
+</tr>
+</tbody>
+</table>
+<p>카탈로그 로더는 알 수 없는 키와 알 수 없는 개념 id를 거부합니다. 항목이 폴더나 README 제목과 일치하지 않으면 <code>tests/test_catalog/test_agreement.py</code>가 실패합니다.</p>
+<p>번역한 <code>description</code>, <code>read_first</code>, <code>extend</code>도 각 <code>src/fastapi_fastkit/catalog/i18n/&lt;lang&gt;.toml</code> 오버레이에 추가하세요. 모든 언어에 이 텍스트가 들어갈 때까지 오버레이 테스트가 실패합니다(<a href="../translation-guide/#catalog-overlays">번역 가이드</a> 참고).</p>
+<h2 id="_4">규칙</h2>
+<h3 id="http-api">HTTP API</h3>
+<p>비즈니스 라우트가 있는 템플릿은 <a href="../../reference/generated-projects/#http-api">생성된 프로젝트</a>에서 설명하는 API를 따르며, 그 내용은 다음과 같습니다.</p>
+<ul>
+<li>라우트는 <code>settings.API_V1_PREFIX</code> 아래에 둡니다.</li>
+<li>루트의 <code>GET /health</code>는 <code>{"status": "ok"}</code>를 반환합니다.</li>
+<li>목록 조회는 <code>limit</code>과 <code>offset</code>을 받아 <code>Page[XRead]</code>를 반환합니다.</li>
+<li>생성은 201과 <code>Location</code>을 반환합니다.</li>
+<li>삭제는 204를 반환합니다.</li>
+<li><code>PUT</code>은 리소스를 교체하고 <code>PATCH</code>는 리소스를 수정합니다.</li>
+<li>리소스가 없으면 404와 <code>{"detail": "&lt;Resource&gt; not found"}</code>를 반환합니다.</li>
+<li>스키마 이름은 <code>XCreate</code>, <code>XUpdate</code>, <code>XRead</code>를 사용합니다.</li>
+</ul>
+<p>라우터에는 자신의 리소스 접두사만 지정합니다(<code>APIRouter(prefix="/items", tags=["items"])</code>).</p>
+<p>템플릿에 <code>core/pagination.py-tpl</code>과 <code>core/responses.py-tpl</code>이 있다면, 이 파일들은 <code>fastapi_project_template/modules/core/</code>에 있는 파일과 완전히 같아야 합니다. 저장소의 테스트가 모든 사본을 비교합니다.</p>
+<h3 id="_5">설정과 시크릿</h3>
+<ul>
+<li>pydantic-settings로 만든 설정 모듈 하나가 환경 변수와 <code>.env</code>를 읽습니다. <code>SECRET_KEY</code> 검사와 공개된 예제 키 목록은 <code>fastapi-default/src/core/config.py-tpl</code>에서 복사하세요. <code>ENVIRONMENT=staging</code>이나 <code>production</code>에서는 <code>SECRET_KEY</code>가 없거나, 공개된 값이거나, 너무 짧으면(32바이트 미만) 애플리케이션이 시작을 거부합니다.</li>
+<li>플레이스홀더 값을 담은 <code>.env.example-tpl</code>을 제공하고, <code>.env-tpl</code>은 절대 제공하지 마세요. fastkit은 이 파일을 바탕으로 고유한 <code>SECRET_KEY</code>를 넣은 <code>.env</code>를 만듭니다.</li>
+<li><code>.gitignore-tpl</code>은 <code>.env</code>와 <code>.env.*</code>를 무시하고, <code>!.env.example</code>로 예제 파일만 다시 포함합니다.</li>
+<li><code>.gitattributes-tpl</code>은 셸 스크립트, Docker 파일, <code>Makefile</code>, env 파일의 줄 끝 문자를 LF로 고정합니다.</li>
+<li>CORS 출처는 <code>BACKEND_CORS_ORIGINS</code>에서만 가져오며, <code>*</code>를 지정하면 자격 증명(credentials)을 끕니다.</li>
+</ul>
+<h3 id="_6">의존성과 도구</h3>
+<ul>
+<li>모든 곳에서 Python 3.12를 대상으로 합니다. <code>requires-python = "&gt;=3.12"</code>, black의 <code>target-version = ["py312"]</code>, mypy의 <code>python_version = "3.12"</code>를 지정하고, Docker 베이스 이미지로는 <code>python:3.12-slim</code>을 사용합니다. 템플릿 검사는 앞의 세 가지를 확인합니다.</li>
+<li>런타임 패키지는 <code>[project].dependencies</code>와 <code>requirements.txt-tpl</code>에 넣습니다. 테스트 도구와 린트 도구는 <code>dev</code> 의존성 그룹과 <code>requirements-dev.txt-tpl</code>에 넣으며, <code>requirements-dev.txt-tpl</code>은 <code>-r requirements.txt</code>로 시작합니다. <code>Dockerfile-tpl</code>은 <code>requirements.txt</code>만 설치합니다. <code>[project].dependencies</code>의 패키지가 <code>requirements.txt-tpl</code>에 빠져 있으면 템플릿 검사가 실패합니다.</li>
+<li>생성된 프로젝트의 의존성에 <code>FastAPI-fastkit</code>을 넣지 마세요.</li>
+<li><code>managed = true</code>가 들어 있는 <code>[tool.fastapi-fastkit]</code> 테이블과 <code>description</code>의 <code>[FastAPI-fastkit templated]</code> 접두사를 그대로 두세요. 이 블록의 나머지 내용은 프로젝트를 생성할 때 fastkit이 채웁니다.</li>
+<li>모든 도구 설정은 <code>pyproject.toml-tpl</code>에 넣습니다(<code>[tool.pytest.ini_options]</code>, <code>[tool.coverage.*]</code>, <code>[tool.black]</code>, <code>[tool.isort]</code>, <code>[tool.mypy]</code>, <code>[tool.ruff]</code>). <code>setup.cfg-tpl</code>이나 <code>pytest.ini-tpl</code>을 제공하는 템플릿은 없습니다.</li>
+<li><code>fastapi-hello</code>를 제외한 모든 템플릿에는 <code>fastkit init --feature tooling=ruff</code>가 쓰는 것과 같은 <code>[tool.ruff]</code> 블록이 들어 있으며, 생성된 프로젝트는 black, isort, <code>ruff check</code>, <code>ruff format --check</code>를 통과해야 합니다.</li>
+<li><code>fastapi-hello</code> 다음 레벨의 템플릿들은 <code>dev</code> 그룹에 pytest-cov, black, isort, mypy, ruff도 넣고 커버리지 설정도 갖추고 있으므로, 이 템플릿들로 만든 모든 프로젝트에서 <code>pytest --cov</code>가 동작합니다.</li>
+</ul>
+<h3 id="readme">주석 줄과 README 마커</h3>
+<ul>
+<li><code>main.py-tpl</code>과 리소스 라우터를 모으는 모듈에는 <code># fastkit:imports</code>와 <code># fastkit:routes</code> 주석 줄을 그대로 두세요. <code>fastkit init</code>과 <code>fastkit addroute</code>가 그 위치에 코드를 삽입합니다.</li>
+<li><code>README.md-tpl</code>에는 <code>&lt;!-- fastkit:next-steps --&gt;</code> 줄이 정확히 하나 있어야 합니다. 이 줄은 소개 문단 뒤, 다음 <code>##</code> 제목 앞에 두고, 위아래에 빈 줄을 하나씩 둡니다. 프로젝트를 생성할 때 이 줄은 Next steps 목록으로 바뀝니다.</li>
+</ul>
+<h3 id="_7">개념 주석</h3>
+<p>개념 주석은 FastAPI의 구성 요소가 템플릿에 처음 나오는 곳에서 그 구성 요소를 설명하며, 해당 코드 바로 위에 두 줄로 적습니다.</p>
+<div class="language-python highlight"><span class="filename">fastapi-default/src/main.py-tpl</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># `app` is the FastAPI application that uvicorn serves: `uvicorn src.main:app`.</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="c1"># https://fastapi.tiangolo.com/tutorial/first-steps/</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">app</span> <span class="o">=</span> <span class="n">FastAPI</span><span class="p">(</span>
+</span></code></pre></div>
+<ul>
+<li>첫 번째 줄은 한 문장으로 쓰고 fastkit을 언급하지 않습니다. 두 번째 줄에는 URL만 적으며, 이 URL은 카탈로그에 있는 <code>[[concepts]]</code> 항목의 URL이어야 합니다. 두 줄 모두 88열 안에 들어가야 합니다.</li>
+<li>한 템플릿에서 각 개념은 최대 한 번만 링크합니다. <code>level</code> 템플릿의 주석에 들어 있는 id는 카탈로그의 <code>concepts</code> 목록과 정확히 같아야 하고, <code>example</code> 템플릿의 주석에 들어 있는 id는 그 목록에 포함되어야 합니다.</li>
+<li>주석 블록은 코드 바로 위에 둡니다. import 블록 안이나 데코레이터와 함수 사이에는 두지 않습니다.</li>
+<li><code>modules/</code> 아래의 파일에는 개념 주석을 넣지 않습니다.</li>
+</ul>
+<p><code>tests/test_templates/test_concept_comments.py</code>가 이 절의 모든 규칙을 검사합니다.</p>
+<h2 id="checks">검사</h2>
+<h3 id="_8">로컬에서 템플릿 검사하기</h3>
+<p><code>scripts/inspect-templates.py</code>는 템플릿으로 실제 프로젝트를 만들고(가상 환경 없이), 그 프로젝트에 여러 검사를 차례로 실행하다가 처음 실패한 검사에서 멈춥니다.</p>
+<table>
+<thead>
+<tr>
+<th>단계</th>
+<th>검사 내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File structure</td>
+<td><code>tests/</code>, <code>README.md-tpl</code>, <code>pyproject.toml-tpl</code>이 있는지 확인합니다.</td>
+</tr>
+<tr>
+<td>File extensions</td>
+<td><code>-tpl</code>이 붙지 않은 <code>.py</code> 파일이 없는지 확인합니다.</td>
+</tr>
+<tr>
+<td>Test suite presence</td>
+<td><code>tests/</code> 아래에 <code>test_*.py-tpl</code>이 하나 이상 있는지 확인합니다.</td>
+</tr>
+<tr>
+<td>Junk files</td>
+<td><code>.DS_Store</code>, <code>__pycache__</code>, <code>.venv</code>, <code>.pyc</code> 같은 불필요한 파일이 없는지 확인합니다.</td>
+</tr>
+<tr>
+<td>Dependencies</td>
+<td><code>fastapi</code>가 의존성으로 선언되어 있는지 확인합니다.</td>
+</tr>
+<tr>
+<td>Configuration consistency</td>
+<td>Python 3.12 고정 설정이 있는지, <code>[project].dependencies</code>의 패키지가 <code>requirements.txt-tpl</code>에 빠짐없이 있는지, <code>FastAPI-fastkit</code> 의존성이 없는지 확인합니다.</td>
+</tr>
+<tr>
+<td>FastAPI implementation</td>
+<td>생성된 프로젝트의 루트나 <code>src/</code> 또는 <code>src/app/</code>에 <code>main.py</code>가 있는지, 그리고 프로젝트가 <code>FastAPI(...)</code> 애플리케이션을 만드는지 확인합니다.</td>
+</tr>
+<tr>
+<td>Placeholder substitution</td>
+<td>생성된 프로젝트에 <code>&lt;placeholder&gt;</code>가 남아 있지 않은지 확인합니다.</td>
+</tr>
+<tr>
+<td>Compile check</td>
+<td>모든 Python 파일이 컴파일되는지 확인합니다.</td>
+</tr>
+<tr>
+<td>Template tests</td>
+<td>가상 환경을 만들고 의존성을 설치한 다음 <code>scripts/test.sh</code>를 실행합니다. 이 스크립트가 없으면 <code>pytest tests/ -v</code>를 실행합니다.</td>
+</tr>
+<tr>
+<td>Type check</td>
+<td>생성된 프로젝트에서 템플릿의 mypy 설정으로 테스트까지 포함해 <code>mypy .</code>를 실행합니다(<code>--mypy</code>를 지정했을 때만).</td>
+</tr>
+<tr>
+<td>Smoke test</td>
+<td>uvicorn으로 애플리케이션을 시작합니다. <code>/docs</code>는 200으로 응답해야 하고, <code>/health</code>가 있다면 <code>/health</code>도 200으로 응답해야 합니다.</td>
+</tr>
+<tr>
+<td>Dependency freshness</td>
+<td>고정된 버전이 PyPI의 최신 릴리스보다 뒤처져 있으면 경고합니다(<code>--offline</code>을 지정하면 건너뜁니다).</td>
+</tr>
+</tbody>
+</table>
+<div class="language-console highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="gp">$ </span>python<span class="w"> </span>scripts/inspect-templates.py<span class="w"> </span>--help
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="go">usage: inspect-templates.py [-h] [--templates TEMPLATES] [--output OUTPUT]</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="go">                            [--verbose] [--offline] [--no-smoke] [--mypy]</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="go">Inspect FastAPI templates locally</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="go">options:</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="go">  -h, --help            show this help message and exit</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="go">  --templates TEMPLATES</span>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="go">                        Specific templates to inspect (comma-separated, leave</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="go">                        empty for all)</span>
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="go">  --output OUTPUT       Output JSON file for results</span>
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="go">  --verbose             Enable verbose output</span>
+</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="go">  --offline             Skip every network lookup (dependency freshness</span>
+</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="go">                        reporting)</span>
+</span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="go">  --no-smoke            Skip booting the generated project with uvicorn</span>
+</span><span id="__span-3-17"><a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="go">  --mypy                Type check the generated project with mypy (slow)</span>
+</span></code></pre></div>
+<p>템플릿 테스트를 실행하려면 <code>PATH</code>에 uv가 있어야 합니다. <code>--output</code>을 지정하지 않으면 결과는 <code>template_inspection_results.json</code>에 저장됩니다.</p>
+<p>템플릿 하나를 검사한 예는 다음과 같습니다.</p>
+<div class="language-console highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="gp">$ </span>python<span class="w"> </span>scripts/inspect-templates.py<span class="w"> </span>--templates<span class="w"> </span>fastapi-hello<span class="w"> </span>--offline<span class="w"> </span>--output<span class="w"> </span>results.json
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="go">📋 Found 1 templates to inspect: fastapi-hello</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="go">============================================================</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="go">🔍 Inspecting template: fastapi-hello</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="go">...</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="go">✅ fastapi-hello: PASSED</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="go">----------------------------------------</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="go">============================================================</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="go">📊 INSPECTION SUMMARY</span>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="go">   Total templates: 1</span>
+</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="go">   ✅ Passed: 1</span>
+</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="go">   ❌ Failed: 0</span>
+</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="go">🎉 All templates passed inspection!</span>
+</span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="go">📄 Results saved to: results.json</span>
+</span></code></pre></div>
+<p><code>make</code>로는 다음 명령을 사용할 수 있습니다.</p>
+<ul>
+<li><code>make inspect-templates</code>는 모든 템플릿을 검사합니다.</li>
+<li><code>make inspect-templates-verbose</code>는 여기에 <code>--verbose</code>를 더합니다.</li>
+<li><code>make inspect-template TEMPLATES="fastapi-default,fastapi-hello"</code>는 지정한 템플릿만 검사합니다.</li>
+</ul>
+<p>코드를 고치면서 반복해서 검사할 때는 <code>--offline --no-smoke</code>를 지정하면 네트워크 조회와 가장 느린 단계를 건너뜁니다.</p>
+<div class="admonition note">
+<p class="admonition-title">--mypy는 생성된 프로젝트의 자체 검사보다 엄격합니다</p>
+<p><code>--mypy</code>는 생성된 프로젝트가 스스로 실행하는 검사보다 엄격합니다. 생성된 프로젝트의 <code>scripts/lint.sh</code>는 <code>mypy src</code>만 검사하지만, <code>--mypy</code>는 테스트의 타입도 검사합니다. <code>fastapi-domain-starter</code>는 다른 단계를 모두 통과하지만, 테스트에 타입 어노테이션이 없어서 <code>--mypy</code>에서는 실패합니다.</p>
+</div>
+<h3 id="_9">저장소 테스트</h3>
+<p><code>pytest</code>는 템플릿도 검사합니다. <code>tests/test_templates/</code>의 테스트가 하는 일은 다음과 같습니다.</p>
+<ul>
+<li>모든 템플릿으로 프로젝트를 만듭니다.</li>
+<li>생성된 프로젝트에 린터를 실행합니다.</li>
+<li>requirements 파일을 <code>pyproject.toml-tpl</code>과 비교합니다.</li>
+<li>개념 주석과 README 마커를 검사합니다.</li>
+</ul>
+<p>새 템플릿 폴더는 대부분의 테스트가 자동으로 찾아냅니다. 다만 <code>tests/test_templates/test_template_requirements_split.py</code>는 모든 템플릿을 이름으로 나열하므로, 새 템플릿의 이름을 이 파일에 직접 추가하세요.</p>
+<h3 id="ci">CI</h3>
+<ul>
+<li>Template PR Inspection 워크플로는 <code>src/fastapi_fastkit/fastapi_project_template/</code> 아래의 파일을 바꾸는 모든 풀 리퀘스트에서 <code>scripts/inspect-changed-templates.py --offline</code>을 실행하고, 그 결과를 풀 리퀘스트에 댓글로 남깁니다.</li>
+<li>Weekly Template Inspection 워크플로는 매주 수요일 00:00 UTC에 의존성 최신 여부 검사를 포함해 모든 템플릿을 검사하고, 실패한 템플릿이 있으면 이슈를 엽니다. 원하는 템플릿을 골라 수동으로 실행할 수도 있습니다.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  맨위로
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="하단/푸터" >
+        
+          
+          <a href="../development-setup/" class="md-footer__link md-footer__link--prev" aria-label="이전: 개발 환경 설정">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                이전
+              </span>
+              <div class="md-ellipsis">
+                개발 환경 설정
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../translation-guide/" class="md-footer__link md-footer__link--next" aria-label="다음: 번역 가이드">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                다음
+              </span>
+              <div class="md-ellipsis">
+                번역 가이드
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.indexes", "navigation.footer", "navigation.top", "navigation.tracking", "navigation.tabs", "navigation.tabs.sticky", "navigation.expand", "search.highlight", "search.share", "search.suggest", "announce.dismiss", "toc.follow", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "\ud074\ub9bd\ubcf4\ub4dc\uc5d0 \ubcf5\uc0ac\ub428", "clipboard.copy": "\ud074\ub9bd\ubcf4\ub4dc\ub85c \ubcf5\uc0ac", "search.result.more.one": "\uc774 \ubb38\uc11c\uc5d0\uc11c 1\uac1c\uc758 \uac80\uc0c9 \uacb0\uacfc \ub354 \ubcf4\uae30", "search.result.more.other": "\uc774 \ubb38\uc11c\uc5d0\uc11c #\uac1c\uc758 \uac80\uc0c9 \uacb0\uacfc \ub354 \ubcf4\uae30", "search.result.none": "\uac80\uc0c9\uc5b4\uc640 \uc77c\uce58\ud558\ub294 \ubb38\uc11c\uac00 \uc5c6\uc2b5\ub2c8\ub2e4", "search.result.one": "1\uac1c\uc758 \uc77c\uce58\ud558\ub294 \ubb38\uc11c", "search.result.other": "#\uac1c\uc758 \uc77c\uce58\ud558\ub294 \ubb38\uc11c", "search.result.placeholder": "\uac80\uc0c9\uc5b4\ub97c \uc785\ub825\ud558\uc138\uc694", "search.result.term.missing": "\ud3ec\ud568\ub418\uc9c0 \uc54a\uc740 \uac80\uc0c9\uc5b4", "select.version": "\ubc84\uc804 \uc120\ud0dd"}, "version": null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>

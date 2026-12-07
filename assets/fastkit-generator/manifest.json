@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "fastkit_version": "2.0.0",
+  "commit": "b12fee660d93f393fcb11dd8ac0d4d8fd5a04f4d",
+  "wheel": "fastapi_fastkit-2.0.0-py3-none-any.whl",
+  "wheel_sha256": "9a4216fe77dbf2baada9a2b93480fb88284fad6884e680e7b970792c8c892b93",
+  "pyodide_version": "314.0.8",
+  "packages": [
+    "jinja2"
+  ]
+}

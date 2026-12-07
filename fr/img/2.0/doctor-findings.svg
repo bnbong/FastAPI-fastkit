@@ -1,0 +1,168 @@
+<svg class="rich-terminal" viewBox="0 0 994 806.4" xmlns="http://www.w3.org/2000/svg">
+    <!-- Generated with Rich https://www.textualize.io -->
+    <style>
+
+    .terminal-3103288233-matrix {
+        font-family: "Fira Code", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+        font-size: 20px;
+        line-height: 24.4px;
+        font-variant-east-asian: full-width;
+    }
+
+    .terminal-3103288233-title {
+        font-size: 18px;
+        font-weight: bold;
+        font-family: arial;
+    }
+
+    .terminal-3103288233-r1 { fill: #c5c8c6;font-weight: bold }
+.terminal-3103288233-r2 { fill: #c5c8c6 }
+.terminal-3103288233-r3 { fill: #868887 }
+.terminal-3103288233-r4 { fill: #cc555a;font-weight: bold }
+.terminal-3103288233-r5 { fill: #00823d }
+.terminal-3103288233-r6 { fill: #d0b344;font-weight: bold }
+.terminal-3103288233-r7 { fill: #98a84b }
+.terminal-3103288233-r8 { fill: #d0b344 }
+    </style>
+
+    <defs>
+    <clipPath id="terminal-3103288233-clip-terminal">
+      <rect x="0" y="0" width="975.0" height="755.4" />
+    </clipPath>
+    <clipPath id="terminal-3103288233-line-0">
+    <rect x="0" y="1.5" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-1">
+    <rect x="0" y="25.9" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-2">
+    <rect x="0" y="50.3" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-3">
+    <rect x="0" y="74.7" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-4">
+    <rect x="0" y="99.1" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-5">
+    <rect x="0" y="123.5" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-6">
+    <rect x="0" y="147.9" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-7">
+    <rect x="0" y="172.3" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-8">
+    <rect x="0" y="196.7" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-9">
+    <rect x="0" y="221.1" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-10">
+    <rect x="0" y="245.5" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-11">
+    <rect x="0" y="269.9" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-12">
+    <rect x="0" y="294.3" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-13">
+    <rect x="0" y="318.7" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-14">
+    <rect x="0" y="343.1" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-15">
+    <rect x="0" y="367.5" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-16">
+    <rect x="0" y="391.9" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-17">
+    <rect x="0" y="416.3" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-18">
+    <rect x="0" y="440.7" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-19">
+    <rect x="0" y="465.1" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-20">
+    <rect x="0" y="489.5" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-21">
+    <rect x="0" y="513.9" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-22">
+    <rect x="0" y="538.3" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-23">
+    <rect x="0" y="562.7" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-24">
+    <rect x="0" y="587.1" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-25">
+    <rect x="0" y="611.5" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-26">
+    <rect x="0" y="635.9" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-27">
+    <rect x="0" y="660.3" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-28">
+    <rect x="0" y="684.7" width="976" height="24.65"/>
+            </clipPath>
+<clipPath id="terminal-3103288233-line-29">
+    <rect x="0" y="709.1" width="976" height="24.65"/>
+            </clipPath>
+    </defs>
+
+    <rect fill="#292929" stroke="rgba(255,255,255,0.35)" stroke-width="1" x="1" y="1" width="992" height="804.4" rx="8"/><text class="terminal-3103288233-title" fill="#c5c8c6" text-anchor="middle" x="496" y="27">fastkit&#160;doctor</text>
+            <g transform="translate(26,22)">
+            <circle cx="0" cy="0" r="7" fill="#ff5f57"/>
+            <circle cx="22" cy="0" r="7" fill="#febc2e"/>
+            <circle cx="44" cy="0" r="7" fill="#28c840"/>
+            </g>
+
+    <g transform="translate(9, 41)" clip-path="url(#terminal-3103288233-clip-terminal)">
+
+    <g class="terminal-3103288233-matrix">
+    <text class="terminal-3103288233-r1" x="0" y="20" textLength="170.8" clip-path="url(#terminal-3103288233-line-0)">fastkit&#160;doctor</text><text class="terminal-3103288233-r2" x="976" y="20" textLength="12.2" clip-path="url(#terminal-3103288233-line-0)">
+</text><text class="terminal-3103288233-r3" x="24.4" y="44.4" textLength="951.6" clip-path="url(#terminal-3103288233-line-1)">template&#160;fastapi-default,&#160;preset&#160;classic-layered,&#160;generated&#160;with&#160;fastkit&#160;2.0.0</text><text class="terminal-3103288233-r2" x="976" y="44.4" textLength="12.2" clip-path="url(#terminal-3103288233-line-1)">
+</text><text class="terminal-3103288233-r2" x="976" y="68.8" textLength="12.2" clip-path="url(#terminal-3103288233-line-2)">
+</text><text class="terminal-3103288233-r4" x="0" y="93.2" textLength="97.6" clip-path="url(#terminal-3103288233-line-3)">HIGH&#160;(1)</text><text class="terminal-3103288233-r5" x="109.8" y="93.2" textLength="866.2" clip-path="url(#terminal-3103288233-line-3)">───────────────────────────────────────────────────────────────────────</text><text class="terminal-3103288233-r2" x="976" y="93.2" textLength="12.2" clip-path="url(#terminal-3103288233-line-3)">
+</text><text class="terminal-3103288233-r2" x="976" y="117.6" textLength="12.2" clip-path="url(#terminal-3103288233-line-4)">
+</text><text class="terminal-3103288233-r4" x="0" y="142" textLength="170.8" clip-path="url(#terminal-3103288233-line-5)">[env-tracked]&#160;</text><text class="terminal-3103288233-r1" x="170.8" y="142" textLength="292.8" clip-path="url(#terminal-3103288233-line-5)">.env&#160;is&#160;committed&#160;to&#160;git</text><text class="terminal-3103288233-r2" x="976" y="142" textLength="12.2" clip-path="url(#terminal-3103288233-line-5)">
+</text><text class="terminal-3103288233-r2" x="0" y="166.4" textLength="744.2" clip-path="url(#terminal-3103288233-line-6)">&#160;&#160;-&#160;.env&#160;is&#160;in&#160;the&#160;git&#160;index&#160;and&#160;is&#160;pushed&#160;with&#160;every&#160;commit.</text><text class="terminal-3103288233-r2" x="976" y="166.4" textLength="12.2" clip-path="url(#terminal-3103288233-line-6)">
+</text><text class="terminal-3103288233-r1" x="24.4" y="190.8" textLength="134.2" clip-path="url(#terminal-3103288233-line-7)">How&#160;to&#160;fix:</text><text class="terminal-3103288233-r2" x="976" y="190.8" textLength="12.2" clip-path="url(#terminal-3103288233-line-7)">
+</text><text class="terminal-3103288233-r2" x="0" y="215.2" textLength="976" clip-path="url(#terminal-3103288233-line-8)">&#160;&#160;&#160;&#160;Run&#160;`git&#160;rm&#160;--cached&#160;&lt;file&gt;`&#160;for&#160;each&#160;file&#160;listed&#160;and&#160;commit;&#160;the&#160;file&#160;stays</text><text class="terminal-3103288233-r2" x="976" y="215.2" textLength="12.2" clip-path="url(#terminal-3103288233-line-8)">
+</text><text class="terminal-3103288233-r2" x="0" y="239.6" textLength="878.4" clip-path="url(#terminal-3103288233-line-9)">&#160;&#160;&#160;&#160;on&#160;disk.&#160;Then&#160;rotate&#160;every&#160;secret&#160;it&#160;contained&#160;(SECRET_KEY,&#160;database</text><text class="terminal-3103288233-r2" x="976" y="239.6" textLength="12.2" clip-path="url(#terminal-3103288233-line-9)">
+</text><text class="terminal-3103288233-r2" x="0" y="264" textLength="829.6" clip-path="url(#terminal-3103288233-line-10)">&#160;&#160;&#160;&#160;passwords,&#160;API&#160;keys&#160;such&#160;as&#160;ANTHROPIC_API_KEY&#160;/&#160;LLM_AUTH_TOKEN&#160;/</text><text class="terminal-3103288233-r2" x="976" y="264" textLength="12.2" clip-path="url(#terminal-3103288233-line-10)">
+</text><text class="terminal-3103288233-r2" x="0" y="288.4" textLength="963.8" clip-path="url(#terminal-3103288233-line-11)">&#160;&#160;&#160;&#160;MCP_API_KEY,&#160;FIRST_SUPERUSER_PASSWORD,&#160;...):&#160;removing&#160;a&#160;file&#160;from&#160;the&#160;index</text><text class="terminal-3103288233-r2" x="976" y="288.4" textLength="12.2" clip-path="url(#terminal-3103288233-line-11)">
+</text><text class="terminal-3103288233-r2" x="0" y="312.8" textLength="963.8" clip-path="url(#terminal-3103288233-line-12)">&#160;&#160;&#160;&#160;does&#160;not&#160;remove&#160;it&#160;from&#160;Git&#160;history.&#160;Rewrite&#160;history&#160;only&#160;if&#160;the&#160;old&#160;values</text><text class="terminal-3103288233-r2" x="976" y="312.8" textLength="12.2" clip-path="url(#terminal-3103288233-line-12)">
+</text><text class="terminal-3103288233-r2" x="0" y="337.2" textLength="963.8" clip-path="url(#terminal-3103288233-line-13)">&#160;&#160;&#160;&#160;must&#160;also&#160;disappear&#160;from&#160;the&#160;repository.&#160;This&#160;is&#160;never&#160;fixed&#160;automatically.</text><text class="terminal-3103288233-r2" x="976" y="337.2" textLength="12.2" clip-path="url(#terminal-3103288233-line-13)">
+</text><text class="terminal-3103288233-r2" x="976" y="361.6" textLength="12.2" clip-path="url(#terminal-3103288233-line-14)">
+</text><text class="terminal-3103288233-r6" x="0" y="386" textLength="122" clip-path="url(#terminal-3103288233-line-15)">MEDIUM&#160;(1)</text><text class="terminal-3103288233-r5" x="134.2" y="386" textLength="841.8" clip-path="url(#terminal-3103288233-line-15)">─────────────────────────────────────────────────────────────────────</text><text class="terminal-3103288233-r2" x="976" y="386" textLength="12.2" clip-path="url(#terminal-3103288233-line-15)">
+</text><text class="terminal-3103288233-r2" x="976" y="410.4" textLength="12.2" clip-path="url(#terminal-3103288233-line-16)">
+</text><text class="terminal-3103288233-r6" x="0" y="434.8" textLength="183" clip-path="url(#terminal-3103288233-line-17)">[crlf-scripts]&#160;</text><text class="terminal-3103288233-r1" x="183" y="434.8" textLength="622.2" clip-path="url(#terminal-3103288233-line-17)">Shell&#160;scripts&#160;or&#160;Dockerfiles&#160;have&#160;CRLF&#160;line&#160;endings</text><text class="terminal-3103288233-r2" x="976" y="434.8" textLength="12.2" clip-path="url(#terminal-3103288233-line-17)">
+</text><text class="terminal-3103288233-r2" x="0" y="459.2" textLength="512.4" clip-path="url(#terminal-3103288233-line-18)">&#160;&#160;-&#160;scripts/test.sh&#160;has&#160;CRLF&#160;line&#160;endings.</text><text class="terminal-3103288233-r2" x="976" y="459.2" textLength="12.2" clip-path="url(#terminal-3103288233-line-18)">
+</text><text class="terminal-3103288233-r1" x="24.4" y="483.6" textLength="134.2" clip-path="url(#terminal-3103288233-line-19)">How&#160;to&#160;fix:</text><text class="terminal-3103288233-r2" x="976" y="483.6" textLength="12.2" clip-path="url(#terminal-3103288233-line-19)">
+</text><text class="terminal-3103288233-r2" x="0" y="508" textLength="951.6" clip-path="url(#terminal-3103288233-line-20)">&#160;&#160;&#160;&#160;Convert&#160;the&#160;files&#160;to&#160;LF&#160;(the&#160;fix&#160;does)&#160;and&#160;add&#160;.gitattributes&#160;so&#160;Git&#160;keeps</text><text class="terminal-3103288233-r2" x="976" y="508" textLength="12.2" clip-path="url(#terminal-3103288233-line-20)">
+</text><text class="terminal-3103288233-r2" x="0" y="532.4" textLength="951.6" clip-path="url(#terminal-3103288233-line-21)">&#160;&#160;&#160;&#160;them&#160;that&#160;way.&#160;With&#160;CRLF,&#160;`bash`&#160;fails&#160;with&#160;`$&#x27;\r&#x27;:&#160;command&#160;not&#160;found`&#160;and</text><text class="terminal-3103288233-r2" x="976" y="532.4" textLength="12.2" clip-path="url(#terminal-3103288233-line-21)">
+</text><text class="terminal-3103288233-r2" x="0" y="556.8" textLength="768.6" clip-path="url(#terminal-3103288233-line-22)">&#160;&#160;&#160;&#160;containers&#160;with&#160;`env:&#160;&#x27;bash\r&#x27;:&#160;No&#160;such&#160;file&#160;or&#160;directory`.</text><text class="terminal-3103288233-r2" x="976" y="556.8" textLength="12.2" clip-path="url(#terminal-3103288233-line-22)">
+</text><text class="terminal-3103288233-r7" x="24.4" y="581.2" textLength="439.2" clip-path="url(#terminal-3103288233-line-23)">Fixable&#160;with&#160;`fastkit&#160;doctor&#160;--fix`.</text><text class="terminal-3103288233-r2" x="976" y="581.2" textLength="12.2" clip-path="url(#terminal-3103288233-line-23)">
+</text><text class="terminal-3103288233-r2" x="976" y="605.6" textLength="12.2" clip-path="url(#terminal-3103288233-line-24)">
+</text><text class="terminal-3103288233-r3" x="0" y="630" textLength="36.6" clip-path="url(#terminal-3103288233-line-25)">...</text><text class="terminal-3103288233-r2" x="976" y="630" textLength="12.2" clip-path="url(#terminal-3103288233-line-25)">
+</text><text class="terminal-3103288233-r2" x="976" y="654.4" textLength="12.2" clip-path="url(#terminal-3103288233-line-26)">
+</text><text class="terminal-3103288233-r8" x="0" y="678.8" textLength="927.2" clip-path="url(#terminal-3103288233-line-27)">╭────────────────────────────────&#160;Warning&#160;─────────────────────────────────╮</text><text class="terminal-3103288233-r2" x="976" y="678.8" textLength="12.2" clip-path="url(#terminal-3103288233-line-27)">
+</text><text class="terminal-3103288233-r8" x="0" y="703.2" textLength="12.2" clip-path="url(#terminal-3103288233-line-28)">│</text><text class="terminal-3103288233-r6" x="24.4" y="703.2" textLength="36.6" clip-path="url(#terminal-3103288233-line-28)">⚠️&#160;</text><text class="terminal-3103288233-r2" x="61" y="703.2" textLength="854" clip-path="url(#terminal-3103288233-line-28)">2&#160;problem(s)&#160;found&#160;(1&#160;high,&#160;1&#160;medium).&#160;1&#160;can&#160;be&#160;fixed&#160;automatically:&#160;&#160;</text><text class="terminal-3103288233-r8" x="915" y="703.2" textLength="12.2" clip-path="url(#terminal-3103288233-line-28)">│</text><text class="terminal-3103288233-r2" x="976" y="703.2" textLength="12.2" clip-path="url(#terminal-3103288233-line-28)">
+</text><text class="terminal-3103288233-r8" x="0" y="727.6" textLength="12.2" clip-path="url(#terminal-3103288233-line-29)">│</text><text class="terminal-3103288233-r2" x="12.2" y="727.6" textLength="902.8" clip-path="url(#terminal-3103288233-line-29)">&#160;run&#160;`fastkit&#160;doctor&#160;--fix`&#160;to&#160;review&#160;and&#160;apply&#160;the&#160;changes.&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;</text><text class="terminal-3103288233-r8" x="915" y="727.6" textLength="12.2" clip-path="url(#terminal-3103288233-line-29)">│</text><text class="terminal-3103288233-r2" x="976" y="727.6" textLength="12.2" clip-path="url(#terminal-3103288233-line-29)">
+</text><text class="terminal-3103288233-r8" x="0" y="752" textLength="927.2" clip-path="url(#terminal-3103288233-line-30)">╰──────────────────────────────────────────────────────────────────────────╯</text><text class="terminal-3103288233-r2" x="976" y="752" textLength="12.2" clip-path="url(#terminal-3103288233-line-30)">
+</text>
+    </g>
+    </g>
+</svg>

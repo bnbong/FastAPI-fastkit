@@ -1,0 +1,4328 @@
+
+<!doctype html>
+<html lang="fr" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Fast, easy-to-use starter kit for new users of Python and FastAPI">
+      
+      
+      
+        <link rel="canonical" href="https://bnbong.github.io/FastAPI-fastkit/fr/changelog/">
+      
+      
+        <link rel="prev" href="../contributing/translation-guide/">
+      
+      
+      
+        
+          <link rel="alternate" href="../../changelog/" hreflang="en">
+        
+          <link rel="alternate" href="../../ko/changelog/" hreflang="ko">
+        
+          <link rel="alternate" href="../../ja/changelog/" hreflang="ja">
+        
+          <link rel="alternate" href="../../zh/changelog/" hreflang="zh">
+        
+          <link rel="alternate" href="../../es/changelog/" hreflang="es">
+        
+          <link rel="alternate" href="./" hreflang="fr">
+        
+          <link rel="alternate" href="../../de/changelog/" hreflang="de">
+        
+      
+      
+      <link rel="icon" href="../../img/FastAPI-fastkit_logo.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Journal des modifications - FastAPI-fastkit</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=JetBrains+Mono:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"JetBrains Mono";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../css/custom.css">
+    
+      <link rel="stylesheet" href="../../css/web-generator.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="brown">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#changelog" class="md-skip">
+          Aller au contenu
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="En-tête">
+    <a href="../" title="FastAPI-fastkit" class="md-header__button md-logo" aria-label="FastAPI-fastkit" data-md-component="logo">
+      
+  <img src="../../img/FastAPI-fastkit_logo.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            FastAPI-fastkit
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Journal des modifications
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="brown"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="brown"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Sélectionner la langue">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../changelog/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ko/changelog/" hreflang="ko" class="md-select__link">
+              한국어
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../ja/changelog/" hreflang="ja" class="md-select__link">
+              日本語
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh/changelog/" hreflang="zh" class="md-select__link">
+              中文
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../es/changelog/" hreflang="es" class="md-select__link">
+              Español
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="fr" class="md-select__link">
+              Français
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../de/changelog/" hreflang="de" class="md-select__link">
+              Deutsch
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Rechercher" placeholder="Rechercher" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Recherche">
+        
+          <a href="javascript:void(0)" class="md-search__icon md-icon" title="Partager" aria-label="Partager" data-clipboard data-clipboard-text="" data-md-component="search-share" tabindex="-1">
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91s2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08"/></svg>
+          </a>
+        
+        <button type="reset" class="md-search__icon md-icon" title="Effacer" aria-label="Effacer" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initialisation de la recherche
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/bnbong/FastAPI-fastkit" title="Aller au dépôt" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    bnbong/FastAPI-fastkit
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Onglets" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Accueil
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../start/installation/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Démarrer
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../learn/generate/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Apprendre
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../how-to/choose-a-level/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Guides pratiques
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../reference/cli/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Référence
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../contributing/development-setup/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Contribuer
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Journal des modifications
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="FastAPI-fastkit" class="md-nav__button md-logo" aria-label="FastAPI-fastkit" data-md-component="logo">
+      
+  <img src="../../img/FastAPI-fastkit_logo.png" alt="logo">
+
+    </a>
+    FastAPI-fastkit
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/bnbong/FastAPI-fastkit" title="Aller au dépôt" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    bnbong/FastAPI-fastkit
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accueil
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Démarrer
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Démarrer
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../start/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../start/web-generator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Générateur web
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Apprendre
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Apprendre
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../learn/generate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Générer l'application
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../learn/understand/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Comprendre le code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../learn/extend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Étendre l'application
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../learn/test/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tester l'application
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../learn/migrate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Passer à une structure par domaines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../learn/deploy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Déployer en production
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides pratiques
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides pratiques
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/choose-a-level/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Choisir un niveau
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/customise-features/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Personnaliser les fonctionnalités
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/scripts-and-config/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scripts et fichiers de configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/example-projects/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Projets d'exemple
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/doctor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Vérifier un projet
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/upgrade-from-1x/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mettre à niveau depuis 1.x
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dépannage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Référence
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Référence
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/levels-and-features/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Niveaux et fonctionnalités
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/generated-projects/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Projets générés
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contribuer
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contribuer
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/development-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Environnement de développement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/template-creation-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guide des templates
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/translation-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guide de traduction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Journal des modifications
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Journal des modifications
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table des matières">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table des matières
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#v200-2026-12-05" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v2.0.0 (2026-12-05)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v2.0.0 (2026-12-05)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#highlights" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Highlights
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#breaking-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Breaking changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-notes-for-existing-projects" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade notes for existing projects
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cli" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLI
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#generated-projects" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generated projects
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#templates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#for-contributors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        For contributors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v152-2026-12-01" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.5.2 (2026-12-01)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.5.2 (2026-12-01)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#security" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#templates_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cli_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLI
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#windows-portability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Windows / Portability
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-notes-for-existing-projects_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade notes for existing projects
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Notes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v151-2026-10-27" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.5.1 (2026-10-27)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.5.1 (2026-10-27)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#security_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenance_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#notes_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Notes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v150-2026-10-14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.5.0 (2026-10-14)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.5.0 (2026-10-14)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#templates_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#security_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenance_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#breaking-changes_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Breaking Changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v141-2026-09-10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.4.1 (2026-09-10)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.4.1 (2026-09-10)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#security_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v140-2026-09-04" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.4.0 (2026-09-04)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.4.0 (2026-09-04)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#features_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#templates_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixes_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenance_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#breaking-changes_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Breaking Changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v130-2026-05-06" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.3.0 (2026-05-06)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.3.0 (2026-05-06)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#features_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#templates_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenances" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenances
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v121-2026-04-17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.2.1 (2026-04-17)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.2.1 (2026-04-17)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixes_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#security_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenances_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenances
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v120-2025-11-27" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.2.0 (2025-11-27)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.2.0 (2025-11-27)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#features_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#improvements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Improvements
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#technical" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Technical
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v115-2025-09-14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.1.5 (2025-09-14)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.1.5 (2025-09-14)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#improvements_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Improvements
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixes_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v114-deprecated" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.1.4 (deprecated)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v113-2025-09-13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.1.3 (2025-09-13)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.1.3 (2025-09-13)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#templates_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v112-2025-09-05" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.1.2 (2025-09-05)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.1.2 (2025-09-05)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#improvements_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Improvements
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v111-2025-08-15" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.1.1 (2025-08-15)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.1.1 (2025-08-15)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#improvements_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Improvements
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v110-2025-08-08" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.1.0 (2025-08-08)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.1.0 (2025-08-08)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#features_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#improvements_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Improvements
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#technical_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Technical
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#breaking-changes_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Breaking Changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v102-2025-07-02" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.0.2 (2025-07-02)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.0.2 (2025-07-02)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#features_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenances_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenances
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v101-2025-06-27" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.0.1 (2025-06-27)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.0.1 (2025-06-27)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixes_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentations
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenances_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenances
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v100-2025-03-01" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.0.0 (2025-03-01)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.0.0 (2025-03-01)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#features_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentations_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentations
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v011-2025-02-21" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.1.1 (2025-02-21)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v0.1.1 (2025-02-21)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixes_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v010-2025-02-13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.1.0 (2025-02-13)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v0.1.0 (2025-02-13)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#templates_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#features_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenances_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenances
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#chores" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Chores
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table des matières">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table des matières
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#v200-2026-12-05" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v2.0.0 (2026-12-05)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v2.0.0 (2026-12-05)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#highlights" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Highlights
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#breaking-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Breaking changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-notes-for-existing-projects" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade notes for existing projects
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cli" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLI
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#generated-projects" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generated projects
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#templates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#for-contributors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        For contributors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v152-2026-12-01" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.5.2 (2026-12-01)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.5.2 (2026-12-01)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#security" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#templates_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cli_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLI
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#windows-portability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Windows / Portability
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-notes-for-existing-projects_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade notes for existing projects
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Notes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v151-2026-10-27" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.5.1 (2026-10-27)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.5.1 (2026-10-27)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#security_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenance_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#notes_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Notes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v150-2026-10-14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.5.0 (2026-10-14)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.5.0 (2026-10-14)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#templates_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#security_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenance_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#breaking-changes_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Breaking Changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v141-2026-09-10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.4.1 (2026-09-10)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.4.1 (2026-09-10)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#security_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v140-2026-09-04" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.4.0 (2026-09-04)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.4.0 (2026-09-04)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#features_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#templates_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixes_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenance_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#breaking-changes_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Breaking Changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v130-2026-05-06" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.3.0 (2026-05-06)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.3.0 (2026-05-06)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#features_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#templates_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tests
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenances" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenances
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v121-2026-04-17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.2.1 (2026-04-17)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.2.1 (2026-04-17)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixes_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#security_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Security
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenances_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenances
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v120-2025-11-27" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.2.0 (2025-11-27)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.2.0 (2025-11-27)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#features_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#improvements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Improvements
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#technical" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Technical
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v115-2025-09-14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.1.5 (2025-09-14)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.1.5 (2025-09-14)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#improvements_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Improvements
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fixes_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v114-deprecated" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.1.4 (deprecated)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v113-2025-09-13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.1.3 (2025-09-13)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.1.3 (2025-09-13)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#templates_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v112-2025-09-05" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.1.2 (2025-09-05)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.1.2 (2025-09-05)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#improvements_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Improvements
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v111-2025-08-15" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.1.1 (2025-08-15)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.1.1 (2025-08-15)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#improvements_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Improvements
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v110-2025-08-08" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.1.0 (2025-08-08)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.1.0 (2025-08-08)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#features_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#improvements_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Improvements
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentation_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#technical_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Technical
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#breaking-changes_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Breaking Changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v102-2025-07-02" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.0.2 (2025-07-02)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.0.2 (2025-07-02)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#features_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenances_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenances
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v101-2025-06-27" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.0.1 (2025-06-27)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.0.1 (2025-06-27)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixes_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentations
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenances_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenances
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v100-2025-03-01" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v1.0.0 (2025-03-01)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v1.0.0 (2025-03-01)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#features_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#documentations_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Documentations
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v011-2025-02-21" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.1.1 (2025-02-21)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v0.1.1 (2025-02-21)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fixes_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#v010-2025-02-13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        v0.1.0 (2025-02-13)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="v0.1.0 (2025-02-13)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#templates_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Templates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#features_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#maintenances_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenances
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#chores" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Chores
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="changelog">Changelog</h1>
+<h2 id="v200-2026-12-05">v2.0.0 (2026-12-05)</h2>
+<h3 id="highlights">Highlights</h3>
+<ul>
+<li><strong>Web generator:</strong> a page on the documentation site creates a project in your browser and downloads it as a zip with the same files as <code>fastkit init ... --no-venv</code>. It shows the matching command line and the next steps, works in all seven documentation languages, and uploads nothing you enter.</li>
+<li><strong>Levels and one <code>fastkit init</code>:</strong> <code>init</code> is the single way to create a project. It asks for a name and a level, from a single <code>main.py</code> to a production layout: <code>hello</code>, <code>single-file</code>, <code>layered</code>, <code>domain</code> and <code>production</code> (PostgreSQL, Alembic, JWT, coverage, structured logging, ruff, GitHub Actions, Docker). <code>init --template &lt;name&gt;</code> copies a bundled template and replaces <code>startdemo</code>.</li>
+<li><strong>Features you can read:</strong> each selected feature gets a section in the project's <code>README.md</code>, generated code explains a FastAPI concept at its first use with a link to the FastAPI documentation, and at the <code>layered</code> level and above with a SQL database the example <code>/items</code> API stores its items in that database.</li>
+<li><strong>Next steps:</strong> after creating a project, fastkit prints the commands that apply to it (environment, <code>.env</code>, database, server, tests, <code>addroute</code>, the next level) and writes the steps for a fresh checkout into the project's <code>README.md</code>.</li>
+<li><strong><code>fastkit doctor</code></strong> checks an existing project for problems that newer templates fixed; with <code>--fix</code> it applies the safe fixes after showing them.</li>
+<li><strong>Documentation</strong> is rebuilt around a Learn track that follows one project from <code>hello</code> to <code>production</code>, and is available in English, Korean, Japanese, Chinese, Spanish, French and German.</li>
+<li><strong>New <code>fastapi-hello</code> template:</strong> one <code>main.py</code> and its tests, for people who have never written a FastAPI app.</li>
+</ul>
+<h3 id="breaking-changes">Breaking changes</h3>
+<p><a href="https://bnbong.github.io/FastAPI-fastkit/how-to/upgrade-from-1x/">Upgrade from fastkit 1.x</a> explains what to change in commands, scripts and saved configurations. Projects generated with 1.x keep working.</p>
+<ul>
+<li><strong>Commands:</strong> <code>init</code> asks no stack question (<code>minimal</code> / <code>standard</code> / <code>full</code>); levels and features generate the code for what they add. Without a terminal <code>init</code> asks nothing and needs <code>--project-name</code> (or <code>--config</code>); answers piped to stdin are no longer read, and <code>--interactive</code> is accepted and has no effect. <code>startdemo</code> keeps working as an alias of <code>init --template</code> and prints a one-line note.</li>
+<li><strong>Removed templates:</strong> instead of <code>fastapi-async-crud</code> and <code>fastapi-psql-orm</code> use <code>fastapi-sqlmodel</code> (async; SQLite, PostgreSQL or MySQL) or a level with <code>--database</code>; instead of <code>fastapi-dockerized</code> use <code>fastapi-default</code> or <code>--feature deployment=Docker</code>; instead of <code>fastapi-empty</code> use <code>--level single-file</code>.</li>
+<li><strong>Saved configurations</strong> still load, but a <code>minimal</code> preset, or no preset, now creates a <code>single-file</code> project (<code>fastapi-single-module</code>). The CORS and Pagination options are no longer offered, because every project includes them, and <code>fastapi-pagination</code> is no longer installed.</li>
+<li><strong>One HTTP contract</strong> for every template except <code>fastapi-hello</code>, the code <code>init</code> generates for its options and the routes <code>addroute</code> writes:</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>v1.5.2</th>
+<th>v2.0.0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Business routes</td>
+<td><code>/items</code> at the root in <code>fastapi-default</code> and <code>fastapi-custom-response</code>; <code>init</code> auth routes at <code>/auth/...</code></td>
+<td>Under <code>API_V1_PREFIX</code> (default <code>/api/v1</code>), e.g. <code>/api/v1/items</code>, <code>/api/v1/auth/...</code></td>
+</tr>
+<tr>
+<td>Liveness</td>
+<td><code>/api/v1/health</code> in <code>fastapi-domain-starter</code>, <code>fastapi-sqlmodel</code>, <code>fastapi-auth-jwt</code>, <code>fastapi-llm-agent</code>; elsewhere <code>/health</code> returning <code>{"status": "healthy"}</code></td>
+<td><code>GET /health</code> at the root, always <code>{"status": "ok"}</code></td>
+</tr>
+<tr>
+<td>Readiness</td>
+<td>none</td>
+<td><code>GET /ready</code> where a database or cache exists: 200 <code>{"status": "ok"}</code> or 503 <code>{"status": "unavailable"}</code></td>
+</tr>
+<tr>
+<td>List endpoints</td>
+<td>Plain JSON array (<code>fastapi-mcp</code>: <code>page</code> / <code>page_size</code>)</td>
+<td><code>limit</code> (1-100, default 20) and <code>offset</code>; body <code>{"items", "total", "limit", "offset"}</code></td>
+</tr>
+<tr>
+<td>Create</td>
+<td>201</td>
+<td>201 with a <code>Location</code> header</td>
+</tr>
+<tr>
+<td>Delete</td>
+<td>200 with a message (most templates)</td>
+<td>204, empty body</td>
+</tr>
+<tr>
+<td>Update</td>
+<td>PUT applied partial updates in some templates</td>
+<td>PUT replaces the resource; PATCH updates the fields sent</td>
+</tr>
+<tr>
+<td>Not found</td>
+<td>Varies</td>
+<td>404 <code>{"detail": "&lt;Resource&gt; not found"}</code></td>
+</tr>
+<tr>
+<td>Collection path</td>
+<td><code>/items/</code> in <code>fastapi-mcp</code> and <code>fastapi-custom-response</code></td>
+<td><code>/items</code> (no trailing slash)</td>
+</tr>
+<tr>
+<td>Schemas</td>
+<td><code>ItemResponse</code>, <code>ItemPublic</code></td>
+<td><code>ItemCreate</code>, <code>ItemUpdate</code>, <code>ItemRead</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Settings and secrets:</strong> every project except <code>hello</code> reads its configuration from one settings module that loads <code>.env</code>, and outside <code>development</code> it refuses to start with a missing, example or shorter than 32-byte <code>SECRET_KEY</code> (in <code>development</code> an example key only warns). Every 401 carries <code>WWW-Authenticate</code>.</li>
+<li><strong><code>fastapi-mcp</code>:</strong> <code>API_V1_STR</code> is renamed <code>API_V1_PREFIX</code> and the OpenAPI schema moves to <code>/openapi.json</code>. <code>POST /api/v1/auth/login</code> is removed (use <code>POST /api/v1/auth/token</code>), <code>/auth/me</code> becomes <code>GET /api/v1/users/me</code>, <code>/auth/users</code> becomes <code>GET /api/v1/users</code> (superusers only), and <code>/mcp-routes/*</code> is replaced by <code>GET /api/v1/mcp-server</code>. Only the six item operations are MCP tools. Send the MCP key as <code>X-MCP-API-Key</code> (<code>Authorization: Bearer &lt;MCP_API_KEY&gt;</code> still works), so that <code>Authorization</code> can carry a user token.</li>
+<li><strong><code>fastapi-auth-jwt</code>:</strong> a rejected refresh token answers 400 <code>{"error": "invalid_grant"}</code> instead of 401, token responses add <code>expires_in</code>, and <code>GET /api/v1/users</code> returns the page envelope.</li>
+<li><strong><code>fastapi-sqlmodel</code>:</strong> <code>ItemPublic</code> is renamed <code>ItemRead</code>, and the schema is left to Alembic by default (<code>CREATE_TABLES_ON_STARTUP=false</code>): run <code>alembic upgrade head</code> before the first start.</li>
+<li><strong><code>fastapi-llm-agent</code>:</strong> the server generates conversation ids; send <code>conversation_id</code> only to continue a conversation, and an unknown id answers 404.</li>
+<li><strong><code>fastapi-custom-response</code>:</strong> errors, including validation errors and unhandled exceptions, use the response envelope, and 500 responses no longer contain exception text.</li>
+<li><strong><code>init</code> options:</strong> with Session-based or OAuth2 authentication <code>GET /auth/me</code> moves to <code>GET /api/v1/users/me</code> and logout answers 204; FastAPI-Users needs PostgreSQL, MySQL or SQLite; the WebSocket connection list moves from <code>/api/v1/ws/connections</code> to <code>/api/v1/connections</code> (<code>/ws</code> is unchanged).</li>
+<li><strong>Exit statuses:</strong> <code>init</code> and <code>startdemo</code> exit with 1 when they refuse to run or fail (including an in-place overwrite without a terminal or <code>--yes</code>) and with 2 on invalid options. <code>addroute</code> exits with 1 on errors and refuses route names that are not lower-case ASCII. <code>deleteproject</code> exits with 1 when the project does not exist, is not a fastkit project or cannot be deleted. <code>runserver</code> in a project without <code>.venv</code> exits with 1 unless you choose to continue with the current Python.</li>
+</ul>
+<h3 id="upgrade-notes-for-existing-projects">Upgrade notes for existing projects</h3>
+<p>Upgrading fastkit does not change an existing project. Run <code>fastkit doctor</code> in it to see what can be checked and fixed automatically, then:</p>
+<ol>
+<li><strong>Clients of a regenerated project:</strong> apply the contract changes above (paths under <code>/api/v1</code>, <code>/health</code>, the list envelope, 204 on delete).</li>
+<li><strong>Docker:</strong> images built from the new Dockerfiles set <code>ENVIRONMENT=production</code> and do not contain <code>.env</code>; pass the settings at run time, including a <code>SECRET_KEY</code> of at least 32 bytes, as the comment at the end of the project's <code>Dockerfile</code> shows. For a project created from a level that is <code>docker run -p 8000:8000 --env-file .env -e ENVIRONMENT=production &lt;image&gt;</code> (the generated <code>.env</code> sets <code>ENVIRONMENT=development</code>); <code>fastapi-sqlmodel</code> and <code>fastapi-auth-jwt</code> pass <code>SECRET_KEY</code> with <code>-e</code> instead, because the <code>DATABASE_URL</code> in their <code>.env</code> would replace the image's SQLite path.</li>
+<li><strong><code>fastapi-auth-jwt</code> and <code>fastapi-sqlmodel</code> projects that adopt the new template code:</strong> run <code>alembic upgrade head</code> for the new migration (timezone-aware timestamps).</li>
+<li><strong>Projects from the removed templates</strong> need no change and keep working with <code>addroute</code>, <code>doctor</code> and <code>runserver</code>; <code>doctor</code> still recognises their example secrets. To move to PostgreSQL or MySQL with <code>fastapi-sqlmodel</code>, set <code>DATABASE_URL</code> and install the matching driver extra.</li>
+<li><strong>Scripts:</strong> replace piped answers with options, e.g. <code>fastkit init --project-name api --level layered --database SQLite -y</code>, or with <code>--config</code>. To move from <code>startdemo</code>, use <code>fastkit init --template &lt;name&gt; --project-name &lt;name&gt;</code> and pass <code>--author</code>, <code>--author-email</code> and <code>--description</code>, or let <code>git config</code> fill author and email.</li>
+<li><strong>The old stacks:</strong> the closest replacements are <code>--level single-file</code> for <code>minimal</code>, and a level with <code>--database</code> and <code>--feature migrations=Alembic</code> or <code>--feature async_tasks=Celery</code> for <code>standard</code> and <code>full</code>.</li>
+<li><strong><code>single-file</code> projects generated with features</strong> now keep the template's <code>/health</code>, so its OpenAPI operation id is <code>health_health_get</code> instead of <code>health_check_health_get</code>; regenerate API clients that use operation ids.</li>
+</ol>
+<h3 id="cli">CLI</h3>
+<ul>
+<li>New <code>init</code> options: <code>--level</code>, <code>--database</code>, <code>--feature AXIS=VALUE</code>, <code>--extra-package</code>, <code>--template</code>, <code>--in-place</code>, and <code>--name</code> for <code>--project-name</code>. Author and email default to <code>git config</code> (an empty author is left out of <code>pyproject.toml</code>), and the package manager to uv when it is installed, otherwise pip (choose another in the customise step or with <code>--package-manager</code>). <code>-y</code> uses the defaults without asking.</li>
+<li><code>init</code> prints a summary, the files it created and the next steps; its internal steps appear only with <code>fastkit --debug init</code>. It refuses a project name that is also the name of one of the project's dependencies (such as <code>sqlmodel</code>), because the package manager would not install that dependency.</li>
+<li><code>--save-config</code> works for every <code>init</code> run except <code>--dry-run</code> and records the level or template. In a config file <code>project_name</code> is the only required key, <code>version</code> (a PEP 440 version, quoted in YAML) sets the project's version, and <code>--project-name</code>, <code>--author</code>, <code>--author-email</code> and <code>--description</code> override the file's values.</li>
+<li><code>init --template</code> and <code>startdemo</code> check the template name before asking anything, suggest close matches and point to <code>fastkit list-templates</code>. Their summary and <code>--dry-run</code> list show only runtime dependencies, and the <code>--dry-run</code> file list matches the files that are written.</li>
+<li><code>doctor [PATH]</code> checks for a committed or unignored <code>.env</code>, a missing <code>.env.example</code>, example secrets, an MCP server without authentication, CORS <code>*</code> with credentials, plain <code>sqlalchemy</code> without <code>greenlet</code>, CRLF scripts and more, and never prints secret values. <code>--fix</code> shows the diff of the safe fixes and asks once (<code>--yes</code> without a terminal), <code>--dry-run</code> / <code>--diff</code> only previews, <code>--format json</code> is for CI and <code>--force</code> checks projects generated before 1.4.0; it exits with 0 when no problem is left, 1 when problems remain and 2 when it could not run.</li>
+<li><code>addroute</code> generates a typed CRUD resource with tests in both layouts (schemas, 201 with <code>Location</code>, 204, 404, paginated list) that follows the example <code>items</code> routes; in layered projects it adds the dependency to <code>src/api/deps.py</code>. New options: <code>--entity</code>, <code>--dry-run</code> and <code>--diff</code>; in a project from an older fastkit it also adds the <code>core/pagination.py</code> and <code>core/responses.py</code> the routes import. It refuses a route whose files exist, explains how to extend a single-file project such as <code>fastapi-hello</code> by hand, and sorts the imports it writes the way isort (black profile) does.</li>
+<li><code>addroute</code> no longer counts a router registration under <code>if TYPE_CHECKING:</code> or <code>if False:</code> as present, and inserts imports below <code>from __future__</code> imports.</li>
+<li><code>runserver</code> without <code>.venv</code> prints the commands that create it for the project's package manager before offering to continue. It exits with the server's exit status, and error tracebacks no longer show local variables, which could print secrets from the environment.</li>
+<li><code>startdemo</code> and <code>init</code> refuse to write through a symbolic link in the target directory. When they fail or are interrupted after overwriting files in an existing directory, those files get their original content back; a file that cannot be restored keeps a backup whose path is printed. An existing <code>.env</code> is kept even when a custom template ships one.</li>
+<li>Poetry projects install with <code>poetry install</code> (<code>package-mode = false</code>); Poetry 2 or later is required, and fastkit stops before creating anything with an older one. PDM projects get their <code>.venv</code> inside the project even with <code>venv.in_project = false</code>.</li>
+<li>With <code>--no-venv</code> the output no longer depends on which package managers are installed. When an environment is being created and the requested package manager is missing, fastkit warns and sets the project up for an available one.</li>
+<li><code>list-templates</code> lists templates from the simplest to the most involved, <code>list-features</code> shows every option <code>init</code> offers with package extras, and <code>fastkit --help</code> has a "Start here" section. A prompt that gets 10 invalid answers, or whose input ends, exits with status 1. <code>startdemo -y</code> asks only for the project name, and <code>runserver</code> rejects an invalid <code>app_module</code> in <code>[tool.fastapi-fastkit]</code>.</li>
+<li>fastkit requires click 8.2.0 or later. The minimum it declared before was too low: with click 8.1 the CLI did not start.</li>
+</ul>
+<h3 id="generated-projects">Generated projects</h3>
+<ul>
+<li>The levels after <code>hello</code> wire every selected feature into the template's own <code>main.py</code>. In <code>single-file</code>, the settings move to <code>src/core/config.py</code> only when a generated module reads them, and the summary says so.</li>
+<li>At the <code>layered</code>, <code>domain</code> and <code>production</code> levels with PostgreSQL, MySQL or SQLite, the example <code>/items</code> API uses that database and its tests run on in-memory SQLite. With MongoDB or Redis the items keep their own store and the README says so; <code>addroute</code> still adds an in-memory resource.</li>
+<li>JWT generates an OAuth2 password flow (<code>POST /api/v1/auth/register</code>, <code>POST /api/v1/auth/token</code>, <code>GET /api/v1/users/me</code>) with users in the selected SQL database or MongoDB (in memory otherwise). FastAPI-Users generates working routes with tests.</li>
+<li>Session-based logout invalidates the session, sessions have an absolute lifetime (<code>SESSION_ABSOLUTE_MAX_AGE</code>), and the demo account needs <code>ENABLE_DEMO_USERS=true</code>. OAuth2 requires <code>OAUTH_REDIRECT_BASE_URL</code> outside development.</li>
+<li>Rate-Limiting applies <code>RATE_LIMIT_DEFAULT</code> to every route and <code>RATE_LIMIT_AUTH</code> to the auth endpoints, using <code>limits</code> instead of slowapi. MongoDB uses PyMongo's async client instead of Motor, and the SQL session dependency no longer commits.</li>
+<li>Docker images run as a non-root user with a healthcheck and a <code>.dockerignore</code>, and get <code>.env</code> at run time. Docker Compose runs Alembic migrations in a one-shot <code>migrate</code> step before the app starts, keeps a SQLite file in a volume, always points the containers at the compose services (a <code>DATABASE_URL</code> in <code>.env</code> or the shell no longer redirects them), builds one image for the app, <code>migrate</code> and worker, and explains in its comments that <code>.env</code> runs the app in development mode.</li>
+<li>Test and lint tools stay out of runtime dependencies: they go to the dev group and to <code>requirements-dev.txt</code>, and Dockerfiles install runtime dependencies only. pytest and coverage settings live in <code>pyproject.toml</code>; projects with the ruff option pass their own <code>ruff check</code>.</li>
+<li>Structured logging writes one JSON access line per request with the request id, and Loguru is configured at startup. MySQL projects install <code>aiomysql[rsa]</code>, which MySQL 8's default authentication needs.</li>
+<li>A project generated from a feature selection keeps the minimum versions its template sets; a version you pin for the same package wins.</li>
+<li>Projects keep <code>opentelemetry-api</code> below 1.46: with 1.46.0, current FastAPI releases answer every request with a 500 error. Remove the bound once a FastAPI release supports it.</li>
+</ul>
+<h3 id="templates">Templates</h3>
+<ul>
+<li><code>fastapi-sqlmodel</code> runs on SQLite, PostgreSQL or MySQL, selected by <code>DATABASE_URL</code>, with driver extras, a docker compose file for a local server and migrations that work on all three. Its timestamps are timezone-aware and PUT is added.</li>
+<li><code>fastapi-auth-jwt</code>: login, register and refresh are rate limited (<code>AUTH_RATE_LIMIT_*</code>), timestamps are timezone-aware, and <code>GET /api/v1/users/{user_id}</code> (superusers only) is added.</li>
+<li><code>fastapi-mcp</code>: item reads are public, and PUT and PATCH work as specified. <code>fastapi-llm-agent</code>: the SSE stream is declared in OpenAPI, the conversation store is bounded (<code>MAX_CONVERSATIONS</code>, <code>MAX_MESSAGES_PER_CONVERSATION</code>), and there are hook points for authentication and rate limiting.</li>
+<li>Templates that store items in a JSON file no longer reuse ids and write atomically. Unused dependencies and <code>setup.cfg</code> files are removed, and Dockerfiles run as a non-root user.</li>
+<li>Every template ships a <code>requirements-dev.txt</code>, and every template except <code>fastapi-hello</code> ships a ruff configuration. <code>fastapi-single-module</code>, <code>fastapi-default</code> and <code>fastapi-domain-starter</code> include pytest-cov with coverage settings.</li>
+</ul>
+<h3 id="documentation">Documentation</h3>
+<ul>
+<li>Start, Learn, How-to, Reference and Contributing sections, with the same pages, menus and generated tables in all seven languages. Old page addresses redirect to their new pages.</li>
+<li>The CLI reference is generated from the CLI itself, and sections that described configuration files and environment variables fastkit never read are removed.</li>
+</ul>
+<h3 id="for-contributors">For contributors</h3>
+<ul>
+<li><code>init</code> options, levels, templates and their translated texts are registered in <code>src/fastapi_fastkit/catalog/catalog.toml</code> and its <code>i18n/&lt;lang&gt;.toml</code> overlays; a new template needs an entry there (see the template creation guide).</li>
+<li>CI builds the web generator from the wheel and compares its output with the CLI for every case; the docs deploy does the same before publishing. Reference tables in the docs are generated with <code>scripts/docs_blocks.py</code>.</li>
+<li>Install the <code>test-runtime</code> dependency group (<code>pdm install -G dev -G test-runtime</code>) so the tests that start generated applications run. ruff joins the dev dependencies.</li>
+<li>The translation script leaves code and generated blocks untouched and supports OpenAI only; <code>scripts/update_nav_translations.py</code>, <code>scripts/setup-i18n-structure.sh</code> and the termynal assets are removed.</li>
+</ul>
+<h2 id="v152-2026-12-01">v1.5.2 (2026-12-01)</h2>
+<h3 id="security">Security</h3>
+<ul>
+<li>Templates ship <code>.env.example</code> instead of <code>.env</code> (template authors: <code>.env-tpl</code> is now <code>.env.example-tpl</code>). <code>init</code> and <code>startdemo</code> create the local <code>.env</code> from it with a freshly generated <code>SECRET_KEY</code>, so projects no longer share the public example key. An existing <code>.env</code> is never overwritten, and the generated key is never printed.</li>
+<li>Every template's <code>.gitignore</code> now ignores <code>.env</code> and <code>.env.*</code> and keeps <code>.env.example</code>; before, most templates did not ignore <code>.env</code>, and <code>fastapi-mcp</code> had no <code>.gitignore</code> at all.</li>
+<li><code>fastapi-auth-jwt</code>, <code>fastapi-llm-agent</code>, <code>fastapi-domain-starter</code> and <code>fastapi-sqlmodel</code> refuse to start with <code>ENVIRONMENT=production</code> and an example <code>SECRET_KEY</code>. <code>fastapi-mcp</code> also refuses a missing <code>SECRET_KEY</code> or <code>ENABLE_DEMO_USERS=true</code> in production. Templates with <code>src/core/config.py</code> already rejected <code>changethis</code> outside <code>development</code>.</li>
+<li><code>fastapi-mcp</code>: the MCP endpoint had no authentication, and <code>MCP_API_KEY</code> had no effect. It now requires <code>Authorization: Bearer &lt;MCP_API_KEY&gt;</code> when <code>MCP_API_KEY</code> is set, and a valid JWT access token otherwise.</li>
+<li><code>fastapi-mcp</code>: the demo accounts (<code>user1</code>, <code>user2</code>, <code>admin</code>) exist only with the new <code>ENABLE_DEMO_USERS=true</code> (default <code>false</code>), and the default <code>SECRET_KEY</code> is a random per-process key instead of a fixed string.</li>
+<li><code>fastapi-auth-jwt</code>: refresh-token rotation runs in one transaction, so a refresh token can be used only once even under concurrent requests, and its stored expiry is checked. <code>RefreshTokenRepository.revoke(record)</code> is replaced by <code>revoke_if_active(jti)</code>.</li>
+<li><code>fastkit init</code> with the CORS utility no longer allows every origin with credentials: CORS is enabled only for the origins in <code>BACKEND_CORS_ORIGINS</code>, and <code>*</code> turns credentials off.</li>
+<li><code>fastkit init</code> auth modules (JWT, OAuth2, Session-based) no longer ship a default secret. They sign with <code>SECRET_KEY</code> from <code>.env</code> and refuse to start with a missing or example key in production. <code>SESSION_SECRET_KEY</code> is no longer read.</li>
+</ul>
+<h3 id="templates_1">Templates</h3>
+<ul>
+<li><code>fastapi-mcp</code>: new <code>ENVIRONMENT</code> setting; <code>MCP_MOUNT_PATH</code> is now honoured (the server always mounted at <code>/mcp</code>); <code>BACKEND_CORS_ORIGINS</code> accepts a comma-separated value. Known limitation: in <code>MCP_API_KEY</code> mode, tools that call JWT-protected endpoints return <code>401</code> (see the template README).</li>
+<li><code>fastapi-custom-response</code>: <code>.gitignore</code> no longer hides the project's <code>scripts/</code> directory.</li>
+<li>Every template ships a <code>.gitattributes</code> that keeps LF in shell scripts, Dockerfiles, compose files, <code>Makefile</code> and <code>.env</code> files, even with <code>core.autocrlf=true</code>.</li>
+<li><code>uvloop</code> is no longer installed on Windows, which it does not support.</li>
+<li><code>fastapi-auth-jwt</code>, <code>fastapi-domain-starter</code>, <code>fastapi-llm-agent</code>, <code>fastapi-mcp</code> and <code>fastapi-sqlmodel</code> ship tests for the production guard, and <code>fastapi-auth-jwt</code> for refresh-token rotation.</li>
+</ul>
+<h3 id="cli_1">CLI</h3>
+<ul>
+<li><code>fastkit init --config &lt;file&gt;</code> never prompts and always creates <code>./&lt;project_name&gt;/</code>. An unusable config, an existing project directory or a generation failure now exits with status 1 instead of 0. <code>--yes</code> has no effect with <code>--config</code>.</li>
+<li>Plain and <code>--interactive</code> <code>init</code> exit with status 1 on an invalid project name, an existing project directory or a generation failure. Declining a confirmation still exits 0; <code>startdemo</code> exit statuses are unchanged.</li>
+<li>In-place deployment that would overwrite files now refuses to run without a terminal (CI, piped input) unless <code>--yes</code> is given; <code>init</code> then exits with status 1 and <code>startdemo</code> with 0.</li>
+<li>Config files with a UTF-8 BOM now load; UTF-16 and UTF-32 files fail with an error that explains how to re-save them. <code>--save-config</code> writes LF line endings.</li>
+<li>uv, PDM and Poetry no longer replace the template's <code>pyproject.toml</code> with a fixed skeleton: fastkit edits only the dependency and build sections it owns and keeps everything else, including <code>requires-python</code>. If it cannot edit the file safely, it stops with an error; an invalid <code>pyproject.toml</code> is kept as <code>pyproject.toml.bak</code>.</li>
+<li><code>--package-manager pip</code> now works when fastkit itself was installed with <code>uv tool install</code> or pipx, instead of silently switching to uv. A <code>requirements.txt</code> is written whenever the manager actually used is not pip.</li>
+<li><code>fastkit addroute</code> no longer drops an import whose text is part of an existing one (<code>user</code> next to <code>users</code>), which caused a <code>NameError</code> at runtime.</li>
+<li>Generated tooling passes its own checks: <code>.pre-commit-config.yaml</code> no longer requires <code>python3.12</code> on <code>PATH</code>, ruff no longer flags FastAPI's <code>Depends</code> / <code>Query</code> defaults (B008), and injected imports are sorted. This was checked by hand; there is no automated end-to-end test yet.</li>
+<li>With <code>classic-layered</code> and <code>domain-starter</code>, Pagination no longer generates an example router that replaced the template's items list (<code>GET /api/v1/items</code>). It adds <code>add_pagination(app)</code> to <code>main.py</code> with a comment on how to paginate the existing endpoint. <code>minimal</code> and <code>single-module</code> keep the example router.</li>
+<li>Projects with a SQL database (PostgreSQL, MySQL or SQLite) now depend on <code>sqlalchemy[asyncio]</code>. Plain <code>sqlalchemy</code> could install without <code>greenlet</code>, and the app or Alembic then failed at import.</li>
+<li><code>fastkit init</code> projects with Prometheus monitoring (<code>minimal</code>, <code>single-module</code>) no longer crash at startup.</li>
+</ul>
+<h3 id="windows-portability">Windows / Portability</h3>
+<ul>
+<li>fastkit reads and writes every file as UTF-8, writes generated files with LF, and keeps the existing line endings when it edits a file in place.</li>
+<li>Console output on non-UTF-8 consoles and pipes no longer crashes, and <code>list-templates</code> and interactive template selection work on non-UTF-8 locales.</li>
+<li><code>list-templates</code> and the other info tables no longer split template names across lines on an 80-column console (79 usable columns on a Windows console); long descriptions wrap instead.</li>
+<li><code>deleteproject</code>, rollback, <code>runserver</code>, package-manager calls, prompts and the template inspector now handle Windows paths, read-only files, <code>.cmd</code> / <code>.bat</code> shims and Git Bash.</li>
+<li>The debug log falls back to <code>~/.fastapi-fastkit/logs</code> when the package directory is not writable.</li>
+<li>Windows behaviour is covered by tests that simulate Windows and by the new <code>windows-latest</code> CI job; it has not been verified by hand on a Windows machine. Generated projects' <code>scripts/*.sh</code> still need Git Bash or WSL.</li>
+</ul>
+<h3 id="documentation_1">Documentation</h3>
+<ul>
+<li>The English docs cover the changes above: the generated <code>.env</code> / <code>.env.example</code>, <code>init --config</code> and exit statuses, Windows notes, how package managers keep <code>pyproject.toml</code>, Pagination per preset, the MCP security defaults and the new template-authoring rules.</li>
+<li>The translated locales (ko/ja/zh/es/fr/de) are not re-synced in this release; <code>reference/translation-status</code> lists the affected pages. Where a translation disagrees with English, English applies.</li>
+</ul>
+<h3 id="maintenance">Maintenance</h3>
+<ul>
+<li>CI tests on <code>windows-latest</code> and adds an <code>encoding-guard</code> job. Check names change to <code>test (&lt;os&gt;, py&lt;version&gt;)</code>; update required status checks accordingly.</li>
+<li>The template security scan now fails when a template could not be scanned, instead of reporting a clean result.</li>
+</ul>
+<h3 id="upgrade-notes-for-existing-projects_1">Upgrade notes for existing projects</h3>
+<p>These apply to projects generated with v1.5.1 or earlier. Upgrading fastkit does not change an existing project.</p>
+<ol>
+<li>
+<p><strong>If <code>.env</code> was committed:</strong> add these rules to <code>.gitignore</code>, run <code>git rm --cached .env</code>, commit, and keep a copy without real values as <code>.env.example</code>.</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>.env
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>.env.*
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>!.env.example
+</span></code></pre></div>
+<p>The old file stays in Git history, so rotate every secret it contained (<code>SECRET_KEY</code>, database passwords, <code>ANTHROPIC_API_KEY</code> / <code>LLM_AUTH_TOKEN</code>, <code>MCP_API_KEY</code>, <code>FIRST_SUPERUSER_PASSWORD</code>, ...). Rewrite history only if the old values must also disappear from the repository.</p>
+</li>
+<li>
+<p><strong>Replace the example <code>SECRET_KEY</code></strong> (<code>changethis</code> or another <code>changethis-...</code> value) with a key from <code>python -c "import secrets; print(secrets.token_urlsafe(32))"</code>. Users have to log in again afterwards.</p>
+</li>
+<li>
+<p><strong><code>fastapi-mcp</code>:</strong> in <code>src/mcp_server/router.py</code>, pass <code>auth_config=AuthConfig(dependencies=[Depends(verify_mcp_access)])</code> to <code>FastApiMCP(...)</code>, and compare the key with <code>secrets.compare_digest</code> in <code>verify_mcp_access</code>. Remove the hard-coded demo users from <code>src/api/routes/auth.py</code> or put them behind <code>ENABLE_DEMO_USERS</code>. A newly generated project shows the full change.</p>
+</li>
+<li>
+<p><strong><code>fastapi-auth-jwt</code>:</strong> compare <code>src/app/domains/auth/repository.py</code> and <code>service.py</code> with a newly generated project to get transactional rotation; code that calls <code>revoke(record)</code> must move to <code>revoke_if_active(jti)</code> inside <code>atomic()</code>.</p>
+</li>
+<li>
+<p><strong>SQL database in a <code>fastkit init</code> project:</strong> change <code>sqlalchemy</code> to <code>sqlalchemy[asyncio]</code> (or add <code>greenlet</code>) in <code>pyproject.toml</code> and <code>requirements.txt</code>, then reinstall.</p>
+</li>
+<li>
+<p><strong>Prometheus in a <code>fastkit init</code> project:</strong> move <code>Instrumentator().instrument(app).expose(app)</code> out of <code>lifespan</code> to the line after <code>app = FastAPI(...)</code>.</p>
+</li>
+<li>
+<p><strong>CORS in a <code>fastkit init</code> project:</strong> replace <code>allow_origins=["*"]</code> with your frontend origins, or set <code>allow_credentials=False</code>.</p>
+</li>
+<li>
+<p><strong>JWT, OAuth2 or Session-based auth in a <code>fastkit init</code> project:</strong> remove the default <code>"your-secret-key-here-change-in-production"</code> / <code>"change-me-in-production"</code> from the auth module and set a unique <code>SECRET_KEY</code> in <code>.env</code> and in the deployment environment.</p>
+</li>
+<li>
+<p><strong>Pagination with <code>classic-layered</code> or <code>domain-starter</code>:</strong> delete <code>features/pagination.py</code> and its import and <code>include_router</code> line in <code>main.py</code>.</p>
+</li>
+<li>
+<p><strong>Scripts and CI that call <code>fastkit init</code>:</strong> <code>init</code> can now exit with status 1, and <code>init --config</code> no longer asks whether to create a project folder; it always creates <code>./&lt;project_name&gt;/</code> and ignores <code>--yes</code>, so adjust piped answers and paths.</p>
+</li>
+</ol>
+<h3 id="notes">Notes</h3>
+<ul>
+<li>New projects get a <code>.env</code> that Git ignores. Commit <code>.env.example</code> and keep real values in <code>.env</code> or in the deployment environment.</li>
+<li>An in-place deployment keeps an existing <code>.env</code>; check that its <code>SECRET_KEY</code> is not an example value.</li>
+</ul>
+<h2 id="v151-2026-10-27">v1.5.1 (2026-10-27)</h2>
+<h3 id="security_1">Security</h3>
+<ul>
+<li>Templates: <code>black</code> (GHSA-cg8m-r9f2-5wm2), <code>certifi</code> (GHSA-6q48-6c7w-9gw2, critical), <code>setuptools</code> in <code>fastapi-dockerized</code> (GHSA-xmj3-9gf7-h52w) and <code>mcp</code> in <code>fastapi-mcp</code> (GHSA-84m7-p3x7-pcfv) upgraded. <code>pip-audit</code> reports no known vulnerabilities in any template (#86, #88, #90).</li>
+<li>Workspace: 40 open Dependabot alerts resolved by raising <code>certifi</code>, <code>black</code>, <code>virtualenv</code> and <code>filelock</code> (GHSA-6q48-6c7w-9gw2, GHSA-8rjx-v5ww-45pp and 18 more) (#90).</li>
+</ul>
+<h3 id="maintenance_1">Maintenance</h3>
+<ul>
+<li><code>scripts/update_nav_translations.py</code> moved its AI fallback from the retired <code>gpt-4</code> to <code>gpt-5.6-sol</code> (contributed by @brunobuddy, #89).</li>
+</ul>
+<h3 id="notes_1">Notes</h3>
+<ul>
+<li><code>mcp</code> 1.30.0 changes some defaults in <code>fastapi-mcp</code> projects: redirects are followed only within the same origin, idle Streamable HTTP sessions close after 30 minutes, and the OAuth client validates the authorization server's <code>issuer</code>.</li>
+</ul>
+<h2 id="v150-2026-10-14">v1.5.0 (2026-10-14)</h2>
+<h3 id="features">Features</h3>
+<ul>
+<li><code>fastkit addroute --layout classic-layer|domain</code> (contributed by @vastimofeev, #83). Without the option, <code>domain-starter</code> projects get the <code>domain</code> layout and others keep <code>classic-layer</code>; the chosen layout is shown before generation.</li>
+<li>The <code>domain</code> layout generates <code>domains/&lt;route&gt;/</code> with models, schemas, repository, service and router, an in-memory CRUD example, and registers it in the API router.</li>
+<li>Re-running <code>addroute</code> is safe: existing files and router registrations are kept, not duplicated.</li>
+</ul>
+<h3 id="templates_2">Templates</h3>
+<ul>
+<li><code>fastapi-domain-starter</code>: the <code>items</code> domain follows the same convention, and tests reset each domain's in-memory store so generated domains stay isolated (#83).</li>
+</ul>
+<h3 id="security_2">Security</h3>
+<ul>
+<li><code>PyJWT</code> raised to 2.15.1 in <code>fastapi-auth-jwt</code> and <code>fastapi-mcp</code> (PYSEC-2026-4140 ~ 4152); <code>fastapi-mcp</code> pins <code>urllib3==2.8.0</code> (PYSEC-2026-4175 ~ 4177).</li>
+<li>Workspace floors <code>urllib3&gt;=2.8.0</code> (GHSA-gh4c-6fx4-qh6g) and <code>anyio&gt;=4.14.2</code> (GHSA-82r6-8w77-94w6, GHSA-5p39-cfhj-2xmp) (#80, #82).</li>
+<li>Dev floor <code>virtualenv&gt;=21.7.13</code> closes GHSA-p58f-9548-mpm2, GHSA-x78j-v8h9-3j2q, GHSA-94p9-xgh2-xp45 and GHSA-9h9j-4vrj-gf7g.</li>
+</ul>
+<h3 id="documentation_2">Documentation</h3>
+<ul>
+<li>Landing pages load the logo from a path that works on the docs site (#81).</li>
+<li>English: <code>adding-routes</code>, <code>cli-reference</code> and the domain-starter tutorial document <code>--layout</code> (#83); small fixes to the MCP tutorial and <code>development-setup</code>.</li>
+<li>All six translated locales (ko/ja/zh/es/fr/de) brought to parity with English, including the pages changed by #83 (#84).</li>
+</ul>
+<h3 id="maintenance_2">Maintenance</h3>
+<ul>
+<li><code>addroute</code> generation moved into separate modules; <code>add_new_route()</code> gained an optional <code>layout</code> argument.</li>
+</ul>
+<h3 id="breaking-changes_1">Breaking Changes</h3>
+<ul>
+<li><code>addroute</code> in a <code>domain-starter</code> project now generates the domain layout; pass <code>--layout classic-layer</code> to keep the old output.</li>
+</ul>
+<h2 id="v141-2026-09-10">v1.4.1 (2026-09-10)</h2>
+<h3 id="security_3">Security</h3>
+<ul>
+<li><code>python-jose</code> replaced by <code>PyJWT[crypto]</code> in the JWT / FastAPI-Users options and <code>fastapi-mcp</code> (drops the unpatched <code>ecdsa</code> CVE-2024-23342); docs dependencies raised for Dependabot advisories.</li>
+<li><code>passlib[bcrypt]</code> replaced by <code>pwdlib[argon2]</code> in the same places; generated projects now hash passwords with argon2id.</li>
+</ul>
+<h3 id="fixes">Fixes</h3>
+<ul>
+<li>Template inspector and CI fixes: the weekly <code>fastapi-psql-orm</code> inspection passes again, every <code>docker-compose ps</code> output format is parsed with a fallback to the <code>docker compose</code> plugin, Docker templates are smoke-tested on the container's port, and the security-scan report counts vulnerabilities correctly.</li>
+<li><code>startdemo</code> / <code>init</code> write text files with LF and keep executable bits, so shell scripts no longer fail with <code>bash\r: No such file or directory</code>. <code>fastapi-psql-orm</code> <code>.env</code> now sets <code>ENVIRONMENT=development</code>.</li>
+</ul>
+<h2 id="v140-2026-09-04">v1.4.0 (2026-09-04)</h2>
+<h3 id="features_1">Features</h3>
+<ul>
+<li><code>fastkit init --config &lt;file&gt;</code> (JSON/TOML/YAML) for prompt-free, reproducible generation, and <code>--save-config</code> to save an interactive session.</li>
+<li><code>--dry-run</code>, <code>--no-venv</code>, <code>--no-install</code> and <code>--yes</code> for <code>init</code> and <code>startdemo</code>.</li>
+<li>Generated projects record a <code>[tool.fastapi-fastkit]</code> block that <code>runserver</code> and <code>addroute</code> use instead of guessing the layout.</li>
+<li>The interactive builder generates working code for every option and adds <code>migrations</code> (Alembic), <code>tooling</code> (ruff, pre-commit, GitHub Actions, devcontainer, Makefile) and <code>logging</code> (structured JSON). <code>/health</code> and <code>/ready</code> are always generated.</li>
+<li>Templates carry <code># fastkit:imports</code> / <code># fastkit:routes</code> anchors for <code>addroute</code>.</li>
+<li>Package-manager commands time out (<code>FASTKIT_SUBPROCESS_TIMEOUT</code>); auto-detection prefers <code>uv</code>.</li>
+</ul>
+<h3 id="templates_3">Templates</h3>
+<ul>
+<li>New: <code>fastapi-auth-jwt</code>, <code>fastapi-sqlmodel</code> and <code>fastapi-llm-agent</code>.</li>
+<li>Deprecated: <code>fastapi-dockerized</code>, <code>fastapi-async-crud</code> (still shipped).</li>
+<li>All templates target Python 3.12, drop <code>setup.py-tpl</code> and the <code>FastAPI-fastkit</code> dependency; the <code>fastapi-mcp</code> package is renamed to <code>mcp_server</code>.</li>
+</ul>
+<h3 id="fixes_1">Fixes</h3>
+<ul>
+<li>A failed run no longer deletes a project directory that existed before it; <code>startdemo</code> refuses an existing target.</li>
+<li>In-place deployment asks before overwriting and only edits files it copied.</li>
+<li>Quotes and backslashes in the project name, author or description no longer break generated files.</li>
+<li>Rewriting the <code>[tool.fastapi-fastkit]</code> block no longer corrupts arrays in it.</li>
+</ul>
+<h3 id="maintenance_3">Maintenance</h3>
+<ul>
+<li>Interactive code generation uses Jinja2 templates; generated apps use <code>lifespan</code> and <code>python:3.12-slim</code>. <code>jinja2</code> is the only new runtime dependency.</li>
+<li>The template inspector runs real smoke tests and more consistency checks; <code>scripts/inspect-templates.py</code> gained <code>--offline</code>, <code>--no-smoke</code> and <code>--mypy</code>.</li>
+<li>Docs: tutorials for the new templates; CLI reference and starter guide updated (EN/KO).</li>
+</ul>
+<h3 id="breaking-changes_2">Breaking Changes</h3>
+<ul>
+<li><code>setup.py-tpl</code> removed from bundled templates (pyproject-first).</li>
+<li>Generated projects no longer list <code>FastAPI-fastkit</code> as a runtime dependency.</li>
+<li><code>pip</code> is no longer auto-upgraded during environment setup.</li>
+<li>Auto-detection prefers <code>uv</code> over <code>pip</code>; pass <code>--package-manager pip</code> to keep the old behaviour.</li>
+<li><code>TemplateInspector</code> / <code>inspect_fastapi_template</code> take an <code>InspectionOptions</code> argument.</li>
+</ul>
+<h2 id="v130-2026-05-06">v1.3.0 (2026-05-06)</h2>
+<h3 id="features_2">Features</h3>
+<ul>
+<li><code>fastkit init --interactive</code> adds an <code>Architecture Preset</code> step: <code>minimal</code>, <code>single-module</code>, <code>classic-layered</code> and <code>domain-starter</code>.</li>
+<li>Each preset uses its own base template; <code>classic-layered</code> and <code>domain-starter</code> keep the template's entrypoint, and <code>runserver</code> and generated Dockerfiles find the app module in layouts such as <code>src/app/main.py</code>.</li>
+</ul>
+<h3 id="templates_4">Templates</h3>
+<ul>
+<li>New <code>fastapi-domain-starter</code> template: a domain-oriented starter with <code>/api/v1/health</code> and an example <code>items</code> domain.</li>
+<li>Template READMEs have titles that <code>fastkit list-templates</code> shows as descriptions.</li>
+</ul>
+<h3 id="documentation_3">Documentation</h3>
+<ul>
+<li>New <code>Choosing a Starter</code> guide, <code>Preset Feature Matrix</code> reference, <code>fastapi-domain-starter</code> tutorial, and translation status and source-of-truth pages.</li>
+<li>CLI examples refreshed; the Korean <code>init --interactive</code> walkthrough fixed.</li>
+</ul>
+<h3 id="tests">Tests</h3>
+<ul>
+<li>End-to-end and regression tests for the presets and <code>fastapi-domain-starter</code>, including the <code>pip</code> path.</li>
+</ul>
+<h3 id="maintenances">Maintenances</h3>
+<ul>
+<li>Templates are pyproject-first: inspection and project detection read <code>pyproject.toml</code>.</li>
+<li><code>fastapi-domain-starter</code> ships <code>requirements.txt-tpl</code> so it works with <code>pip</code>.</li>
+</ul>
+<h2 id="v121-2026-04-17">v1.2.1 (2026-04-17)</h2>
+<h3 id="fixes_2">Fixes</h3>
+<ul>
+<li>A failed <code>fastkit init</code> with in-place deployment could delete the whole working directory; cleanup now removes only a project folder it created.</li>
+<li><code>fastapi-single-module</code> projects now get the project name in <code>main.py</code>.</li>
+<li>Interactive init writes test configuration to <code>pytest.ini</code> instead of <code>tests/conftest.py</code>, which broke the generated test suite.</li>
+<li>Poetry projects get a valid <code>pyproject.toml</code> for any version specifier, marker or extra, not just <code>==</code>.</li>
+<li>SQLite projects now install <code>aiosqlite</code>.</li>
+<li>The generated Dockerfile <code>CMD</code> uses exec form, so the app shuts down gracefully on <code>SIGTERM</code>.</li>
+</ul>
+<h3 id="security_4">Security</h3>
+<ul>
+<li>Minimum versions raised for Dependabot advisories: <code>pytest&gt;=9.0.3</code>, <code>black&gt;=26.3.1</code>, <code>pygments&gt;=2.20.0</code>, <code>requests&gt;=2.33.0</code> (and <code>pymdown-extensions&gt;=10.17.2</code> to keep the docs building).</li>
+</ul>
+<h3 id="documentation_4">Documentation</h3>
+<ul>
+<li>FAQ: the interactive mode section now says which files are generated only for certain options.</li>
+<li>Contributing and development-setup guides updated.</li>
+</ul>
+<h3 id="maintenances_1">Maintenances</h3>
+<ul>
+<li>Regression tests for every fix above, Ruff warnings cleaned up in the CLI, and lock files refreshed to the new security floors.</li>
+</ul>
+<h2 id="v120-2025-11-27">v1.2.0 (2025-11-27)</h2>
+<h3 id="features_3">Features</h3>
+<ul>
+<li><strong>(Breaking Change) <code>fastkit init --interactive</code></strong>: a guided, feature-by-feature project builder on top of the <code>fastapi-empty</code> template, with compatibility warnings and a summary before creation.</li>
+<li>Generates <code>main.py</code>, database, authentication, test and Docker files for the selected features.</li>
+<li>Writes the package manager's dependency file and a <code>requirements.txt</code> with the dependencies of every selected feature.</li>
+</ul>
+<h3 id="improvements">Improvements</h3>
+<ul>
+<li>Interactive steps: database, authentication, background tasks, caching, monitoring, testing, utilities, deployment, package manager and custom packages.</li>
+</ul>
+<h3 id="technical">Technical</h3>
+<ul>
+<li>The interactive backend is split into a config builder, a code generator and a dependency collector, with input validation and compatibility checks.</li>
+</ul>
+<h3 id="documentation_5">Documentation</h3>
+<ul>
+<li>AI translation support for the user guides.</li>
+</ul>
+<h2 id="v115-2025-09-14">v1.1.5 (2025-09-14)</h2>
+<h3 id="improvements_1">Improvements</h3>
+<ul>
+<li>Console output adapts to the terminal size (80% of its width, up to 120 characters).</li>
+</ul>
+<h3 id="fixes_3">Fixes</h3>
+<ul>
+<li>CLI tables no longer truncate template names and descriptions.</li>
+<li>Fixed the <code>console</code> not found error that affected every earlier version.</li>
+</ul>
+<h2 id="v114-deprecated">v1.1.4 (deprecated)</h2>
+<p>This hotfix build is deprecated; its issues were fixed in v1.1.5.</p>
+<h2 id="v113-2025-09-13">v1.1.3 (2025-09-13)</h2>
+<h3 id="templates_5">Templates</h3>
+<ul>
+<li>add <code>fastapi-single-module</code> template</li>
+<li>fix the Dockerfile and <code>docker-compose.yml</code> of <code>fastapi-psql-orm</code></li>
+</ul>
+<h2 id="v112-2025-09-05">v1.1.2 (2025-09-05)</h2>
+<h3 id="improvements_2">Improvements</h3>
+<ul>
+<li><code>fastkit init</code> and <code>fastkit startdemo</code> can create the project in the current directory instead of a new folder.</li>
+<li><code>fastapi-empty</code> lists <code>setuptools</code> as a dependency.</li>
+<li><code>fastkit addroute</code> accepts <code>.</code> for the current project.</li>
+</ul>
+<h2 id="v111-2025-08-15">v1.1.1 (2025-08-15)</h2>
+<h3 id="improvements_3">Improvements</h3>
+<ul>
+<li>Template inspection workflow fixed; it now runs with <code>uv</code>.</li>
+</ul>
+<h2 id="v110-2025-08-08">v1.1.0 (2025-08-08)</h2>
+<h3 id="features_4">Features</h3>
+<ul>
+<li>Support for the uv (default), PDM, Poetry and pip package managers: a selection step in <code>fastkit init</code> and <code>fastkit startdemo</code>, the <code>--package-manager</code> option, and the matching dependency files.</li>
+<li>Templates are tested automatically end to end with every package manager; new templates need no test configuration.</li>
+</ul>
+<h3 id="improvements_4">Improvements</h3>
+<ul>
+<li>Package manager prompts with descriptions, and template quality checks that combine static inspection with these tests.</li>
+</ul>
+<h3 id="documentation_6">Documentation</h3>
+<ul>
+<li>User guides, CLI reference, contributing guide and template guides updated for package managers and automated template testing.</li>
+</ul>
+<h3 id="technical_1">Technical</h3>
+<ul>
+<li>Package managers share a common base class and factory; CI tests every package manager.</li>
+</ul>
+<h3 id="breaking-changes_3">Breaking Changes</h3>
+<ul>
+<li><strong>Default Package Manager</strong>: changed from pip to uv.</li>
+<li><strong>CLI Prompts</strong>: interactive commands ask for a package manager.</li>
+</ul>
+<h2 id="v102-2025-07-02">v1.0.2 (2025-07-02)</h2>
+<h3 id="features_5">Features</h3>
+<ul>
+<li><code>--debug</code> mode writes a debug log to the package directory.</li>
+</ul>
+<h3 id="maintenances_2">Maintenances</h3>
+<ul>
+<li>add coverage test report and apply it at pre-commit hook</li>
+</ul>
+<h2 id="v101-2025-06-27">v1.0.1 (2025-06-27)</h2>
+<h3 id="fixes_4">Fixes</h3>
+<ul>
+<li>bump <code>h11</code> version from 0.14.0 to 0.16.0</li>
+</ul>
+<h3 id="documentations">Documentations</h3>
+<ul>
+<li>add github.io site for FastAPI-fastkit (with termynal &amp; mkdocs-material)</li>
+</ul>
+<h3 id="maintenances_3">Maintenances</h3>
+<ul>
+<li>add CLI test cases</li>
+</ul>
+<h2 id="v100-2025-03-01">v1.0.0 (2025-03-01)</h2>
+<p>official release version</p>
+<h3 id="features_6">Features</h3>
+<ul>
+<li>rename <code>fastkit startup</code> to <code>fastkit startdemo</code> and <code>fastkit startproject</code> to <code>fastkit init</code></li>
+<li>add <code>fastkit addroute</code> command : for adding a route to project</li>
+<li>add <code>fastkit runserver</code> command : for running FastAPI server</li>
+</ul>
+<h3 id="documentations_1">Documentations</h3>
+<ul>
+<li>complete contribution guides</li>
+</ul>
+<h2 id="v011-2025-02-21">v0.1.1 (2025-02-21)</h2>
+<p>pre-release version</p>
+<h3 id="fixes_5">Fixes</h3>
+<ul>
+<li>modified template metadata injection modules</li>
+</ul>
+<h2 id="v010-2025-02-13">v0.1.0 (2025-02-13)</h2>
+<p>initial release : pre-release version</p>
+<h3 id="templates_6">Templates</h3>
+<ul>
+<li>add <code>fastapi-default</code> template</li>
+<li>add <code>fastapi-asnyc-crud</code> template</li>
+<li>add <code>fastapi-customized-response</code> template</li>
+<li>add <code>fastapi-dockerized</code> template</li>
+<li>add <code>fastapi-psql-orm</code> template</li>
+</ul>
+<h3 id="features_7">Features</h3>
+<ul>
+<li>add the <code>fastkit</code> CLI with <code>--help</code>, <code>--version</code>, <code>--debug</code>, <code>echo</code>, <code>list-templates</code>, <code>startup</code>, <code>startproject</code> and <code>deleteproject</code></li>
+</ul>
+<h3 id="maintenances_4">Maintenances</h3>
+<ul>
+<li>add test cases including template test cases</li>
+</ul>
+<h3 id="chores">Chores</h3>
+<ul>
+<li>add version tag system</li>
+<li>add pr-branching methods</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Retour en haut de la page
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Pied de page" >
+        
+          
+          <a href="../contributing/translation-guide/" class="md-footer__link md-footer__link--prev" aria-label="Précédent: Guide de traduction">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Précédent
+              </span>
+              <div class="md-ellipsis">
+                Guide de traduction
+              </div>
+            </div>
+          </a>
+        
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.indexes", "navigation.footer", "navigation.top", "navigation.tracking", "navigation.tabs", "navigation.tabs.sticky", "navigation.expand", "search.highlight", "search.share", "search.suggest", "announce.dismiss", "toc.follow", "content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copi\u00e9 dans le presse-papier", "clipboard.copy": "Copier dans le presse-papier", "search.result.more.one": "1 de plus sur cette page", "search.result.more.other": "# de plus sur cette page", "search.result.none": "Aucun document trouv\u00e9", "search.result.one": "1 document trouv\u00e9", "search.result.other": "# documents trouv\u00e9s", "search.result.placeholder": "Taper pour d\u00e9marrer la recherche", "search.result.term.missing": "Non trouv\u00e9", "select.version": "S\u00e9lectionner la version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>
