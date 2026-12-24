@@ -70,6 +70,10 @@ read_first = "Lisez `src/main.py`, puis `src/mcp_server/router.py` et `src/auth/
 description = "Projet FastAPI avec un agent LLM"
 read_first = "Lisez `src/app/main.py`, puis `src/app/api/chat.py` et `src/app/llm/agent.py`."
 
+[templates."fastapi-report-worker"]
+description = "Worker FastAPI avec SQLite pour les rapports"
+read_first = "Lisez `src/main.py`, puis `src/worker.py`."
+
 [package_managers."pip"]
 description = "Gestionnaire de paquets standard de Python"
 

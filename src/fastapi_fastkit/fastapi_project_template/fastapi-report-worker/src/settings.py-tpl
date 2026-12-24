@@ -1,0 +1,47 @@
+"""Configuration for the HTTP app. REPORT_DB must also reach the separate worker."""
+
+from typing import Literal, Self
+
+from pydantic import Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Public placeholders used in example projects are never deployment keys.
+EXAMPLES = {
+    "changethis",
+    "changethis-please-generate-a-real-32-byte-key",
+    "changethis-please-use-openssl-rand-hex-32",
+    "your-secret-key-here-change-in-production",
+    "your-secret-key-here",
+    "change-me-in-production",
+    "your-mcp-api-key-here",
+}
+
+
+class Settings(BaseSettings):
+    """The report key is separate from any application signing key."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    PROJECT_NAME: str = "<project_name>"
+    API_V1_PREFIX: str = "/api/v1"
+    ENVIRONMENT: Literal["development", "staging", "production"] = "development"
+    BACKEND_CORS_ORIGINS: list[str] = Field(default_factory=list)
+    SECRET_KEY: SecretStr = SecretStr("")
+    REPORT_KEY: SecretStr = SecretStr("")
+
+    @model_validator(mode="after")
+    def check_keys(self) -> Self:
+        """Reject example keys and weak production settings."""
+        secret = self.SECRET_KEY.get_secret_value().strip()
+        report = self.REPORT_KEY.get_secret_value().strip()
+        if self.ENVIRONMENT != "development" and (
+            secret in EXAMPLES or len(secret.encode()) < 32
+        ):
+            raise ValueError("Set a private SECRET_KEY of at least 32 bytes")
+        if report and (
+            report in EXAMPLES or report == secret or len(report.encode()) < 32
+        ):
+            raise ValueError("Use a separate private REPORT_KEY of at least 32 bytes")
+        return self
+
+
+settings = Settings()

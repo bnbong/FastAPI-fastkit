@@ -1,6 +1,6 @@
 # 예제 프로젝트로 시작하기
 
-fastkit은 다섯 가지 레벨 외에 다섯 가지 예제 프로젝트도 제공합니다. 각 예제는 동작하는 API와 테스트를 통해 주제 하나를 보여 줍니다.
+fastkit은 다섯 가지 레벨 외에 여섯 가지 예제 프로젝트도 제공합니다. 각 예제는 동작하는 API와 테스트를 통해 주제 하나를 보여 줍니다.
 
 `fastkit init --template <name>`은 예제를 있는 그대로 복사하며, 예제에는 기능을 추가할 수 없습니다.
 
@@ -22,6 +22,7 @@ fastkit은 다섯 가지 레벨 외에 다섯 가지 예제 프로젝트도 제�
 | `fastapi-sqlmodel` | SQLModel을 사용하는 FastAPI 프로젝트입니다. | `src/app/main.py`를 읽은 다음 `src/app/domains/items/`와 `src/app/db/session.py`를 읽어 보세요. PostgreSQL이나 MySQL로 바꾸는 방법은 README에 설명되어 있습니다. |
 | `fastapi-mcp` | MCP를 사용하는 FastAPI 프로젝트입니다. | `src/main.py`를 읽은 다음 `src/mcp_server/router.py`와 `src/auth/`를 읽어 보세요. |
 | `fastapi-llm-agent` | LLM 에이전트를 사용하는 FastAPI 프로젝트입니다. | `src/app/main.py`를 읽은 다음 `src/app/api/chat.py`와 `src/app/llm/agent.py`를 읽어 보세요. |
+| `fastapi-report-worker` | SQLite를 사용하는 FastAPI 보고서 워커입니다. | `src/main.py`를 읽은 다음 `src/worker.py`를 읽어 보세요. |
 
 <!-- /fastkit:generated -->
 
@@ -240,3 +241,16 @@ Anthropic 호환 게이트웨이를 대신 사용하려면 `LLM_BASE_URL`을 설
 - [설정과 환경 변수](https://fastapi.tiangolo.com/advanced/settings/)
 
 <!-- /fastkit:generated -->
+
+## fastapi-report-worker {#fastapi-report-worker}
+
+보고서를 승인하고 API를 중지한 다음 `uv run python -EBS -m src.worker work`를 실행하세요. API를 다시 시작해 결과를 확인하세요. `REPORT_DB`와 `REPORT_KEY`를 설정하는 방법은 프로젝트 README를 참고하세요. 테스트에서는 임시 SQLite 파일을 사용합니다.
+
+```console
+$ fastkit init --template fastapi-report-worker --project-name closing
+```
+
+| 메서드 | 경로 | 요약 |
+|---|---|---|
+| POST | `/api/v1/reports/{key}` | Approve Report |
+| GET | `/api/v1/reports/{key}` | Read Report |

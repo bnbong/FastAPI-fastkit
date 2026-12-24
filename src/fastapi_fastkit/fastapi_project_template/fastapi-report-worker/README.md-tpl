@@ -1,0 +1,121 @@
+# FastAPI report worker with SQLite
+
+Can you close the API after a report is accepted and still collect its
+answer? Save an immutable request in SQLite, run the calculation in a
+separate process, then reopen the receipt. Try a payment of 125 cents and
+invoices for 50, 75 and 100 cents. The minimum is two invoices.
+
+> Generated project: **<project_name>** — <description>
+
+## When to choose this starter
+
+Use one operator, one worker at a time and one persistent local disk.
+Small reports like this sample fit in a request. The exercise shows where
+to place a slower, pure calculation that can run again after a crash.
+Use FastAPI BackgroundTasks for short work you can afford to lose. Choose
+a managed queue if you need scheduling, automatic retries or several hosts.
+
+<!-- fastkit:next-steps -->
+
+## Try it with no server
+
+From the project root, run these commands with Python 3.12 or later.
+
+```sh
+uv sync --group dev
+uv run python -m pytest tests/
+```
+
+With pip in a virtual environment, use `python -m pip install -r requirements-dev.txt`
+and `python -m pytest tests/`. The test uses a temporary database, a simulated
+operator and a separate worker process. It checks a match, a payment with
+no exact match and an idle queue after both reports finish.
+
+## Stop the API and finish a report
+
+1. In Bash or Zsh create a fresh private directory outside the project.
+   Save the printed path for later. Initialize the database only once.
+
+   ```sh
+   state=$(mktemp -d "$HOME/reports.XXXXXXXX") &&
+     export REPORT_DB="$state/reports.sqlite" &&
+     printf '%s\n' "$REPORT_DB" &&
+     uv run python -EBS -m src.worker init
+   ```
+
+2. Set a fresh, private `REPORT_KEY` of at least 32 bytes in the ignored
+   `.env`. Keep it separate from `SECRET_KEY`. For local testing start
+   `uv run uvicorn src.main:app --host 127.0.0.1`. Open
+   http://127.0.0.1:8000/docs and use **Authorize** with your report key.
+
+3. Choose a unique reference before submitting, for example `march`.
+   An authenticated **POST** to `/api/v1/reports/march` approves this
+   batch for local processing. Try this body.
+
+   ```json
+   {"payment": 125, "invoices": [50, 75, 100]}
+   ```
+
+   Expect 201, a Location header and a pending receipt. On a lost reply, GET the
+   same path. Compare the revision and input digest to the reviewed code
+   and data. A matching POST returns the same receipt with 200. Different
+   work under the same reference returns 409. A missing receipt or 503
+   needs investigation before any further submission.
+
+4. Stop the server with Ctrl+C. Run the worker once in the same shell.
+
+   ```sh
+   uv run python -EBS -m src.worker work
+   ```
+
+   Expect `Saved one report.` The next invocation prints `Idle.` if no
+   work remains. Restart the same API and GET the same path as the operator.
+   Expect `succeeded` and `minimum_invoices` equal to 2. A successful report
+   with a null count means no combination exactly matched the payment.
+
+The input digest is SHA-256 of JSON with sorted keys and no spaces. Invoice order
+matters. The revision is SHA-256 of the exact bytes of `src/calculation.py`. Use a
+fresh project directory for code changes. Keep the reviewed code and its
+environment to finish earlier requests. An interruption before the worker
+saves its result leaves the calculation pending. One invocation processes
+one report for its revision. If only older reports remain, the command
+exits with an error. Restore their original release and queue path.
+Never use this calculation to send payments.
+
+## Settings
+
+The API uses pydantic-settings and reads `.env`. Set `REPORT_DB` in the
+**process environment** in both terminals, using the same absolute path.
+It is intentionally separate from `.env` so the standard-library worker
+needs no web configuration. Keep the database and journal private. If
+you reopen a terminal, restore the saved path and skip initialization.
+
+| Name | Purpose |
+| --- | --- |
+| REPORT_DB | Existing local SQLite file. An absent path or inaccessible queue returns 503. |
+| REPORT_KEY | Single operator's private X-Report-Key header. Missing access returns 403. |
+| PROJECT_NAME | Title in the OpenAPI page. |
+| API_V1_PREFIX | Business route prefix, initially /api/v1. |
+| BACKEND_CORS_ORIGINS | JSON list of allowed origins, initially empty. |
+| ENVIRONMENT | development, staging or production. Use this demo locally. |
+| SECRET_KEY | App signing key. Outside development public, missing or short keys are refused. |
+
+GET /health reports on the web process independently of queue readiness.
+This demo gives the single operator access to every report. Use your app's
+authenticated identity and scope every query and approval to that owner
+before supporting multiple users.
+
+## Files
+
+```text
+├── src/main.py           FastAPI routes, operator check and saved receipt
+├── src/settings.py       environment and key settings
+├── src/worker.py         queue setup and one-job command
+├── src/calculation.py    pure invoice calculation
+├── requirements.txt      runtime dependencies including FastAPI and Uvicorn
+├── requirements-dev.txt  tests with pytest and HTTPX, lint and type tools
+└── tests/test_reports.py recovery walkthrough
+```
+
+The invoice calculation and queue format are adapted from the MIT-licensed
+Python example in `primitivesystemsdev/examples` (d06fff98). See LICENSE.

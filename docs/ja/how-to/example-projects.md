@@ -1,6 +1,6 @@
 # サンプルプロジェクトから始める
 
-fastkit には、5 つのレベルのほかに 5 つのサンプルプロジェクトが付属しています。各サンプルは、テスト付きの動作する API で 1 つのテーマを示します。
+fastkit には、5 つのレベルのほかに 6 つのサンプルプロジェクトが付属しています。各サンプルは、テスト付きの動作する API で 1 つのテーマを示します。
 
 `fastkit init --template <name>` はサンプルをそのままコピーするため、機能を追加することはできません。
 
@@ -22,6 +22,7 @@ fastkit には、5 つのレベルのほかに 5 つのサンプルプロジェ�
 | `fastapi-sqlmodel` | SQLModel を使う FastAPI プロジェクトです。 | `src/app/main.py` を読み、続いて `src/app/domains/items/` と `src/app/db/session.py` を読みましょう。PostgreSQL や MySQL への切り替え方は README に書かれています。 |
 | `fastapi-mcp` | MCP を使う FastAPI プロジェクトです。 | `src/main.py` を読み、続いて `src/mcp_server/router.py` と `src/auth/` を読みましょう。 |
 | `fastapi-llm-agent` | LLM エージェントを使う FastAPI プロジェクトです。 | `src/app/main.py` を読み、続いて `src/app/api/chat.py` と `src/app/llm/agent.py` を読みましょう。 |
+| `fastapi-report-worker` | SQLite を使う FastAPI レポートワーカーです。 | `src/main.py` を読み、続いて `src/worker.py` を読みましょう。 |
 
 <!-- /fastkit:generated -->
 
@@ -240,3 +241,16 @@ $ fastkit init --template fastapi-llm-agent --project-name chat_agent
 - [設定と環境変数](https://fastapi.tiangolo.com/advanced/settings/)
 
 <!-- /fastkit:generated -->
+
+## fastapi-report-worker {#fastapi-report-worker}
+
+レポートを承認して API を停止し、`uv run python -EBS -m src.worker work` を実行します。API を再起動して結果を確認します。`REPORT_DB` と `REPORT_KEY` の設定方法はプロジェクトの README を参照してください。テストでは一時 SQLite ファイルを使います。
+
+```console
+$ fastkit init --template fastapi-report-worker --project-name closing
+```
+
+| メソッド | パス | 概要 |
+|---|---|---|
+| POST | `/api/v1/reports/{key}` | Approve Report |
+| GET | `/api/v1/reports/{key}` | Read Report |

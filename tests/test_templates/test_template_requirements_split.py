@@ -30,6 +30,7 @@ FREEZE_TEMPLATES = [
     "fastapi-custom-response",
     "fastapi-mcp",
     "fastapi-hello",
+    "fastapi-report-worker",
 ]
 
 TEMPLATES = DOCKER_TEMPLATES + FREEZE_TEMPLATES

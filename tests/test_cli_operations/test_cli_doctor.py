@@ -473,7 +473,7 @@ def test_current_init_project_has_no_problems(
 
 def test_templates_are_all_covered() -> None:
     # fastapi-empty was removed in fastkit 2.0.
-    assert len(_templates()) == 9
+    assert len(_templates()) == 10
 
 
 # ----------------------------------------------------------------------

@@ -70,6 +70,10 @@ read_first = "`src/main.py`를 읽은 다음 `src/mcp_server/router.py`와 `src/
 description = "LLM 에이전트를 사용하는 FastAPI 프로젝트입니다."
 read_first = "`src/app/main.py`를 읽은 다음 `src/app/api/chat.py`와 `src/app/llm/agent.py`를 읽어 보세요."
 
+[templates."fastapi-report-worker"]
+description = "SQLite를 사용하는 FastAPI 보고서 워커입니다."
+read_first = "`src/main.py`를 읽은 다음 `src/worker.py`를 읽어 보세요."
+
 [package_managers."pip"]
 description = "Python 표준 패키지 관리자입니다."
 

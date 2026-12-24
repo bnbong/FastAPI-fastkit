@@ -163,8 +163,8 @@ class TestPresetsTemplatesManagersAgree:
         on_disk = available_templates(FastkitConfig().FASTKIT_TEMPLATE_ROOT)
 
         assert [template.id for template in CATALOG.templates] == on_disk
-        # Four level templates and five examples (fastapi-empty is gone).
-        assert len(on_disk) == 9
+        # Four level templates and six examples (fastapi-empty is gone).
+        assert len(on_disk) == 10
         assert list(TEMPLATE_DISPLAY_ORDER) == on_disk
 
     @pytest.mark.parametrize("template", [t.id for t in CATALOG.templates])

@@ -128,6 +128,7 @@ fastkit には Python 3.12 以降が必要で、uv、pip、pdm、Poetry のど�
 | `fastapi-sqlmodel` | SQLModel を使う FastAPI プロジェクトです。 | `src/app/main.py` を読み、続いて `src/app/domains/items/` と `src/app/db/session.py` を読みましょう。PostgreSQL や MySQL への切り替え方は README に書かれています。 |
 | `fastapi-mcp` | MCP を使う FastAPI プロジェクトです。 | `src/main.py` を読み、続いて `src/mcp_server/router.py` と `src/auth/` を読みましょう。 |
 | `fastapi-llm-agent` | LLM エージェントを使う FastAPI プロジェクトです。 | `src/app/main.py` を読み、続いて `src/app/api/chat.py` と `src/app/llm/agent.py` を読みましょう。 |
+| `fastapi-report-worker` | SQLite を使う FastAPI レポートワーカーです。 | `src/main.py` を読み、続いて `src/worker.py` を読みましょう。 |
 
 <!-- /fastkit:generated -->
 

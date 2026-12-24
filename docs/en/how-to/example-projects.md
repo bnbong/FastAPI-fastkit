@@ -1,6 +1,6 @@
 # Start from an example project
 
-Besides the five levels, fastkit ships five example projects. Each one shows a single topic in a working API with tests.
+Besides the five levels, fastkit ships six example projects. Each one shows a single topic in a working API with tests.
 
 `fastkit init --template <name>` copies one as it is; you cannot add features to it.
 
@@ -22,6 +22,7 @@ The project's `README.md` goes into the details.
 | `fastapi-sqlmodel` | FastAPI SQLModel | Read `src/app/main.py`, then `src/app/domains/items/` and `src/app/db/session.py`; the README explains how to switch to PostgreSQL or MySQL. |
 | `fastapi-mcp` | FastAPI MCP Project | Read `src/main.py`, then `src/mcp_server/router.py` and `src/auth/`. |
 | `fastapi-llm-agent` | FastAPI LLM Agent | Read `src/app/main.py`, then `src/app/api/chat.py` and `src/app/llm/agent.py`. |
+| `fastapi-report-worker` | FastAPI report worker with SQLite | Read `src/main.py`, then `src/worker.py`. |
 
 <!-- /fastkit:generated -->
 
@@ -240,3 +241,16 @@ To use an Anthropic-compatible gateway instead, set `LLM_BASE_URL` and, if it us
 - [Settings and environment variables](https://fastapi.tiangolo.com/advanced/settings/)
 
 <!-- /fastkit:generated -->
+
+## fastapi-report-worker {#fastapi-report-worker}
+
+Approve a report, stop the API, then run `uv run python -EBS -m src.worker work`. Restart the API to read the answer. See the project README for `REPORT_DB` and `REPORT_KEY`. The test uses a temporary SQLite file.
+
+```console
+$ fastkit init --template fastapi-report-worker --project-name closing
+```
+
+| Method | Path | Summary |
+|---|---|---|
+| POST | `/api/v1/reports/{key}` | Approve Report |
+| GET | `/api/v1/reports/{key}` | Read Report |

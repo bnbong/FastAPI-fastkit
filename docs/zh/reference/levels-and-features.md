@@ -238,6 +238,7 @@ fastkit 对模板 `main.py` 的修改仅限于在这两个注释行处添加导�
 | `fastapi-sqlmodel` | 使用 SQLModel 的 FastAPI 项目 | 先阅读 `src/app/main.py`，再阅读 `src/app/domains/items/` 和 `src/app/db/session.py`。README 说明了如何切换到 PostgreSQL 或 MySQL。 |
 | `fastapi-mcp` | 使用 MCP 的 FastAPI 项目 | 先阅读 `src/main.py`，再阅读 `src/mcp_server/router.py` 和 `src/auth/`。 |
 | `fastapi-llm-agent` | 使用 LLM 智能体的 FastAPI 项目 | 先阅读 `src/app/main.py`，再阅读 `src/app/api/chat.py` 和 `src/app/llm/agent.py`。 |
+| `fastapi-report-worker` | 使用 SQLite 的 FastAPI 报表 worker | 先阅读 `src/main.py`，再阅读 `src/worker.py`。 |
 
 <!-- /fastkit:generated -->
 

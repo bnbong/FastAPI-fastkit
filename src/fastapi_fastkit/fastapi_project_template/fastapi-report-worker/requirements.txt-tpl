@@ -1,0 +1,23 @@
+annotated-doc==0.0.5
+annotated-types==0.8.0
+anyio==4.16.0
+click==8.5.0
+fastapi==0.141.1
+# FastAPI 0.142-0.165.1 fails every request with opentelemetry-api 1.46;
+# remove this line once a FastAPI release supports it.
+opentelemetry-api>=1.44.0,<1.46
+h11==0.16.0
+httptools==0.8.0
+idna==3.19
+pydantic==2.13.5
+pydantic-core==2.46.5
+pydantic-settings==2.15.0
+python-dotenv==1.2.3
+PyYAML==6.0.3
+starlette==1.10.0
+typing-extensions==4.16.0
+typing-inspection==0.4.4
+uvicorn==0.52.4
+uvloop==0.22.1; sys_platform != "win32"
+watchfiles==1.2.0
+websockets==17.1

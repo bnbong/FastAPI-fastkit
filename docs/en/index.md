@@ -128,6 +128,7 @@ The Learn track follows one project, `shop`, from the `hello` level to `producti
 | `fastapi-sqlmodel` | FastAPI SQLModel | Read `src/app/main.py`, then `src/app/domains/items/` and `src/app/db/session.py`; the README explains how to switch to PostgreSQL or MySQL. |
 | `fastapi-mcp` | FastAPI MCP Project | Read `src/main.py`, then `src/mcp_server/router.py` and `src/auth/`. |
 | `fastapi-llm-agent` | FastAPI LLM Agent | Read `src/app/main.py`, then `src/app/api/chat.py` and `src/app/llm/agent.py`. |
+| `fastapi-report-worker` | FastAPI report worker with SQLite | Read `src/main.py`, then `src/worker.py`. |
 
 <!-- /fastkit:generated -->
 

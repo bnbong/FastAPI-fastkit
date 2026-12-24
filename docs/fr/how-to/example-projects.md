@@ -1,6 +1,6 @@
 # Partir d'un projet d'exemple
 
-En plus des cinq niveaux, fastkit fournit cinq projets d'exemple. Chacun illustre un seul sujet dans une API fonctionnelle accompagnée de ses tests.
+En plus des cinq niveaux, fastkit fournit six projets d'exemple. Chacun illustre un seul sujet dans une API fonctionnelle accompagnée de ses tests.
 
 `fastkit init --template <name>` en copie un tel quel ; vous ne pouvez pas y ajouter de fonctionnalités.
 
@@ -22,6 +22,7 @@ Le `README.md` du projet entre dans les détails.
 | `fastapi-sqlmodel` | FastAPI avec SQLModel | Lisez `src/app/main.py`, puis `src/app/domains/items/` et `src/app/db/session.py` ; le README explique comment passer à PostgreSQL ou à MySQL. |
 | `fastapi-mcp` | Projet FastAPI avec MCP | Lisez `src/main.py`, puis `src/mcp_server/router.py` et `src/auth/`. |
 | `fastapi-llm-agent` | Projet FastAPI avec un agent LLM | Lisez `src/app/main.py`, puis `src/app/api/chat.py` et `src/app/llm/agent.py`. |
+| `fastapi-report-worker` | Worker FastAPI avec SQLite pour les rapports | Lisez `src/main.py`, puis `src/worker.py`. |
 
 <!-- /fastkit:generated -->
 
@@ -240,3 +241,16 @@ Pour passer plutôt par une passerelle compatible avec Anthropic, définissez `L
 - [Paramètres et variables d'environnement](https://fastapi.tiangolo.com/advanced/settings/)
 
 <!-- /fastkit:generated -->
+
+## fastapi-report-worker {#fastapi-report-worker}
+
+Approuvez un rapport, arrêtez l’API et lancez `uv run python -EBS -m src.worker work`. Redémarrez l’API pour lire le résultat. Le README du projet explique comment configurer `REPORT_DB` et `REPORT_KEY`. Le test utilise un fichier SQLite temporaire.
+
+```console
+$ fastkit init --template fastapi-report-worker --project-name closing
+```
+
+| Méthode | Chemin | Résumé |
+|---|---|---|
+| POST | `/api/v1/reports/{key}` | Approve Report |
+| GET | `/api/v1/reports/{key}` | Read Report |

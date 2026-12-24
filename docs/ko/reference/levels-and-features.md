@@ -238,6 +238,7 @@ fastkit은 템플릿의 `main.py`를 변경할 때 두 주석 줄 위치에 impo
 | `fastapi-sqlmodel` | SQLModel을 사용하는 FastAPI 프로젝트입니다. | `src/app/main.py`를 읽은 다음 `src/app/domains/items/`와 `src/app/db/session.py`를 읽어 보세요. PostgreSQL이나 MySQL로 바꾸는 방법은 README에 설명되어 있습니다. |
 | `fastapi-mcp` | MCP를 사용하는 FastAPI 프로젝트입니다. | `src/main.py`를 읽은 다음 `src/mcp_server/router.py`와 `src/auth/`를 읽어 보세요. |
 | `fastapi-llm-agent` | LLM 에이전트를 사용하는 FastAPI 프로젝트입니다. | `src/app/main.py`를 읽은 다음 `src/app/api/chat.py`와 `src/app/llm/agent.py`를 읽어 보세요. |
+| `fastapi-report-worker` | SQLite를 사용하는 FastAPI 보고서 워커입니다. | `src/main.py`를 읽은 다음 `src/worker.py`를 읽어 보세요. |
 
 <!-- /fastkit:generated -->
 

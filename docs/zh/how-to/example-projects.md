@@ -1,6 +1,6 @@
 # 从示例项目开始
 
-除了五个级别之外，fastkit 还自带五个示例项目。每个示例项目都通过一个带测试、可以运行的 API 展示一个主题。
+除了五个级别之外，fastkit 还自带六个示例项目。每个示例项目都通过一个带测试、可以运行的 API 展示一个主题。
 
 `fastkit init --template <name>` 会按原样复制其中一个示例项目，你不能再为它添加功能。
 
@@ -22,6 +22,7 @@
 | `fastapi-sqlmodel` | 使用 SQLModel 的 FastAPI 项目 | 先阅读 `src/app/main.py`，再阅读 `src/app/domains/items/` 和 `src/app/db/session.py`。README 说明了如何切换到 PostgreSQL 或 MySQL。 |
 | `fastapi-mcp` | 使用 MCP 的 FastAPI 项目 | 先阅读 `src/main.py`，再阅读 `src/mcp_server/router.py` 和 `src/auth/`。 |
 | `fastapi-llm-agent` | 使用 LLM 智能体的 FastAPI 项目 | 先阅读 `src/app/main.py`，再阅读 `src/app/api/chat.py` 和 `src/app/llm/agent.py`。 |
+| `fastapi-report-worker` | 使用 SQLite 的 FastAPI 报表 worker | 先阅读 `src/main.py`，再阅读 `src/worker.py`。 |
 
 <!-- /fastkit:generated -->
 
@@ -240,3 +241,16 @@ $ fastkit init --template fastapi-llm-agent --project-name chat_agent
 - [设置和环境变量](https://fastapi.tiangolo.com/advanced/settings/)
 
 <!-- /fastkit:generated -->
+
+## fastapi-report-worker {#fastapi-report-worker}
+
+批准生成报表后，停止 API 并运行 `uv run python -EBS -m src.worker work`。重新启动 API 即可查看结果。请参阅项目 README，了解如何设置 `REPORT_DB` 和 `REPORT_KEY`。测试使用临时 SQLite 文件。
+
+```console
+$ fastkit init --template fastapi-report-worker --project-name closing
+```
+
+| 方法 | 路径 | 摘要 |
+|---|---|---|
+| POST | `/api/v1/reports/{key}` | Approve Report |
+| GET | `/api/v1/reports/{key}` | Read Report |
