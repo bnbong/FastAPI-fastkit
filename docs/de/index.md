@@ -128,6 +128,7 @@ Der Lernpfad begleitet ein einziges Projekt namens `shop` von der Stufe `hello` 
 | `fastapi-sqlmodel` | FastAPI mit SQLModel | Lies `src/app/main.py`, danach `src/app/domains/items/` und `src/app/db/session.py`; die README erklärt, wie du auf PostgreSQL oder MySQL umstellst. |
 | `fastapi-mcp` | FastAPI-Projekt mit MCP | Lies `src/main.py`, danach `src/mcp_server/router.py` und `src/auth/`. |
 | `fastapi-llm-agent` | FastAPI-Projekt mit einem LLM-Agenten | Lies `src/app/main.py`, danach `src/app/api/chat.py` und `src/app/llm/agent.py`. |
+| `fastapi-report-worker` | FastAPI-Worker mit SQLite für Berichte | Lies `src/main.py` und danach `src/worker.py`. |
 
 <!-- /fastkit:generated -->
 

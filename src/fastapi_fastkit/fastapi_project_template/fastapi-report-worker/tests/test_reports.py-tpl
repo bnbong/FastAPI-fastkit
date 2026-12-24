@@ -1,0 +1,93 @@
+"""Use an in-process client and a separate worker. No network or private data."""
+
+import os
+import secrets
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import patch
+
+from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr, ValidationError
+
+from src.main import app
+from src.settings import Settings, settings
+from src.worker import init, work
+
+
+class ReportTest(IsolatedAsyncioTestCase):
+    """Run the approval and readback in different client sessions."""
+
+    def test_report_key_must_be_separate(self) -> None:
+        """Never let a report operator use the application signing key."""
+        key = SecretStr(secrets.token_hex(32))
+        with self.assertRaisesRegex(ValidationError, "separate private REPORT_KEY"):
+            Settings(SECRET_KEY=key, REPORT_KEY=key)
+        with self.assertRaisesRegex(ValidationError, "private SECRET_KEY"):
+            Settings(SECRET_KEY=SecretStr(""), ENVIRONMENT="production")
+
+    async def test_reopen_report(self) -> None:
+        """Keep the approved work across a lost POST reply and a worker exit."""
+        with TemporaryDirectory() as tmp:
+            db = Path(tmp).resolve() / "reports.sqlite"
+            key = secrets.token_hex(32)
+            with (
+                patch.dict(os.environ, REPORT_DB=str(db)),
+                patch.object(settings, "REPORT_KEY", SecretStr(key)),
+            ):
+                await self.exercise(db, key)
+
+    async def exercise(self, db: Path, key: str) -> None:
+        """Use a synthetic operator, never an actual credential."""
+        url = "/api/v1/reports/march"
+        data = {"payment": 125, "invoices": [50, 75, 100]}
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as api:
+            assert (await api.get("/health")).json() == {"status": "ok"}
+            assert (await api.post(url, json=data)).status_code == 403
+            api.headers["X-Report-Key"] = key
+            assert (await api.get(url)).status_code == 503
+            assert not db.exists()
+            init()
+            assert (await api.get(url)).status_code == 404
+            assert (await api.post(url, json={"payment": 125})).status_code == 422
+            created = await api.post(url, json=data)
+            assert created.status_code == 201
+            assert created.headers["location"] == "./march"
+            pending = (await api.get(url)).json()
+            assert pending["state"] == "pending"
+            replay = await api.post(url, json=data)
+            assert replay.status_code == 200
+            assert replay.json() == pending
+            changed = await api.post(url, json={**data, "payment": 75})
+            assert changed.status_code == 409
+            with patch("src.worker.REVISION", "changed"):
+                with self.assertRaisesRegex(SystemExit, "original calculation"):
+                    work()
+            assert (await api.get(url)).json() == pending
+
+            other = "/api/v1/reports/april"
+            miss = {"payment": 80, "invoices": [50, 50]}
+            assert (await api.post(other, json=miss)).status_code == 201
+
+        done = subprocess.run(
+            [sys.executable, "-EBS", "-m", "src.worker", "work"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        )
+        assert done.stdout.strip() == "Saved one report."
+        assert work() == "Saved one report."
+        assert work() == "Idle."
+
+        async with AsyncClient(transport=transport, base_url="http://test") as api:
+            assert (await api.get(url)).status_code == 403
+            api.headers["X-Report-Key"] = key
+            final = (await api.get(url)).json()
+            assert final == {**pending, "state": "succeeded", "minimum_invoices": 2}
+            unmatched = (await api.get(other)).json()
+            assert unmatched["state"] == "succeeded"
+            assert unmatched["minimum_invoices"] is None

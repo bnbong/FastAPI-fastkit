@@ -1,0 +1,90 @@
+"""One private local queue and one operator. Run work once per approved report."""
+
+import argparse
+import hashlib
+import json
+import os
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+from .calculation import calculate
+
+MODEL = Path(__file__).with_name("calculation.py")
+REVISION = hashlib.sha256(MODEL.read_bytes()).hexdigest()
+OWNER = "int:1"  # A single operator, never chosen by a request.
+
+
+def database() -> Path:
+    """Read one persistent path from the process environment in both terminals."""
+    path = Path(os.getenv("REPORT_DB", ""))
+    if not path.is_absolute():
+        raise sqlite3.OperationalError("Set REPORT_DB to the original absolute path.")
+    return path
+
+
+def connect() -> sqlite3.Connection:
+    """Fail on a missing file. Only the explicit init command can create a queue."""
+    return sqlite3.connect(database().as_uri() + "?mode=rw", uri=True)
+
+
+def init() -> None:
+    """Create the queue once outside the project directory."""
+    database().touch(mode=0o600, exist_ok=False)
+    with closing(connect()) as db:
+        db.execute("""CREATE TABLE app_jobs (
+                owner TEXT NOT NULL, request_id TEXT NOT NULL,
+                revision TEXT NOT NULL, payload TEXT NOT NULL, result TEXT,
+                UNIQUE(owner, request_id)
+            )""")
+
+
+def work() -> str:
+    """Compute outside a write transaction. An interruption leaves work pending."""
+    with closing(connect()) as db:
+        row = db.execute(
+            """SELECT request_id, payload FROM app_jobs
+               WHERE owner=? AND revision=? AND result IS NULL
+               ORDER BY rowid LIMIT 1""",
+            (OWNER, REVISION),
+        ).fetchone()
+        if row is None:
+            if db.execute(
+                """SELECT 1 FROM app_jobs
+                   WHERE owner=? AND revision<>? AND result IS NULL LIMIT 1""",
+                (OWNER, REVISION),
+            ).fetchone():
+                raise SystemExit("Pending reports need the original calculation.")
+            return "Idle."
+        key, payload = row
+        result = json.dumps(calculate(json.loads(payload)), separators=(",", ":"))
+        with db:
+            saved = db.execute(
+                """UPDATE app_jobs SET result=? WHERE owner=? AND request_id=?
+                   AND revision=? AND payload=? AND result IS NULL""",
+                (result, OWNER, key, REVISION, payload),
+            )
+            if saved.rowcount != 1:
+                raise SystemExit("Report changed. Check the saved receipt.")
+        return "Saved one report."
+
+
+def main() -> None:
+    """Initialize a fresh queue or finish the next pending request."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=("init", "work"))
+    args = parser.parse_args()
+    try:
+        if args.command == "init":
+            init()
+            print("Created the queue.")
+        else:
+            print(work())
+    except FileExistsError:
+        raise SystemExit("Keep the existing file. Initialize only once.") from None
+    except (OSError, sqlite3.Error):
+        raise SystemExit("Check REPORT_DB and access to its directory.") from None
+
+
+if __name__ == "__main__":
+    main()

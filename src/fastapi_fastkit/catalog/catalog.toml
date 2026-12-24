@@ -404,6 +404,13 @@ description = "FastAPI LLM Agent"
 read_first = "Read `src/app/main.py`, then `src/app/api/chat.py` and `src/app/llm/agent.py`."
 addroute = false
 
+[[templates]]
+id = "fastapi-report-worker"
+kind = "example"
+description = "FastAPI report worker with SQLite"
+read_first = "Read `src/main.py`, then `src/worker.py`."
+addroute = false
+
 # -------------------------------------------------------- package managers
 [[package_managers]]
 id = "pip"

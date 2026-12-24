@@ -128,6 +128,7 @@ Le parcours « Apprendre » suit un seul projet, `shop`, du niveau `hello` jusqu
 | `fastapi-sqlmodel` | FastAPI avec SQLModel | Lisez `src/app/main.py`, puis `src/app/domains/items/` et `src/app/db/session.py` ; le README explique comment passer à PostgreSQL ou à MySQL. |
 | `fastapi-mcp` | Projet FastAPI avec MCP | Lisez `src/main.py`, puis `src/mcp_server/router.py` et `src/auth/`. |
 | `fastapi-llm-agent` | Projet FastAPI avec un agent LLM | Lisez `src/app/main.py`, puis `src/app/api/chat.py` et `src/app/llm/agent.py`. |
+| `fastapi-report-worker` | Worker FastAPI avec SQLite pour les rapports | Lisez `src/main.py`, puis `src/worker.py`. |
 
 <!-- /fastkit:generated -->
 

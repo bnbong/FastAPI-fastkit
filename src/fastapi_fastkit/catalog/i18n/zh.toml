@@ -70,6 +70,10 @@ read_first = "先阅读 `src/main.py`，再阅读 `src/mcp_server/router.py` 和
 description = "使用 LLM 智能体的 FastAPI 项目"
 read_first = "先阅读 `src/app/main.py`，再阅读 `src/app/api/chat.py` 和 `src/app/llm/agent.py`。"
 
+[templates."fastapi-report-worker"]
+description = "使用 SQLite 的 FastAPI 报表 worker"
+read_first = "先阅读 `src/main.py`，再阅读 `src/worker.py`。"
+
 [package_managers."pip"]
 description = "Python 标准包管理器"
 

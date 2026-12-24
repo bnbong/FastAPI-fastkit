@@ -76,6 +76,7 @@ class TestBundledGuide:
             "fastapi-sqlmodel",
             "fastapi-mcp",
             "fastapi-llm-agent",
+            "fastapi-report-worker",
         ]
 
     def test_offered_options_have_a_guide_and_a_link(self) -> None:
